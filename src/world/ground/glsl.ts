@@ -264,7 +264,19 @@ export function patchStandard(s: Shader, pars: string, extraVertPars = '', extra
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${LIB}\n${pars}`)
     .replace('#include <map_fragment>', 'surface();\ndiffuseColor.rgb = gAlb;')
-    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
+    .replace('#include <roughnessmap_fragment>', `{
+  // Rain: everything darkens and turns glossy; low spots hold puddles that mirror the sky and lamps.
+  vec2 wq = vWp.xz * 0.11;
+  vec2 wi = floor(wq), wf = fract(wq); wf = wf * wf * (3.0 - 2.0 * wf);
+  float h00 = fract(sin(dot(wi, vec2(127.1, 311.7))) * 43758.5), h10 = fract(sin(dot(wi + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5);
+  float h01 = fract(sin(dot(wi + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5), h11 = fract(sin(dot(wi + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5);
+  float pn = mix(mix(h00, h10, wf.x), mix(h01, h11, wf.x), wf.y);
+  float puddle = smoothstep(0.55, 0.7, pn) * uWet;
+  diffuseColor.rgb *= mix(1.0, 0.62, uWet) * mix(1.0, 0.75, puddle);
+  gRough = mix(mix(gRough, 0.32, uWet * 0.8), 0.03, puddle);
+  gN = normalize(mix(gN, vec3(0.0, 1.0, 0.0), puddle));
+}
+float roughnessFactor = gRough;`)
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vWp) * gAlb;');

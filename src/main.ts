@@ -20,6 +20,7 @@ import { Hud, setLoading, hideLoading } from './ui/hud';
 import { TownMap, StreetIndex } from './ui/map';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
+import { Rain } from './world/rain';
 import { buildTrees } from './world/trees';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
@@ -129,6 +130,8 @@ async function boot() {
   scene.add(peds.group);
   const game = new GameLoop(phys, terrain, policeG.scene);
   scene.add(game.group);
+  const rain = new Rain();
+  scene.add(rain.mesh);
   const skids = new Skids();
   scene.add(skids.group);
   const cam = new ChaseCam(camera, phys);
@@ -186,6 +189,7 @@ async function boot() {
     if (!radioStarted && (input.held('KeyW') || input.held('ArrowUp'))) { radioStarted = true; if (radio.index < 0) radio.tune(0); }
 
     if (input.pressed('KeyT')) hud.say(sky.next().label);
+    if (input.pressed('KeyN')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
     if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) cam.nextView();
     if (input.pressed('KeyB') && !player.active) car.rightUp();
@@ -238,6 +242,11 @@ async function boot() {
     });
     car.sync(alpha);
     skids.update(car, dt, camera);
+    rain.update(dt, camera.position);
+    // Overcast while it rains: weaker sun, thicker haze.
+    sky.sun.intensity = sky.preset.sun * (1 - rain.intensity * 0.75);
+    sky.setOvercast(rain.intensity);
+    (scene.fog as THREE.FogExp2).density = sky.preset.fogDensity * (1 + rain.intensity * 5);
 
     const activePos = player.active ? player.position() : car.position;
     const activeHeading = player.active ? player.mesh.rotation.y : car.heading;
@@ -284,7 +293,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, traffic,
+    debug, peds, player, traffic, rain,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

@@ -24,11 +24,13 @@ export const nightUniforms = {
   uLampBoxNear: { value: new THREE.Vector4(-1e6, -1e6, 1, 1) },
   /** Overall lamp brightness multiplier. */
   uLampGain: { value: 0.55 },
+  /** 0 dry .. 1 soaked (rain). */
+  uWet: { value: 0 },
 };
 
 /** Declarations + function; inject after `#include <common>` in a fragment shader, then bind the uniforms. */
 export const LAMP_GLSL = /* glsl */ `
-uniform float uNight; uniform float uDay; uniform sampler2D tLampMap; uniform vec4 uLampBox; uniform float uLampGain;
+uniform float uNight; uniform float uDay; uniform float uWet; uniform sampler2D tLampMap; uniform vec4 uLampBox; uniform float uLampGain;
 uniform sampler2D tLampMapNear; uniform vec4 uLampBoxNear;
 vec3 lampLight(vec3 wp) {
   if (uNight < 0.01) return vec3(0.0);

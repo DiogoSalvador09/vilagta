@@ -61,7 +61,7 @@ export class SkySystem {
     this.domeMat = new THREE.ShaderMaterial({
       uniforms: {
         tSky: { value: null }, uRot: { value: new THREE.Matrix3() }, uGain: { value: 1 },
-        uHaze: { value: new THREE.Color() },
+        uHaze: { value: new THREE.Color() }, uOver: { value: 0 },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -71,7 +71,7 @@ export class SkySystem {
           gl_Position = p.xyww;
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D tSky; uniform mat3 uRot; uniform float uGain; uniform vec3 uHaze;
+        uniform sampler2D tSky; uniform mat3 uRot; uniform float uGain; uniform vec3 uHaze; uniform float uOver;
         varying vec3 vDir;
         #include <common>
         void main() {
@@ -86,6 +86,9 @@ export class SkySystem {
           float h = smoothstep(-0.02, 0.06, vDir.y);
           c = mix(uHaze, c, h);
           c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, vDir.y)) * 0.55 * h);
+          // Rain clouds: a flat grey lid, darker overhead.
+          vec3 cloud = mix(vec3(0.42, 0.45, 0.5), vec3(0.62, 0.65, 0.68), 1.0 - smoothstep(0.0, 0.6, vDir.y));
+          c = mix(c, cloud * uGain, uOver);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -154,6 +157,12 @@ export class SkySystem {
     nightUniforms.uNight.value = p.night; nightUniforms.uDay.value = 1 - p.night * 0.95;
     this.onChange?.(p);
     this.prefetch(i + 1);
+  }
+
+  /** 0 clear .. 1 fully overcast (rain). */
+  setOvercast(k: number) {
+    this.domeMat.uniforms.uOver.value = k;
+    this.scene.environmentIntensity = this.preset.env * (1 - k * 0.45);
   }
 
   next(): SkyPreset { const n = (this.index + 1) % PRESETS.length; void this.apply(n); return PRESETS[n]; }
