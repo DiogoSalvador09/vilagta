@@ -123,7 +123,7 @@ async function boot() {
   scene.add(player.mesh);
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);
-  const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], 18);
+  const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], 30);
   scene.add(traffic.group);
   const peds = new Peds(world, terrain, 60);
   scene.add(peds.group);
