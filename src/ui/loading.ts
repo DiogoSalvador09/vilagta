@@ -19,10 +19,12 @@ const TIPS = [
 
 const $ = (id: string) => document.getElementById(id)!;
 const root = $('loading'), stage = $('ld-stage'), tip = $('ld-tip'), fill = $('ld-fill'), pct = $('ld-pct');
-const status = $('ld-status'), spin = $('ld-spin'), gate = $('ld-gate') as HTMLButtonElement, mute = $('ld-mute') as HTMLButtonElement;
+const status = $('ld-status'), spin = document.getElementById('ld-spin')!, gate = $('ld-gate') as HTMLButtonElement, mute = $('ld-mute') as HTMLButtonElement;
 const song = $('ld-song') as HTMLAudioElement;
 (document.getElementById('ld-logo') as HTMLImageElement).src = A('logo.png');
-(document.getElementById('ld-gate-logo') as HTMLImageElement).src = A('logo.png');
+const gl = document.getElementById('ld-gate-logo') as HTMLImageElement;
+gl.onload = () => gl.classList.add('in');            // fade in once loaded, never pop
+gl.src = A('logo.png');
 song.src = A('midnight-jersey.mp3');
 const auto = navigator.webdriver;                 // headless tests: no gate, no waiting for Enter
 
@@ -98,11 +100,8 @@ root.addEventListener('click', (e) => { if (e.target !== mute && ready) enter();
 mute.addEventListener('click', (e) => { e.stopPropagation(); song.muted = !song.muted; mute.textContent = 'Som: ' + (song.muted ? 'desligado' : 'ligado'); });
 addEventListener('keydown', (ev) => {
   if (done) return;
-  if (ev.key === 'Enter' || ev.key === ' ') {
-    ev.preventDefault();
-    if (gateOpen) openGate();
-    if (ready) enter();
-  }
+  if (gateOpen && ev.key !== 'm' && ev.key !== 'M') { ev.preventDefault(); openGate(); return; }   // any key starts
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (ready) enter(); }
   if (ev.key === 'm' || ev.key === 'M') mute.click();
 });
 

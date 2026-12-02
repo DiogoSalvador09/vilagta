@@ -5,9 +5,9 @@ const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-
 const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
 await p.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-await p.goto(process.env.URL ?? 'http://localhost:5199/');
-await p.waitForTimeout(1500); await p.screenshot({ path: 'data/playtest/ld_1_gate.png' });
-await p.click('#ld-gate');
+await p.goto(process.env.URL ?? 'http://localhost:5199/', { waitUntil: 'commit', timeout: 120000 });
+await p.waitForSelector('#ld-gate', { timeout: 60000 }); await p.waitForTimeout(2500); await p.screenshot({ path: 'data/playtest/ld_1_gate.png' });
+await p.waitForTimeout(1500); await p.screenshot({ path: 'data/playtest/ld_1_gate.png' }); await p.click('#ld-gate');
 await p.waitForTimeout(2500); await p.screenshot({ path: 'data/playtest/ld_2_loading.png' });
 await p.waitForFunction(() => document.getElementById('ld-status')?.textContent.startsWith('Pronto'), null, { timeout: 240000 });
 await p.waitForTimeout(1200); await p.screenshot({ path: 'data/playtest/ld_3_ready.png' });
