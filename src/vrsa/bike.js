@@ -50,6 +50,12 @@ function buildReal(color) {
   // 107 meshes / 373k tris -> a few merged meshes per moving part, with a simplified far LOD (perf)
   const remap = (m) => paint.get(m) || m;
   for (const [o, k] of [[inner, 'bk_body'], [steerParts, 'bk_steer'], [fw, 'bk_fw'], [rw, 'bk_rw']]) if (o) mergeSubtree(o, k, { lodDist: 14, ratios: [0.12], remap });
+  // Shadows only from the big pieces (body, tank, wheels, rider-sized parts): bolts, levers and badges cast
+  // nothing visible but each costs a shadow-map draw call (65 meshes per bike -> about a dozen).
+  g.updateMatrixWorld(true);
+  const _s = new THREE.Vector3();
+  g.traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    o.castShadow = o.geometry.boundingSphere.radius * o.getWorldScale(_s).x > 0.16; });
   g.userData.bars = bars; g.userData.real = true;
   g.userData.grips = [G(-0.34, 0.29, -0.55), G(0.34, 0.29, -0.55)];   // model coords (L = +x after the flip)
   g.userData.seat = G(0, 0.33 + 0.08, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
@@ -125,7 +131,12 @@ function buildModel(color = 0x9b1b1b) {
 
 export class Bike {
   static async preload() {
-    try { const [gl] = await Promise.all([new GLTFLoader().loadAsync('/assets/vehicles/bike/panigale.glb'), optimizerReady]); TEMPLATE = gl.scene; }
+    try { const [gl] = await Promise.all([new GLTFLoader().loadAsync('/assets/vehicles/bike/panigale.glb'), optimizerReady]); TEMPLATE = gl.scene;
+      // Transmissive glass makes three.js re-draw the WHOLE scene into a transmission buffer every frame
+      // (~340 extra draw calls) for one windscreen. Plain alpha glass looks the same at this size.
+      TEMPLATE.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) if (m.transmission > 0) {
+        m.transmission = 0; m.transparent = true; m.opacity = 0.35; m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.1); m.needsUpdate = true; } });
+    }
     catch (e) { console.warn('bike model failed, using the built-in one', e); }
   }
   static GEARS = [2.65, 1.95, 1.58, 1.36, 1.21, 1.1];

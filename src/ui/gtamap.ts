@@ -26,18 +26,20 @@ export const C = {
 interface Label { name: string; x: number; z: number; kind: string }
 export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' }
 
+type Layer = 'water' | 'parks' | 'fields' | 'sand' | 'blocks' | 'paths' | 'streets' | 'mains';
+const TILE = 250;
+const tileKey = (tx: number, tz: number) => (tx + 1000) * 4096 + (tz + 1000);
+
 const MAIN = new Set(['trunk', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link']);
 
 export class GtaMap {
   readonly box: Box;
-  private water = new Path2D();
-  private parks = new Path2D();
-  private fields = new Path2D();
-  private sand = new Path2D();
-  private blocks = new Path2D();
-  private paths = new Path2D();
-  private streets = new Path2D();
-  private mains = new Path2D();
+  /**
+   * Geometry is bucketed into 250 m tiles (plus a 'big' bucket for areas wider than ~2 tiles, drawn once), so a
+   * frame only strokes what is on screen: the minimap went from ~12 ms per redraw (whole 7x8 km region) to <1 ms.
+   */
+  private tiles = new Map<number, Partial<Record<Layer, Path2D>>>();
+  private big: Partial<Record<Layer, Path2D>> = {};
   labels: Label[] = [];
   blips: Blip[] = [];
   readonly router: Router;
@@ -46,20 +48,30 @@ export class GtaMap {
     this.box = world.wide;
     const poly = (p: Path2D, pts: Float32Array) => { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); p.closePath(); };
     const line = (p: Path2D, pts: Float32Array) => { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); };
+    // Put one shape into every tile its bounding box touches (or the big bucket); `add` writes its path.
+    const put = (layer: Layer, pts: Float32Array, add: (p: Path2D) => void) => {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
+      if (x1 - x0 > TILE * 2 || z1 - z0 > TILE * 2) { add((this.big[layer] ??= new Path2D())); return; }
+      for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++)
+        for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) {
+          const k = tileKey(tx, tz); let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = {}));
+          add((t[layer] ??= new Path2D()));
+        }
+    };
     for (const a of world.areas) {
-      const target = a.kind === 'water' ? this.water
-        : ['park', 'forest', 'scrub', 'pitch', 'marsh', 'track', 'court'].includes(a.kind) ? this.parks
-        : ['field', 'mud'].includes(a.kind) ? this.fields
-        : a.kind === 'sand' ? this.sand : null;
-      if (!target) continue;
-      poly(target, a.pts); for (const h of a.holes) poly(target, h);
+      const layer: Layer | null = a.kind === 'water' ? 'water'
+        : ['park', 'forest', 'scrub', 'pitch', 'marsh', 'track', 'court'].includes(a.kind) ? 'parks'
+        : ['field', 'mud'].includes(a.kind) ? 'fields'
+        : a.kind === 'sand' ? 'sand' : null;
+      if (!layer) continue;
+      put(layer, a.pts, (p) => { poly(p, a.pts); for (const h of a.holes) poly(p, h); });
     }
-    for (const b of world.buildings) if (b.pts.length >= 6) poly(this.blocks, b.pts);
+    for (const b of world.buildings) if (b.pts.length >= 6) put('blocks', b.pts, (p) => poly(p, b.pts));
     for (const r of world.roads) {
       if (r.cls === 'ferry') continue;
-      if (!r.drivable) line(this.paths, r.pts);
-      else if (MAIN.has(r.cls)) line(this.mains, r.pts);
-      else if (r.cls !== 'track') line(this.streets, r.pts);
+      const layer: Layer | null = !r.drivable ? 'paths' : MAIN.has(r.cls) ? 'mains' : r.cls !== 'track' ? 'streets' : null;
+      if (layer) put(layer, r.pts, (p) => line(p, r.pts));
     }
     // Blips from the real points of interest.
     for (const p of world.pois) {
@@ -83,20 +95,11 @@ export class GtaMap {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
     g.translate(W / 2, H * ay); g.rotate(rot); g.scale(ppm, ppm); g.translate(-cx, -cz);
-    // land inside the data box, background beyond it (no grey bands)
-    g.fillStyle = C.land; g.fillRect(this.box.minx, this.box.minz, this.box.maxx - this.box.minx, this.box.maxz - this.box.minz);
-    g.fillStyle = C.field; g.fill(this.fields, 'evenodd');
-    g.fillStyle = C.sand; g.fill(this.sand, 'evenodd');
-    g.fillStyle = C.park; g.fill(this.parks, 'evenodd');
-    g.fillStyle = C.water; g.fill(this.water, 'evenodd');
-    g.lineWidth = 1.5 / ppm * dpr; g.strokeStyle = C.waterEdge; g.stroke(this.water);
-    g.lineCap = 'round'; g.lineJoin = 'round';
+    // Radius (metres) from the anchor to the farthest screen corner: everything the rotated view can show.
+    const rad = Math.hypot(W / 2, H * Math.max(ay, 1 - ay)) / ppm;
+    this.drawLayers(g, ppm, dpr, cx - rad, cz - rad, cx + rad, cz + rad);
     const px = (w: number, minPx: number) => Math.max(w, (minPx * dpr) / ppm);
-    if (ppm > 0.6) { g.strokeStyle = C.path; g.lineWidth = px(1.8, 0.8); g.stroke(this.paths); }
-    g.fillStyle = C.block; g.fill(this.blocks);
-    if (ppm > 1.2) { g.lineWidth = 0.6 / ppm * dpr; g.strokeStyle = C.blockEdge; g.stroke(this.blocks); }
-    g.strokeStyle = C.road; g.lineWidth = px(6.5, 1.3); g.stroke(this.streets);
-    g.strokeStyle = C.roadMain; g.lineWidth = px(10, 2.2); g.stroke(this.mains);
+    g.lineCap = 'round'; g.lineJoin = 'round';
     if (opts.route && opts.route.length >= 4) {
       const r = new Path2D(); r.moveTo(opts.route[0], opts.route[1]);
       for (let i = 2; i < opts.route.length; i += 2) r.lineTo(opts.route[i], opts.route[i + 1]);
@@ -124,6 +127,29 @@ export class GtaMap {
     if (opts.blips) for (const b of this.blips) { const [x, y] = toScreen(b.x, b.z); drawBlip(g, b.kind, x, y, (opts.labels ? 13 : 10) * dpr); }
     if (opts.waypoint) { const [x, y] = toScreen(opts.waypoint.x, opts.waypoint.z); drawWaypoint(g, x, y, 9 * dpr); }
     return toScreen;
+  }
+
+  /** Vector layers for the world rect [x0,x1]x[z0,z1]; `g` already maps metres to pixels at `ppm`. */
+  private drawLayers(g: CanvasRenderingContext2D, ppm: number, dpr: number, x0: number, z0: number, x1: number, z1: number) {
+    // land inside the data box, background beyond it (no grey bands)
+    g.fillStyle = C.land; g.fillRect(this.box.minx, this.box.minz, this.box.maxx - this.box.minx, this.box.maxz - this.box.minz);
+    const vt: Partial<Record<Layer, Path2D>>[] = [this.big];
+    for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++)
+      for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) { const t = this.tiles.get(tileKey(tx, tz)); if (t) vt.push(t); }
+    const fill = (l: Layer, rule?: CanvasFillRule) => { for (const t of vt) { const p = t[l]; if (p) rule ? g.fill(p, rule) : g.fill(p); } };
+    const stroke = (l: Layer) => { for (const t of vt) { const p = t[l]; if (p) g.stroke(p); } };
+    g.fillStyle = C.field; fill('fields', 'evenodd');
+    g.fillStyle = C.sand; fill('sand', 'evenodd');
+    g.fillStyle = C.park; fill('parks', 'evenodd');
+    g.fillStyle = C.water; fill('water', 'evenodd');
+    g.lineWidth = 1.5 / ppm * dpr; g.strokeStyle = C.waterEdge; stroke('water');
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const px = (w: number, minPx: number) => Math.max(w, (minPx * dpr) / ppm);
+    if (ppm > 0.6) { g.strokeStyle = C.path; g.lineWidth = px(1.8, 0.8); stroke('paths'); }
+    g.fillStyle = C.block; fill('blocks');
+    if (ppm > 1.2) { g.lineWidth = 0.6 / ppm * dpr; g.strokeStyle = C.blockEdge; stroke('blocks'); }
+    g.strokeStyle = C.road; g.lineWidth = px(6.5, 1.3); stroke('streets');
+    g.strokeStyle = C.roadMain; g.lineWidth = px(10, 2.2); stroke('mains');
   }
 }
 
