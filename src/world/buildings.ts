@@ -11,7 +11,7 @@ import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 export const facadeUniforms = { uNight: nightUniforms.uNight };
 
 const PARAPET = 0.6;
-const EAVE = 0.38; // overhang, metres
+const EAVE = 0.28; // overhang, metres
 const PITCH = Math.tan((26 * Math.PI) / 180);
 
 const WALLS: [string, number][] = [
@@ -268,7 +268,9 @@ function inset(p: Float32Array, sgn: number, d: number): number[] | null {
     const n1x = -e1z * sgn, n1z = e1x * sgn, n2x = -e2z * sgn, n2z = e2x * sgn;
     const k = 1 + n1x * n2x + n1z * n2z;
     if (k < 0.25) return null; // spike sharper than ~120°: give up
-    out.push(p[i * 2] + ((n1x + n2x) / k) * d, p[i * 2 + 1] + ((n1z + n2z) / k) * d);
+    const ox = ((n1x + n2x) / k) * d, oz = ((n1z + n2z) / k) * d;
+    if (Math.hypot(ox, oz) > Math.abs(d) * 2.6) return null; // sharp corner: offset would shoot away
+    out.push(p[i * 2] + ox, p[i * 2 + 1] + oz);
   }
   // Every edge must keep its direction (no collapse) and the ring must not self-intersect.
   for (let i = 0; i < n; i++) {
@@ -375,19 +377,6 @@ class Acc {
     if (!eaveRing) { this.flatRoof(p, roofY + 0.02, S.RoofTile, seed, c, uneven, cv, ci, null); return; }
     const ring = new Float32Array(eaveRing);
     const n = p.length / 2;
-    // Soffit under the overhang (catches the eave shadow line).
-    const soffit = new THREE.Color(wallCol).multiplyScalar(0.92);
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const f = [0, 0, seed, S.Soffit], w = [0, 0, 0, 0], nd = { x: 0, y: -1, z: 0 };
-      const a = this.v(ring[i * 2], eaveY, ring[i * 2 + 1], nd, 0, 0, soffit, [0, 0, 0], f, w);
-      const b = this.v(ring[j * 2], eaveY, ring[j * 2 + 1], nd, 1, 0, soffit, [0, 0, 0], f, w);
-      const d = this.v(p[j * 2], eaveY, p[j * 2 + 1], nd, 1, 1, soffit, [0, 0, 0], f, w);
-      const e = this.v(p[i * 2], eaveY, p[i * 2 + 1], nd, 0, 1, soffit, [0, 0, 0], f, w);
-      // Facing down: wind so the normal is -y.
-      const cross = (ring[j * 2] - ring[i * 2]) * (p[i * 2 + 1] - ring[i * 2 + 1]) - (ring[j * 2 + 1] - ring[i * 2 + 1]) * (p[i * 2] - ring[i * 2]);
-      if (cross > 0) this.idx.push(a, b, d, a, d, e); else this.idx.push(a, d, b, a, e, d);
-    }
     if (isRectish(p)) { this.hip(ring, eaveY, seed, c, uneven, cv, ci); return; }
     // Inset depth from the footprint's "width" (2A/P), kept to plausible roof depths.
     let area = 0, per = 0;
