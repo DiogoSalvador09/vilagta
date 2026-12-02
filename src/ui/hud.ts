@@ -1,6 +1,7 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, type Station } from '../audio/radio';
 import { GtaMap, drawPlayer } from './gtamap';
+import { loadingProgress, loadingReady } from './loading';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -178,15 +179,8 @@ export class Hud {
 
 export function setLoading(fraction: number, label: string) {
   ((window as unknown as { __bootLog?: string[] }).__bootLog ??= []).push(`${(performance.now() / 1000).toFixed(2)} ${label}`);
-  const fill = document.getElementById('barra-fill');
-  if (fill) fill.style.transform = `scaleX(${Math.max(0.02, Math.min(1, fraction))})`;
-  const l = document.getElementById('load-label');
-  if (l) l.textContent = label;
+  loadingProgress(fraction, label);
 }
 
-export function hideLoading() {
-  const el = document.getElementById('loading');
-  if (!el) return;
-  el.classList.add('done');
-  setTimeout(() => el.remove(), 900);
-}
+/** Town ready: show "Pronto · carrega em Enter" and resolve when the player goes in. */
+export function hideLoading(): Promise<void> { return loadingReady(); }

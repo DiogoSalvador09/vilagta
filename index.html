@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>VILA</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f4f2ec'/%3E%3Crect y='46' width='64' height='18' fill='%23d8a23e'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --cal: #f4f2ec;      /* whitewash */
@@ -18,19 +20,35 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: var(--rio); font-family: var(--font); color: var(--cal); }
     #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 
-    /* ---------- loading: a whitewashed wall whose barra paints itself in ---------- */
-    #loading { position: fixed; inset: 0; z-index: 50; background: var(--cal); color: var(--rio); transition: opacity .8s ease; }
-    #loading::before { content: ''; position: absolute; inset: 0; opacity: .5;
-      background-image: radial-gradient(rgba(0,0,0,.05) 1px, transparent 1.4px); background-size: 3px 3px; }
+    /* ---------- loading screen (Diogo's design: art slideshow, logo, tips, real progress) ---------- */
+    #loading { position: fixed; inset: 0; z-index: 50; background: #000; color: #fff; font-family: 'Barlow Condensed', var(--font); transition: opacity .8s ease; overflow: hidden; }
     #loading.done { opacity: 0; pointer-events: none; }
-    .load-title { position: absolute; left: 8vw; bottom: calc(22vh + 48px); }
-    .load-title h1 { margin: 0; font-weight: 700; font-stretch: condensed; font-size: clamp(72px, 14vw, 200px); line-height: .82; letter-spacing: -.02em; color: var(--rio); }
-    .load-title p { margin: 18px 0 0 4px; font-size: 15px; letter-spacing: .32em; text-transform: uppercase; color: var(--azulejo); }
-    #barra { position: absolute; left: 0; right: 0; bottom: 0; height: 22vh; background: rgba(216,162,62,.18); }
-    #barra-fill { position: absolute; inset: 0; background: var(--barra); transform-origin: left; transform: scaleX(.02); transition: transform .35s ease; }
-    #barra::after { content: ''; position: absolute; left: 0; right: 0; top: -3px; height: 3px; background: rgba(19,38,43,.18); }
-    #load-label { position: absolute; left: 8vw; bottom: calc(22vh + 14px); font-size: 13px; letter-spacing: .08em; color: rgba(19,38,43,.62); }
-    #credit { position: absolute; right: 2vw; bottom: 1.4vh; z-index: 2; font-size: 11px; color: rgba(19,38,43,.7); max-width: 60vw; text-align: right; }
+    #ld-stage { position: absolute; inset: 0; overflow: hidden; }
+    .ld-slide { position: absolute; inset: 0; overflow: hidden; background: #000; animation: ld-push .7s cubic-bezier(.2,.8,.2,1) both; }
+    .ld-art { position: absolute; inset: 0; background-size: cover; background-position: center 30%; background-repeat: no-repeat; transform-origin: center 40%; animation: ld-zoom 11s linear forwards; }
+    @keyframes ld-zoom { from { transform: scale(1); } to { transform: scale(1.06); } }
+    @keyframes ld-push { from { transform: translateX(100%); } to { transform: none; } }
+    #ld-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(to top, rgba(0,0,0,.8), rgba(0,0,0,0)); pointer-events: none; }
+    #ld-hud { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 40px; padding: 0 3.5vw 4vh 2.5vw; }
+    #ld-logo { width: max(150px, 20vw); height: auto; display: block; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
+    #ld-load { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; max-width: 460px; margin-left: auto; text-align: right; }
+    #ld-tip { font-weight: 500; font-size: clamp(16px, 1.4vw, 19px); color: #f1efe9; text-shadow: 2px 2px 0 #000; min-height: 2.8em; display: flex; align-items: flex-end; }
+    #ld-tip kbd { font: 700 .85em 'Barlow Condensed', sans-serif; border: 1.5px solid #fff; border-radius: 4px; padding: 0 6px; margin: 0 2px; }
+    #ld-row { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 17px; letter-spacing: .02em; white-space: nowrap; text-shadow: 2px 2px 0 #000; }
+    #ld-bar { width: clamp(120px, 14vw, 220px); height: 4px; background: rgba(255,255,255,.25); }
+    #ld-fill { display: block; height: 100%; width: 0; background: #e0409f; }
+    #ld-pct { font-variant-numeric: tabular-nums; width: 3.2em; text-align: right; }
+    #ld-spin { width: 18px; height: 18px; flex: none; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: ld-sp .9s linear infinite; }
+    #ld-spin.off { animation: none; border-color: #fff; }
+    @keyframes ld-sp { to { transform: rotate(360deg); } }
+    #ld-gate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: rgba(0,0,0,.72); backdrop-filter: blur(6px); cursor: pointer; border: 0; color: #fff; font: inherit; width: 100%; }
+    #ld-gate img { width: min(520px, 70vw); height: auto; }
+    #ld-gate span { font-weight: 600; font-size: 20px; }
+    #ld-gate[hidden], #ld-mute[hidden] { display: none; }
+    #ld-mute { position: absolute; top: 16px; right: max(4vw, 20px); background: rgba(0,0,0,.45); color: #fff; border: 1.5px solid rgba(255,255,255,.6); border-radius: 6px; font: 600 15px 'Barlow Condensed', sans-serif; padding: 8px 12px; min-height: 40px; cursor: pointer; }
+    #ld-mute:hover { background: rgba(0,0,0,.7); }
+    #credit { position: absolute; left: 2.5vw; top: 14px; z-index: 2; font-size: 11px; color: rgba(255,255,255,.55); max-width: 60vw; text-shadow: 1px 1px 0 #000; }
+    @media (max-width: 600px) { #ld-load { align-items: flex-start; text-align: left; margin-left: 0; } #ld-hud { flex-direction: column; align-items: flex-start; } }
 
     /* ---------- HUD ---------- */
     .hud { position: fixed; pointer-events: none; z-index: 10; text-shadow: 0 1px 2px rgba(14,18,20,.7), 0 0 12px rgba(14,18,20,.35); }
@@ -83,10 +101,19 @@
   <canvas id="game" tabindex="0"></canvas>
 
   <div id="loading">
-    <div class="load-title"><h1>VILA</h1><p>Vila Real de Santo António</p></div>
-    <div id="load-label">A abrir a vila…</div>
-    <div id="barra"><div id="barra-fill"></div></div>
+    <div id="ld-stage" aria-hidden="true"></div>
+    <div id="ld-shade"></div>
     <div id="credit">Mapa © contribuidores do OpenStreetMap (ODbL) · Carros: Kenney (CC0) · Rádio ao vivo das próprias estações</div>
+    <div id="ld-hud">
+      <img id="ld-logo" alt="VILA">
+      <div id="ld-load">
+        <div id="ld-tip"></div>
+        <div id="ld-row"><span id="ld-status">A carregar a vila</span><div id="ld-bar"><i id="ld-fill"></i></div><span id="ld-pct">0%</span><div id="ld-spin"></div></div>
+      </div>
+    </div>
+    <button id="ld-mute" type="button" hidden>Som: ligado</button>
+    <button id="ld-gate" type="button"><img id="ld-gate-logo" alt="VILA"><span>Clica para entrar · com som</span></button>
+    <audio id="ld-song" preload="none" loop></audio>
   </div>
 
   <div id="minimap-wrap" class="hud"><canvas id="minimap"></canvas></div>

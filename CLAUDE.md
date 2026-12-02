@@ -44,6 +44,8 @@ this data. Improve the *look* of everything; keep the *where* and *how big* from
 
 - **Never commit secrets**: `~/.dgt`, `~/.mapillary`, tokens, `.env`.
 - `data/` is gitignored (raw downloads ~1.5 GB); baked results in `public/world/` ARE committed.
+- Exception (Diogo's decision, 2 Dec 2026): the loading screen's "GTA Vila" logo and its three artworks
+  (public/assets/loading/) are his own and stay. Don't remove or rename them.
 - Only CC0 / CC-BY / open assets, credited in README. No GTA names/art and no assets from other games
   (including gtalisbon / Sete Colinas).
 - Test headless only (`tools/shot.mjs`, `tools/playtest.mjs`); while someone plays, use

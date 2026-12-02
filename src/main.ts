@@ -287,7 +287,7 @@ async function boot() {
     }
   }
   setLoading(1, 'Pronto');
-  hideLoading();
+  const entered = hideLoading();
   void (async () => {
     for (const g of deferred) {
       // Detach while compiling so the frame loop never draws (and stalls on) an uncompiled group.
@@ -299,6 +299,7 @@ async function boot() {
       await new Promise((r) => setTimeout(r, 50));
     }
   })();
+  await entered;                     // the loading screen waits for Enter / a click
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
