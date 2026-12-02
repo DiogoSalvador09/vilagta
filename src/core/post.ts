@@ -38,6 +38,8 @@ export class Post {
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
   private gtao: GTAOPass;
+  /** Objects skipped by the AO pass's extra scene render (skinned crowds are expensive there). */
+  readonly skipInAO: THREE.Object3D[] = [];
   private frames = 0;
   private blackFrames = 0;
   private _direct = false;
@@ -48,8 +50,16 @@ export class Post {
     this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     this.gtao = new GTAOPass(scene, camera, size.x, size.y);
-    this.gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2.0, scale: 1.0 });
+    this.gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2.0, scale: 1.0, samples: 8 });
+    this.gtao.updatePdMaterial({ samples: 8, rings: 2, radius: 6 });
     this.gtao.blendIntensity = 0.85;
+    const gtaoRender = this.gtao.render.bind(this.gtao);
+    this.gtao.render = (...args: Parameters<GTAOPass['render']>) => {
+      const was = this.skipInAO.map((o) => o.visible);
+      this.skipInAO.forEach((o) => (o.visible = false));
+      gtaoRender(...args);
+      this.skipInAO.forEach((o, i) => (o.visible = was[i]));
+    };
     this.composer.addPass(this.gtao);
     this.composer.addPass(new ShaderPass(GradeShader));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);

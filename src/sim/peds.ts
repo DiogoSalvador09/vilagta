@@ -16,6 +16,7 @@ interface Ped {
   /** > 0 while knocked down: seconds left before the ped is recycled. */
   down: number;
   vel: THREE.Vector3;
+  shadow?: boolean;
   road: Road; seg: number; dir: 1 | -1; side: 1 | -1; t: number; speed: number;
   pos: THREE.Vector3; heading: number;
 }
@@ -104,7 +105,9 @@ export class Peds {
     this.onHit?.();
   }
 
+  private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
+    this.frame++;
     for (const p of this.list) {
       if (p.down > 0) {
         // Flying / lying on the road.
@@ -139,7 +142,12 @@ export class Peds {
       if (p.t > 1) { if (p.seg < segCount - 1) { p.seg++; p.t -= 1; } else { p.dir = -1; p.t = 1; } }
       else if (p.t < 0) { if (p.seg > 0) { p.seg--; p.t += 1; } else { p.dir = 1; p.t = 0; } }
       this.place(p);
-      if (p.mixer && dist < 120) p.mixer.update(dt * (flee ? 1 : p.speed / 1.3));
+      // Cost control: animate near people every frame, mid-range every 3rd frame, none far away;
+      // only the closest cast shadows; far ones hidden.
+      const near = dist < 45;
+      if (p.mixer && (near || (dist < 110 && (this.frame + p.seg) % 3 === 0))) p.mixer.update(dt * (near ? 1 : 3) * (flee ? 1 : p.speed / 1.3));
+      p.mesh.visible = dist < 140;
+      if (near !== p.shadow) { p.shadow = near; p.mesh.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = near; }); }
     }
   }
 }

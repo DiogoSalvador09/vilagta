@@ -131,6 +131,7 @@ async function boot() {
   scene.add(traffic.group);
   const peds = new Peds(world, terrain, 60);
   scene.add(peds.group);
+  post.skipInAO.push(peds.group, traffic.group);
   const game = new GameLoop(phys, terrain, policeG.scene);
   scene.add(game.group);
   const rain = new Rain();
@@ -163,6 +164,20 @@ async function boot() {
   cam.update(car.root, 0, 1, false);
   await renderer.compileAsync(scene, camera);
   post.render(0);
+  // Warm-up: keep the loading wall up and render frames (sun moving, so shadow/post variants all
+  // compile) until three frames in a row are fast; otherwise the game froze for seconds after load.
+  setLoading(0.98, 'A aquecer o motor gráfico');
+  {
+    let fast = 0;
+    const t0w = performance.now();
+    while (fast < 3 && performance.now() - t0w < 25000) {
+      const a = performance.now();
+      cam.update(car.root, 0, 0.016, false);
+      post.render(0.016);
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      fast = performance.now() - a < 80 ? fast + 1 : 0;
+    }
+  }
   setLoading(1, 'Pronto');
   hideLoading();
   canvas.focus();
