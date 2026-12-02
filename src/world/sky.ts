@@ -35,6 +35,8 @@ interface Loaded { hdr: THREE.DataTexture; env: THREE.WebGLRenderTarget; jpg: TH
 
 export class SkySystem {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
+  /** Bounce fill: sunlit pavement and whitewash throw warm light back into the shade. */
+  readonly bounce = new THREE.HemisphereLight(0xbfd6ff, 0xe8d2b0, 0.9);
   readonly lightDir = new THREE.Vector3(0.4, 0.8, 0.3).normalize();
   index = 2;
   private pmrem: THREE.PMREMGenerator;
@@ -45,7 +47,7 @@ export class SkySystem {
   onChange?: (p: SkyPreset) => void;
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
-    scene.add(this.sun, this.sun.target);
+    scene.add(this.sun, this.sun.target, this.bounce);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera;
     sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 1; sc.far = 700;
@@ -137,6 +139,7 @@ export class SkySystem {
     this.sun.color.set(p.sunTint);
     this.sun.intensity = p.sun;
     this.sun.castShadow = p.sun > 0.15;
+    this.bounce.intensity = (1 - p.night) * 0.9 * Math.min(1, p.sun / 3) + 0.04;
 
     this.scene.environment = L.env.texture;
     this.scene.environmentIntensity = p.env;
