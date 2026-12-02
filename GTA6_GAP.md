@@ -23,7 +23,7 @@ web scale". Status as of 2 Dec 2026, verified headless on the live build.
 
 ## Biggest gaps, in order of visual impact
 1. ~~Reflections~~ (done: situational SSR on water and wet roads).
-2. **Night neon / glowing shop signs**.
+2. ~~Night neon / glowing shop signs~~ (done: every real shop sign lights up after dark, 4 sign colours).
 3. Crowd behaviours and count.
 4. Glass breaking / detached parts on crashes.
 5. Traffic lights and lane changes.

@@ -715,6 +715,14 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       vec3 doorCol = mix(vec3(0.3, 0.2, 0.13), mix(vec3(0.16, 0.27, 0.4), vec3(0.2, 0.32, 0.22), step(0.5, fract(seed * 23.0))), step(0.55, fract(seed * 17.3)));
       col = mix(col, doorCol * (0.82 + 0.18 * step(0.5, fract(fu * 3.0))), clamp(door, 0.0, 1.0));
       col = mix(col, vec3(0.12, 0.13, 0.14), clamp(sign, 0.0, 1.0) * 0.9);
+      // Shop signs light up after dark: lettering-like bands in one of a few sign colours.
+      if (sign > 0.01) {
+        float hue = fract(seed * 7.31 + colI * 0.13);
+        vec3 signCol = hue < 0.25 ? vec3(1.0, 0.25, 0.3) : hue < 0.5 ? vec3(0.2, 0.75, 1.0) : hue < 0.75 ? vec3(1.0, 0.78, 0.35) : vec3(0.45, 1.0, 0.55);
+        float letters = step(0.35, fract(fu * 2.7 + seed * 5.0)) * step(abs(fv - 3.22), 0.15);
+        gEmit += signCol * clamp(sign, 0.0, 1.0) * (0.25 + 2.6 * letters) * uNight;
+        col = mix(col, signCol * 0.5, clamp(sign, 0.0, 1.0) * letters * 0.6);
+      }
       col = mix(col, vec3(0.06, 0.065, 0.07), rail);
       // ---- glass with a room behind it ----
       float g = clamp(win, 0.0, 1.0);
