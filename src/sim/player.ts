@@ -129,7 +129,21 @@ export class Player {
       let hand: THREE.Object3D | null = null;
       this.mesh.traverse((o) => { if (!hand && /hand_r$|RightHand$/i.test(o.name)) hand = o; });
       if (hand) {
-        this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: '#151618', roughness: 0.4, metalness: 0.6 }));
+        // Procedural pistol: slide, frame, angled grip, trigger guard, barrel (metres, +z = muzzle).
+        const gun = new THREE.Group();
+        const steel = new THREE.MeshStandardMaterial({ color: '#1a1c1f', roughness: 0.35, metalness: 0.8 });
+        const poly = new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.7, metalness: 0.1 });
+        const part = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0) => {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; gun.add(b);
+        };
+        part(0.028, 0.03, 0.19, 0, 0.035, 0.02, steel);          // slide
+        part(0.026, 0.022, 0.15, 0, 0.008, 0.0, poly);            // frame
+        part(0.026, 0.1, 0.034, 0, -0.045, -0.045, poly, 0.28);   // grip
+        part(0.006, 0.006, 0.05, 0, -0.02, 0.02, poly);           // trigger guard
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 8), steel);
+        barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.035, 0.12); gun.add(barrel);
+        gun.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
+        this.gun = gun as unknown as THREE.Mesh;
         this.gun.scale.setScalar(1 / Math.max(0.001, (hand as THREE.Object3D).getWorldScale(new THREE.Vector3()).x));
         (hand as THREE.Object3D).add(this.gun);
       }
