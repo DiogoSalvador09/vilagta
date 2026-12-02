@@ -215,8 +215,46 @@ export class Car {
         this.pitch += (targetPitch - this.pitch) * k;
         this.visual.body.rotation.set(this.pitch, 0, this.roll);
       }
+      // Crash damage: a sudden speed change dents the body around the impact point.
+      const dv = vel.clone().sub(this.prevVel);
+      if (dv.length() > 5.5 && dt < 0.2) this.dent(dv.clone().applyQuaternion(this.root.quaternion.clone().invert()), dv.length());
       this.prevVel.copy(vel);
     }
+  }
+
+  /** Push body vertices inward near where the hit came from (local-space impulse direction). */
+  private dent(localDv: THREE.Vector3, strength: number) {
+    if (!this.visual) return;
+    // The hit comes from the side opposite the velocity change.
+    const dir = localDv.clone().setY(0).normalize().negate();
+    const impact = new THREE.Vector3(dir.x * 1.0, 0.75, dir.z * 2.1);
+    const depth = Math.min(0.22, strength * 0.012);
+    const inv = new THREE.Matrix4();
+    this.visual.body.updateMatrixWorld(true);
+    const bodyInv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+    this.visual.body.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+      if (!m.userData.ownGeo) { m.geometry = m.geometry.clone(); m.userData.ownGeo = true; } // geometry is shared between cars
+      const pos = m.geometry.attributes.position as THREE.BufferAttribute;
+      if (!pos || pos.count > 400000) return;
+      // mesh-local <-> car-root-local
+      const toRoot = new THREE.Matrix4().multiplyMatrices(bodyInv, m.matrixWorld);
+      inv.copy(toRoot).invert();
+      const v = new THREE.Vector3();
+      let moved = false;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(toRoot);
+        const d = v.distanceTo(impact);
+        if (d > 0.9) continue;
+        const k = (1 - d / 0.9) ** 2 * depth;
+        v.addScaledVector(dir, -k).y -= k * 0.3;
+        v.applyMatrix4(inv);
+        pos.setXYZ(i, v.x, v.y, v.z);
+        moved = true;
+      }
+      if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
+    });
   }
 
   get position(): THREE.Vector3 { return this.root.position; }
