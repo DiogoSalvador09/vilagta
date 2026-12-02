@@ -1,44 +1,56 @@
 # Instructions for Claude (and humans) working on this repo
 
-Two people build this game in parallel: **Diogo** (this codebase, "VILA") and **his friend**, who has
-his own separate project on the same idea. The plan is to **merge the two projects**. Read README.md
-first.
+Two projects are being merged: **VILA** (this repo, Diogo) and **the friend's project**.
+Live build: https://diogosalvador09.github.io/vilagta/ (auto-deploys on every push to `main`).
+Read README.md and **DATA.md** first.
 
-## If you are the friend's Claude: how to merge
+## The merge strategy (decided by Diogo)
 
-1. **Don't overwrite this repo's `main`.** Push your project to a branch first:
-   `git checkout -b friend/import`, put your project in a subfolder (e.g. `friend/`) or on that
-   branch, and open a pull request. Diogo reviews before anything lands on `main`.
-2. **Compare before merging.** Write `MERGE_NOTES.md`: for each system (map/data, buildings,
-   ground, trees, lighting, sky, vehicles, character, traffic, UI, radio, missions) say which project
-   does it better and why, with screenshots (`tools/shot.mjs`). Keep the better one; don't keep two.
-3. **Keep the real-world data pipeline.** `public/world/*` (OSM + DGT aerial 2023 + LiDAR 2024 +
-   Mapillary) is the base for fidelity. If your project uses another map source, port your features
-   onto this world data rather than the reverse, unless yours is clearly more accurate.
-4. **Stack:** this repo is Vite + TS + three r187 + Rapier + postprocessing. If yours differs (e.g.
-   Babylon, React Three Fiber, another physics engine), port your features into this stack, one
-   system at a time, each in its own commit/PR, and keep `npx tsc --noEmit` and `npm run build` green.
-5. **Ask Diogo** before deleting a system, changing the controls, or changing the map area.
+**Each side brings its strength:**
+
+| Take from the FRIEND's project | Take from VILA (this repo) |
+|---|---|
+| Rendering & graphics: shaders, materials, lighting, post-processing, sky, water, facade/window look, vehicles, character, animation, effects, polish | **The real-world layer**: the data pipeline and everything in `public/world/`, the LiDAR heights and terrain, the aerial-photo roof colours/kinds, the real positions of every building, street, tree, lamp, boat and landmark |
+
+**VILA's real-world layer is non-negotiable.** It is the project's core advantage:
+- every building has its **measured LiDAR height and roof pitch** (heights.json), not a guess;
+- the **terrain is the real 2024 LiDAR survey** (dtm.bin), quays and slopes included;
+- **roof colours and tile/flat kind come from the 30 cm 2023 aerial photo** (roofs.json);
+- **~34k trees sit at their real crowns with real heights**; 243 marina boats where they really are;
+- landmarks at surveyed positions (obelisk, lighthouse from the DGT survey point, ferry, quays, church).
+Never replace these with hand-placed or random content. If the friend's renderer does something by
+eye (e.g. random building heights, a generic terrain, procedural tree scatter), switch its input to
+this data. Improve the *look* of everything; keep the *where* and *how big* from the data.
+
+## How to do it (friend's Claude: follow this)
+
+1. **Don't touch `main` directly.** Create a branch `merge/friend` and import the friend's project
+   into `friend/` (or keep it on its own branch). Everything lands on `main` via pull requests that
+   Diogo reviews. Pushing to `main` redeploys the live game.
+2. **Write `MERGE_NOTES.md` first**: list every system in both projects (map data, terrain,
+   buildings/facades, roofs, ground/calçada, roads, trees, water, sky/lighting, night lights,
+   post-processing, vehicles, character, traffic, pedestrians, UI/HUD/map, radio, missions), say which
+   side is better *visually* and which is better *in data/accuracy*, with side-by-side screenshots of
+   the same place (headless: `node tools/shot.mjs`; places: praça (0,0), riverfront (200,0), marina
+   (200,-200), lighthouse (-57,865)).
+3. **Unify the stack.** If the friend's engine differs (Babylon, R3F, Unity WebGL, other physics),
+   pick ONE with Diogo. Default: keep this stack (Vite + TS + three r187 + Rapier) and port the
+   friend's shaders/materials/models in; if his engine is clearly better, port the *data loaders*
+   (DATA.md formats) to his engine instead. Either way the data files stay as they are.
+4. **Port system by system**, one PR each, in this order: lighting/post/sky → building materials →
+   ground → trees → vehicles/character → effects. For each: feed it VILA's data, screenshot the same
+   viewpoints before/after, keep `npx tsc --noEmit` and `npm run build` green, check fps.
+5. Ask Diogo before deleting a system, changing controls, changing the map area, or the name.
 
 ## Rules for everyone
 
-- **Never commit secrets**: `~/.dgt`, `~/.mapillary`, tokens, `.env`. They stay outside the repo.
-- `data/` is gitignored (raw downloads, screenshots). Baked results go in `public/world/` and ARE committed.
-- Only CC0/CC-BY/open-licence assets, with credit added to README. No GTA names/art and no assets
-  from other games (incl. gtalisbon / Sete Colinas).
-- Test headless (`tools/shot.mjs`, `tools/playtest.mjs`): never open browser windows on the user's
-  screen. While someone plays, they should use `npx vite preview` (no hot reload).
-- UI text in **Portuguese from Portugal** (pt-PT), not Brazilian.
-- Check `npx tsc --noEmit` before committing. Small, focused commits with clear messages.
+- **Never commit secrets**: `~/.dgt`, `~/.mapillary`, tokens, `.env`.
+- `data/` is gitignored (raw downloads ~1.5 GB); baked results in `public/world/` ARE committed.
+- Only CC0 / CC-BY / open assets, credited in README. No GTA names/art and no assets from other games
+  (including gtalisbon / Sete Colinas).
+- Test headless only (`tools/shot.mjs`, `tools/playtest.mjs`); while someone plays, use
+  `npx vite preview` (dev server hot-reloads on every save).
+- UI text in **Portuguese from Portugal** (pt-PT).
+- Asset URLs are written as `/world/...` and `/assets/...`; `src/core/base.ts` rewrites them for
+  GitHub Pages. Keep that pattern (or use `import.meta.env.BASE_URL`).
 - Coordinates: metres, x = east, z = south, origin Praça Marquês de Pombal.
-
-## Where things are
-
-See README.md → "Tech". Systems are separate modules with small interfaces; `src/main.ts` wires them.
-Shared night lighting goes through `src/world/lighting.ts` (`LAMP_GLSL`, `bindNight`, `lampLight()`).
-
-## Open work (good first tasks)
-
-See README.md → "Known issues / next". Biggest wins: re-enable post-processing safely, fix the night
-lamp map, apply `public/world/facades.json` colours in `buildings.ts`, a realistic character, then
-missions / wanted level / GNR police.

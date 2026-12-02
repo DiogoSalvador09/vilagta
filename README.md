@@ -4,6 +4,8 @@ A browser open-world game (walk, drive, radio, day/night) set 1:1 on the real to
 Santo António** (Algarve, Portugal): every street, building, tree and roof comes from open data
 (OpenStreetMap, the 2023 DGT aerial photos and the 2024 DGT LiDAR survey).
 
+**Play it: https://diogosalvador09.github.io/vilagta/** · Merging with a friend's project: read CLAUDE.md and DATA.md.
+
 Inspired by "Sete Colinas" (gtalisbon.vercel.app, a Lisbon browser game). **None of its code or
 assets are used**: everything here is our own code plus CC0 / open data. The game is not called
 "GTA" and must not use GTA names or art (Rockstar trademark).

@@ -1,0 +1,68 @@
+# VILA world data: the real-town layer (formats)
+
+This is what makes VILA *the real Vila Real de Santo António*: not modelled by eye, measured.
+Every file below is baked, committed in `public/world/`, and **independent of the renderer**:
+any engine/graphics code can consume it.
+
+**Coordinates everywhere:** metres, **x = east, z = south** (three.js: north is -z), y = up.
+Origin = centre of Praça Marquês de Pombal, lat **37.19463**, lon **-7.41563**.
+Convert: `x = (lon + 7.41563) * 88708.0`, `z = -(lat - 37.19463) * 110985.0` (~0.1% accurate here).
+"dm" = decimetres (divide by 10).
+
+## Sources and why they matter
+
+| Source | Resolution / date | What it gives | Licence |
+|---|---|---|---|
+| OpenStreetMap | current | every street (class, width, lanes, one-way, names), 3,866 building footprints, land use, shops, POIs | ODbL |
+| DGT OrtoSat aerial photo | 30 cm, 2023 | real roof colour and kind per building, every tree crown position, ground texture, boat positions | CC BY 4.0 |
+| DGT LiDAR | 50 cm, 2024 | **measured** height of every building (eaves + ridge), real terrain, real tree heights | CC BY 4.0 |
+| Mapillary street photos | 2021–2024 | real facade colours per building (if facades.json exists) | CC BY-SA 4.0 |
+
+## Files
+
+### `world.json` (from OSM, `tools/bake.mjs`)
+```
+{ origin:{lat,lon}, play:[minx,minz,maxx,maxz], wide:[...], names:[string],
+  roads:[{ n:nameIndex|-1, c:highwayClass, w:width_m, l:lanes, o:oneway(1|-1|0), d:drivable(0|1),
+           ra:roundabout, br:bridge, s:surface|null, p:[x_dm,z_dm,...] }],
+  buildings:[{ id:osmId, t:type, lv:levels, h:height_m(OSM/guess), mh:minHeight, rs:roofShape,
+               c:colour|null, rc:roofColour|null, n:nameIndex, p:[x_dm,z_dm,...] (ring, CCW) }],
+  areas:[{ k:'water'|'park'|'plaza'|'parking'|'pitch'|'forest'|'marsh'|..., p:[...dm], h:[[holes]] }],
+  pois:[{name,k,x_dm,z_dm}], shops:[{name,k,x_dm,z_dm}], props:[[kind,x_dm,z_dm]] }
+```
+
+### `heights.json` (LiDAR, `tools/bake-lidar.mjs`): **use these instead of OSM heights**
+`{ "<buildingId>": [wallHeight_m, ridgeHeight_m] }` above the building's ground. 3,043 buildings.
+Tile roofs: wall = eave line (18th percentile of the roof surface), ridge = 96th percentile, so
+`ridge - wall` = real roof rise (gives the pitch). Flat roofs: wall = terrace level.
+
+### `dtm.bin` + `dtm.json` (LiDAR bare earth)
+Float32 row-major altitude in metres, `nx × nz` grid every `step` (2 m) over `box`; row 0 = minz,
+col 0 = minx. Praça = 3.70 m. The game uses `y = altitude - 3.7`; river surface ≈ y -3.4.
+
+### `roofs.json` (aerial photo, `tools/bake-ortho.mjs`)
+`{ "<buildingId>": { c:"#rrggbb" real roof colour, k:"tile"|"flat"|"metal", t:tileShare 0..1, u:unevenness 0..1 } }`
+
+### `trees.json` (aerial infrared + LiDAR)
+`{ trees: [[x_dm, z_dm, crownRadius_dm, inPineForest 0|1, height_dm]] }`, ~34k crowns.
+height 0 = LiDAR saw nothing above 1.5 m → probably lawn/bush, not a tree.
+
+### `ortho.jpg`
+The 2023 aerial photo resampled to 1 m/px over the near box (`play` ± 200 m); row 0 = minz.
+
+### `facades.json` (Mapillary, if present)
+`{ "<buildingId>": { c:"#rrggbb" wall colour, n:samples, conf:0..1, walls?:{edgeIdx:"#hex"}, trim?:"#hex" } }`
+
+### Positions baked in code
+- Marina pontoons + **243 boats** (position, heading, size, colour, from the photo): `src/world/landmarks/marinaData.ts`
+- Obelisk (6.3, 4.15), lighthouse (-57.1, 864.8) (DGT survey point), ferry terminal, quays: `src/world/landmarks/*`
+- ~3,500 street lamps placed along real streets/facades: `src/world/lamps/place.ts`
+
+## Rebuild everything from scratch
+```
+node tools/fetch-osm.mjs && node tools/bake.mjs
+node tools/fetch-ortho.mjs && node --max-old-space-size=6000 tools/bake-ortho.mjs
+node tools/fetch-lidar.mjs && node --max-old-space-size=8000 tools/bake-lidar.mjs   # needs ~/.dgt
+```
+To extend the map (e.g. Monte Gordo), widen the bboxes in `fetch-osm.mjs`, `fetch-ortho.mjs`,
+`fetch-lidar.mjs` and re-run: the whole pipeline is automatic.
