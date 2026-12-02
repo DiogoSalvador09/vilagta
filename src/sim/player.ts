@@ -39,8 +39,15 @@ const KINDS: Record<string, string> = {
 /** Capsule centre above the feet (half height 0.55 + radius 0.32). */
 const HALF = 0.87;
 
+/** 1×1 transparent PNG: stands in for the .tga textures the avatar FBX names (it gets the .jpg set below). */
+const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
 async function loadCharacter() {
-  const fbx = new FBXLoader();
+  // The FBX names its original .tga textures; FBXLoader would fetch them (404 on GitHub Pages) only for the
+  // materials to be replaced. Answer them with a blank image; everything else keeps the base-path fix (base.ts).
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((u) => (/\.tga$/i.test(u) ? BLANK_PNG : THREE.DefaultLoadingManager.resolveURL(u)));
+  const fbx = new FBXLoader(manager);
   const names = Object.keys(ANIMS);
   const urls = [BASE + AVATAR.fbx + '.fbx', ...names.map((n) => BASE + 'anim/' + ANIMS[n] + '.fbx')];
   const [model, ...anims] = await Promise.all(urls.map((u) => fbx.loadAsync(u)));
