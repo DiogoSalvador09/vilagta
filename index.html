@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>VILA</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f4f2ec'/%3E%3Crect y='46' width='64' height='18' fill='%23d8a23e'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,300..700&display=swap" rel="stylesheet">
   <style>
@@ -44,15 +45,23 @@
     .ld-ring .a { stroke: #fff; stroke-dasharray: 18 100; }
     #ld-spin.off { animation: none; } #ld-spin.off .a { stroke-dasharray: 100 0; stroke: #e0409f; }
     @keyframes ld-sp { to { transform: rotate(360deg); } }
-    #ld-gate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.55), rgba(0,0,0,.92) 70%); backdrop-filter: blur(10px); cursor: pointer; border: 0; color: #fff; font: inherit; width: 100%; }
+    #ld-gate { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; transition: opacity .9s ease; }
+    #ld-gate.out { opacity: 0; pointer-events: none; }
     #ld-gate img { width: min(460px, 60vw); height: auto; opacity: 0; transform: scale(.97); transition: opacity 1.2s ease, transform 1.6s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 10px 30px rgba(0,0,0,.6)); }
     #ld-gate img.in { opacity: 1; transform: none; }
     #ld-gate .ld-ring { width: 26px; height: 26px; margin-top: 46px; }
     #ld-gate .ld-cta { margin-top: 18px; font-weight: 500; font-size: 12px; letter-spacing: .34em; text-transform: uppercase; color: rgba(255,255,255,.72); animation: ld-breathe 2.6s ease-in-out infinite; }
     @keyframes ld-breathe { 50% { opacity: .45; } }
-    #ld-gate[hidden], #ld-mute[hidden] { display: none; }
-    #ld-mute { position: absolute; top: 16px; right: max(3.5vw, 20px); background: rgba(0,0,0,.35); color: rgba(255,255,255,.85); border: 1px solid rgba(255,255,255,.35); border-radius: 3px; font: 600 11px 'Archivo', sans-serif; letter-spacing: .18em; text-transform: uppercase; padding: 9px 14px; cursor: pointer; }
-    #ld-mute:hover { background: rgba(0,0,0,.7); }
+    #ld-gate[hidden] { display: none; }
+    #ld-vol { position: absolute; top: 18px; right: max(3.5vw, 20px); z-index: 2; display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 8px; background: rgba(0,0,0,.38); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; backdrop-filter: blur(6px); }
+    #ld-mute { width: 26px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+    #ld-mute svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #ld-mute .spk { fill: #fff; } #ld-mute .x { display: none; }
+    #ld-vol.muted .w1, #ld-vol.muted .w2 { display: none; } #ld-vol.muted .x { display: inline; }
+    #ld-vol.low .w2 { display: none; }
+    #ld-volume { -webkit-appearance: none; appearance: none; width: 96px; height: 2px; background: linear-gradient(to right, #fff var(--v, 50%), rgba(255,255,255,.25) var(--v, 50%)); outline: none; cursor: pointer; }
+    #ld-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,.25); }
+    #ld-volume::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
     #credit { position: absolute; left: 2.5vw; top: 14px; z-index: 2; font-size: 11px; color: rgba(255,255,255,.55); max-width: 60vw; text-shadow: 1px 1px 0 #000; }
     @media (max-width: 600px) { #ld-load { align-items: flex-start; text-align: left; margin-left: 0; } #ld-hud { flex-direction: column; align-items: flex-start; } }
 
@@ -117,8 +126,8 @@
         <div id="ld-row"><span id="ld-status">A carregar a vila</span><div id="ld-bar"><i id="ld-fill"></i></div><span id="ld-pct">0%</span><svg class="ld-ring" viewBox="0 0 24 24" id="ld-spin"><circle class="t" cx="12" cy="12" r="10"/><circle class="a" cx="12" cy="12" r="10" pathLength="100"/></svg></div>
       </div>
     </div>
-    <button id="ld-mute" type="button" hidden>Som: ligado</button>
-    <button id="ld-gate" type="button"><img id="ld-gate-logo" alt="VILA"><svg class="ld-ring" viewBox="0 0 24 24"><circle class="t" cx="12" cy="12" r="10"/><circle class="a" cx="12" cy="12" r="10" pathLength="100"/></svg><span class="ld-cta">Carrega em qualquer tecla</span></button>
+    <div id="ld-vol"><button id="ld-mute" type="button" aria-label="Som"><svg viewBox="0 0 24 24"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="w1" d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path class="w2" d="M18.5 7a7 7 0 0 1 0 10"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button><input id="ld-volume" type="range" min="0" max="100" step="1" aria-label="Volume"></div>
+    <div id="ld-gate"><img id="ld-gate-logo" alt="VILA"><svg class="ld-ring" viewBox="0 0 24 24"><circle class="t" cx="12" cy="12" r="10"/><circle class="a" cx="12" cy="12" r="10" pathLength="100"/></svg></div>
     <audio id="ld-song" preload="none" loop></audio>
   </div>
 

@@ -1,7 +1,8 @@
 // Loading screen (Diogo's design, projects/vila-loading): one artwork at a time, full screen, slowly zooming,
 // the next one pushing in on a bass hit of the theme; logo bottom left, a tip + the REAL loading progress
-// bottom right. A click-to-enter gate unlocks sound (browsers block audio until a gesture), which also lets
-// the car radio start straight away. When the town is ready: "Pronto · carrega em Enter".
+// bottom right, volume top right. Opens on a short logo card (~1.8 s, and until the first artwork is in),
+// then the slideshow. The theme starts at once where the browser allows autoplay, otherwise on the first
+// click / key (browsers block sound until a gesture). When the town is ready: "Pronto · carrega em Enter".
 const A = (f: string) => import.meta.env.BASE_URL + 'assets/loading/' + f;
 
 const SLIDES = ['art1.jpg', 'art2.jpg', 'art3.jpg'];
@@ -19,7 +20,8 @@ const TIPS = [
 
 const $ = (id: string) => document.getElementById(id)!;
 const root = $('loading'), stage = $('ld-stage'), tip = $('ld-tip'), fill = $('ld-fill'), pct = $('ld-pct');
-const status = $('ld-status'), spin = document.getElementById('ld-spin')!, gate = $('ld-gate') as HTMLButtonElement, mute = $('ld-mute') as HTMLButtonElement;
+const status = $('ld-status'), spin = document.getElementById('ld-spin')!, gate = $('ld-gate'), mute = $('ld-mute') as HTMLButtonElement;
+const vol = $('ld-vol'), slider = $('ld-volume') as HTMLInputElement;
 const song = $('ld-song') as HTMLAudioElement;
 (document.getElementById('ld-logo') as HTMLImageElement).src = A('logo.png');
 const gl = document.getElementById('ld-gate-logo') as HTMLImageElement;
@@ -28,7 +30,8 @@ gl.src = A('logo.png');
 song.src = A('midnight-jersey.mp3');
 const auto = navigator.webdriver;                 // headless tests: no gate, no waiting for Enter
 
-let si = 0, ti = 0, last = 0, shown = 0, target = 0, ready = false, gateOpen = !auto, done = false;
+let si = 0, ti = 0, last = performance.now(), shown = 0, target = 0, ready = false, done = false, started = false;
+let level = Math.min(1, Math.max(0, Number(localStorage.getItem('vila.loadVol') ?? 0.5))), muted = localStorage.getItem('vila.loadMute') === '1';
 let an: AnalyserNode | null = null, buf: Uint8Array<ArrayBuffer> | null = null, avg = 0, gain: GainNode | null = null;
 
 function show() {
@@ -47,11 +50,11 @@ function listen() {
     const ctx = new AudioContext();
     const src = ctx.createMediaElementSource(song);
     an = ctx.createAnalyser(); an.fftSize = 1024;
-    gain = ctx.createGain(); gain.gain.value = 0.25;
+    gain = ctx.createGain(); gain.gain.value = out();
     src.connect(an); an.connect(gain); gain.connect(ctx.destination);
     buf = new Uint8Array(an.frequencyBinCount);
     if (ctx.state === 'suspended') void ctx.resume();
-  } catch { an = null; song.volume = 0.25; }
+  } catch { an = null; song.volume = out(); }
 }
 
 // next picture on the first bass hit after 7 s, never later than 10 s; the bar eases toward the real progress
@@ -70,12 +73,33 @@ function tick(now: number) {
   requestAnimationFrame(tick);
 }
 
-function openGate() {
-  if (!gateOpen) return;
-  gateOpen = false; gate.hidden = true; mute.hidden = false;
-  song.preload = 'auto';
-  listen(); song.play().catch(() => {});
-  si = 0; show();
+/** Song volume: slider 0..1 on a gentle curve, x0.5 so it sits under the game; 0 when muted. */
+function out() { return muted ? 0 : 0.5 * level * level; }
+function applyVol() {
+  if (gain) gain.gain.value = out(); else song.volume = out();
+  slider.value = String(Math.round(level * 100));
+  slider.style.setProperty('--v', Math.round(level * 100) + '%');
+  vol.classList.toggle('muted', muted || level === 0);
+  vol.classList.toggle('low', level < 0.45);
+  localStorage.setItem('vila.loadVol', String(level)); localStorage.setItem('vila.loadMute', muted ? '1' : '0');
+}
+function startMusic() {
+  if (started || done) return;
+  if (!an) listen();
+  song.play().then(() => { started = true; }).catch(() => {});   // blocked until a gesture: retried on one
+}
+['pointerdown', 'keydown'].forEach((t) => addEventListener(t, startMusic, { capture: true }));
+
+// Intro card: the logo + ring for ~1.8 s and until the first artwork has loaded, then the slideshow.
+function intro() {
+  const first = new Image(); first.src = A(SLIDES[0]);
+  const shown0 = performance.now();
+  const go = () => {
+    const wait = Math.max(0, 1800 - (performance.now() - shown0));
+    setTimeout(() => { gate.classList.add('out'); si = 0; show(); setTimeout(() => (gate.hidden = true), 900); }, wait);
+  };
+  first.decode().then(go, go);
+  setTimeout(go, 6000);   // never longer than 6 s, even on a slow connection
 }
 
 let enterResolve: (() => void) | null = null;
@@ -95,18 +119,18 @@ function enter() {
   enterResolve?.();
 }
 
-gate.addEventListener('click', () => (ready ? (openGate(), enter()) : openGate()));
-root.addEventListener('click', (e) => { if (e.target !== mute && ready) enter(); });
-mute.addEventListener('click', (e) => { e.stopPropagation(); song.muted = !song.muted; mute.textContent = 'Som: ' + (song.muted ? 'desligado' : 'ligado'); });
+root.addEventListener('click', (e) => { if (!vol.contains(e.target as Node) && ready) enter(); });
+mute.addEventListener('click', (e) => { e.stopPropagation(); if (level === 0) level = 0.5; else muted = !muted; applyVol(); });
+slider.addEventListener('input', () => { level = Number(slider.value) / 100; muted = false; applyVol(); });
+vol.addEventListener('pointerdown', (e) => e.stopPropagation());
 addEventListener('keydown', (ev) => {
   if (done) return;
-  if (gateOpen && ev.key !== 'm' && ev.key !== 'M') { ev.preventDefault(); openGate(); return; }   // any key starts
   if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (ready) enter(); }
-  if (ev.key === 'm' || ev.key === 'M') mute.click();
+  if (ev.key === 'm' || ev.key === 'M') { muted = !muted; applyVol(); }
 });
 
-if (auto) { gate.hidden = true; }
-show();
+applyVol();
+if (auto) { gate.hidden = true; show(); } else { intro(); startMusic(); }
 requestAnimationFrame(tick);
 
 /** Real progress: 0..1 and the current step's label. */
