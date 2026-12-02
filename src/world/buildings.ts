@@ -659,7 +659,11 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       vec3 frameCol = pomb ? stone : industrial ? vec3(0.5) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
       col = mix(col, frameCol, frameMask);
       // reveal: a little shade inside the opening's top and sides
-      float reveal = win * (1.0 - smoothstep(0.0, 0.16, wtop - fv)) * 0.5;
+      // Recess: thick walls put the opening's top and one side in shadow (blinds included).
+      float opening = clamp(win + blind, 0.0, 1.0);
+      float topSh = 1.0 - smoothstep(0.0, 0.32, wtop - fv);
+      float sideSh = 1.0 - smoothstep(0.0, 0.16, fu - (cxw - hw));
+      float reveal = opening * max(topSh * 0.6, sideSh * 0.45);
       vec3 blindCol = mix(vec3(0.8, 0.76, 0.68), vec3(0.56, 0.46, 0.36), step(0.6, fract(seed * 5.7)));
       col = mix(col, blindCol * (0.86 + 0.14 * step(0.5, fract(fv * 22.0))), clamp(blind, 0.0, 1.0));
       vec3 doorCol = mix(vec3(0.3, 0.2, 0.13), mix(vec3(0.16, 0.27, 0.4), vec3(0.2, 0.32, 0.22), step(0.5, fract(seed * 23.0))), step(0.55, fract(seed * 17.3)));
