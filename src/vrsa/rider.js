@@ -187,7 +187,7 @@ export class Rider {
     const RS = (R.spr ||= { h: { x: 0, v: 0 }, c: { x: 0, v: 0 }, hd: { x: 0, v: 0 } });
     // MotoGP hang-off: keep the turn held at speed and the rider commits more and more (hips off the seat,
     // chest + head down to the inside, knee out). Builds over ~0.6 s, releases quickly.
-    const holding = Math.abs(input.st || 0) > 0.7 && av > 14 && Math.abs(b.roll || 0) > 0.5;   // hang-off: 50+ km/h and ~30 deg of lean
+    const holding = Math.abs(input.st || 0) > 0.8 && av > 16 && Math.abs(b.roll || 0) > 0.52;   // hang-off: 50+ km/h and ~30 deg of lean
     R.hold = (R.hold || 0) + ((holding ? 1 : 0) - (R.hold || 0)) * (1 - Math.exp(-(holding ? 2.2 : 5) * dt));
     b.hangOff = R.hold;
     // 'hug the bike': at high speed and in wheelies the rider drops onto the tank (hips forward, chest down, head up)
@@ -197,7 +197,7 @@ export class Rider {
     // town speeds: the rider keeps his torso upright while the bike leans under him (counter-lean);
     // at speed he leans with it and, held long enough, hangs off.
     const counter = (b.roll || 0) * 0.55 * (1 - turnAmt) * THREE.MathUtils.smoothstep(av, 0.5, 2);
-    const hangT = (-(b.roll || 0) * (0.34 + 0.4 * R.hold) - R.lead * 0.14) * turnAmt + counter;
+    const hangT = (-(b.roll || 0) * (0.14 + 0.3 * R.hold) - R.lead * 0.14) * turnAmt + counter;
     R.hang = spring(RS.h, hangT, dt, 14, 0.76);
     R.chest = spring(RS.c, R.hang, dt, 10.5, 0.72);
     R.headF = spring(RS.hd, R.chest, dt, 9, 0.8);
@@ -253,7 +253,7 @@ export class Rider {
     // and at a standstill the left foot goes down and the bike rests on it
     b.standLean = -lSide * 0.11 * R.foot * (1 - R.rev);   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
     const inside = Math.sign(b.roll || 0) ? -Math.sign(b.roll) : 1;                               // +side = the bike's +x side
-    const kneeOut = 1.2 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.42, 0.78) * THREE.MathUtils.smoothstep(av, 10, 18) + (R.hold || 0) * 0.5;   // knee out: real lean AND real speed
+    const kneeOut = 0.7 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.3;   // knee out: real lean AND real speed
     const legHint = (s) => fw.clone().add(up).add(out(s * (0.3 + (Math.sign(s) === inside ? kneeOut * 1.4 : 0))));
     const pegL = K.W(lSide > 0 ? b.pegL : b.pegR), pegR = K.W(lSide > 0 ? b.pegR : b.pegL);
     pegL.addScaledVector(up, R.shiftFoot * 0.07).addScaledVector(fw, R.shiftFoot * 0.04);

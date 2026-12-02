@@ -195,7 +195,12 @@ export class Bike {
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
     const crashed = this.crash > 0;
     if (crashed) { this.crash -= dt; vF *= Math.exp(-2.5 * dt); vS *= Math.exp(-3 * dt); }
-    else vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean);
+    else {
+      const v0 = vF;
+      vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean);
+      // measured forward acceleration (smoothed ~0.1 s): the only thing that can hold a front wheel up
+      this.aLong = (this.aLong || 0) + ((vF - v0) / Math.max(dt, 1e-3) - (this.aLong || 0)) * Math.min(1, dt * 10);
+    }
     // steering input: quick in, quicker back to centre
     const want = crashed ? 0 : st;
     // PROGRESSIVE input: holding A/D builds lean gradually (tap = slight lean, hold ~1.3 s = full lean);
@@ -218,14 +223,17 @@ export class Bike {
     //    it takes ~0.4-0.6 s to lay it in, carries momentum, and swings a touch past upright when released.
     //    Slower to roll at speed (gyroscopic stiffness), quicker at town speeds.
     // 3) the TURN follows the lean (a = g * tan(lean)): the bike only turns once it is leaned over.
-    // Turning is set by the tightest circle available, and the lean follows from physics: lean = atan(v^2 / (g R)).
-    //  - Slow: the bars go to full lock (R ~2.7 m, a walking-pace U-turn), so the bike turns SHARPLY but barely
-    //    leans, because v is small (~4 deg at 5 km/h, ~11 at 10 km/h on full lock).
-    //  - Faster: the lean the rider dares to use caps the turn. That cap grows with speed (~12 deg at 10 km/h,
-    //    ~19 at 20, ~32 at 40, ~44 at 70, ~48 at 100+; a held hang-off adds a few degrees), so the circle widens.
-    const R_LOCK = 2.7;
-    const MAXB = (8 + 42 * (1 - Math.exp(-Math.pow(kmh / 45, 1.5))) + 4 * (this.hangOff || 0)) / 57.3;
-    const wLock = Math.min(av / R_LOCK, g * Math.tan(MAXB) / Math.max(av, 0.5));   // tightest yaw rate now
+    // Street-riding numbers (naturalistic rider studies): average ~18 deg, most riders 24-30 deg on twisty roads,
+    // experienced riders top out ~34-40 deg; knee-down 45+ is track only. Below ~15 km/h riders steer with the
+    // BARS near full lock and counterweight (body upright/outside), the bike turning straight off the bars.
+    //  - bar circle: R ~2.9 m at walking pace, opening up a little with speed (nobody rides at full lock at 20).
+    //  - lean cap by speed: ~6 deg crawling, ~10 at 10 km/h, ~16 at 20, ~25 at 40, ~32 at 65, ~35 at 100+
+    //    (+3 hanging off). The tighter of the two limits sets the turn; lean = atan(v^2 / gR) follows from it.
+    const R_BAR = 2.9 + 0.06 * av * av;
+    // Slow U-turns: the BIKE may lean up to ~16 deg on full bars while the rider counterweights upright (rider.js
+    // counter-lean), so the tight circle is reachable at 10-18 km/h; above ~25 km/h the street cap rules alone.
+    const MAXB = Math.max(6 + 30 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4))), 16 * (1 - THREE.MathUtils.smoothstep(kmh, 16, 26))) / 57.3 + 3 * (this.hangOff || 0) / 57.3;
+    const wLock = Math.min(av / R_BAR, g * Math.tan(MAXB) / Math.max(av, 0.5));  // tightest yaw rate now
     const leanLock = Math.atan(av * wLock / g);                                  // the lean that turn needs
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
@@ -239,7 +247,7 @@ export class Bike {
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
       const wKin = this.steer * steerMul * wLock * dir;                          // walking pace: steer off the bars
       const wBal = THREE.MathUtils.clamp(g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
-      let w = THREE.MathUtils.lerp(wKin, wBal, THREE.MathUtils.smoothstep(av, 1.5, 3.5));
+      let w = THREE.MathUtils.lerp(wKin, wBal, THREE.MathUtils.smoothstep(av, 3.0, 5.5));   // bars below ~11 km/h, lean above ~20
       if (hand && av > 5) w *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
       this.w = w; this.wA = w;
     }
@@ -275,18 +283,30 @@ export class Bike {
       // (~49 deg) and beyond that it flips you. Throttle lifts it (strongly in 1st/2nd), lifting off lets it
       // drop, the rear brake (S) brings it down fast. Stoppie: hard front braking at speed tips the rear up
       // around the front axle, with its own balance point (~45 deg).
-      let drive = 0;
-      const PH_R = 0.71, PH_F = 0.79;
-      if (back && thr && vF > 2) drive = [7.7, 7.6, 7.1, 6.8, 6.5, 6.35][(this.gear || 1) - 1] * THREE.MathUtils.smoothstep(vF, 2, 7) * (this.shiftT > 0 ? 0.9 : 1) * (1 - 0.3 * THREE.MathUtils.smoothstep(vF, 25, 45));
-      else if (back && vF > 2) drive = 1.5;
-      if (this.pitch > 0 && brk && !frontLean) drive -= 9;                         // rear brake: front comes down
-      if (frontLean && brk && vF > 4) drive = -8.4 * Math.min(1, vF / 12);
-      const up = this.pitch > 0 || (this.pitch === 0 && drive > 0);
-      const grav = up ? 8.0 * Math.cos(this.pitch + PH_R) / Math.cos(PH_R) * 0.75 : 8.0 * Math.cos(-this.pitch + PH_F) / Math.cos(PH_F) * 0.75;
-      const acc = up ? drive - grav : drive + grav;
-      if (this.pitch === 0 && Math.abs(drive) <= grav) this.pv = 0;
+      // WHEELIE, real physics about the rear contact patch: pitch acceleration = K (a sin(t+phi) - g cos(t+phi)),
+      // with a = the bike's MEASURED forward acceleration and phi = the CoG's angle above the road seen from the
+      // rear tyre (balance point = 90 deg - phi = ~49 deg). Nothing else holds the front up:
+      //  - no acceleration (rev limiter, cruising, a slow high gear, off the throttle) -> the front comes down;
+      //  - the balance point is UNSTABLE: past it you flip, short of it you drop; hold it by feathering W,
+      //    bring it down with the rear brake (S). Shift = weight back + clutch up (x1.35 lift; without it the
+      //    bike's wheelie control keeps the front down). A superbike's ~1 g in 1st/2nd lifts; 3rd+ barely does.
+      // STOPPIE: hard front braking pivots about the front tyre the same way (balance ~45 deg).
+      const PHI = 0.71, PHI_F = 0.79, K = 0.8, g0 = 9.81;
+      let alpha, rearPivot;
+      if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
+        const ang = this.pitch + PHI;
+        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * 1.3 * (1 - 0.45 * THREE.MathUtils.smoothstep(this.pitch, 0.35, 0.9)) : Math.min(0, this.aLong || 0);
+        alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));
+        if (brk && !frontLean && this.pitch > 0) alpha -= 9;                       // rear brake: front comes down
+        if (!thr && this.pitch > 0) alpha -= 3.2;   // throttle shut: engine braking slows the rear wheel, its reaction torque drops the nose
+      } else {
+        const ang = -this.pitch + PHI_F;
+        const d = frontLean && brk && vF > 4 ? 12.6 * Math.min(1, vF / 10) : 0; // braking decel (m/s^2, effective)
+        alpha = -K * (d * Math.sin(ang) - g0 * Math.cos(ang));
+      }
+      if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += acc * dt; this.pv *= Math.exp(-1.6 * dt);
+        this.pv += alpha * dt; this.pv *= Math.exp(-2.4 * dt); this.pv = THREE.MathUtils.clamp(this.pv, -1.6, 1.3);   // ~75 deg/s up at most
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
