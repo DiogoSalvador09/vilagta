@@ -23,7 +23,7 @@ export const nightUniforms = {
   tLampMapNear: { value: black as THREE.Texture },
   uLampBoxNear: { value: new THREE.Vector4(-1e6, -1e6, 1, 1) },
   /** Overall lamp brightness multiplier. */
-  uLampGain: { value: 1 },
+  uLampGain: { value: 0.55 },
 };
 
 /** Declarations + function; inject after `#include <common>` in a fragment shader, then bind the uniforms. */

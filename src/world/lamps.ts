@@ -48,7 +48,11 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
   hook.frustumCulled = false;
   hook.renderOrder = -1e6;
   hook.name = 'lamp-map-painter';
-  hook.onBeforeRender = (renderer) => {
+  let rendererRef: THREE.WebGLRenderer | null = null;
+  // Only capture the renderer here: rendering inside another render corrupts its state (the map came
+  // out empty). The painting itself happens in update(), between frames.
+  hook.onBeforeRender = (renderer) => { rendererRef = renderer; };
+  const paintMaps = (renderer: THREE.WebGLRenderer) => {
     if (nightUniforms.uNight.value < 0.01) return;
     if (!coarseDone) { painter.paint(renderer, coarse, nb); coarseDone = true; }
     if (fineDirty) {
@@ -150,6 +154,7 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
   const col = new THREE.Color();
 
   function update(camera: THREE.Camera, night: number) {
+    if (rendererRef) paintMaps(rendererRef);
     frame++;
     const on = THREE.MathUtils.smoothstep(night, 0.25, 0.6);
     camera.getWorldPosition(camPos);
