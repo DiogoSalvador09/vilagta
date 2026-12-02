@@ -178,6 +178,8 @@ export class Player {
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
   readonly mesh = new THREE.Group();
+  /** Resolves when the character model + animations are in (the loading screen waits for it). */
+  readonly ready: Promise<void>;
   active = false;
   private kcc: RAPIER.KinematicCharacterController;
   private model: THREE.Object3D | null = null;
@@ -238,7 +240,7 @@ export class Player {
     this.kcc.setApplyImpulsesToDynamicBodies(true);
     this.body.setEnabled(false);
     this.mesh.visible = false;
-    loadCharacter().then(({ model, clips, meta, pistol }) => {
+    this.ready = loadCharacter().then(({ model, clips, meta, pistol }) => {
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);

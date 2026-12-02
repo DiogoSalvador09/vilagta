@@ -235,6 +235,11 @@ async function boot() {
   }).catch((e) => console.warn('bikes failed', e));
 
   const bootMark = (l: string) => ((window as unknown as { __bootLog?: string[] }).__bootLog ??= []).push(`${(performance.now() / 1000).toFixed(2)} · ${l}`);
+  // The character must be in before the wall comes down (it loaded in the background and you could start
+  // invisible for a few seconds). Capped so a broken model can never keep the game from starting.
+  setLoading(0.93, 'A vestir a personagem');
+  await Promise.race([player.ready, new Promise((r) => setTimeout(r, 90000))]);
+  bootMark('character ready');
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
@@ -258,7 +263,10 @@ async function boot() {
   const postScene = new THREE.Scene(), tri = new THREE.PlaneGeometry(2, 2);
   for (const m of post.materials()) { const q = new THREE.Mesh(tri, m); q.frustumCulled = false; postScene.add(q); }
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const meshWasVisible = player.mesh.visible;
+  player.mesh.visible = true;                 // compile the character too (hidden meshes are skipped)
   await Promise.all([compileOffscreen(scene, camera), compileOffscreen(postScene, ortho)]);
+  player.mesh.visible = meshWasVisible;
   bootMark('compiled ' + renderer.info.programs!.length + ' programs');
   const nP = renderer.info.programs!.length;
   const tF = performance.now();
