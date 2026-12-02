@@ -17,6 +17,8 @@ export class Police {
   private spawnCd = 0;
   private roads: Road[];
   private t = 0;
+  private blockCd = 0;
+  private blocks: Cop[] = [];
   onChange?: (stars: number) => void;
 
   constructor(world: World, private terrain: Terrain, private phys: Physics, private template: THREE.Object3D) {
@@ -66,6 +68,32 @@ export class Police {
     }
   }
 
+  private lastPos: THREE.Vector3 | null = null;
+  private roadblock(target: THREE.Vector3, dir: THREE.Vector3) {
+    let best: { x: number; z: number; h: number; d: number } | null = null;
+    for (const r of this.roads) for (let i = 0; i < r.pts.length / 2 - 1; i++) {
+      const x = r.pts[i * 2], z = r.pts[i * 2 + 1];
+      const v = new THREE.Vector3(x - target.x, 0, z - target.z);
+      const d = v.length();
+      if (d < 60 || d > 120 || v.normalize().dot(dir) < 0.85) continue;
+      if (!best || d < best.d) best = { x, z, h: Math.atan2(r.pts[i * 2 + 2] - x, r.pts[i * 2 + 3] - z), d };
+    }
+    if (!best) return;
+    for (const off of [-2.6, 2.6]) {
+      const side = new THREE.Vector3(Math.cos(best.h), 0, -Math.sin(best.h));
+      const pos = new THREE.Vector3(best.x, 0, best.z).addScaledVector(side, off);
+      pos.y = this.terrain.heightAt(pos.x, pos.z) + 1;
+      const car = new Car(this.phys, this.template.clone(), pos, best.h + Math.PI / 2 * (off > 0 ? 1 : -1), undefined, new THREE.Color('#f2f2f2'));
+      const red = new THREE.MeshBasicMaterial({ color: '#ff2020' }), blue = new THREE.MeshBasicMaterial({ color: '#2050ff' });
+      const bar = new THREE.Group();
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.22), blue); l.position.x = 0.3;
+      const rr = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.22), red); rr.position.x = -0.3;
+      bar.add(l, rr); bar.position.set(0, 1.55, -0.2); car.root.add(bar);
+      this.group.add(car.root);
+      this.blocks.push({ car, bar, red, blue, stuck: 0 });
+    }
+  }
+
   /** Physics sub-step: steer each cop toward the target. */
   drive(target: THREE.Vector3, h: number) {
     for (const c of this.cops) {
@@ -83,6 +111,16 @@ export class Police {
 
   update(dt: number, target: THREE.Vector3) {
     this.t += dt;
+    for (const b of this.blocks) {
+      b.car.drive({ throttle: 0, brake: 1, steer: 0, handbrake: true }, dt);
+      b.car.sync(1);
+      const on = Math.floor(this.t * 6) % 2 === 0;
+      b.red.color.setRGB(on ? 4 : 0.3, 0.05, 0.05); b.blue.color.setRGB(0.05, 0.15, on ? 0.3 : 4);
+    }
+    if (this.wanted === 0 && this.blocks.length) {
+      for (const b of this.blocks) { this.group.remove(b.car.root); this.phys.world.removeVehicleController(b.car.ctrl); this.phys.world.removeRigidBody(b.car.body); }
+      this.blocks = [];
+    }
     for (const c of this.cops) {
       c.car.sync(1);
       const on = Math.floor(this.t * 6) % 2 === 0;
@@ -93,6 +131,13 @@ export class Police {
       if (c.stuck > 3) c.stuck = 0;
       if (!c.car.upright) c.car.rightUp();
     }
+    // 3+ stars: a roadblock (two parked cop cars across the road) appears ahead of the player.
+    if (this.wanted >= 3 && (this.blockCd -= dt) <= 0 && this.lastPos) {
+      this.blockCd = 25;
+      const dir = target.clone().sub(this.lastPos).setY(0);
+      if (dir.lengthSq() > 0.01) this.roadblock(target, dir.normalize());
+    }
+    this.lastPos = target.clone();
     if (this.wanted > 0) {
       const want = Math.min(4, this.wanted + 1);
       if (this.cops.length < want && (this.spawnCd -= dt) <= 0) { this.spawn(target); this.spawnCd = 4; }
