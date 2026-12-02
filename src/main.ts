@@ -128,6 +128,8 @@ async function boot() {
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
   const life = await buildStreetLife(world, terrain, walkSurface(terrain, solids), phys, trees.trunks);
   scene.add(life.group);
+  // Rua Teófilo Braga's tiled paving lies 2 cm over the terrain: solid like the roads, so feet stand on it.
+  solidify(life.group.getObjectByName('teofilo-paving'));
 
   setLoading(0.62, 'A pôr o sol sobre o Guadiana');
   await tick();
@@ -139,14 +141,6 @@ async function boot() {
   await tick();
   phys.addTerrain(terrain);
   phys.addStaticMesh(built.colliderVerts, built.colliderIdx);
-  // Feet stand on the roads and the Teófilo Braga paving as drawn (a few cm above the terrain), not sunk into them.
-  {
-    const t0 = performance.now();
-    phys.addSurfaceMesh(roads.geometry.getAttribute('position').array, roads.geometry.index?.array);
-    const pave = life.group.getObjectByName('teofilo-paving') as THREE.Mesh | undefined;
-    if (pave) phys.addSurfaceMesh(pave.geometry.getAttribute('position').array, pave.geometry.index?.array);
-    console.info(`[physics] walk surfaces: ${(roads.geometry.index?.count ?? 0) / 3} road tris${pave ? ' + paving' : ''}, ${(performance.now() - t0).toFixed(0)} ms`);
-  }
 
   setLoading(0.82, 'A ligar o motor');
   const loader = new GLTFLoader();

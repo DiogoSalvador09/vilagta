@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeSubtree, optimizerReady } from './optimize.js';
-import { NOT_SURFACE } from '../sim/physics';
 
 // Ported from VRSA. Arcade motorbike: kinematic controller for collisions, custom dynamics for
 // speed / steering / lean / wheelie / stoppie / rear-brake slides.
@@ -181,8 +180,7 @@ export class Bike {
   get pos() { const t = this.body.translation(); return new THREE.Vector3(t.x, t.y, t.z); }
   groundAt(x, y, z) {
     const W = this.game.phys;
-    // (NOT_SURFACE: the wheels keep the ground they were tuned on; the drawn-road colliders are for feet)
-    const hit = W.castRay(new RAPIER.Ray({ x, y: y + 1.4, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, NOT_SURFACE, this.col, undefined, this.groundFilter);
+    const hit = W.castRay(new RAPIER.Ray({ x, y: y + 1.4, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, this.col, undefined, this.groundFilter);
     return hit ? y + 1.4 - hit.timeOfImpact : null;
   }
   speed() { const f = this.fwd(); return this.vel.x * f.x + this.vel.y * f.y; }
