@@ -89,14 +89,14 @@ export const PROFILES = {
   sport: {
     barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.3, leanCapDeg: null,
     gearV: [40.3, 48.6, 56.9, 65.3, 73.6, 83.0], idle: 1300, red: 11500, pm: 480, ag: 9.6, drag: 0.00078,
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, wheelieLift: 1.3, slide: 0.3, stoppie: 1,
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 14.8, dive: 0.075,
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.25, leanCapDeg: 10,
-    gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.0013,
-    susK: 210, susC: 11, bump: 0.26, droop: 0.12, wheelieLift: 1.2, slide: 0.45, stoppie: 1.35,
+    gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
+    susK: 210, susC: 11, bump: 0.26, droop: 0.12, wheelieLift: 1.4, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.13,
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -484,7 +484,8 @@ export class Bike {
     };
     const gF = wheel(half), gR = wheel(-half);
     const k = this.P.susK, c = this.P.susC;                                  // spring rate / damping (sport slightly bouncy, dirt soft)
-    const load = THREE.MathUtils.clamp((this.accel || 0) * 0.003, -0.045, 0.025);   // + squat rear, - dive front
+    // braking: the fork dives (deep on the long-travel dirt bike), accelerating: the rear squats
+    const load = THREE.MathUtils.clamp((this.accel || 0) * 0.0055, -this.P.dive, 0.03);   // + squat rear, - dive front
     for (const [w, gy] of [['F', gF], ['R', gR]]) {
       // tyre: snaps up onto a step quickly (rolls over the edge), drops with gravity when the ground falls away
       const y = 'y' + w, h = 'h' + w, v = 'v' + w;
@@ -532,7 +533,8 @@ export class Bike {
     const PM = this.P.pm, AG = this.P.ag;
     let a = 0;
     if (thr && vF >= -0.5) a += Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1);
-    if (brk) { if (vF > 0.5) a -= frontLean ? 15.5 : 13.5; else if (!thr) a -= 5; }
+    // brakes: full bite at once and all the way down to a stop (sport ~1.5 g, dirt ~1.4 g on knobblies)
+    if (brk) { if (vF > 0.5) a -= frontLean ? this.P.brake + 1.5 : this.P.brake; else if (vF > 0.05) a -= this.P.brake * 0.6; else if (!thr) a -= 5; }
     if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
     if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
