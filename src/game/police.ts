@@ -36,12 +36,12 @@ export class Police {
   }
 
   private spawn(target: THREE.Vector3) {
-    for (let tries = 0; tries < 60; tries++) {
+    for (let tries = 0; tries < 400; tries++) {
       const r = this.roads[Math.floor(Math.random() * this.roads.length)];
       const s = Math.floor(Math.random() * (r.pts.length / 2 - 1));
       const x = r.pts[s * 2], z = r.pts[s * 2 + 1];
       const d = Math.hypot(x - target.x, z - target.z);
-      if (d < 70 || d > 160) continue;
+      if (d < 55 || d > 200) continue;
       const pos = new THREE.Vector3(x, this.terrain.heightAt(x, z) + 1, z);
       const heading = Math.atan2(target.x - x, target.z - z);
       const car = new Car(this.phys, this.template.clone(), pos, heading, undefined, new THREE.Color('#f2f2f2'));
@@ -140,7 +140,7 @@ export class Police {
     this.lastPos = target.clone();
     if (this.wanted > 0) {
       const want = Math.min(4, this.wanted + 1);
-      if (this.cops.length < want && (this.spawnCd -= dt) <= 0) { this.spawn(target); this.spawnCd = 4; }
+      if (this.cops.length < want && (this.spawnCd -= dt) <= 0) { this.spawn(target); this.spawnCd = 2.5; }
       const nearest = Math.min(...this.cops.map((c) => c.car.position.distanceTo(target)), Infinity);
       // Out of sight of every cop: the heat cools down.
       if (nearest > 140) {
