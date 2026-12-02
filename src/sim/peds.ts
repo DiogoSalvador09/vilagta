@@ -88,7 +88,7 @@ export class Peds {
 
   /** Knock a ped over: thrown along the car's velocity, then the fall animation. */
   /** Knock down whoever is within `r` of a point (punches). Returns true on a hit. */
-  strike(at: THREE.Vector3, push: THREE.Vector3, r = 1.0): boolean {
+  strike(at: THREE.Vector3, push: THREE.Vector3, r = 1.5): boolean {
     for (const p of this.list) {
       if (p.down > 0) continue;
       if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) { this.hit(p, push); return true; }
