@@ -93,11 +93,9 @@ function startMusic() {
   void actx?.resume().catch(() => {});        // never settles before a gesture: don't wait on it
   song.play().then(() => true, () => false).then((p) => setTimeout(() => {
     started = p && (!actx || actx.state === 'running');
-    hint.classList.toggle('on', !started && !done);
   }, 250));
 }
-const hint = document.createElement('span'); hint.id = 'ld-hint'; hint.textContent = 'Clica para ligar o som';
-vol.insertBefore(hint, vol.firstChild);
+
 ['pointerdown', 'keydown'].forEach((t) => addEventListener(t, startMusic, { capture: true }));
 
 // Intro card: the logo + ring for ~1.8 s and until the first artwork has loaded, then the slideshow.

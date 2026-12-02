@@ -10,7 +10,7 @@ await p.addInitScript(() => {
 });
 await p.goto(process.env.URL ?? 'http://localhost:5199/', { waitUntil: 'commit' });
 await p.waitForTimeout(4000);
-const probe = () => p.evaluate(() => { const s = document.getElementById('ld-song'); let e = 0; if (window.__an) { const d = new Uint8Array(window.__an.frequencyBinCount); window.__an.getByteFrequencyData(d); e = d.reduce((a, c) => a + c, 0); } return { paused: s.paused, ctx: window.__actx?.state, energy: e, hint: document.getElementById('ld-hint')?.classList.contains('on') }; });
+const probe = () => p.evaluate(() => { const s = document.getElementById('ld-song'); let e = 0; if (window.__an) { const d = new Uint8Array(window.__an.frequencyBinCount); window.__an.getByteFrequencyData(d); e = d.reduce((a, c) => a + c, 0); } return { paused: s.paused, ctx: window.__actx?.state, energy: e }; });
 const before = await probe();
 await p.mouse.click(800, 450);
 await p.waitForTimeout(2500);
