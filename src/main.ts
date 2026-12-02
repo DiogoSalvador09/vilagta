@@ -46,7 +46,7 @@ async function boot() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;   // r187 removed PCFSoft and swaps it at the first shadow render, invalidating every precompiled shader
   renderer.toneMapping = THREE.AgXToneMapping;   // VRSA look: AgX keeps bright skies and whitewash from clipping
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
@@ -240,6 +240,7 @@ async function boot() {
     });
   }).catch((e) => console.warn('bikes failed', e));
 
+  const bootMark = (l: string) => ((window as unknown as { __bootLog?: string[] }).__bootLog ??= []).push(`${(performance.now() / 1000).toFixed(2)} · ${l}`);
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
@@ -248,8 +249,27 @@ async function boot() {
   // the light count every material is compiled for: the whole town recompiled on the first frame, a ~9 s freeze.)
   const deferred = [trees.group, peds.group, traffic.group, landmarks.group, clutter, life.group];
   deferred.forEach((g) => (g.visible = false));
-  await renderer.compileAsync(scene, camera);
+  // Compile shaders in parallel up front, as the variants actually drawn: the town is rendered into the
+  // post chain's off-screen buffers (no tone mapping, linear colour), which is a different shader per material
+  // than drawing to the screen. Compiling the screen variants left ~50 shaders to compile one by one, blocking,
+  // on the first frame (~7 s cold). Post-processing materials go through the same parallel path.
+  const warmRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const compileOffscreen = (root: THREE.Object3D, cam: THREE.Camera, target?: THREE.Scene) => {
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(warmRT);
+    const done = renderer.compileAsync(root, cam, target);   // programs are created synchronously here
+    renderer.setRenderTarget(prev);
+    return done;
+  };
+  const postScene = new THREE.Scene(), tri = new THREE.PlaneGeometry(2, 2);
+  for (const m of post.materials()) { const q = new THREE.Mesh(tri, m); q.frustumCulled = false; postScene.add(q); }
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  await Promise.all([compileOffscreen(scene, camera), compileOffscreen(postScene, ortho)]);
+  bootMark('compiled ' + renderer.info.programs!.length + ' programs');
+  const nP = renderer.info.programs!.length;
+  const tF = performance.now();
   post.render(0);
+  bootMark('first frame ' + Math.round(performance.now() - tF) + ' ms, +' + (renderer.info.programs!.length - nP) + ' programs');
   // Warm-up: keep the loading wall up and render frames (sun moving, so shadow/post variants all
   // compile) until three frames in a row are fast; otherwise the game froze for seconds after load.
   setLoading(0.98, 'A aquecer o motor gráfico');
@@ -272,7 +292,7 @@ async function boot() {
       const parent = g.parent;
       parent?.remove(g);
       g.visible = true;
-      try { await renderer.compileAsync(g, camera, scene); } catch { /* compiled on first draw instead */ }
+      try { await compileOffscreen(g, camera, scene); } catch { /* compiled on first draw instead */ }
       parent?.add(g);
       await new Promise((r) => setTimeout(r, 50));
     }

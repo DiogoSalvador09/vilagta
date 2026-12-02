@@ -121,6 +121,24 @@ export class Post {
   get aoEnabled() { return this.ao.enabled; }
   set aoEnabled(v: boolean) { this.ao.enabled = v; this.plain.enabled = !v; }
 
+  /**
+   * Every material the post chain owns (N8AO, SSR, grade, bloom, output, SMAA, ...), found by walking the passes.
+   * Used to compile them in parallel during loading instead of one by one, blocking, on the first frame.
+   */
+  materials(): THREE.Material[] {
+    const out = new Set<THREE.Material>(), seen = new Set<object>();
+    const walk = (o: unknown, depth: number) => {
+      if (!o || typeof o !== 'object' || seen.has(o) || depth > 4) return;
+      seen.add(o);
+      if ((o as THREE.Material).isMaterial) { out.add(o as THREE.Material); return; }
+      if ((o as THREE.Object3D).isObject3D && !(o as THREE.Mesh).isMesh) return;   // never the scene / cameras
+      if (o instanceof THREE.WebGLRenderer || (o as THREE.Texture).isTexture || (o as THREE.WebGLRenderTarget).isWebGLRenderTarget || ArrayBuffer.isView(o)) return;
+      for (const v of Array.isArray(o) ? o : Object.values(o)) walk(v, depth + 1);
+    };
+    for (const p of this.composer.passes) walk(p, 0);
+    return [...out];
+  }
+
   setSize(w: number, h: number) { this.composer.setSize(w, h); this.ssr.setSize(w / 2, h / 2); this.ssrLayer.setSize(w / 2, h / 2); }
 
   render(_dt: number) {
