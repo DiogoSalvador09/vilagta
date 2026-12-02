@@ -182,7 +182,7 @@ export class Rider {
     const k = 1 - Math.exp(-9 * dt);
     // the rider LEADS: his weight shifts the instant you steer, the bike's roll follows
     R.lead = (R.lead || 0) + ((input.st || 0) - (R.lead || 0)) * (1 - Math.exp(-12 * dt));
-    const turnAmt = THREE.MathUtils.smoothstep(av, 6, 15);                // body leans in only from ~25 km/h; below, he counter-leans
+    const turnAmt = THREE.MathUtils.smoothstep(av, 16, 23);               // body leans in only from ~60 km/h; below, he counter-leans
     // hips lead into the corner (spring, slight overshoot), chest and head follow through a beat later
     const RS = (R.spr ||= { h: { x: 0, v: 0 }, c: { x: 0, v: 0 }, hd: { x: 0, v: 0 } });
     // MotoGP hang-off: keep the turn held at speed and the rider commits more and more (hips off the seat,

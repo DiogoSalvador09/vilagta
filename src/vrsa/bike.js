@@ -232,14 +232,16 @@ export class Bike {
     //    over gets progressively slower with speed (gyroscopic stiffness).
     const R_BAR = 2.9 + 0.06 * av * av;
     const MAXB = (6 + 30 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4))) + 3 * (this.hangOff || 0)) / 57.3;
-    const wBar = av / R_BAR, wLean = g * Math.tan(MAXB) / Math.max(av, 0.5);
-    const slow = 1 - THREE.MathUtils.smoothstep(av, 3.5, 7);                  // 1 below ~13 km/h, 0 above ~25
+    // Diogo's call (2 Dec): the bar-steered feel (sharp, upright, rider counter-leaning) all the way to ~55 km/h,
+    // then a gradual hand-over to leaning, complete by ~80 km/h. Yaw rate in bar mode tops out ~1.15 rad/s.
+    const wBar = Math.min(av / R_BAR, 1.15), wLean = g * Math.tan(MAXB) / Math.max(av, 0.5);
+    const slow = 1 - THREE.MathUtils.smoothstep(kmh, 55, 80);                 // 1 below 55 km/h, 0 above 80
     const wLock = THREE.MathUtils.lerp(Math.min(wBar, wLean), wBar, slow);       // tightest yaw rate now
     const leanLock = Math.min(MAXB, Math.atan(av * wLock / g));                // the lean that turn needs (capped)
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
       // slow: the rider keeps the bike close to upright (counterweighting); shown lean ~40% of the physics one
-      const tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, 0.4, slow);
+      const tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, 0.3, slow);
       // The faster you go, the harder the bike is to lay over: softer spring + lower roll-rate cap at speed.
       const hi = THREE.MathUtils.smoothstep(av, 4, 22);
       const om = THREE.MathUtils.lerp(6.5, 2.5, hi), zeta = 0.62, rateMax = THREE.MathUtils.lerp(2.4, 0.8, hi);
@@ -248,7 +250,7 @@ export class Bike {
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
       const wKin = this.steer * steerMul * wLock * dir;                          // bars: turn straight away
       const wBal = THREE.MathUtils.clamp(g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
-      let w = THREE.MathUtils.lerp(wKin, wBal, THREE.MathUtils.smoothstep(av, 5.0, 8.5));   // bars below ~18 km/h, lean above ~30
+      let w = THREE.MathUtils.lerp(wKin, wBal, 1 - slow);                       // bars to ~55 km/h, lean from ~80
       if (hand && av > 5) w *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
       this.w = w; this.wA = w;
     }

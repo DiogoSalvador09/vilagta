@@ -300,6 +300,7 @@ async function boot() {
     }
   })();
   await entered;                     // the loading screen waits for Enter / a click
+  setTimeout(() => void sky.prefetchAll(), 3000);   // every time-of-day sky ready before the first T press
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
@@ -470,7 +471,7 @@ async function boot() {
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).
     if ((ssrCheck -= dt) <= 0) {
       ssrCheck = 0.5;
-      post.ssr.enabled = rain.intensity > 0.3;
+      post.ssr.enabled = false;   // SSR blacked out the frame in rain (and re-drew the town): wet look comes from the ground shaders
     }
     // Overcast while it rains: weaker sun, thicker haze.
     sky.tick(dt);

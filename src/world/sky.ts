@@ -172,7 +172,12 @@ export class SkySystem {
       tex.wrapS = THREE.RepeatWrapping;
       const a = analyse(tex);
       const { texture: skyOnly, sunE } = withoutSun(tex, a.px, a.py);
-      const env = this.pmrem.fromEquirectangular(skyOnly);
+      // Every sky must give the SAME environment-map size (three sizes it from the image width / 4): a 1024-wide
+      // night HDR made a 256 map vs 512 by day, and that size is baked into every shader, so dusk -> night
+      // recompiled the whole town (~9 s freeze on T). Narrower skies are upscaled to 2048 first.
+      const envSrc = toWidth(skyOnly, 2048);
+      const env = this.pmrem.fromEquirectangular(envSrc);
+      if (envSrc !== skyOnly) envSrc.dispose();
       skyOnly.dispose();
       const L: Loaded = { tex, env, sunTex: a.sunTex, sunColor: a.sunColor, fog: a.fog, sunE };
       this.ready.set(file, L);
@@ -184,6 +189,10 @@ export class SkySystem {
 
   /** Preload a sky so its crossfade can start on time. */
   prefetch(i: number) { void this.load(PRESETS[(i + PRESETS.length) % PRESETS.length].file); }
+  /** Load + prefilter every sky one at a time, with gaps, so the first T press on any of them is instant. */
+  async prefetchAll() {
+    for (const p of PRESETS) { await this.load(p.file).catch(() => {}); await new Promise((r) => setTimeout(r, 400)); }
+  }
 
   /** Jump to a sky (tests and the T key): the clock moves into its span and everything snaps. */
   async apply(i: number) {
@@ -263,14 +272,17 @@ export class SkySystem {
       this.lightDir.copy(sunDir.y < 0.06 ? sunDir.clone().setY(0.06).normalize() : sunDir);
       this.sun.color.copy(sunColor);
       this.sun.intensity = Math.max(c.sun * sunE * sunK, 0.05);
-      this.sun.castShadow = true;
+      this.sun.castShadow = true; this.sun.shadow.intensity = 1;
     } else {
       // Moonlight: cool, soft, from where the moon is.
       const md = moonDir.y < 0.25 ? moonDir.clone().setY(0.25).normalize() : moonDir.clone();
       this.lightDir.copy(md);
       this.sun.color.set(0x9fb4e6);
       this.sun.intensity = 0.32 * Math.max(moonUp, 0.25) * THREE.MathUtils.smoothstep(c.night, 0.3, 0.9) + 0.02;
-      this.sun.castShadow = this.sun.intensity > 0.12;
+      // Never toggle castShadow: it changes the shadow count every shader is compiled for, and the whole town
+      // recompiled (an ~9 s freeze on T). Fade the shadow's strength instead.
+      this.sun.castShadow = true;
+      this.sun.shadow.intensity = THREE.MathUtils.smoothstep(this.sun.intensity, 0.08, 0.16);
     }
     nightUniforms.uSunDir.value.copy(this.lightDir);
     // Light reflected by the ground: sun on it (when it's the sun, not the moon) plus sky, times ~0.3 of it
@@ -362,6 +374,26 @@ function analyse(tex: THREE.DataTexture): { sunTex: THREE.Vector3; sunColor: THR
  * sky's gradient and haze stay; only the disc and its hot core go. Works on a window round the brightest
  * pixel (the sun), so it costs a few ms, not a pass over the whole photo.
  */
+/** Nearest-neighbour upscale of a half-float equirect to width `W` (integer factor); same texture if already >= W. */
+function toWidth(tex: THREE.DataTexture, W: number): THREE.DataTexture {
+  const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Uint16Array };
+  const k = Math.round(W / w);
+  if (w >= W || k < 2) return tex;
+  const out = new Uint16Array(w * k * h * k * 4);
+  for (let y = 0; y < h * k; y++) {
+    const sy = Math.floor(y / k) * w;
+    for (let x = 0; x < w * k; x++) {
+      const si = (sy + Math.floor(x / k)) * 4, di = (y * w * k + x) * 4;
+      out[di] = data[si]; out[di + 1] = data[si + 1]; out[di + 2] = data[si + 2]; out[di + 3] = data[si + 3];
+    }
+  }
+  const t = new THREE.DataTexture(out, w * k, h * k, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = tex.mapping; t.colorSpace = tex.colorSpace; t.flipY = tex.flipY;
+  t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
 function withoutSun(tex: THREE.DataTexture, sx: number, sy: number): { texture: THREE.DataTexture; sunE: number } {
   const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Uint16Array };
   const f = THREE.DataUtils.fromHalfFloat, toH = THREE.DataUtils.toHalfFloat;
