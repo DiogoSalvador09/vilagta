@@ -213,12 +213,12 @@ async function boot() {
       } else {
         const pp = player.position();
         if (pp.distanceTo(car.position) < 4.5) {
-          player.hide();
+          player.seatIn(car.root);
         } else {
           // Steal nearest traffic car if close
           const near = traffic.cars.find((tc) => tc.pos.distanceTo(pp) < 4.5);
           if (near) {
-            player.hide();
+            player.seatIn(car.root);
             car.teleport(near.pos.clone().setY(near.pos.y + 0.4), near.heading);
             game.addWanted(1);
           }
@@ -261,6 +261,7 @@ async function boot() {
     });
     car.sync(alpha);
     skids.update(car, dt, camera);
+    player.tickSeated(dt);
     police.update(dt, player.active ? player.position() : car.position);
     rain.update(dt, camera.position);
     // Overcast while it rains: weaker sun, thicker haze.

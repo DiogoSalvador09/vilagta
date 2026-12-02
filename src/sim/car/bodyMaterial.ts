@@ -15,6 +15,7 @@ export function makeBodyMaterial(paint: THREE.Color, instanced = false): { mat: 
   const mat = new THREE.MeshPhysicalMaterial({
     color: paint, metalness: 0.05, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.0,
   });
+  if (!instanced) mat.transparent = true; // driver visible through the glass (alpha comes from the glass zone)
   const uniforms: BodyUniforms = { uBrake: { value: 0 }, uTail: { value: 0 }, uHead: { value: 0 }, uDrl: { value: 1 } };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -58,6 +59,7 @@ zc = mix(zc, tailCol, mTail); zm = mix(zm, 0.0, mTail); zr = mix(zr, 0.08, mTail
 zc = mix(zc, isFront > 0.5 ? vec3(0.9) : vec3(0.5, 0.02, 0.02), mLed);
 // glass: near-black tint, mirror smooth (reflections come from the env map + clearcoat)
 zc = mix(zc, vec3(0.014, 0.018, 0.022), mGlass); zr = mix(zr, 0.02, mGlass); zm = mix(zm, 0.0, mGlass);
+diffuseColor.a = mix(diffuseColor.a, ${instanced ? '1.0' : '0.62'}, mGlass); // tinted glass you can see the driver through
 // panel gaps
 zc *= 1.0 - 0.9 * mLine; zcc *= 1.0 - mLine; zr = mix(zr, 0.8, mLine);
 diffuseColor.rgb = zc; roughnessFactor = zr; metalnessFactor = zm;`)

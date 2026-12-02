@@ -92,7 +92,7 @@ export class Player {
         });
       }).catch(() => {});
       this.mixer = new THREE.AnimationMixer(m);
-      const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop', Punch: 'Punch_Jab' };
+      const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop', Punch: 'Punch_Jab', Drive: 'Driving_Loop' };
       for (const [k, v] of Object.entries(map)) {
         const clip = a.animations.find((c) => c.name === v);
         if (clip) this.clips.set(k, this.mixer.clipAction(clip));
@@ -102,7 +102,26 @@ export class Player {
     this.mesh.visible = false;
   }
 
+  private home: THREE.Object3D | null = null;
+  private seated = false;
+  /** Sit in a car's driver seat (left-hand drive), playing the steering animation. */
+  seatIn(car: THREE.Object3D) {
+    this.active = false;
+    this.body.setEnabled(false);
+    if (!this.home) this.home = this.mesh.parent;
+    car.add(this.mesh);
+    this.mesh.position.set(0.38, -0.5, -0.15);
+    this.mesh.rotation.set(0, 0, 0);
+    this.mesh.visible = true;
+    this.seated = true;
+    this.current = '';
+    this.play('Drive');
+  }
+  /** Keep the driving animation running while seated. */
+  tickSeated(dt: number) { if (this.seated) this.mixer?.update(dt); }
+
   spawnAt(pos: THREE.Vector3, heading = 0) {
+    if (this.seated && this.home) { this.home.add(this.mesh); this.seated = false; this.current = ''; }
     this.active = true;
     this.heading = heading;
     this.body.setEnabled(true);
