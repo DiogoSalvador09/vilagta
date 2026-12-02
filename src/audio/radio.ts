@@ -1,6 +1,13 @@
 // Live radio: real Portuguese stations, plus the Algarve and Huelva (Ayamonte is across the river).
 export interface Station { id: string; name: string; url: string; region?: string }
 
+/** Station logo tile (public/assets/radio), or null where the station publishes none we can use (name tile). */
+const LOGOS: Record<string, string> = {
+  comercial: 'comercial.jpg', rfm: 'rfm.jpg', cidade: 'cidade.jpg', megahits: 'megahits.jpg', antena3: 'antena3.jpg',
+  antena1: 'antena1.jpg', rr: 'rr.jpg', tsf: 'tsf.jpg', horizonte: 'horizonte.jpg', canalsur: 'canalsur.jpg', rua: 'rua.svg',
+};
+export const stationLogo = (s: Station | null) => (s && LOGOS[s.id] ? import.meta.env.BASE_URL + 'assets/radio/' + LOGOS[s.id] : null);
+
 export const STATIONS: Station[] = [
   { id: 'comercial', name: 'Rádio Comercial', url: 'https://stream-icy.bauermedia.pt/comercial.mp3' },
   { id: 'm80', name: 'M80', url: 'https://stream-icy.bauermedia.pt/m80.mp3' },
@@ -21,7 +28,8 @@ export class Radio {
   private audio = new Audio();
   /** -1 = radio off */
   index = -1;
-  volume = 0.55;
+  /** Saved between visits; default ~0.2 (live streams are mastered loud). */
+  volume = Math.min(1, Math.max(0, Number(localStorage.getItem('vila.radioVol') ?? 0.2)));
   onChange?: (s: Station | null) => void;
 
   constructor() {
@@ -47,7 +55,7 @@ export class Radio {
     this.tune(((cur + dir + n) % n) - 1);
   }
 
-  setVolume(v: number) { this.volume = Math.max(0, Math.min(1, v)); this.apply(); }
+  setVolume(v: number) { this.volume = Math.max(0, Math.min(1, v)); localStorage.setItem('vila.radioVol', String(this.volume)); this.apply(); }
   /** Duck when out of the car. */
   setMuffled(m: boolean) { this.duck = m ? 0.25 : 1; this.apply(); }
 

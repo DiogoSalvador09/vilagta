@@ -31,7 +31,9 @@ song.src = A('midnight-jersey.mp3');
 const auto = navigator.webdriver;                 // headless tests: no gate, no waiting for Enter
 
 let si = 0, ti = 0, last = performance.now(), shown = 0, target = 0, ready = false, done = false, started = false;
-let level = Math.min(1, Math.max(0, Number(localStorage.getItem('vila.loadVol') ?? 0.5))), muted = localStorage.getItem('vila.loadMute') === '1';
+// volume level is remembered; mute is NOT (a mute from one visit must never silently carry into the next)
+let level = Number(localStorage.getItem('vila.loadVol') ?? 0.5); if (!(level > 0.02 && level <= 1)) level = 0.5;
+let muted = false;
 let actx: AudioContext | null = null;
 let an: AnalyserNode | null = null, buf: Uint8Array<ArrayBuffer> | null = null, avg = 0, gain: GainNode | null = null;
 
@@ -82,13 +84,14 @@ function applyVol() {
   slider.style.setProperty('--v', Math.round(level * 100) + '%');
   vol.classList.toggle('muted', muted || level === 0);
   vol.classList.toggle('low', level < 0.45);
-  localStorage.setItem('vila.loadVol', String(level)); localStorage.setItem('vila.loadMute', muted ? '1' : '0');
+  if (level > 0.02) localStorage.setItem('vila.loadVol', String(level));
 }
 // The song runs through an AudioContext (for the beat sync). A context made before any user gesture stays
 // SUSPENDED: the <audio> then "plays" into silence. So every attempt also resumes the context, and the music
 // only counts as started once the element is playing AND the context is running.
 function startMusic() {
-  if (started || done) return;
+  if (done) return;
+  if (started && !song.paused && (!actx || actx.state === 'running')) return;   // already audible
   if (!an) listen();
   void actx?.resume().catch(() => {});        // never settles before a gesture: don't wait on it
   song.play().then(() => true, () => false).then((p) => setTimeout(() => {
@@ -134,7 +137,6 @@ vol.addEventListener('pointerdown', (e) => e.stopPropagation());
 addEventListener('keydown', (ev) => {
   if (done) return;
   if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (ready) enter(); }
-  if (ev.key === 'm' || ev.key === 'M') { muted = !muted; applyVol(); }
 });
 
 applyVol();

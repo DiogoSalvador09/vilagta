@@ -84,6 +84,7 @@
 
     #radio { left: 50%; top: 26px; transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .4s ease, transform .4s ease; }
     #radio.on { opacity: 1; transform: translate(-50%, 0); }
+    #radio-logo { display: block; width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 12px; object-fit: cover; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
     #radio-name { font-size: 22px; font-weight: 700; letter-spacing: .02em; }
     #radio-sub { display: block; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: var(--barra); margin-top: 3px; }
 
@@ -93,11 +94,19 @@
     /* radio wheel: names on a ring, the picked one underlined in barra ochre */
     #wheel { inset: 0; display: grid; place-items: center; background: rgba(14,18,20,.42); opacity: 0; transition: opacity .15s ease; }
     #wheel.on { opacity: 1; }
-    #wheel-ring { position: relative; width: min(64vh, 600px); height: min(64vh, 600px); }
+    #wheel-ring { position: relative; width: min(70vh, 640px); height: min(70vh, 640px); }
     .wheel-item { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 17px; opacity: .62; white-space: nowrap; padding-bottom: 4px; border-bottom: 2px solid transparent; transition: opacity .1s; }
     .wheel-item small { display: block; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--barra); }
     .wheel-item.sel { opacity: 1; font-weight: 700; border-bottom-color: var(--barra); }
-    #wheel-centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 26px; font-weight: 700; }
+    .wheel-item > span, .wheel-item > small { display: none; }
+    .wheel-item { border-bottom: 0 !important; padding: 0; opacity: .72; }
+    .wl-tile { display: block; width: 64px; height: 64px; margin: 0 auto 6px; border-radius: 12px; object-fit: cover; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.45); transition: transform .12s ease, box-shadow .12s ease; }
+    .wheel-item.sel .wl-tile { transform: scale(1.18); box-shadow: 0 0 0 3px var(--barra), 0 6px 20px rgba(0,0,0,.5); }
+    .wl-name { display: grid; place-items: center; background: #1b1d22; color: #fff; font-weight: 800; font-size: 15px; letter-spacing: .02em; padding: 4px; line-height: 1; white-space: normal; text-align: center; }
+    .wl-off { display: grid; place-items: center; background: #1b1d22; color: rgba(255,255,255,.75); font-size: 26px; }
+    #wheel-centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 26px; font-weight: 700; text-align: center; white-space: nowrap; }
+    #wheel-centre small { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--barra); }
+    .wl-off svg { width: 28px; height: 28px; fill: none; stroke: rgba(255,255,255,.85); stroke-width: 2.2; stroke-linecap: round; }
 
     /* pause map */
     #pause { inset: 0; background: var(--rio); opacity: 0; transition: opacity .2s ease; pointer-events: none; text-shadow: none; }
@@ -134,11 +143,11 @@
   <div id="minimap-wrap" class="hud"><canvas id="minimap"></canvas></div>
   <div id="plaque" class="hud"><div class="inner"><span id="plaque-text"></span></div></div>
   <div id="speed" class="hud"><span id="speed-n">0</span><small>KM/H</small></div>
-  <div id="radio" class="hud"><div id="radio-name"></div><span id="radio-sub"></span></div>
+  <div id="radio" class="hud"><img id="radio-logo" alt=""><div id="radio-name"></div><span id="radio-sub"></span></div>
   <div id="toast" class="hud"></div>
   <div id="help" class="hud">
     <kbd>W A S D</kbd>conduzir · <kbd>Espaço</kbd>travão de mão<br />
-    <kbd>Q</kbd>rádio · <kbd>V</kbd>câmara · <kbd>T</kbd>hora do dia<br />
+    <kbd>Q</kbd>rádio · <kbd>−</kbd><kbd>+</kbd>volume · <kbd>V</kbd>câmara · <kbd>T</kbd>hora do dia<br />
     <kbd>B</kbd>endireitar · <kbd>M</kbd>mapa · <kbd>R</kbd>chuva
   </div>
   <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>

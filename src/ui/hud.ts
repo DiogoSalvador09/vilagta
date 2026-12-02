@@ -1,5 +1,5 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
-import { STATIONS, type Station } from '../audio/radio';
+import { STATIONS, stationLogo, type Station } from '../audio/radio';
 import { GtaMap, drawPlayer } from './gtamap';
 import { loadingProgress, loadingReady } from './loading';
 
@@ -70,6 +70,8 @@ export class Hud {
   }
 
   showStation(s: Station | null) {
+    const logo = stationLogo(s), img = $<HTMLImageElement>('radio-logo');
+    if (logo) { img.src = logo; img.style.display = ''; } else img.style.display = 'none';
     this.radioName.textContent = s ? s.name : 'Rádio desligado';
     this.radioSub.textContent = s?.region ?? (s ? 'ao vivo' : '');
     $('radio').classList.add('on');
@@ -89,9 +91,11 @@ export class Hud {
       const a = (i / items.length) * Math.PI * 2 - Math.PI / 2;
       const el = document.createElement('div');
       el.className = 'wheel-item';
-      el.style.left = `${50 + Math.cos(a) * 41}%`;
-      el.style.top = `${50 + Math.sin(a) * 41}%`;
-      el.innerHTML = `<span>${s.name}</span>${'region' in s && s.region ? `<small>${s.region}</small>` : ''}`;
+      el.style.left = `${50 + Math.cos(a) * 43}%`;
+      el.style.top = `${50 + Math.sin(a) * 43}%`;
+      const logo = i === 0 ? null : stationLogo(s as Station);
+      const tile = i === 0 ? '<div class="wl-tile wl-off"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg></div>' : logo ? `<img class="wl-tile" src="${logo}" alt="">` : `<div class="wl-tile wl-name">${s.name}</div>`;
+      el.innerHTML = `${tile}<span>${s.name}</span>${'region' in s && s.region ? `<small>${s.region}</small>` : ''}`;
       ring.appendChild(el);
     });
   }
@@ -116,7 +120,7 @@ export class Hud {
     const els = this.wheel.querySelectorAll('.wheel-item');
     els.forEach((e, i) => e.classList.toggle('sel', i === this.wheelPick + 1));
     const s = this.wheelPick >= 0 ? STATIONS[this.wheelPick] : null;
-    $('wheel-centre').textContent = s ? s.name : 'Desligar';
+    $('wheel-centre').innerHTML = s ? `${s.name}${s.region ? `<small>${s.region}</small>` : ''}` : 'Desligar';
   }
 
   closeWheel(): number { this.wheelOpen = false; this.wheel.classList.remove('on'); return this.wheelPick; }

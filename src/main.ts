@@ -331,6 +331,13 @@ async function boot() {
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
 
     // Radio wheel (hold Q). On the motorbike Q leans forward instead.
+    // radio volume: - / + (also on the numpad), saved between visits
+    const volUp = input.pressed('Equal') || input.pressed('NumpadAdd'), volDown = input.pressed('Minus') || input.pressed('NumpadSubtract');
+    if (inVehicle && (volUp || volDown)) {
+      const up = volUp;
+      radio.setVolume(Math.round((radio.volume + (up ? 0.05 : -0.05)) * 100) / 100);
+      hud.say(`Rádio ${Math.round(radio.volume * 100)}%`, 1.2);
+    }
     if (input.held('KeyQ') && inVehicle) { // radio wheel: in a car or on a bike
       if (!hud.wheelOpen) { hud.openWheel(radio.index); wheelDX = wheelDY = 0; }
       wheelDX += input.mouseDX; wheelDY += input.mouseDY;
