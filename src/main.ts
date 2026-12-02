@@ -252,7 +252,7 @@ async function boot() {
     const activeHeading = player.active ? player.mesh.rotation.y : car.heading;
     const activeKmh = player.active ? 0 : Math.abs(car.speed) * 3.6;
     traffic.update(dt, activePos);
-    peds.update(dt, activePos, Math.abs(car.speed));
+    { const lv = car.body.linvel(); peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z)); }
     game.update(dt, activePos, activeKmh, () => {
       player.hide();
       car.teleport(spawn.pos, spawn.heading);

@@ -13,6 +13,10 @@ interface Ped {
   walk: THREE.AnimationAction | null;
   run: THREE.AnimationAction | null;
   running: boolean;
+  death: THREE.AnimationAction | null;
+  /** > 0 while knocked down: seconds left before the ped is recycled. */
+  down: number;
+  vel: THREE.Vector3;
   road: Road; seg: number; dir: 1 | -1; side: 1 | -1; t: number; speed: number;
   pos: THREE.Vector3; heading: number;
 }
@@ -31,7 +35,7 @@ export class Peds {
     if (!this.urban.length) return;
     for (let i = 0; i < count; i++) {
       const ped: Ped = {
-        mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false,
+        mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false, death: null, down: 0, vel: new THREE.Vector3(),
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0,
       };
@@ -66,6 +70,8 @@ export class Peds {
         p.mixer = new THREE.AnimationMixer(m);
         if (walkClip) { p.walk = p.mixer.clipAction(walkClip); p.walk.play(); p.walk.time = (i * 0.37) % 1; }
         if (runClip) { p.run = p.mixer.clipAction(runClip); p.run.play(); p.run.setEffectiveWeight(0); }
+        const deathClip = clip('Death');
+        if (deathClip) { p.death = p.mixer.clipAction(deathClip); p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
         this.group.add(m);
       }
     }
@@ -103,8 +109,32 @@ export class Peds {
     p.mesh.rotation.y = p.heading;
   }
 
-  update(dt: number, playerPos: THREE.Vector3, carSpeed: number) {
+  /** Knock a ped over: thrown along the car's velocity, then the fall animation. */
+  private hit(p: Ped, carVel: THREE.Vector3) {
+    p.down = 12;
+    p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
+    p.walk?.stop(); p.run?.stop();
+    p.death?.reset().play();
+  }
+
+  update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
     for (const p of this.list) {
+      if (p.down > 0) {
+        // Flying / lying on the road.
+        p.down -= dt;
+        p.vel.y -= 9.8 * dt;
+        p.pos.addScaledVector(p.vel, dt);
+        const g = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.13;
+        if (p.pos.y < g) { p.pos.y = g; p.vel.multiplyScalar(0.4); p.vel.y = 0; }
+        p.mesh.position.copy(p.pos);
+        p.mixer?.update(dt);
+        if (p.down <= 0) { p.death?.stop(); p.walk?.reset().play(); p.run?.reset().play(); p.run?.setEffectiveWeight(0); p.running = false; this.respawn(p, playerPos); }
+        continue;
+      }
+      if (carPos && carVel && carVel.lengthSq() > 9 && Math.abs(p.pos.x - carPos.x) < 2.6 && Math.abs(p.pos.z - carPos.z) < 2.6 && p.pos.distanceTo(carPos) < 2.3) {
+        this.hit(p, carVel);
+        continue;
+      }
       if (p.pos.lengthSq() === 0 || p.pos.distanceTo(playerPos) > RADIUS) this.respawn(p, playerPos);
       const dist = p.pos.distanceTo(playerPos);
       const flee = dist < 10 && carSpeed > 5;
