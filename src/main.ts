@@ -90,7 +90,8 @@ async function boot() {
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
   scene.add(buildWater(world));
-  scene.add(await buildClutter(world, terrain));
+  const clutter = await buildClutter(world, terrain);
+  scene.add(clutter);
   const lamps = buildLamps(world, terrain);
   scene.add(lamps.group);
   const landmarks = buildLandmarks(world, terrain, phys);
@@ -162,6 +163,9 @@ async function boot() {
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
+  // Stream-in: compile only the core world before revealing the game; extras compile in the background.
+  const extras = [trees.group, peds.group, traffic.group, lamps.group, landmarks.group, clutter];
+  extras.forEach((g) => (g.visible = false));
   await renderer.compileAsync(scene, camera);
   post.render(0);
   // Warm-up: keep the loading wall up and render frames (sun moving, so shadow/post variants all
@@ -180,6 +184,17 @@ async function boot() {
   }
   setLoading(1, 'Pronto');
   hideLoading();
+  void (async () => {
+    for (const g of extras) {
+      // Detach while compiling so the frame loop never draws (and stalls on) an uncompiled group.
+      const parent = g.parent;
+      parent?.remove(g);
+      g.visible = true;
+      try { await renderer.compileAsync(g, camera, scene); } catch { /* compiled on first draw instead */ }
+      parent?.add(g);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  })();
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
