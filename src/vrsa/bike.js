@@ -236,10 +236,10 @@ export class Bike {
     // then a gradual hand-over to leaning, complete by ~80 km/h. Yaw rate in bar mode tops out ~1.15 rad/s.
     // GRIP: in leaned turns the tyres hold ~1.5x what the lean alone gives (Diogo: 'better grip, turns faster'),
     // so the same lean makes a tighter circle without laying the bike any further over.
-    const GRIP = 1.5;
+    const GRIP = 2.5;   // superbike on sticky tyres (Diogo: turning at 100 km/h was far too slow)
     const wBar = Math.min(av / R_BAR, 1.15), wLean = GRIP * g * Math.tan(MAXB) / Math.max(av, 0.5);
     const slow = 1 - THREE.MathUtils.smoothstep(kmh, 55, 80);                 // 1 below 55 km/h, 0 above 80
-    const wLock = THREE.MathUtils.lerp(Math.min(wBar, wLean), wBar, slow);       // tightest yaw rate now
+    const wLock = THREE.MathUtils.lerp(wLean, wBar, slow);                      // bars set it slow, lean+grip set it fast
     const leanLock = Math.min(MAXB, Math.atan(av * wLock / (GRIP * g)));       // the lean that turn needs (capped)
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
@@ -247,7 +247,7 @@ export class Bike {
       const tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, 0.3, slow);
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
-      const om = 7.0 / (1 + av / 14), zeta = 0.62, rateMax = 2.6 / (1 + av / 12);   // rad/s: 10 km/h ~2.1, 50 ~1.2, 90 ~0.8, 120 ~0.7
+      const om = 9.0 / (1 + av / 30), zeta = 0.62, rateMax = 3.2 / (1 + av / 25);   // superbike flick: rate cap 10 km/h ~170 deg/s, 100 ~95, 150 ~70
       const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
       this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~140 deg/s slow, ~45 deg/s fast
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
