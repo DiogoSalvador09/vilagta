@@ -92,7 +92,7 @@ export class Player {
         });
       }).catch(() => {});
       this.mixer = new THREE.AnimationMixer(m);
-      const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop' };
+      const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop', Punch: 'Punch_Jab' };
       for (const [k, v] of Object.entries(map)) {
         const clip = a.animations.find((c) => c.name === v);
         if (clip) this.clips.set(k, this.mixer.clipAction(clip));
@@ -147,9 +147,22 @@ export class Player {
     if (inp.jump && Math.abs(vel.y) < 0.15) {
       this.body.setLinvel({ x: this.body.linvel().x, y: 5.5, z: this.body.linvel().z }, true);
     }
-    this.play(len > 0.01 ? (inp.sprint ? 'Run' : 'Walk') : 'Idle');
+    if (this.punchT > 0) this.punchT -= dt;
+    else this.play(len > 0.01 ? (inp.sprint ? 'Sprint' : 'Walk') : 'Idle');
     this.mixer?.update(dt);
     this.syncVisual();
+  }
+
+  private punchT = 0;
+  /** Throw a jab (one-shot); returns the point in front of the fist for hit tests. */
+  punch(): THREE.Vector3 | null {
+    if (!this.active || this.punchT > 0) return null;
+    const a = this.clips.get('Punch');
+    if (a) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = false; }
+    this.current = '';
+    this.play('Punch');
+    this.punchT = 0.55;
+    return this.position().add(new THREE.Vector3(Math.sin(this.heading), 1.2, Math.cos(this.heading)).multiplyScalar(0.9));
   }
 
   private play(name: string) {

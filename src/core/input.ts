@@ -5,6 +5,8 @@ export class Input {
   mouseDX = 0;
   mouseDY = 0;
   wheel = 0;
+  /** Left button pressed this frame. */
+  mouseDown = false;
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -15,6 +17,7 @@ export class Input {
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
     addEventListener('mousemove', (e) => { this.mouseDX += e.movementX; this.mouseDY += e.movementY; });
+    addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) this.mouseDown = true; });
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     target.addEventListener('click', () => { target.focus(); target.requestPointerLock?.(); });
   }
@@ -24,5 +27,5 @@ export class Input {
   axis(neg: string[], pos: string[]): number { return (this.held(...pos) ? 1 : 0) - (this.held(...neg) ? 1 : 0); }
 
   /** Call once per frame after reading. */
-  endFrame() { this.hits.clear(); this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; }
+  endFrame() { this.hits.clear(); this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; this.mouseDown = false; }
 }

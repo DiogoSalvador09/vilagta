@@ -235,6 +235,13 @@ async function boot() {
           handbrake: input.held('Space'),
           tuck: input.held('ShiftLeft', 'ShiftRight'),
         };
+    if (player.active && input.mouseDown) {
+      const at = player.punch();
+      if (at) setTimeout(() => {
+        const dir = new THREE.Vector3(at.x - player.position().x, 0, at.z - player.position().z).normalize().multiplyScalar(5);
+        peds.strike(at, dir.setY(2));
+      }, 180);
+    }
     const walk = player.active && !hud.wheelOpen
       ? {
           forward: (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0),
