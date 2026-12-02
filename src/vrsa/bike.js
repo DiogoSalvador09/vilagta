@@ -75,7 +75,7 @@ function buildDirt() {
   for (const p of parts.rear) rear.attach(p);
   g.userData.bars = bars; g.userData.real = true;
   // rider contact points (model metres; left hand = +x)
-  g.userData.grips = [new THREE.Vector3(0.36, 0.96, 0.57), new THREE.Vector3(-0.36, 0.96, 0.57)];
+  g.userData.grips = [new THREE.Vector3(0.35, 1.24, 0.28), new THREE.Vector3(-0.35, 1.24, 0.28)];   // bar ends, measured from the bar vertices
   g.userData.seat = new THREE.Vector3(0, 0.98, -0.22);
   g.userData.pegs = [new THREE.Vector3(0.24, 0.42, -0.17), new THREE.Vector3(-0.24, 0.42, -0.17)];
   return { g, front, rear };
@@ -96,7 +96,7 @@ export const PROFILES = {
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.25, leanCapDeg: 10,
     gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
-    susK: 210, susC: 11, bump: 0.26, droop: 0.12, wheelieLift: 1.4, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.13,
+    susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.4, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -234,7 +234,7 @@ export class Bike {
     this.kind = kind; this.P = PROFILES[kind] || PROFILES.sport;
     // geometry per type: the dirt model is built in metres (scale 1); the superbike in its model units
     const dirt = kind === 'dirt' && TEMPLATE_DIRT;
-    this.WB = dirt ? 1.482 : WB; this.R = dirt ? 0.355 : R; this.SC = dirt ? 1 : SCALE;
+    this.WB = dirt ? 1.482 : WB; this.R = dirt ? 0.355 : R; this.SC = dirt ? 0.88 : SCALE;   // dirt: 88% (Diogo: looked too big next to the rider)
     const { g, front, rear } = dirt ? buildDirt() : buildModel(color);
     this.model = g; this.front = front; this.rear = rear;
     front.userData.y0 = front.position.y; rear.userData.y0 = rear.position.y;

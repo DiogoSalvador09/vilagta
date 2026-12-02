@@ -220,7 +220,7 @@ export class Rider {
       const st = Math.abs(input.st || 0), slid = Math.abs(b.beta || 0) > 0.12;
       const loT = b.air ? 0 : Math.max(slid ? 1 : 0, THREE.MathUtils.smoothstep(st, 0.45, 0.85) * THREE.MathUtils.smoothstep(av, 0.8, 2.5) * (1 - THREE.MathUtils.smoothstep(av, 14, 18)));
       R.legOut = (R.legOut || 0) + (loT - (R.legOut || 0)) * (1 - Math.exp(-(loT > (R.legOut || 0) ? 7 : 5) * dt));
-      if (st > 0.3) R.loSide = -Math.sign(input.st);                 // keep the side while the leg retracts
+      if (st > 0.3) R.loSide = Math.sign(input.st);                  // inside of the turn (was the outside); kept while the leg retracts
       // stand (attack position): fast straights, bumps / kerbs, airborne
       const comp = (b.compF || 0) + (b.compR || 0), dComp = (comp - (R.prevComp || 0)) / Math.max(dt, 1e-3); R.prevComp = comp;
       if (dComp > 0.9 || b.air) R.bumpT = 0.45; else R.bumpT = Math.max(0, (R.bumpT || 0) - dt);
@@ -274,16 +274,28 @@ export class Rider {
     }
     // hands stay on the grips; right wrist rolls the throttle
     const gL = lSide > 0 ? b.gripL : b.gripR, gR = lSide > 0 ? b.gripR : b.gripL;
+    // REACH: every frame, after all the body moves above (stand, leg out, foot down, wheelie...), fold the upper
+    // body forward just enough that both grips are within ~95% of arm length, so the hands always close on
+    // the grips (a shorter-armed character or a taller bike used to leave them hanging short).
+    {
+      const sL = K.bone('Bip01_L_UpperArm'), fL = K.bone('Bip01_L_Forearm'), hL = K.bone('Bip01_L_Hand'), sR = K.bone('Bip01_R_UpperArm');
+      if (sL && fL && hL && sR && spineLow) {
+        const arm = K.W(sL).distanceTo(K.W(fL)) + K.W(fL).distanceTo(K.W(hL));
+        const far = () => Math.max(K.W(sL).distanceTo(K.W(gL)), K.W(sR).distanceTo(K.W(gR)));
+        for (let k = 0; k < 24 && far() > arm * 0.95; k++) { K.rotW(spineLow, side, 0.03 * fold); if (head) K.rotW(head, side, -0.022 * fold); }
+      }
+    }
     const out = (s) => side.clone().multiplyScalar(s);
     const elbow = dirt
       ? (s) => up.clone().multiplyScalar(-0.25).sub(fw.clone().multiplyScalar(0.2)).add(out(s * 0.9))   // motocross: elbows up and out
       : (s) => up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(s * 0.12));   // elbows tucked in, pointing down at the tank
     K.ik(K.bone('Bip01_L_UpperArm'), K.bone('Bip01_L_Forearm'), K.bone('Bip01_L_Hand'), K.W(gL), elbow(lSide));
     K.ik(K.bone('Bip01_R_UpperArm'), K.bone('Bip01_R_Forearm'), K.bone('Bip01_R_Hand'), K.W(gR), elbow(-lSide));
-    const rh = K.bone('Bip01_R_Hand'); if (rh) K.rotW(rh, side, -fold * R.thr * 0.35);
+    // throttle: the right wrist visibly rolls back on the twist grip as you accelerate (~35 deg at full throttle)
+    const rh = K.bone('Bip01_R_Hand'); if (rh) K.rotW(rh, side, -fold * R.thr * 0.6);
     // legs: feet on the pegs, inside knee pushed out in corners, left toe flicks the lever on each shift,
     // and at a standstill the left foot goes down and the bike rests on it
-    b.standLean = -lSide * (dirt ? 0.2 : 0.11) * R.foot * (1 - R.rev);   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
+    b.standLean = -lSide * (dirt ? 0.15 : 0.11) * R.foot * (1 - R.rev);   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
     const inside = Math.sign(b.roll || 0) ? -Math.sign(b.roll) : 1;                               // +side = the bike's +x side
     const kneeOut = dirt ? 0 : 0.7 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.3;   // knee out: real lean AND real speed
     const legHint = (s) => fw.clone().add(up).add(out(s * (0.3 + (Math.sign(s) === inside ? kneeOut * 1.4 : 0) + (dirt ? 0.15 * (R.stand || 0) : 0))));
@@ -302,7 +314,7 @@ export class Rider {
     if (R.foot > 0.02) {
       // plant point on the actual ground beside the bike (horizontal offset, not along the tilted bike axis)
       const flatSide = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.h).multiplyScalar(lSide);
-      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + (dirt ? 0.13 : 0.085);   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
+      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + (dirt ? 0.1 : 0.085);   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
       pegL.lerp(ground, R.foot);
     }
     if (R.rev > 0.02) {
