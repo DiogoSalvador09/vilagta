@@ -1,8 +1,10 @@
 // Bike behaviour probe (headless): gets on the nearest bike, holds a speed, then a turn, and logs
 // speed / lean / roll rate / rider hang-off / knee-out / tuck over time; screenshots from the side.
-// Usage: node tools/bike-test.mjs <targetKmh> <steerSeconds> [tag]
+// Usage: node tools/bike-test.mjs <targetKmh> <steerSeconds> [tag] [bikeIndex]   (env KIND=dirt forces the type)
 import { chromium } from 'playwright';
 const kmh = Number(process.argv[2] ?? 10), steerS = Number(process.argv[3] ?? 2), tag = process.argv[4] ?? `k${kmh}`;
+const BIKE = Number(process.argv[5] ?? process.env.BIKE ?? 0);   // which parked bike (0 = red sport bike)
+const KIND = process.env.KIND || '';                          // test hook: force bike.kind ('dirt') before getting on
 const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const errs = []; p.on('pageerror', (e) => errs.push(e.message + ' ' + (e.stack || '').split(String.fromCharCode(10)).slice(0, 3).join(' | ')));
@@ -11,7 +13,7 @@ await p.waitForFunction(() => window.__vila && window.__vila.bikes?.length, null
 await p.waitForTimeout(6000);
 await p.click('#game');
 // walk to the nearest bike and get on
-await p.evaluate(() => { const v = window.__vila; const bk = v.bikes[0]; const q = bk.pos; v.player.spawnAt(new q.constructor(q.x + 1.2, q.y, q.z), 0); });
+await p.evaluate(([bi, kind]) => { const v = window.__vila; const bk = v.bikes[bi]; if (kind) bk.kind = kind; if (bi > 0) { const b0 = v.bikes[0], q0 = b0.pos, h0 = b0.h; b0.place(q0.clone().add(new q0.constructor(0, 0, 40)), h0); bk.place(q0, h0); } const q = bk.pos; v.player.spawnAt(new q.constructor(q.x + 1.2, q.y, q.z), 0); }, [BIKE, KIND]);
 await p.waitForTimeout(400);
 await p.keyboard.press('KeyF');
 await p.waitForTimeout(800);

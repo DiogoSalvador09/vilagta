@@ -207,7 +207,7 @@ async function boot() {
   const radio = new Radio();
   radio.onChange = (s) => hud.showStation(s);
 
-  // Motorbikes (VRSA): two superbikes parked just behind where you start; F gets on and off.
+  // Motorbikes (VRSA): a superbike and a dirt bike parked just behind where you start; F gets on and off.
   const bikes: Bike[] = [];
   let riding: Bike | null = null;
   let rider: Rider | null = null;
@@ -226,10 +226,11 @@ async function boot() {
   void Bike.preload().then(() => {
     const f = new THREE.Vector3(Math.sin(spawn.heading), 0, Math.cos(spawn.heading));
     const start = new THREE.Vector3(spawn.pos.x + 2.2, 0, spawn.pos.z);
-    ([0x9b1b1b, 0x1b3f9b] as const).forEach((color, k) => {
+    // the red Panigale (sport physics) and the Yamaha YZ450F dirt bike (bars only, rider counterweights)
+    ([[0x9b1b1b, 'sport'], [0x1b3f9b, 'dirt']] as const).forEach(([color, kind], k) => {
       const p = start.clone().addScaledVector(f, -3.5 - k * 1.7);
       p.y = terrain.heightAt(p.x, p.z) + 0.3;
-      const b = new Bike(bikeGame, p, spawn.heading + 0.12, color);
+      const b = new Bike(bikeGame, p, spawn.heading + 0.12, color, kind);
       bikes.push(b);
     });
   }).catch((e) => console.warn('bikes failed', e));

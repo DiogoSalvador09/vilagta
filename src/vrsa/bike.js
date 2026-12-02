@@ -12,6 +12,25 @@ const R = 0.308;          // front wheel radius (model units)
 // GLB axes: front at -Z, Y up, ground y = -0.685, front axle (0,-0.34,-0.85), rear axle (0,-0.30,0.72) => wheelbase 1.57
 // Groups: Empty026_61 = steering assembly (forks, clamps, clip-ons, fender), Empty029_87 = front wheel, Empty028_96 = rear wheel
 let TEMPLATE = null;
+/**
+ * Per-type riding profile. 'sport' = the Panigale as tuned with Diogo; 'dirt' = a 450 motocross bike: steered off
+ * the bars at EVERY speed (never leans like the superbike, the rider only counterweights), tighter lock, softer
+ * long-travel suspension, short gearing, lifts the front easily, rear steps out readily on the rear brake.
+ */
+export const PROFILES = {
+  sport: {
+    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.3, leanCapDeg: null,
+    gearV: [40.3, 48.6, 56.9, 65.3, 73.6, 83.0], idle: 1300, red: 11500, pm: 480, ag: 9.6, drag: 0.00078,
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, wheelieLift: 1.3, slide: 0.3,
+  },
+  dirt: {
+    // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
+    // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
+    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.25, leanCapDeg: 10,
+    gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.0011,
+    susK: 210, susC: 11, bump: 0.26, droop: 0.12, wheelieLift: 1.65, slide: 0.45,
+  },
+};
 const GK = WB / 1.57;                                   // glb units -> bike-model units
 const G = (x, y, z) => new THREE.Vector3(-x * GK, (y + 0.685) * GK, (-z - 0.065) * GK);   // glb point -> model coords
 function buildReal(color) {
@@ -140,8 +159,9 @@ export class Bike {
     catch (e) { console.warn('bike model failed, using the built-in one', e); }
   }
   static GEARS = [2.65, 1.95, 1.58, 1.36, 1.21, 1.1];
-  constructor(game, pos, heading, color) {
+  constructor(game, pos, heading, color, kind = 'sport') {
     this.game = game;
+    this.kind = kind; this.P = PROFILES[kind] || PROFILES.sport;
     const { g, front, rear } = buildModel(color);
     this.model = g; this.front = front; this.rear = rear;
     front.userData.y0 = front.position.y; rear.userData.y0 = rear.position.y;
@@ -209,7 +229,8 @@ export class Bike {
     const rate = pressing ? 5.5 : (want !== 0 ? 9 : 6);         // ~0.18 s to full input, quicker release / direction change
     this.steer += THREE.MathUtils.clamp(want - this.steer, -rate * dt, rate * dt);
     const av = Math.abs(vF);
-    const L = WB * SCALE, g = 9.81, LOCK = 0.70;                           // 40 deg bar lock
+    const P = this.P;
+    const L = WB * SCALE, g = 9.81, LOCK = P.barLock;                      // bar lock (sport 40 deg, dirt 46)
     this.w = this.w || 0; this.vS = this.vS || 0; this.beta = this.beta || 0;
     this.roll = this.roll || 0; this.rollV = this.rollV || 0;
     const dir = Math.sign(vF || 1);
@@ -230,21 +251,22 @@ export class Bike {
     //    experienced max ~34-40): ~19 at 25 km/h, ~25 at 40, ~32 at 65, ~35 at 100+ (+3 hanging off). The turn
     //    follows the lean (w = g tan(roll)/v) so it is only as tight as that lean allows, and laying the bike
     //    over gets progressively slower with speed (gyroscopic stiffness).
-    const R_BAR = 2.9 + 0.06 * av * av;
+    const R_BAR = P.rBar[0] + P.rBar[1] * av * av;
     const MAXB = (6 + 30 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4))) + 3 * (this.hangOff || 0)) / 57.3;
     // Diogo's call (2 Dec): the bar-steered feel (sharp, upright, rider counter-leaning) all the way to ~55 km/h,
     // then a gradual hand-over to leaning, complete by ~80 km/h. Yaw rate in bar mode tops out ~1.15 rad/s.
     // GRIP: in leaned turns the tyres hold ~1.5x what the lean alone gives (Diogo: 'better grip, turns faster'),
     // so the same lean makes a tighter circle without laying the bike any further over.
-    const GRIP = 2.5;   // superbike on sticky tyres (Diogo: turning at 100 km/h was far too slow)
-    const wBar = Math.min(av / R_BAR, 1.15), wLean = GRIP * g * Math.tan(MAXB) / Math.max(av, 0.5);
-    const slow = 1 - THREE.MathUtils.smoothstep(kmh, 55, 80);                 // 1 below 55 km/h, 0 above 80
+    const GRIP = P.grip;   // sport: superbike on sticky tyres (Diogo: turning at 100 km/h was far too slow)
+    const wBar = Math.min(av / R_BAR, P.wBarMax), wLean = GRIP * g * Math.tan(MAXB) / Math.max(av, 0.5);
+    const slow = P.barTo ? 1 - THREE.MathUtils.smoothstep(kmh, P.barTo[0], P.barTo[1]) : 1;   // sport: bars to 55, lean by 80; dirt: bars always
     const wLock = THREE.MathUtils.lerp(wLean, wBar, slow);                      // bars set it slow, lean+grip set it fast
     const leanLock = Math.min(MAXB, Math.atan(av * wLock / (GRIP * g)));       // the lean that turn needs (capped)
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
       // slow: the rider keeps the bike close to upright (counterweighting); shown lean ~40% of the physics one
-      const tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, 0.3, slow);
+      let tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, P.leanShowSlow, slow);
+      if (P.leanCapDeg) tgt = THREE.MathUtils.clamp(tgt, -P.leanCapDeg / 57.3, P.leanCapDeg / 57.3);   // dirt: the bike barely leans
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
       const om = 9.0 / (1 + av / 30), zeta = 0.62, rateMax = 3.2 / (1 + av / 25);   // superbike flick: rate cap 10 km/h ~170 deg/s, 100 ~95, 150 ~70
@@ -260,7 +282,7 @@ export class Bike {
     // rear-brake / handbrake slide (Space): the rear steps out, yaw is boosted, the bike carries a slip angle
     let betaT = 0;
     if (!crashed && av > 5 && !this.air) {
-      if (hand) betaT = -this.steer * 0.3 * dir;
+      if (hand) betaT = -this.steer * this.P.slide * dir;
       else if (brk) betaT = -this.steer * 0.06;
     }
     this.beta += (betaT - this.beta) * Math.min(1, dt * (betaT ? 4 : 4.5));
@@ -303,7 +325,7 @@ export class Bike {
       let alpha, rearPivot;
       if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
         const ang = this.pitch + PHI;
-        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * 1.3 * (1 - 0.45 * THREE.MathUtils.smoothstep(this.pitch, 0.35, 0.9)) : Math.min(0, this.aLong || 0);
+        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * this.P.wheelieLift * (1 - 0.45 * THREE.MathUtils.smoothstep(this.pitch, 0.35, 0.9)) : Math.min(0, this.aLong || 0);
         alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));
         if (brk && !frontLean && this.pitch > 0) alpha -= 9;                       // rear brake: front comes down
         if (!thr && this.pitch > 0) alpha -= 3.2;   // throttle shut: engine braking slows the rear wheel, its reaction torque drops the nose
@@ -388,7 +410,7 @@ export class Bike {
       return best === -Infinity ? np.y : best;
     };
     const gF = wheel(half), gR = wheel(-half);
-    const k = 360, c = 14;                                                 // spring rate / damping (slightly bouncy)
+    const k = this.P.susK, c = this.P.susC;                                  // spring rate / damping (sport slightly bouncy, dirt soft)
     const load = THREE.MathUtils.clamp((this.accel || 0) * 0.003, -0.045, 0.025);   // + squat rear, - dive front
     for (const [w, gy] of [['F', gF], ['R', gR]]) {
       // tyre: snaps up onto a step quickly (rolls over the edge), drops with gravity when the ground falls away
@@ -401,11 +423,12 @@ export class Bike {
       if (this.air) { S[v] = this.vy; S[h] = np.y; }
       else { S[v] += (k * (rest - S[h]) - c * S[v]) * dt; S[h] += S[v] * dt; }
       // travel limits: bottom out (wheel can only push up 0.11) / top out (droops 0.06)
-      if (S[h] < S[y] - 0.14) { S[h] = S[y] - 0.14; if (S[v] < 0) S[v] *= -0.2; }
-      if (S[h] > S[y] + 0.08) { S[h] = S[y] + 0.08; if (S[v] > 0) S[v] = 0; }
+      const bump = this.P.bump, droop = this.P.droop;
+      if (S[h] < S[y] - bump) { S[h] = S[y] - bump; if (S[v] < 0) S[v] *= -0.2; }
+      if (S[h] > S[y] + droop) { S[h] = S[y] + droop; if (S[v] > 0) S[v] = 0; }
     }
-    this.compF = THREE.MathUtils.clamp(S.yF - S.hF, -0.08, 0.14);
-    this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -0.08, 0.14);
+    this.compF = THREE.MathUtils.clamp(S.yF - S.hF, -this.P.droop, this.P.bump);
+    this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -this.P.droop, this.P.bump);
     this.terrainPitch = Math.atan2(S.hF - S.hR, L);
     this.visY = this.pitch < 0 ? S.hF : S.hR;
     if (Math.abs(this.visY - np.y) > 1.2) { Object.assign(S, { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 }); this.visY = np.y; }
@@ -413,8 +436,8 @@ export class Bike {
   // Each gear is defined by its speed at the limiter; drive force scales with the gear (constant power feel).
   static GEARV = [40.3, 48.6, 56.9, 65.3, 73.6, 83.0];      // m/s at the limiter: real Panigale V4 S gearing, 145 / 175 / 205 / 235 / 265 / 299 km/h
   drivetrain(dt, vF, thr, brk, hand, frontLean) {
-    const GV = Bike.GEARV, NG = GV.length;
-    const IDLE = 1300, RED = 11500;
+    const GV = this.P.gearV, NG = GV.length;
+    const IDLE = this.P.idle, RED = this.P.red;
     if (!this.gear) { this.gear = 1; this.rpm = IDLE; this.shiftT = 0; }
     const av = Math.abs(vF);
     const locked = av / GV[this.gear - 1] * RED;
@@ -433,13 +456,13 @@ export class Bike {
     const cut = this.shiftT > 0 ? 0.12 : 1;
     // Panigale V4 S: 215 hp, 198 kg + rider ~283 kg -> ~480 W/kg at the wheel. Grip/wheelie-limited to ~0.98 g off the line,
     // power-limited above ~50 m/s; drag balances power at 299 km/h. 0-100 ~2.8 s, 0-200 ~6.5 s.
-    const PM = 480, AG = 9.6;
+    const PM = this.P.pm, AG = this.P.ag;
     let a = 0;
     if (thr && vF >= -0.5) a += Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1);
     if (brk) { if (vF > 0.5) a -= frontLean ? 15.5 : 13.5; else if (!thr) a -= 5; }
     if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
     if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
-    a -= Math.sign(vF) * (0.00078 * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
+    a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
     if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
     if (brk && vF <= 0.5 && !thr) vF = Math.max(-1.2, vF - 2 * dt);           // ~4 km/h paddle reverse
     vF += a * dt;
@@ -451,7 +474,7 @@ export class Bike {
   }  shift(d) {
     this.gear += d; this.shiftT = d > 0 ? 0.2 : 0.14;
     this.shiftKick = d > 0 ? 1 : -0.6;                    // jolt the chassis / camera
-    if (d < 0) this.rpm = Math.min(11400, this.rpm * Bike.GEARV[this.gear] / Bike.GEARV[this.gear - 1]);                          // auto-blip on downshift
+    if (d < 0) this.rpm = Math.min(this.P.red - 100, this.rpm * this.P.gearV[this.gear] / this.P.gearV[this.gear - 1]);                          // auto-blip on downshift
     this.audio?.shift(d);
   }
   fall() {

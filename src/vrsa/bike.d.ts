@@ -22,7 +22,8 @@ export interface BikeInput {
 
 export class Bike {
   static preload(): Promise<void>;
-  constructor(game: BikeGame, pos: THREE.Vector3, heading: number, color?: number);
+  constructor(game: BikeGame, pos: THREE.Vector3, heading: number, color?: number, kind?: 'sport' | 'dirt');
+  readonly kind: 'sport' | 'dirt';
   root: THREE.Group;
   model: THREE.Group;
   seat: THREE.Object3D;
