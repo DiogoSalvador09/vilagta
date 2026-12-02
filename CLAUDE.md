@@ -24,9 +24,7 @@ this data. Improve the *look* of everything; keep the *where* and *how big* from
 
 ## How to do it (friend's Claude: follow this)
 
-1. **Don't touch `main` directly.** Create a branch `merge/friend` and import the friend's project
-   into `friend/` (or keep it on its own branch). Everything lands on `main` via pull requests that
-   Diogo reviews. Pushing to `main` redeploys the live game.
+1. **Pushing to `main` is allowed** (Diogo's call). Every push redeploys the live game, so before pushing: `npx tsc --noEmit` and `npm run build` must pass and the game must load (`node tools/shot.mjs`). Pull/rebase first; never force-push.
 2. **Write `MERGE_NOTES.md` first**: list every system in both projects (map data, terrain,
    buildings/facades, roofs, ground/calçada, roads, trees, water, sky/lighting, night lights,
    post-processing, vehicles, character, traffic, pedestrians, UI/HUD/map, radio, missions), say which
