@@ -36,6 +36,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     json<Record<string, RoofInfo>>('/world/roofs.json'),
     json<Record<string, [number, number]>>('/world/heights.json'),
   ]);
+  // Real wall colours from Mapillary street photos (only confident ones; blue-ish hues are often sky leaking in).
+  const facades = await json<Record<string, { c: string; conf: number; trim?: string }>>('/world/facades.json');
   const shopBuildings = assignShops(world);
   const index = new FootprintIndex(world.buildings);
   const material = facadeMaterial();
@@ -60,6 +62,13 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     const shop = shopBuildings.has(b.id);
     const style = styleOf(b, cx, cz);
     pickColours(b, style, seed, col, trim);
+    const fc = facades?.[b.id];
+    if (fc && fc.conf >= 0.5) {
+      const real = new THREE.Color(fc.c);
+      const hsl = real.getHSL({ h: 0, s: 0, l: 0 });
+      if (!(hsl.h > 0.45 && hsl.h < 0.7 && hsl.s > 0.15)) col.copy(real);
+      if (fc.trim) trim.set(fc.trim);
+    }
 
     // Roof: from the aerial photo when we have it.
     const r = roofs?.[b.id];
