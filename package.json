@@ -1,0 +1,27 @@
+{
+  "name": "vila",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "fetch": "node tools/fetch-osm.mjs",
+    "bake": "node tools/bake.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "geotiff": "^3.0.5",
+    "playwright": "^1.61.1",
+    "proj4": "^2.23.0",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "private": true
+}

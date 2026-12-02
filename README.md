@@ -1,0 +1,124 @@
+# VILA — open-world game on the real map of Vila Real de Santo António
+
+A browser open-world game (walk, drive, radio, day/night) set 1:1 on the real town of **Vila Real de
+Santo António** (Algarve, Portugal): every street, building, tree and roof comes from open data
+(OpenStreetMap, the 2023 DGT aerial photos and the 2024 DGT LiDAR survey).
+
+Inspired by "Sete Colinas" (gtalisbon.vercel.app, a Lisbon browser game). **None of its code or
+assets are used**: everything here is our own code plus CC0 / open data. The game is not called
+"GTA" and must not use GTA names or art (Rockstar trademark).
+
+## Run it
+
+```bash
+npm install
+npm run dev          # http://localhost:5199 (hot reload: the page reloads whenever a file changes)
+npm run build        # production build to dist/
+npx vite preview     # serve the build (no reloads; use this to PLAY while someone is editing)
+```
+
+Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
+
+## Controls
+
+| Key | On foot | In a car |
+|---|---|---|
+| W A S D | walk | drive |
+| Shift | run | |
+| Space | jump | handbrake |
+| F | get in the nearest car (parked or traffic) | get out |
+| Q (hold) | | radio wheel (live Portuguese, Algarve and Huelva stations) |
+| V / C | | camera view / look behind |
+| B | | put the car back on its wheels |
+| T | time of day (7 real-sky presets) | |
+| M / Esc | map | |
+| F9 | toggle ambient occlusion | |
+
+## Tech
+
+Vite + TypeScript + **three.js r187** + **Rapier** (WASM physics) + pmndrs **postprocessing**.
+No React/Next: the game is one canvas.
+
+```
+src/
+  main.ts            boot, game loop, wiring of every system, test hooks (window.__vila)
+  core/              input.ts, post.ts (SSAO, bloom, ACES, SMAA; `directRender` = composer off)
+  world/
+    data.ts          loads public/world/world.json (baked OSM)
+    ground.ts + ground/   terrain from LiDAR, calçada, praça radial pattern, kerbs, decals
+    roads.ts         asphalt ribbons, markings, zebra crossings
+    buildings.ts     extruded footprints, LiDAR heights, roof kind/colour from the aerial photo,
+                     tile roofs with eaves, Pombaline facades, interior-mapped windows
+    trees.ts + trees/     ~34k real trees (positions from the photo, heights from LiDAR), wind, LOD
+    lamps.ts + lamps/     ~3.5k street lamps, halos, night lamp map (lighting.ts contract)
+    landmarks.ts + landmarks/  obelisk, lighthouse, marina (243 boats from the photo), ferry, quays, church
+    sky.ts           real HDR skies (Poly Haven), sun found in the HDR, fog
+    water.ts         Guadiana / marina water
+    lighting.ts      shared night-lighting uniforms + GLSL (lampLight)
+  sim/
+    physics.ts       Rapier world, terrain heightfield, building trimesh
+    player.ts        on-foot character (CC0 Quaternius GLB, idle/walk/run)
+    vehicle.ts + car/     drivable car + procedural realistic hatchback (PT plates)
+    traffic.ts, peds.ts   AI traffic and pedestrians
+    motorcycle.ts    sport bike (currently NOT used by main.ts; kept for later)
+    camera.ts        chase camera
+  audio/radio.ts     live radio streams
+  ui/                HUD, minimap, azulejo street plaque, pause map
+tools/               data pipeline + headless test scripts (see below)
+public/world/        baked game data (committed)
+public/assets/       skies, textures, car/character models (all CC0)
+```
+
+## Data pipeline (already baked; only re-run to refresh)
+
+Baked outputs are committed in `public/world/`, so **you do not need to run these to play**.
+Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
+
+| Step | Script | Output | Needs |
+|---|---|---|---|
+| OSM streets/buildings/areas | `node tools/fetch-osm.mjs` → `node tools/bake.mjs` | world.json | nothing |
+| Aerial photo 2023 (30 cm, DGT) | `tools/fetch-ortho.mjs` → `tools/bake-ortho.mjs` | ortho.jpg, roofs.json, trees.json | nothing |
+| LiDAR 2024 (50 cm, DGT) | `tools/fetch-lidar.mjs` → `tools/bake-lidar.mjs` | heights.json, dtm.bin/json, tree heights | free DGT account in `~/.dgt` |
+| Street photos (Mapillary) | `tools/*mapillary*` | facades.json (real wall colours) | free Mapillary token in `~/.mapillary` |
+| Skies + textures | `tools/fetch-assets.mjs`, `tools/fetch-ground-assets.mjs` | public/assets | nothing |
+| Marina boats | `tools/landmark-marina.mjs` | src/world/landmarks/marinaData.ts | ortho tiles |
+
+Credential files (never commit them):
+- `~/.dgt`: two lines, `login you@mail` and `password ...` (register at https://cdd.dgterritorio.gov.pt/)
+- `~/.mapillary`: one line with the client token (https://www.mapillary.com/dashboard/developers)
+
+## Testing (headless, never steals your screen)
+
+```bash
+npm run dev                                   # in one terminal
+node tools/playtest.mjs                       # scripted drive, screenshots to data/playtest/
+node tools/shot.mjs out.png "<js>" 3000       # one screenshot after running JS in the page
+```
+`window.__vila` exposes: `view([x,y,z],[lx,ly,lz],fov)` fixed camera, `goto(x,z,heading)`,
+`setSky(0..6)`, `info()`, plus `car, player, traffic, sky, post, trees, lamps, landmarks, world`.
+
+Coordinates: metres, **x = east, z = south**, origin = Praça Marquês de Pombal (37.19463, -7.41563).
+
+## Status (2 Dec 2026)
+
+Done: real map, LiDAR heights + terrain, roofs from the photo, Pombaline/Algarve facades, calçada +
+praça, trees, lamps, landmarks + marina, real skies, live radio, on-foot character, enter/steal cars,
+traffic, pedestrians, minimap/map.
+
+Known issues / next:
+- Post-processing (`post.directRender = true`) is off by default after a black-screen report; it
+  works in tests. Re-enable with a black-frame fallback.
+- Night lamp *pools* on the ground: the GPU-painted lamp map comes out empty (halos/heads work).
+- Salt pans render as deep pits (all water areas use the river level).
+- Mapillary facade colours: pipeline may still be in progress; buildings.ts doesn't read facades.json yet.
+- Character is cartoony next to the realistic town (improve in Blender, keep clips Idle/Walk/Run).
+- Missions, wanted level/GNR, money: planned after visuals.
+
+## Credits / licences
+
+- Map data © OpenStreetMap contributors (ODbL)
+- Ortofotos 2023 and LiDAR 2024 © Direção-Geral do Território (CC BY 4.0)
+- Street-level imagery: Mapillary contributors (CC BY-SA 4.0)
+- Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
+  Character: Quaternius (CC0)
+- Radio: live public streams of each station (no audio stored here)

@@ -1,0 +1,737 @@
+// Buildings: real OSM footprints, real roof colour and kind from the 2023 aerial photo (roofs.json),
+// optional LiDAR heights (heights.json), facades laid out per straight street front ("run"), party walls
+// left blank, Algarve houses (whitewash + painted barra) and Pombaline blocks (stone surrounds with
+// "ears", string courses, plinth, cornice), windows with an interior-mapped room behind the glass,
+// terracotta roofs with overhanging eaves, flat terraces with parapets.
+import * as THREE from 'three';
+import { hash01, type Building, type World } from './data';
+import type { Terrain } from './ground';
+import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
+
+export const facadeUniforms = { uNight: nightUniforms.uNight };
+
+const PARAPET = 0.6;
+const EAVE = 0.38; // overhang, metres
+const PITCH = Math.tan((26 * Math.PI) / 180);
+
+const WALLS: [string, number][] = [
+  ['#f3efe6', 46], ['#ece5d5', 14], ['#efdaa4', 12], ['#e2bb72', 6], ['#ecc8b6', 5], ['#d5e0e4', 3], ['#d6d1c6', 6], ['#d9a483', 4], ['#c9d8c4', 2],
+];
+const TRIMS_FOR_WHITE = ['#d6a13c', '#3a6aa0', '#8b8b88', '#5d8a5a', '#b06a42', '#2f5e8e', '#c99a3a', '#6f8fa6'];
+const POMBALINE_WALL = ['#f0e6cc', '#ecdcb3', '#f3ebd8', '#e8d29f', '#f1e2c6', '#e9d6c0'];
+
+// Facade styles (fac.w). Roof styles start at 10.
+const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6, RoofFlat: 10, RoofMetal: 12, RoofTile: 20, RoofCap: 21, Soffit: 22 } as const;
+
+export interface RoofInfo { c: string; k: 'tile' | 'flat' | 'metal'; t: number; u: number }
+
+interface Built { meshes: THREE.Mesh[]; colliderVerts: Float32Array; colliderIdx: Uint32Array; material: THREE.MeshStandardMaterial }
+
+async function json<T>(url: string): Promise<T | null> {
+  try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : null; } catch { return null; }
+}
+
+export async function buildBuildings(world: World, terrain: Terrain): Promise<Built> {
+  const [roofs, heights] = await Promise.all([
+    json<Record<string, RoofInfo>>('/world/roofs.json'),
+    json<Record<string, [number, number]>>('/world/heights.json'),
+  ]);
+  const shopBuildings = assignShops(world);
+  const index = new FootprintIndex(world.buildings);
+  const material = facadeMaterial();
+  const TILE = 400;
+  const tiles = new Map<string, Acc>();
+  const colV: number[] = [];
+  const colI: number[] = [];
+  const col = new THREE.Color(), trim = new THREE.Color(), roofCol = new THREE.Color();
+
+  for (const b of world.buildings) {
+    const n = b.pts.length / 2;
+    if (n < 3) continue;
+    let cx = 0, cz = 0;
+    for (let i = 0; i < n; i++) { cx += b.pts[i * 2]; cz += b.pts[i * 2 + 1]; }
+    cx /= n; cz /= n;
+    if (cx < world.wide.minx || cx > world.wide.maxx || cz < world.wide.minz || cz > world.wide.maxz) continue;
+    const key = `${Math.floor(cx / TILE)},${Math.floor(cz / TILE)}`;
+    let acc = tiles.get(key);
+    if (!acc) tiles.set(key, (acc = new Acc()));
+
+    const seed = hash01(b.id);
+    const shop = shopBuildings.has(b.id);
+    const style = styleOf(b, cx, cz);
+    pickColours(b, style, seed, col, trim);
+
+    // Roof: from the aerial photo when we have it.
+    const r = roofs?.[b.id];
+    let roofKind: RoofInfo['k'] = r ? r.k : style === S.House && seed < 0.6 ? 'tile' : 'flat';
+    if (style === S.Industrial && roofKind === 'tile' && (r?.t ?? 0) < 0.6) roofKind = 'metal';
+    if (r) setRoofColour(roofCol, r.c, roofKind);
+    else roofCol.set(roofKind === 'tile' ? '#b4643f' : roofKind === 'metal' ? '#9ea4a6' : '#d8d2c6');
+    const uneven = r?.u ?? 0.4;
+
+    let ground = Infinity;
+    for (let i = 0; i < n; i++) ground = Math.min(ground, terrain.heightAt(b.pts[i * 2], b.pts[i * 2 + 1]));
+    if (ground < -0.5) ground = Math.max(ground, -0.5);
+    // LiDAR (eaves / terrace height and ridge) when measured; OSM floor counts otherwise.
+    const lidar = heights?.[b.id];
+    const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
+    const ridgeRise = lidar ? lidar[1] - lidar[0] : NaN;
+    const y0 = ground - 0.4 + b.minHeight;
+    const roofY = ground + height;
+    const tile = roofKind === 'tile' && style !== S.Canopy;
+    const wallTop = style === S.Canopy ? roofY : tile ? roofY : roofY + PARAPET;
+
+    let a2 = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += b.pts[i * 2] * b.pts[j * 2 + 1] - b.pts[j * 2] * b.pts[i * 2 + 1]; }
+    const sgn = a2 > 0 ? 1 : -1;
+    const runs = computeRuns(b.pts);
+
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.05) continue;
+      const tx = (bx - ax) / len, tz = (bz - az) / len;
+      const nx = tz * sgn, nz = -tx * sgn;
+      const party = style !== S.Canopy && index.isParty(b.id, ax, az, bx, bz, nx, nz);
+      const st = style === S.Canopy ? S.Canopy : party ? S.Party : style;
+      const ya = style === S.Canopy ? roofY - 0.6 : y0;
+      acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI);
+    }
+
+    if (style === S.Canopy) acc.flatRoof(b.pts, roofY, S.RoofFlat, seed, roofCol, uneven, colV, colI, roofY - 0.6);
+    else if (tile) acc.tileRoof(b.pts, sgn, roofY, seed, roofCol, uneven, col, colV, colI, ridgeRise);
+    else {
+      acc.flatRoof(b.pts, roofY + 0.02, roofKind === 'metal' ? S.RoofMetal : S.RoofFlat, seed, roofCol, uneven, colV, colI, null);
+      if (roofKind === 'flat' && style !== S.Industrial) acc.roofHousing(b.pts, roofY, seed, col);
+    }
+  }
+
+  const meshes: THREE.Mesh[] = [];
+  for (const acc of tiles.values()) {
+    const m = new THREE.Mesh(acc.geometry(), material);
+    m.castShadow = true; m.receiveShadow = true;
+    m.name = 'buildings';
+    meshes.push(m);
+  }
+  return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material };
+}
+
+function styleOf(b: Building, cx: number, cz: number): number {
+  const t = b.type;
+  if (t === 'roof' || t === 'carport') return S.Canopy;
+  if (['industrial', 'warehouse', 'hangar', 'service', 'garage', 'garages', 'shed', 'hut', 'stadium', 'sports_hall', 'grandstand', 'transportation'].includes(t)) return S.Industrial;
+  // The Pombaline grid (1774): the planned town around the praça.
+  if (Math.hypot(cx * 0.9, cz) < 470 && b.levels >= 1 && t !== 'detached') return S.Pombaline;
+  if (t === 'house' || t === 'detached' || t === 'semidetached_house' || t === 'terrace' || (b.levels <= 2 && t === 'yes')) return S.House;
+  return S.Block;
+}
+
+function pickColours(b: Building, style: number, seed: number, col: THREE.Color, trim: THREE.Color) {
+  const r2 = hash01(b.id * 7 + 3);
+  if (b.colour) { try { col.setStyle(/^[0-9a-f]{6}$/i.test(b.colour) ? `#${b.colour}` : b.colour); } catch { col.set(WALLS[0][0]); } }
+  else if (style === S.Pombaline) col.set(r2 < 0.55 ? '#f3efe6' : POMBALINE_WALL[Math.floor(seed * POMBALINE_WALL.length)]);
+  else if (style === S.Industrial) col.set(['#cfc9bd', '#b9b5ab', '#d8d2c4', '#a9aca6'][Math.floor(seed * 4)]);
+  else {
+    let total = 0; for (const [, w] of WALLS) total += w;
+    let pick = seed * total;
+    for (const [c, w] of WALLS) { if ((pick -= w) <= 0) { col.set(c); break; } }
+  }
+  const hsl = col.getHSL({ h: 0, s: 0, l: 0 });
+  if (style === S.Pombaline) trim.set('#c9c0ad');
+  else if (hsl.l > 0.86 && hsl.s < 0.45) trim.set(TRIMS_FOR_WHITE[Math.floor(r2 * TRIMS_FOR_WHITE.length)]);
+  else trim.set(r2 < 0.7 ? '#f4f1ea' : '#c9c0ad');
+}
+
+/** Photo colours are lit and hazy; nudge toward albedo and keep tiles terracotta. */
+function setRoofColour(c: THREE.Color, hex: string, kind: RoofInfo['k']) {
+  c.set(hex);
+  const hsl = c.getHSL({ h: 0, s: 0, l: 0 });
+  if (kind === 'tile') c.setHSL(THREE.MathUtils.clamp(hsl.h, 0.0, 0.08), Math.min(0.75, hsl.s * 1.25 + 0.05), THREE.MathUtils.clamp(hsl.l * 1.05, 0.25, 0.55));
+  else c.setHSL(hsl.h, hsl.s * 0.6, THREE.MathUtils.clamp(hsl.l * 1.08, 0.3, 0.9));
+}
+
+/** Straight street fronts: consecutive edges within 12° become one run with continuous u. */
+function computeRuns(p: Float32Array): { u0: number[]; len: number[] } {
+  const n = p.length / 2;
+  const ang: number[] = [], lens: number[] = [];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; ang.push(Math.atan2(p[j * 2 + 1] - p[i * 2 + 1], p[j * 2] - p[i * 2])); lens.push(Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1])); }
+  const brk = ang.map((a, i) => { let d = a - ang[(i + n - 1) % n]; d = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(d) > 0.21; });
+  const u0 = new Array(n).fill(0), len = new Array(n).fill(0);
+  let start = brk.indexOf(true);
+  if (start < 0) { let acc = 0; for (let i = 0; i < n; i++) { u0[i] = acc; acc += lens[i]; } return { u0, len: len.fill(acc) }; }
+  let runStart = start, acc = 0;
+  for (let k = 0; k <= n; k++) {
+    const i = (start + k) % n;
+    if (k > 0 && (brk[i] || k === n)) {
+      for (let m = runStart; m !== i; m = (m + 1) % n) len[m] = acc;
+      if (k === n) break;
+      runStart = i; acc = 0;
+    }
+    u0[i] = acc; acc += lens[i];
+  }
+  return { u0, len };
+}
+
+/** Footprint lookup: is the space just outside a wall inside another building (a party wall)? */
+class FootprintIndex {
+  private cells = new Map<string, Building[]>();
+  private static C = 40;
+  constructor(bs: Building[]) {
+    for (const b of bs) {
+      let mnx = Infinity, mnz = Infinity, mxx = -Infinity, mxz = -Infinity;
+      for (let i = 0; i < b.pts.length; i += 2) { mnx = Math.min(mnx, b.pts[i]); mxx = Math.max(mxx, b.pts[i]); mnz = Math.min(mnz, b.pts[i + 1]); mxz = Math.max(mxz, b.pts[i + 1]); }
+      for (let gx = Math.floor(mnx / FootprintIndex.C); gx <= Math.floor(mxx / FootprintIndex.C); gx++)
+        for (let gz = Math.floor(mnz / FootprintIndex.C); gz <= Math.floor(mxz / FootprintIndex.C); gz++) {
+          const k = `${gx},${gz}`; let a = this.cells.get(k); if (!a) this.cells.set(k, (a = [])); a.push(b);
+        }
+    }
+  }
+  inside(self: number, x: number, z: number): boolean {
+    for (const b of this.cells.get(`${Math.floor(x / FootprintIndex.C)},${Math.floor(z / FootprintIndex.C)}`) ?? []) {
+      if (b.id !== self && pip(x, z, b.pts)) return true;
+    }
+    return false;
+  }
+  isParty(self: number, ax: number, az: number, bx: number, bz: number, nx: number, nz: number): boolean {
+    let hits = 0;
+    for (const t of [0.2, 0.5, 0.8]) if (this.inside(self, ax + (bx - ax) * t + nx * 0.7, az + (bz - az) * t + nz * 0.7)) hits++;
+    return hits >= 2;
+  }
+}
+
+function pip(x: number, z: number, p: Float32Array | number[]): boolean {
+  let inside = false;
+  const n = p.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function assignShops(world: World): Set<number> {
+  const CELL = 50;
+  const grid = new Map<string, Building[]>();
+  for (const b of world.buildings) {
+    const k = `${Math.floor(b.pts[0] / CELL)},${Math.floor(b.pts[1] / CELL)}`;
+    let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(b);
+  }
+  const out = new Set<number>();
+  for (const s of world.shops) {
+    let best: Building | null = null, bestD = 18;
+    const gx = Math.floor(s.x / CELL), gz = Math.floor(s.z / CELL);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      for (const b of grid.get(`${gx + dx},${gz + dz}`) ?? []) {
+        const d = distToPoly(s.x, s.z, b.pts);
+        if (d < bestD) { bestD = d; best = b; }
+      }
+    }
+    if (best) out.add(best.id);
+  }
+  return out;
+}
+
+function distToPoly(x: number, z: number, p: Float32Array): number {
+  let best = Infinity;
+  const n = p.length / 2;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
+/** Offset a polygon inward by d (negative = outward). Null if it folds over itself. */
+function inset(p: Float32Array, sgn: number, d: number): number[] | null {
+  const n = p.length / 2;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const h = (i + n - 1) % n, j = (i + 1) % n;
+    let e1x = p[i * 2] - p[h * 2], e1z = p[i * 2 + 1] - p[h * 2 + 1];
+    let e2x = p[j * 2] - p[i * 2], e2z = p[j * 2 + 1] - p[i * 2 + 1];
+    const l1 = Math.hypot(e1x, e1z) || 1, l2 = Math.hypot(e2x, e2z) || 1;
+    e1x /= l1; e1z /= l1; e2x /= l2; e2z /= l2;
+    // inward normal = -(outward) = -(ez, -ex)*sgn
+    const n1x = -e1z * sgn, n1z = e1x * sgn, n2x = -e2z * sgn, n2z = e2x * sgn;
+    const k = 1 + n1x * n2x + n1z * n2z;
+    if (k < 0.25) return null; // spike sharper than ~120°: give up
+    out.push(p[i * 2] + ((n1x + n2x) / k) * d, p[i * 2 + 1] + ((n1z + n2z) / k) * d);
+  }
+  // Every edge must keep its direction (no collapse) and the ring must not self-intersect.
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ox = p[j * 2] - p[i * 2], oz = p[j * 2 + 1] - p[i * 2 + 1];
+    const qx = out[j * 2] - out[i * 2], qz = out[j * 2 + 1] - out[i * 2 + 1];
+    if (ox * qx + oz * qz <= 0.05 * (ox * ox + oz * oz)) return null;
+  }
+  if (n <= 64) {
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segX(out, i, (i + 1) % n, j, (j + 1) % n)) return null;
+    }
+  }
+  return out;
+}
+function segX(p: number[], a: number, b: number, c: number, d: number): boolean {
+  const o = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => Math.sign((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+  const A = [p[a * 2], p[a * 2 + 1]], B = [p[b * 2], p[b * 2 + 1]], C = [p[c * 2], p[c * 2 + 1]], D = [p[d * 2], p[d * 2 + 1]];
+  return o(A[0], A[1], B[0], B[1], C[0], C[1]) !== o(A[0], A[1], B[0], B[1], D[0], D[1]) && o(C[0], C[1], D[0], D[1], A[0], A[1]) !== o(C[0], C[1], D[0], D[1], B[0], B[1]);
+}
+
+function isRectish(p: Float32Array): boolean {
+  if (p.length !== 8) return false;
+  for (let i = 0; i < 4; i++) {
+    const a = (i + 3) % 4, c = (i + 1) % 4;
+    const ux = p[a * 2] - p[i * 2], uz = p[a * 2 + 1] - p[i * 2 + 1];
+    const vx = p[c * 2] - p[i * 2], vz = p[c * 2 + 1] - p[i * 2 + 1];
+    if (Math.abs((ux * vx + uz * vz) / (Math.hypot(ux, uz) * Math.hypot(vx, vz) || 1)) > 0.2) return false;
+  }
+  return true;
+}
+
+class Acc {
+  pitch = PITCH;
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; colr: number[] = []; trim: number[] = []; fac: number[] = []; w2: number[] = []; idx: number[] = [];
+
+  private v(x: number, y: number, z: number, n: THREE.Vector3Like, u: number, vv: number, c: THREE.Color, t: THREE.Color | number[], f: number[], w: number[]) {
+    this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, vv);
+    this.colr.push(c.r, c.g, c.b);
+    if (Array.isArray(t)) this.trim.push(t[0], t[1], t[2]); else this.trim.push(t.r, t.g, t.b);
+    this.fac.push(f[0], f[1], f[2], f[3]); this.w2.push(w[0], w[1], w[2], w[3]);
+    return this.pos.length / 3 - 1;
+  }
+
+  /** Quad with its vertices in order a,b,c,d (counter-clockwise seen from the normal side). */
+  private quad(i: number[], cv: number[] | null, ci: number[] | null) {
+    this.idx.push(i[0], i[1], i[2], i[0], i[2], i[3]);
+    if (cv && ci) {
+      const k = cv.length / 3;
+      for (const q of i) cv.push(this.pos[q * 3], this.pos[q * 3 + 1], this.pos[q * 3 + 2]);
+      ci.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+  }
+
+  wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, ground: number, nx: number, nz: number, tx: number, tz: number,
+    u0: number, runLen: number, height: number, seed: number, style: number, c: THREE.Color, t: THREE.Color, shop: boolean, eave: boolean, cv: number[], ci: number[]) {
+    const len = Math.hypot(bx - ax, bz - az);
+    const f = [runLen, height, seed, style];
+    const w = [tx, tz, shop ? 1 : 0, eave ? 1 : 0];
+    const n = { x: nx, y: 0, z: nz };
+    const v0 = y0 - ground, v1 = y1 - ground;
+    const a = this.v(ax, y0, az, n, u0, v0, c, t, f, w);
+    const b = this.v(bx, y0, bz, n, u0 + len, v0, c, t, f, w);
+    const d = this.v(bx, y1, bz, n, u0 + len, v1, c, t, f, w);
+    const e = this.v(ax, y1, az, n, u0, v1, c, t, f, w);
+    // (a,b,d) faces (-tz, 0, tx); flip if that points inward.
+    if (-tz * nx + tx * nz >= 0) this.quad([a, b, d, e], cv, ci); else this.quad([a, e, d, b], cv, ci);
+  }
+
+  flatRoof(p: Float32Array, y: number, style: number, seed: number, c: THREE.Color, uneven: number, cv: number[], ci: number[], underside: number | null) {
+    const contour: THREE.Vector2[] = [];
+    for (let i = 0; i < p.length; i += 2) contour.push(new THREE.Vector2(p[i], p[i + 1]));
+    this.cap(contour, y, style, seed, c, uneven, cv, ci);
+    if (underside !== null) this.cap(contour, underside, style, seed, c, uneven, null, null, true);
+  }
+
+  private cap(contour: THREE.Vector2[], y: number, style: number, seed: number, c: THREE.Color, uneven: number, cv: number[] | null, ci: number[] | null, down = false) {
+    let tris: number[][];
+    try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch { return; }
+    const f = [0, 0, seed, style], w = [0, 0, 0, 0];
+    const base = this.pos.length / 3;
+    const n = { x: 0, y: down ? -1 : 1, z: 0 };
+    for (const q of contour) this.v(q.x, y, q.y, n, q.x, q.y, c, [uneven, 0, 0], f, w);
+    for (const t of tris) {
+      const A = contour[t[0]], B = contour[t[1]], C = contour[t[2]];
+      const up = (B.y - A.y) * (C.x - A.x) - (B.x - A.x) * (C.y - A.y) > 0;
+      const tri = up !== down ? t : [t[0], t[2], t[1]];
+      this.idx.push(base + tri[0], base + tri[1], base + tri[2]);
+      if (cv && ci) { const k = cv.length / 3; for (const q of tri) cv.push(contour[q].x, y, contour[q].y); ci.push(k, k + 1, k + 2); }
+    }
+  }
+
+  /** Terracotta roof: exact hip on rectangles, otherwise a pitched skirt round an inset flat top. */
+  tileRoof(p: Float32Array, sgn: number, roofY: number, seed: number, c: THREE.Color, uneven: number, wallCol: THREE.Color, cv: number[], ci: number[], ridgeRise = NaN) {
+    // Pitch from the LiDAR ridge when we have it: rise over half the footprint's width.
+    let nA = 0, nP = 0; const nn = p.length / 2;
+    for (let i = 0; i < nn; i++) { const j = (i + 1) % nn; nA += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; nP += Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); }
+    const halfW = Math.abs(nA) / nP; // ≈ half the narrow width for long shapes
+    const pitch = Number.isFinite(ridgeRise) && ridgeRise > 0.3 ? THREE.MathUtils.clamp(ridgeRise / Math.max(1.5, halfW * 1.6), 0.25, 0.7) : PITCH;
+    this.pitch = pitch;
+    const eaveRing = inset(p, sgn, -EAVE);
+    const eaveY = roofY - EAVE * pitch;
+    if (!eaveRing) { this.flatRoof(p, roofY + 0.02, S.RoofTile, seed, c, uneven, cv, ci, null); return; }
+    const ring = new Float32Array(eaveRing);
+    const n = p.length / 2;
+    // Soffit under the overhang (catches the eave shadow line).
+    const soffit = new THREE.Color(wallCol).multiplyScalar(0.92);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const f = [0, 0, seed, S.Soffit], w = [0, 0, 0, 0], nd = { x: 0, y: -1, z: 0 };
+      const a = this.v(ring[i * 2], eaveY, ring[i * 2 + 1], nd, 0, 0, soffit, [0, 0, 0], f, w);
+      const b = this.v(ring[j * 2], eaveY, ring[j * 2 + 1], nd, 1, 0, soffit, [0, 0, 0], f, w);
+      const d = this.v(p[j * 2], eaveY, p[j * 2 + 1], nd, 1, 1, soffit, [0, 0, 0], f, w);
+      const e = this.v(p[i * 2], eaveY, p[i * 2 + 1], nd, 0, 1, soffit, [0, 0, 0], f, w);
+      // Facing down: wind so the normal is -y.
+      const cross = (ring[j * 2] - ring[i * 2]) * (p[i * 2 + 1] - ring[i * 2 + 1]) - (ring[j * 2 + 1] - ring[i * 2 + 1]) * (p[i * 2] - ring[i * 2]);
+      if (cross > 0) this.idx.push(a, b, d, a, d, e); else this.idx.push(a, d, b, a, e, d);
+    }
+    if (isRectish(p)) { this.hip(ring, eaveY, seed, c, uneven, cv, ci); return; }
+    // Inset depth from the footprint's "width" (2A/P), kept to plausible roof depths.
+    let area = 0, per = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; per += Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); }
+    const width = Math.abs(area) / per; // = 2A/P / 2
+    let d = THREE.MathUtils.clamp(width * 1.1, 0.8, 4.2);
+    let inner: number[] | null = null;
+    for (let k = 0; k < 4 && !inner; k++, d *= 0.6) inner = inset(ring, sgn, d);
+    if (!inner) { this.flatRoof(p, roofY + 0.05, S.RoofTile, seed, c, uneven, cv, ci, null); return; }
+    const topY = eaveY + d * this.pitch;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const A = new THREE.Vector3(ring[i * 2], eaveY, ring[i * 2 + 1]), B = new THREE.Vector3(ring[j * 2], eaveY, ring[j * 2 + 1]);
+      const Cc = new THREE.Vector3(inner[j * 2], topY, inner[j * 2 + 1]), D = new THREE.Vector3(inner[i * 2], topY, inner[i * 2 + 1]);
+      this.slope(A, B, Cc, D, seed, c, uneven, cv, ci);
+    }
+    const contour: THREE.Vector2[] = [];
+    for (let i = 0; i < inner.length; i += 2) contour.push(new THREE.Vector2(inner[i], inner[i + 1]));
+    this.cap(contour, topY, S.RoofCap, seed, c, uneven, cv, ci);
+  }
+
+  /** One roof plane from eave edge A-B up to C-D, uv = (along eave, up the slope). */
+  private slope(A: THREE.Vector3, B: THREE.Vector3, C: THREE.Vector3, D: THREE.Vector3, seed: number, c: THREE.Color, uneven: number, cv: number[], ci: number[]) {
+    const along = B.clone().sub(A); const L = along.length(); if (L < 0.01) return; along.divideScalar(L);
+    let nrm = B.clone().sub(A).cross(D.clone().sub(A)).normalize();
+    if (nrm.lengthSq() < 0.5) nrm = C.clone().sub(A).cross(D.clone().sub(A)).normalize();
+    let pts = [A, B, C, D];
+    if (nrm.y < 0) { nrm.negate(); pts = [A, D, C, B]; }
+    const up = new THREE.Vector3().crossVectors(nrm, along).normalize();
+    if (up.y < 0) up.negate();
+    const f = [0, 0, seed, S.RoofTile], w = [along.x, along.z, 0, 0];
+    const ids = pts.map((q) => {
+      const rel = q.clone().sub(A);
+      return this.v(q.x, q.y, q.z, nrm, rel.dot(along), rel.dot(up), c, [uneven, 0, 0], f, w);
+    });
+    this.quad(ids, cv, ci);
+  }
+
+  private hip(r: Float32Array, y: number, seed: number, c: THREE.Color, uneven: number, cv: number[], ci: number[]) {
+    const P = [0, 1, 2, 3].map((i) => new THREE.Vector2(r[i * 2], r[i * 2 + 1]));
+    const order = P[1].distanceTo(P[0]) >= P[2].distanceTo(P[1]) ? [0, 1, 2, 3] : [1, 2, 3, 0];
+    const [A, B, C, D] = order.map((i) => P[i]);
+    const longLen = B.distanceTo(A), shortLen = C.distanceTo(B);
+    const rise = (shortLen / 2) * this.pitch;
+    const mid = A.clone().add(B).add(C).add(D).multiplyScalar(0.25);
+    const dir = B.clone().sub(A).normalize();
+    const half = Math.max(0, longLen / 2 - shortLen / 2);
+    const R1 = mid.clone().addScaledVector(dir, -half), R2 = mid.clone().addScaledVector(dir, half);
+    const V = (q: THREE.Vector2, h: number) => new THREE.Vector3(q.x, h, q.y);
+    const yr = y + rise;
+    this.slope(V(A, y), V(B, y), V(R2, yr), V(R1, yr), seed, c, uneven, cv, ci);
+    this.slope(V(C, y), V(D, y), V(R1, yr), V(R2, yr), seed, c, uneven, cv, ci);
+    this.slope(V(B, y), V(C, y), V(R2, yr), V(R2, yr), seed, c, uneven, cv, ci);
+    this.slope(V(D, y), V(A, y), V(R1, yr), V(R1, yr), seed, c, uneven, cv, ci);
+  }
+
+  /** Stair housing ("casota") on flat terraces, the kind every Algarve açoteia has. */
+  roofHousing(p: Float32Array, roofY: number, seed: number, wallCol: THREE.Color) {
+    let area = 0; const n = p.length / 2;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
+    if (Math.abs(area) / 2 < 70 || seed > 0.7) return;
+    let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += p[i * 2]; cz += p[i * 2 + 1]; } cx /= n; cz /= n;
+    const j = Math.floor(seed * n);
+    const tx = p[((j + 1) % n) * 2] - p[j * 2], tz = p[((j + 1) % n) * 2 + 1] - p[j * 2 + 1];
+    const tl = Math.hypot(tx, tz) || 1; const ux = tx / tl, uz = tz / tl, vx = -uz, vz = ux;
+    const hw = 1.3, hd = 1.4, h = 2.3;
+    const ox = cx + (p[j * 2] - cx) * 0.35, oz = cz + (p[j * 2 + 1] - cz) * 0.35;
+    const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [ox + ux * a + vx * b, oz + uz * a + vz * b]);
+    if (!corners.every(([x, z]) => pip(x, z, p))) return;
+    const trim = new THREE.Color('#f4f1ea');
+    const sgnC = (corners[1][0] - corners[0][0]) * (corners[2][1] - corners[0][1]) - (corners[1][1] - corners[0][1]) * (corners[2][0] - corners[0][0]) > 0 ? 1 : -1;
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = corners[i], [bx, bz] = corners[(i + 1) % 4];
+      const L = Math.hypot(bx - ax, bz - az), ex = (bx - ax) / L, ez = (bz - az) / L;
+      this.wall(ax, az, bx, bz, roofY, roofY + h, roofY, ez * sgnC, -ex * sgnC, ex, ez, 0, L, h, seed, i === 0 ? S.House : S.Party, wallCol, trim, false, false, [], []);
+    }
+    const ring = new Float32Array(corners.flat());
+    this.flatRoof(ring, roofY + h, S.RoofFlat, seed, new THREE.Color('#d9d3c6'), 0.3, [], [], null);
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.colr, 3));
+    g.setAttribute('trim', new THREE.Float32BufferAttribute(this.trim, 3));
+    g.setAttribute('fac', new THREE.Float32BufferAttribute(this.fac, 4));
+    g.setAttribute('wall2', new THREE.Float32BufferAttribute(this.w2, 4));
+    g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+function loadTex(url: string, srgb: boolean): THREE.Texture {
+  const t = new THREE.TextureLoader().load(url);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function facadeMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  const tPlaster = loadTex('/assets/tex/plaster/color.jpg', true);
+  const tPlasterN = loadTex('/assets/tex/plaster/normal.jpg', false);
+  m.onBeforeCompile = (s) => {
+    bindNight(s);
+    s.uniforms.tPlaster = { value: tPlaster };
+    s.uniforms.tPlasterN = { value: tPlasterN };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec3 trim; attribute vec4 fac; attribute vec4 wall2;
+varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2;`)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = trim; vFac = fac; vF = uv; vW2 = wall2; vWn = normalize(mat3(modelMatrix) * normal);')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBwp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+${LAMP_GLSL}
+uniform sampler2D tPlaster; uniform sampler2D tPlasterN;
+varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2;
+float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(bh(i), bh(i+vec2(1,0)), f.x), mix(bh(i+vec2(0,1)), bh(i+vec2(1,1)), f.x), f.y); }
+float aab(vec2 p, vec2 lo, vec2 hi, vec2 w){ vec2 a = smoothstep(lo - w, lo + w, p) * (1.0 - smoothstep(hi - w, hi + w, p)); return a.x * a.y; }
+float gGlass = 0.0; vec3 gEmit = vec3(0.0); float gHeight = 0.0; float gBump = 0.0; float gRough = -1.0;
+// A room seen through a window (interior mapping). q: metres from the window's centre line / above the room
+// floor, on the glass plane; d: view direction in wall space (x along the wall, y up, z into the room).
+vec3 room(vec2 q, vec3 d, float hw, float rs) {
+  float depth = 3.2 + rs * 2.5, ceil_ = 2.85;
+  d.z = max(d.z, 0.05);
+  float tx = ((d.x > 0.0 ? hw : -hw) - q.x) / d.x;
+  float ty = ((d.y > 0.0 ? ceil_ : 0.0) - q.y) / d.y;
+  float tz = depth / d.z;
+  float t = min(min(tx, ty), tz);
+  vec3 h = vec3(q, 0.0) + d * t;
+  vec3 wallC = mix(vec3(0.82, 0.78, 0.7), vec3(0.62 + 0.3 * fract(rs * 7.1), 0.6 + 0.25 * fract(rs * 3.7), 0.55 + 0.3 * fract(rs * 5.3)), 0.5);
+  vec3 c;
+  if (t == tz) {
+    c = wallC;
+    // a picture on the back wall, a dark piece of furniture below it
+    float pic = step(abs(h.x - (fract(rs * 9.0) - 0.5) * hw), 0.45) * step(abs(h.y - 1.6), 0.32);
+    c = mix(c, vec3(0.25 + 0.5 * fract(rs * 11.0), 0.3, 0.35 + 0.4 * fract(rs * 13.0)) * 0.6, pic);
+    float furn = step(h.y, 0.85 + 0.9 * step(0.6, fract(rs * 5.0))) * step(abs(h.x - (fract(rs * 3.0) - 0.5) * hw * 0.6), hw * 0.55);
+    c = mix(c, vec3(0.28, 0.21, 0.16), furn);
+  } else if (t == ty) {
+    c = d.y > 0.0 ? vec3(0.85) : vec3(0.42, 0.3, 0.2) * (0.85 + 0.15 * step(0.5, fract(h.x * 5.0)));
+  } else {
+    c = wallC * 0.82;
+  }
+  return c * exp(-h.z * 0.22);
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec2 dF = fwidth(vF) * 0.75 + 0.0015;
+{
+  float style = vFac.w;
+  bool isWall = abs(vWn.y) < 0.5 && style < 9.5;
+  if (isWall) {
+    float len = vFac.x, height = vFac.y, seed = vFac.z;
+    float u = vF.x, v = vF.y;
+    bool party = style > 5.5 && style < 6.5;
+    bool industrial = style > 2.5 && style < 3.5;
+    bool canopy = style > 3.5 && style < 4.5;
+    bool pomb = style > 4.5 && style < 5.5;
+    bool shop = vW2.z > 0.5;
+    bool eave = vW2.w > 0.5;
+    vec3 wall = diffuseColor.rgb;
+    float pl = dot(texture2D(tPlaster, vec2(u, v) / 3.2 + seed * 7.0).rgb, vec3(0.333));
+    wall *= mix(1.0, pl / 0.8, 0.5);
+    wall *= 0.78 + 0.22 * smoothstep(0.0, 1.8, v);                         // ground grime
+    float streak = bn(vec2(u * 2.3 + seed * 31.0, 0.5)) * smoothstep(height - 4.0, height - 0.5, v);
+    wall *= 1.0 - 0.12 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
+    wall *= 0.94 + 0.06 * bn(vBwp.xz * 0.07 + v * 0.11);
+    vec3 col = wall;
+    vec3 stone = vec3(0.79, 0.76, 0.69) * (0.9 + 0.1 * bn(vec2(u, v) * 4.0));
+    float frameMask = 0.0;
+    if (party || canopy) {
+      col *= 0.9 + 0.1 * bn(vec2(u, v) * 0.6 + seed * 9.0);
+    } else {
+      // ---- bands: plinth, corners, string courses, cornice/coping ----
+      float top = height;
+      if (pomb) {
+        col = mix(col, stone, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.0), dF));           // stone plinth (soco)
+        float pil = 1.0 - smoothstep(0.55 - dF.x, 0.55 + dF.x, min(u, len - u));
+        col = mix(col, stone, pil);                                                                // pilasters at the ends
+        float sc = 0.0;
+        for (int k = 1; k < 7; k++) { float y = 3.8 + float(k - 1) * 3.1 - 0.08; if (y < top - 0.6) sc = max(sc, aab(vec2(0.5, v), vec2(0.0, y), vec2(1.0, y + 0.18), dF)); }
+        col = mix(col, stone, sc);                                                                 // string courses
+        col = mix(col, stone * 1.03, aab(vec2(0.5, v), vec2(0.0, top - 0.5), vec2(1.0, top + 1.0), dF));   // cornice
+        col *= 1.0 - 0.35 * aab(vec2(0.5, v), vec2(0.0, top - 0.62), vec2(1.0, top - 0.5), dF);         // its shadow line
+      } else if (!industrial) {
+        col = mix(col, vTrim, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 0.85), dF));          // painted barra
+        float corner = 1.0 - smoothstep(0.32 - dF.x, 0.32 + dF.x, min(u, len - u));
+        col = mix(col, vTrim, corner * step(len, 80.0));
+        if (eave) col = mix(col, vec3(0.95, 0.94, 0.9), aab(vec2(0.5, v), vec2(0.0, top - 0.3), vec2(1.0, top + 1.0), dF));
+        else col = mix(col, vTrim, aab(vec2(0.5, v), vec2(0.0, top - 0.05), vec2(1.0, top + 0.12), dF)); // platibanda band
+      }
+      if (!eave) col = mix(col, vec3(0.9, 0.89, 0.85), aab(vec2(0.5, v), vec2(0.0, top + 0.48), vec2(1.0, top + 1.0), dF)); // parapet coping
+
+      // ---- window grid along the run ----
+      float sp = industrial ? 6.0 : pomb ? 3.15 + fract(seed * 13.7) * 0.35 : 2.9 + fract(seed * 13.7) * 0.9;
+      float count = floor((len - (pomb ? 1.4 : 0.7)) / sp);
+      float marg = (len - count * sp) * 0.5;
+      float uu = u - marg;
+      float colI = floor(uu / sp);
+      float fu = uu - colI * sp;
+      bool inRange = count >= 1.0 && uu > 0.0 && uu < count * sp;
+      float gH = min((shop || pomb) ? 3.8 : 3.3, max(2.8, height - 0.25));
+      float storey = 3.1;
+      float fl = v < gH ? 0.0 : 1.0 + floor((v - gH) / storey);
+      float floorBase = v < gH ? 0.0 : gH + (fl - 1.0) * storey;
+      float fv = v - floorBase;
+      bool below = floorBase + (fl < 0.5 ? gH : storey) <= height - (fl < 0.5 ? 0.15 : (pomb ? 0.45 : 0.15));
+      float cxw = sp * 0.5;
+      float win = 0.0, frame = 0.0, door = 0.0, blind = 0.0, rail = 0.0, sign = 0.0;
+      float hw = 0.55, sill = 1.0, wtop = 2.35;
+      if (inRange && below) {
+        if (industrial) {
+          win = (v > height - 1.6 && v < height - 0.5) ? aab(vec2(fu, v), vec2(cxw - 2.0, height - 1.5), vec2(cxw + 2.0, height - 0.6), dF) : 0.0;
+          hw = 2.0; sill = height - 1.5 - floorBase; wtop = sill + 0.9;
+        } else if (fl < 0.5) {
+          float isDoor = step(fract(seed * 91.3 + colI * 0.37), shop ? 0.4 : pomb ? 0.3 : 0.22);
+          if (shop) {
+            hw = cxw - 0.3; sill = 0.05; wtop = 2.75;
+            win = aab(vec2(fu, fv), vec2(0.3, 0.45), vec2(sp - 0.3, 2.75), dF);
+            frame = aab(vec2(fu, fv), vec2(0.18, 0.0), vec2(sp - 0.18, 2.88), dF) - win;
+            door = isDoor * aab(vec2(fu, fv), vec2(cxw - 0.55, 0.0), vec2(cxw + 0.55, 2.55), dF);
+            win *= 1.0 - door;
+            sign = aab(vec2(fu, fv), vec2(0.18, 2.95), vec2(sp - 0.18, 3.5), dF);
+          } else if (isDoor > 0.5) {
+            door = aab(vec2(fu, fv), vec2(cxw - 0.55, 0.0), vec2(cxw + 0.55, 2.5), dF);
+            frame = aab(vec2(fu, fv), vec2(cxw - 0.72, 0.0), vec2(cxw + 0.72, 2.68), dF) - door;
+          } else {
+            hw = pomb ? 0.6 : 0.55; sill = pomb ? 1.05 : 1.0; wtop = 2.45;
+            win = aab(vec2(fu, fv), vec2(cxw - hw, sill), vec2(cxw + hw, wtop), dF);
+            frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.15, sill - 0.12), vec2(cxw + hw + 0.15, wtop + 0.15), dF) - win;
+          }
+        } else {
+          bool french = pomb ? (fl < 1.5 || fract(seed * 7.1) > 0.6) : (style > 0.5 && fract(seed * 7.1) > 0.55);
+          hw = pomb ? 0.6 : 0.55; sill = french ? 0.12 : 0.95; wtop = pomb ? 2.55 : 2.4;
+          win = aab(vec2(fu, fv), vec2(cxw - hw, sill), vec2(cxw + hw, wtop), dF);
+          float fw = pomb ? 0.17 : 0.12;
+          frame = aab(vec2(fu, fv), vec2(cxw - hw - fw, sill - fw), vec2(cxw + hw + fw, wtop + fw), dF) - win;
+          if (pomb) {
+            // "orelhas": the surround's ears at the top corners, and a projecting cap
+            frame = max(frame, aab(vec2(fu, fv), vec2(cxw - hw - fw - 0.1, wtop - 0.05), vec2(cxw + hw + fw + 0.1, wtop + fw + 0.08), dF));
+          }
+          if (french) {
+            float y0 = 0.0, y1 = 1.05;
+            float slab = aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.05), vec2(cxw + hw + 0.35, 0.12), dF);
+            float bars = (1.0 - smoothstep(0.08, 0.14, abs(fract(fu * 8.0) - 0.5) * 2.0)) * aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.12), vec2(cxw + hw + 0.3, y1), dF);
+            float rails = aab(vec2(fu, fv), vec2(cxw - hw - 0.3, y1 - 0.06), vec2(cxw + hw + 0.3, y1), dF) + aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.3), vec2(cxw + hw + 0.3, 0.34), dF);
+            rail = clamp(bars + rails, 0.0, 1.0);
+            col = mix(col, stone * 0.85, slab);
+            col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.45), vec2(cxw + hw + 0.35, -0.05), dF); // slab shadow
+            y0 = y0;
+          }
+        }
+        // roller blinds ("persianas"), not on Pombaline sashes or shops
+        if (!pomb && !(shop && fl < 0.5)) {
+          float drop = fract(sin(colI * 12.9898 + fl * 78.233 + seed * 437.0) * 43758.5);
+          float blindTo = wtop - drop * drop * (wtop - sill);
+          blind = win * step(blindTo, fv) * step(0.35, fract(seed * 3.3 + 0.2));
+          win -= blind;
+        }
+      }
+      frameMask = clamp(frame, 0.0, 1.0);
+      vec3 frameCol = pomb ? stone : industrial ? vec3(0.5) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
+      col = mix(col, frameCol, frameMask);
+      // reveal: a little shade inside the opening's top and sides
+      float reveal = win * (1.0 - smoothstep(0.0, 0.16, wtop - fv)) * 0.5;
+      vec3 blindCol = mix(vec3(0.8, 0.76, 0.68), vec3(0.56, 0.46, 0.36), step(0.6, fract(seed * 5.7)));
+      col = mix(col, blindCol * (0.86 + 0.14 * step(0.5, fract(fv * 22.0))), clamp(blind, 0.0, 1.0));
+      vec3 doorCol = mix(vec3(0.3, 0.2, 0.13), mix(vec3(0.16, 0.27, 0.4), vec3(0.2, 0.32, 0.22), step(0.5, fract(seed * 23.0))), step(0.55, fract(seed * 17.3)));
+      col = mix(col, doorCol * (0.82 + 0.18 * step(0.5, fract(fu * 3.0))), clamp(door, 0.0, 1.0));
+      col = mix(col, vec3(0.12, 0.13, 0.14), clamp(sign, 0.0, 1.0) * 0.9);
+      col = mix(col, vec3(0.06, 0.065, 0.07), rail);
+      // ---- glass with a room behind it ----
+      float g = clamp(win, 0.0, 1.0);
+      if (g > 0.001) {
+        vec3 T = vec3(vW2.x, 0.0, vW2.y), N = vWn;
+        vec3 V = normalize(vBwp - cameraPosition);
+        vec3 d = vec3(dot(V, T), V.y, dot(V, -N));
+        float rs = fract(sin(colI * 4.1 + fl * 17.7 + seed * 91.0) * 1753.3);
+        vec2 q = vec2(fu - cxw, fv);
+        bool shopFloor = shop && fl < 0.5;
+        vec3 rc = room(q, d, max(hw + 0.4, 1.2), rs);
+        if (shopFloor) rc = mix(rc, vec3(0.9, 0.85, 0.75), 0.35);
+        // muntins: centre mullion and a transom
+        float mull = (1.0 - smoothstep(0.02, 0.035, abs(fu - cxw))) + (1.0 - smoothstep(0.02, 0.035, abs(fv - (sill + (wtop - sill) * (pomb ? 0.66 : 0.72)))));
+        if (pomb) mull += (1.0 - smoothstep(0.02, 0.035, abs(fv - (sill + (wtop - sill) * 0.33))));
+        mull = clamp(mull, 0.0, 1.0) * (shopFloor ? 0.0 : 1.0);
+        // curtains at the sides of some windows
+        float curtain = step(0.45, fract(rs * 5.3)) * (1.0 - smoothstep(hw * 0.45, hw * 0.55, hw - abs(fu - cxw))) * (shopFloor ? 0.0 : 1.0);
+        float lit = step(rs, shopFloor ? 0.75 : 0.38) * uNight;
+        vec3 lamp = mix(vec3(1.0, 0.72, 0.45), vec3(1.0, 0.92, 0.8), fract(rs * 7.0));
+        vec3 inside = mix(rc, vec3(0.86, 0.82, 0.74), curtain);
+        float far = smoothstep(0.03, 0.12, max(dF.x, dF.y));               // far off: rooms melt into a dark average
+        inside = mix(inside, vec3(0.18, 0.17, 0.16), far);
+        gEmit += inside * (0.32 * uDay * (1.0 - reveal) + lit * (shopFloor ? 2.6 : 1.7) * lamp) * g * (1.0 - mull);
+        col = mix(col, vec3(0.015), g * (1.0 - mull));
+        col = mix(col, frameCol, mull * g);
+        gGlass = g * (1.0 - mull);
+      }
+      col *= 1.0 - reveal;
+      gHeight = frameMask * 0.04 + rail * 0.02 - win * 0.03;
+    }
+    diffuseColor.rgb = col;
+    gBump = 1.0;
+  } else if (style > 9.5 && style < 19.5) {
+    // Flat terraces: membrane / concrete with repair patches and dirt along the edges.
+    float uneven = vTrim.r;
+    float n = bn(vF * 0.35 + vFac.z * 30.0);
+    diffuseColor.rgb *= 0.86 + 0.22 * n;
+    diffuseColor.rgb *= 1.0 - 0.15 * uneven * step(0.7, bn(vF * 0.12 + 5.0));
+    if (style > 11.5) { float rib = abs(fract(vBwp.x * 4.0) - 0.5); diffuseColor.rgb *= 0.9 + 0.1 * step(0.25, rib); gHeight = rib * 0.02; gBump = 1.0; }
+  } else if (style > 19.5 && style < 21.5) {
+    // Portuguese barrel tiles ("telha"): channels across the eave, courses up the slope.
+    float uneven = vTrim.r;
+    vec2 t = style < 20.5 ? vF : vBwp.xz;
+    float cw = 0.22, rh = 0.4;
+    float ch = floor(t.x / cw), row = floor(t.y / rh);
+    float across = fract(t.x / cw), up = fract(t.y / rh);
+    float barrel = sin(across * 3.14159);                            // the curve of each tile
+    float overlap = smoothstep(0.0, 0.12, up);                       // shadow where a course laps the next
+    float jit = bh(vec2(ch, row) + vFac.z * 13.0);
+    vec3 c = diffuseColor.rgb * (0.82 + 0.3 * jit);
+    c *= mix(0.62, 1.0, barrel) * mix(0.7, 1.0, overlap);
+    float lichen = smoothstep(0.55, 0.85, bn(t * 0.6 + vFac.z * 20.0)) * (0.3 + uneven);
+    c = mix(c, vec3(0.42, 0.4, 0.33), lichen * 0.45);
+    float newTile = step(0.985, bh(vec2(ch, row) * 1.7));
+    c = mix(c, vec3(0.72, 0.36, 0.22), newTile * 0.6);
+    diffuseColor.rgb = c;
+    gHeight = barrel * 0.05 * (dF.x < 0.08 ? 1.0 : 0.0) + overlap * 0.02;
+    gBump = 1.0; gRough = 0.75;
+  } else if (style > 21.5) {
+    diffuseColor.rgb *= 0.9;
+  }
+}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (gBump > 0.5) {
+  // Bump from the procedural height (surface gradient), in view space.
+  vec3 sp = -vViewPosition;
+  vec3 dpx = dFdx(sp), dpy = dFdy(sp);
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+  float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (dFdx(gHeight) * r1 + dFdy(gHeight) * r2);
+  vec3 nn = abs(det) * normal - grad;
+  if (dot(nn, nn) > 1e-12) normal = normalize(nn);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (gRough > 0.0) roughnessFactor = gRough;\nroughnessFactor = mix(roughnessFactor, 0.04, gGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEmit + lampLight(vBwp) * diffuseColor.rgb;');
+  };
+  return m;
+}

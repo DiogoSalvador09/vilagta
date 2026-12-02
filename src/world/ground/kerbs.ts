@@ -1,0 +1,155 @@
+// Kerbs and raised sidewalks along town roads. Real geometry: a limestone kerb (13 cm vertical face,
+// small bevel, 16 cm top) on each edge of every urban road ribbon, and a 2.4 m calçada sidewalk slab
+// behind it that ramps back down to the terrain. Kerbs are cut exactly (CPU, against the other roads'
+// asphalt) so junction mouths stay open; slabs are cut per pixel by the asphalt SDF in the ground shader.
+import * as THREE from 'three';
+import type { Terrain } from '../ground';
+import { patchStandard } from './glsl';
+import { LIFT, mitres, type Network } from './network';
+
+const KERB_H = 0.13;
+const KERB_TOP = 0.16;
+const WALK = 2.4;
+const RAMP = 0.9;
+const STEP = 0.5;
+
+export interface KerbBuild { kerbs: THREE.Mesh; slabs: THREE.Mesh }
+
+export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.Material): KerbBuild {
+  const kp: number[] = [], ku: number[] = [], ki: number[] = [];
+  const sp: number[] = [], si: number[] = [];
+
+  net.roads.forEach((r, ri) => {
+    if (!net.urban[ri]) return;
+    const p = r.pts, n = p.length / 2;
+    const half = r.width / 2, lift = LIFT[r.cls] ?? 0.04;
+    const mt = mitres(p);
+    for (const side of [-1, 1]) {
+      const at = (seg: number, t: number) => {
+        const a = mt[seg], b = mt[seg + 1];
+        const cx = p[seg * 2] + (p[seg * 2 + 2] - p[seg * 2]) * t, cz = p[seg * 2 + 1] + (p[seg * 2 + 3] - p[seg * 2 + 1]) * t;
+        const vx = (a.nx * a.k + (b.nx * b.k - a.nx * a.k) * t) * side, vz = (a.nz * a.k + (b.nz * b.k - a.nz * a.k) * t) * side;
+        return { cx, cz, vx, vz };
+      };
+      const keep = (seg: number, t: number) => {
+        const s = at(seg, t);
+        const x = s.cx + s.vx * (half + 0.08), z = s.cz + s.vz * (half + 0.08);
+        return net.inTown(x, z) && net.sdfOthers(x, z, ri) > 0.12 && !terrain.isWater(x, z);
+      };
+      // Walk the edge, collecting runs of kept samples (bisecting the cut points).
+      const runs: { seg: number; t: number }[][] = [];
+      let run: { seg: number; t: number }[] | null = null;
+      for (let seg = 0; seg < n - 1; seg++) {
+        const len = Math.hypot(p[seg * 2 + 2] - p[seg * 2], p[seg * 2 + 3] - p[seg * 2 + 1]);
+        const steps = Math.max(1, Math.ceil(len / STEP));
+        let prevT = 0, prevK = keep(seg, 0);
+        if (seg === 0 && prevK) { run = [{ seg, t: 0 }]; runs.push(run); }
+        for (let k = 1; k <= steps; k++) {
+          const t = k / steps, kk = keep(seg, t);
+          if (kk !== prevK) {
+            let lo = prevT, hi = t;
+            for (let b = 0; b < 7; b++) { const m = (lo + hi) / 2; if (keep(seg, m) === prevK) lo = m; else hi = m; }
+            const tc = prevK ? lo : hi;
+            if (prevK) { run!.push({ seg, t: tc }); run = null; }
+            else { run = [{ seg, t: tc }]; runs.push(run); }
+          }
+          if (kk && run) run.push({ seg, t });
+          prevT = t; prevK = kk;
+        }
+      }
+      for (const raw of runs) {
+        if (raw.length < 2) continue;
+        // Keep a row every ~2 m (the terrain grid), at polyline vertices and at the cut ends.
+        const rn: typeof raw = [];
+        let acc = 0;
+        for (let i = 0; i < raw.length; i++) {
+          if (i > 0) { const a = at(raw[i - 1].seg, raw[i - 1].t), b = at(raw[i].seg, raw[i].t); acc += Math.hypot(b.cx - a.cx, b.cz - a.cz); }
+          if (i === 0 || i === raw.length - 1 || raw[i].t === 1 || acc >= 2) { rn.push(raw[i]); acc = 0; }
+        }
+        // Kerb: three faces (vertical, bevel, top), each its own strip so the edges stay sharp.
+        const faces: [number, number, number, number][] = [[0, -0.04, 0, KERB_H - 0.025], [0, KERB_H - 0.025, 0.025, KERB_H], [0.025, KERB_H, KERB_TOP, KERB_H]];
+        let dist = 0, px0 = 0, pz0 = 0;
+        const frames = rn.map((s, i) => {
+          const f = at(s.seg, s.t);
+          if (i > 0) dist += Math.hypot(f.cx - px0, f.cz - pz0);
+          px0 = f.cx; pz0 = f.cz;
+          return { ...f, dist };
+        });
+        faces.forEach(([o0, y0, o1, y1], fi) => {
+          const base = kp.length / 3;
+          for (const f of frames) {
+            for (const [o, y, v] of [[o0, y0, fi], [o1, y1, fi + 1]] as const) {
+              const x = f.cx + f.vx * (half + o), z = f.cz + f.vz * (half + o);
+              kp.push(x, terrain.heightAt(x, z) + lift + y, z);
+              ku.push(f.dist, v / 3);
+            }
+          }
+          for (let i = 0; i < frames.length - 1; i++) {
+            const a = base + i * 2, b = a + 1, c = a + 2, d = a + 3;
+            // Winding so faces point away from the road centre on either side.
+            if (side > 0) ki.push(a, b, c, b, d, c); else ki.push(a, c, b, b, c, d);
+          }
+        });
+        // Sidewalk slab: flat top behind the kerb, then a short ramp down to the ground.
+        const prof: [number, number][] = [[0.1, KERB_H - 0.002], [WALK, KERB_H - 0.002], [WALK + RAMP, -lift + 0.004]];
+        const sbase = sp.length / 3;
+        for (const f of frames) for (const [o, y] of prof) {
+          const x = f.cx + f.vx * (half + o), z = f.cz + f.vz * (half + o);
+          sp.push(x, terrain.heightAt(x, z) + lift + y, z);
+        }
+        for (let i = 0; i < frames.length - 1; i++) for (let j = 0; j < 2; j++) {
+          const a = sbase + i * 3 + j, b = a + 1, c = a + 3, d = a + 4;
+          if (side > 0) si.push(a, b, c, b, d, c); else si.push(a, c, b, b, c, d);
+        }
+      }
+    }
+  });
+
+  const kg = new THREE.BufferGeometry();
+  kg.setAttribute('position', new THREE.Float32BufferAttribute(kp, 3));
+  kg.setAttribute('kuv', new THREE.Float32BufferAttribute(ku, 2));
+  kg.setIndex(ki);
+  kg.computeVertexNormals();
+  const kerbs = new THREE.Mesh(kg, kerbMaterial());
+  kerbs.castShadow = true; kerbs.receiveShadow = true; kerbs.name = 'kerbs';
+
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  sg.setIndex(si);
+  sg.computeVertexNormals();
+  const slabs = new THREE.Mesh(sg, slabMaterial);
+  slabs.receiveShadow = true; slabs.name = 'sidewalks';
+  return { kerbs, slabs };
+}
+
+function kerbMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+  m.onBeforeCompile = (s) => {
+    patchStandard(s, /* glsl */ `
+varying vec2 vKuv;
+void surface() {
+  vec2 p = vWp.xz;
+  gDx = dFdx(p); gDy = dFdy(p); gFp = max(length(gDx), length(gDy));
+  vec3 Ng = normalize(vNw);
+  float along = vKuv.x, v = vKuv.y;            // v: 0 bottom of face .. 1 back of top
+  float blk = floor(along / 0.9);
+  float hb = h12(vec2(blk, floor(p.x * 0.1) + floor(p.y * 0.1) * 7.0));
+  vec3 c = mix(vec3(0.42, 0.41, 0.38), vec3(0.58, 0.57, 0.53), hb);
+  Det d = detS(vec2(along, vWp.y * 3.0 + v), 0.9, L_CONCRETE);
+  c *= mix(1.0, d.rel, 0.6);
+  // Grime: tyre rubber and gutter dirt low on the face, dust on top.
+  float low = 1.0 - smoothstep(0.0, 0.45, v);
+  c *= mix(1.0, 0.45 + 0.25 * vn(vec2(along * 0.7, 0.0)), low);
+  c *= 0.85 + 0.25 * fbm3(vec2(along * 0.5, v * 2.0 + p.x * 0.1));
+  // Block joints.
+  float j = abs(fract(along / 0.9 + 0.5) - 0.5) * 0.9;
+  float jm = 1.0 - smoothstep(0.004, 0.004 + gFp, j);
+  c = mix(c, vec3(0.06), jm * 0.8);
+  gAlb = c;
+  gN = normalize(Ng + vec3(d.n.x, 0.0, d.n.y) * 0.25);
+  gRough = mix(0.65, 0.9, d.rough) + jm * 0.1;
+  gMetal = 0.0;
+}`, 'attribute vec2 kuv;\nvarying vec2 vKuv;\n', 'vKuv = kuv;\n');
+  };
+  return m;
+}

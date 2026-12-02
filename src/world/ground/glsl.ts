@@ -1,0 +1,271 @@
+// GLSL shared by the ground, sidewalk, kerb and road shaders.
+// Conventions: world x = east, z = south, y = up. Surface functions fill globals gAlb (linear albedo),
+// gN (world-space normal), gRough, gMetal; `patchStandard` wires them into MeshStandardMaterial.
+// Everything that needs screen derivatives computes them at the top level of surface() and passes
+// footprints down, so branches never take derivatives (undefined in non-uniform control flow).
+import type * as THREE from 'three';
+import { LAMP_GLSL, bindNight } from '../lighting';
+import { groundShared, L_ASPHALT, L_CONCRETE, L_DIRT, L_FOREST, L_GRASS, L_SAND } from './detail';
+
+/** Town grid orientation (Pombaline baixa, measured from the praça polygon): -15.29 deg. */
+export const GRID_ANGLE = -0.26686;
+export const PRACA = { x: 6.325, z: 4.15 };
+
+export const LIB = /* glsl */ `
+uniform highp sampler2DArray tDetail;
+uniform vec3 uDetailMean[6];
+varying vec3 vWp;
+varying vec3 vNw;
+vec3 gAlb; vec3 gN; float gRough; float gMetal;
+
+#define L_ASPHALT ${L_ASPHALT}.0
+#define L_GRASS ${L_GRASS}.0
+#define L_DIRT ${L_DIRT}.0
+#define L_SAND ${L_SAND}.0
+#define L_FOREST ${L_FOREST}.0
+#define L_CONCRETE ${L_CONCRETE}.0
+
+float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h12(i), h12(i+vec2(1,0)), f.x), mix(h12(i+vec2(0,1)), h12(i+vec2(1,1)), f.x), f.y); }
+float fbm3(vec2 p){ return vn(p)*0.5 + vn(p*2.07+17.3)*0.3 + vn(p*4.13-9.1)*0.2; }
+
+// Screen-space gradients of world xz, set once per fragment.
+vec2 gDx; vec2 gDy; float gFp;
+
+struct Det { float rel; vec2 n; float rough; };
+Det detS(vec2 p, float scale, float layer) {
+  vec4 t = textureGrad(tDetail, vec3(p / scale, layer), gDx / scale, gDy / scale);
+  Det d; d.rel = t.r * 2.0; d.n = vec2(t.g * 2.0 - 1.0, -(t.b * 2.0 - 1.0)); d.rough = t.a; return d;
+}
+// Two decorrelated samples blended by noise: hides tiling on big open surfaces.
+Det detAT(vec2 p, float scale, float layer) {
+  Det a = detS(p, scale, layer);
+  const mat2 R = mat2(0.8, 0.6, -0.6, 0.8);
+  vec2 p2 = R * p + 37.0;
+  Det b = detS(p2, scale * 1.37, layer);
+  b.n = transpose(R) * b.n;
+  float m = smoothstep(0.3, 0.7, vn(p / (scale * 3.1)));
+  Det o; o.rel = mix(a.rel, b.rel, m); o.n = mix(a.n, b.n, m); o.rough = mix(a.rough, b.rough, m); return o;
+}
+vec3 detMean(float layer) { return uDetailMean[int(layer)]; }
+
+// Perturb a world-space geometric normal by a tangent-plane offset (x along +x, y along +z).
+vec3 perturb(vec3 Ng, vec2 d) {
+  vec3 T = normalize(vec3(1.0, 0.0, 0.0) - Ng * Ng.x);
+  vec3 B = normalize(vec3(0.0, 0.0, 1.0) - Ng * Ng.z);
+  return normalize(Ng + T * d.x + B * d.y);
+}
+`;
+
+/** Calçada portuguesa: hand-laid limestone/basalt cubes (~6 cm), with the town's patterns. */
+export const CALCADA = /* glsl */ `
+const float CS = 0.062;              // stone pitch (m)
+const vec2 PRACA_C = vec2(${PRACA.x}, ${PRACA.z});
+const float GA = ${GRID_ANGLE};
+// world -> grid frame (rotate by -GA), and back.
+vec2 toGrid(vec2 p) { float c = cos(-GA), s = sin(-GA); return vec2(c*p.x - s*p.y, s*p.x + c*p.y); }
+vec2 fromGrid(vec2 q) { float c = cos(GA), s = sin(GA); return vec2(c*q.x - s*q.y, s*q.x + c*q.y); }
+
+// Signed "blackness" of the pattern at a point, ~metres: > 0 means basalt.
+// Praça Marquês de Pombal: 48 black rays from the obelisk, a ring round the base and a frame.
+float pracaPattern(vec2 p) {
+  vec2 q = toGrid(p - PRACA_C);
+  float rinf = max(abs(q.x), abs(q.y));
+  if (rinf > 26.5) return -9.0;
+  if (rinf > 22.9) return 0.32 - abs(rinf - 23.35);
+  float r = length(q);
+  if (r < 7.4) return max(0.2 - abs(r - 6.9), r < 3.3 ? 0.18 - abs(rinf - 3.0) : -9.0);
+  float a = atan(q.y, q.x);
+  const float K = 48.0;
+  float f = fract(a / 6.2831853 * K + 0.25);
+  const float W = 0.44;                       // basalt share of each ray period
+  float df = f < W ? min(f, W - f) : -min(f - W, 1.0 - f);
+  float s = df * 6.2831853 / K * r;
+  // Rays start a little out from the ring, like the real square.
+  return min(s, r - 8.1);
+}
+// Riverfront promenade: "mar largo" waves running along the river.
+float wavePattern(vec2 p) {
+  vec2 q = toGrid(p);
+  float ph = q.x + 1.05 * sin(q.y * 6.2831853 / 8.0);
+  float f = fract(ph / 3.6) * 3.6;
+  return 0.75 - abs(f - 1.8);
+}
+// Pedestrian streets: a pair of basalt border lines either side of the centreline.
+float pedPattern(float dc) { return 0.11 - abs(dc - 2.05); }
+
+float calcPattern(vec2 p, float decor, float ped) {
+  float s = pracaPattern(p);
+  if (decor > 0.5) s = max(s, wavePattern(p));
+  if (ped < 3.0) s = max(s, pedPattern(ped));
+  return s;
+}
+
+// Returns albedo, world normal offset (xz), roughness. fp = pixel footprint (m).
+void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nrm, out float rough) {
+  float far = smoothstep(0.32, 0.85, fp / CS);
+  // Average look for when stones are sub-pixel: pattern AA'd by the footprint.
+  float black = smoothstep(-fp, fp, calcPattern(p, decor, ped));
+  float grime = fbm3(p * 0.35);
+  vec3 whiteAvg = vec3(0.43, 0.415, 0.37), blackAvg = vec3(0.055, 0.053, 0.052);
+  float stain = smoothstep(0.55, 0.85, fbm3(p * 0.09 + 11.0));
+  vec3 farAlb = mix(whiteAvg, blackAvg, black) * (0.84 + 0.24 * grime) * (1.0 - 0.18 * stain);
+  float polish = smoothstep(0.45, 0.75, vn(p * 0.21 + 3.0));
+  float farRough = mix(0.74, 0.6, polish);
+  alb = farAlb; nrm = vec2(0.0); rough = farRough;
+  if (far > 0.999) return;
+
+  vec2 g = toGrid(p) / CS;
+  vec2 ip = floor(g), fq = fract(g);
+  float d1 = 9.0; vec2 r1 = vec2(0.0); vec2 id1 = vec2(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y));
+    vec2 j = h22(ip + o);
+    vec2 r = o + 0.5 + (j - 0.5) * vec2(0.72, 0.42) - fq;
+    float d = dot(r, r);
+    if (d < d1) { d1 = d; r1 = r; id1 = ip + o; }
+  }
+  float e = 9.0; vec2 en = vec2(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y));
+    vec2 j = h22(ip + o);
+    vec2 r = o + 0.5 + (j - 0.5) * vec2(0.72, 0.42) - fq;
+    vec2 dr = r - r1;
+    float l2 = dot(dr, dr);
+    if (l2 > 1e-5) { vec2 nd = dr * inversesqrt(l2); float dd = dot(0.5 * (r1 + r), nd); if (dd < e) { e = dd; en = nd; } }
+  }
+  vec2 hs = h22(id1 * 1.31 + 7.7);
+  float hc = h12(id1 * 0.77 + 3.1);
+  // Pattern decided per stone (at its centre), so borders follow the stones like the real thing.
+  vec2 cw = fromGrid((g + r1) * CS);
+  bool isBlack = calcPattern(cw, decor, ped) > 0.0;
+  vec3 sc = isBlack
+    ? mix(vec3(0.030, 0.030, 0.032), vec3(0.075, 0.072, 0.070), hs.x)
+    : mix(vec3(0.40, 0.385, 0.34), vec3(0.58, 0.56, 0.50), hs.x);
+  if (!isBlack) {
+    if (hc > 0.93) sc *= vec3(1.02, 0.95, 0.80);       // ochre limestone
+    else if (hc < 0.05) sc *= vec3(0.78, 0.79, 0.80);  // grey stone
+  }
+  sc *= 0.9 + 0.2 * hs.y;
+  float aa = fp / CS;
+  float jw = 0.055 + 0.035 * hs.y;
+  float stone = smoothstep(jw - aa, jw + aa, e);
+  float t = clamp((e - jw) / 0.24, 0.0, 1.0);
+  float slope = 2.0 * (1.0 - t);
+  vec3 joint = vec3(0.075, 0.068, 0.058) * (0.8 + 0.5 * grime);
+  vec3 s = sc * mix(0.62, 1.0, t) * (0.88 + 0.22 * grime) * (1.0 - 0.18 * stain);
+  vec3 nearAlb = mix(joint, s, stone);
+  vec2 tilt = (hs - 0.5) * 0.09;
+  vec2 nGrid = en * slope * 0.16 * stone + tilt * stone;
+  float cs = cos(GA), sn = sin(GA);
+  vec2 nW = vec2(cs * nGrid.x - sn * nGrid.y, sn * nGrid.x + cs * nGrid.y);
+  float nearRough = mix(0.95, mix(0.62, 0.38, polish) + 0.12 * hs.y - (isBlack ? 0.06 : 0.0), stone);
+  alb = mix(nearAlb, farAlb, far);
+  nrm = nW * (1.0 - far);
+  rough = mix(nearRough, farRough, far);
+}
+`;
+
+/** Ground (terrain + sidewalk slabs): blends calçada, grass, photo-textured open land, asphalt and plain classes. */
+export const GROUND_SURFACE = /* glsl */ `
+uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tGColour; uniform sampler2D tOrtho;
+uniform vec4 uGBox; uniform float uSlab;
+
+void surface() {
+  vec2 p = vWp.xz;
+  gDx = dFdx(p); gDy = dFdy(p);
+  gFp = max(length(gDx), length(gDy));
+  vec3 Ng = normalize(vNw);
+  vec2 muv = (p - uGBox.xy) / uGBox.zw;
+  vec4 mA = texture2D(tMaskA, muv);
+  vec4 mB = texture2D(tMaskB, muv);
+  vec3 cls = texture2D(tGColour, muv).rgb;
+  vec3 ortho = texture2D(tOrtho, muv).rgb;
+  float sdf = (mB.g * 255.0 - 128.0) / 16.0;
+  if (uSlab > 0.5 && sdf < 0.14) discard;
+  bool inBox = muv.x > 0.0 && muv.y > 0.0 && muv.x < 1.0 && muv.y < 1.0;
+
+  float wC = mA.r, wG = mA.g, wO = mA.b, wA = mA.a;
+  if (uSlab > 0.5) { wC = 1.0; wG = 0.0; wO = 0.0; wA = 0.0; }
+  if (!inBox) { wC = 0.0; wG = 0.0; wO = 0.0; wA = 0.0; }
+  float sum = wC + wG + wO + wA;
+  if (sum > 1.0) { wC /= sum; wG /= sum; wO /= sum; wA /= sum; sum = 1.0; }
+  float wR = 1.0 - sum;
+
+  vec3 alb = vec3(0.0); vec2 nrm = vec2(0.0); float rough = 0.0;
+  float macro = fbm3(p * 0.045);
+
+  if (wC > 0.003) {
+    vec3 a; vec2 n; float r;
+    float ped = mB.a * 255.0 / 32.0;
+    calcada(p, gFp, mB.r, ped, a, n, r);
+    alb += a * wC; nrm += n * wC; rough += r * wC;
+  }
+  if (wG > 0.003) {
+    Det d = detAT(p, 2.2, L_GRASS);
+    // Real colour from the aerial photo, kept in a plausible lawn range.
+    vec3 tint = mix(cls, ortho, 0.75);
+    float l = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+    tint *= clamp(l, 0.06, 0.22) / max(l, 1e-3);
+    vec3 a = tint * mix(1.0, d.rel, 0.85) * (0.85 + 0.3 * macro);
+    alb += a * wG; nrm += d.n * 0.8 * wG; rough += mix(0.85, 1.0, d.rough) * wG;
+  }
+  if (wO > 0.003) {
+    float lum = dot(ortho, vec3(0.2126, 0.7152, 0.0722));
+    float green = ortho.g - max(ortho.r, ortho.b);
+    float wg = smoothstep(-0.005, 0.02, green);
+    float sandy = smoothstep(0.16, 0.3, lum) * (1.0 - wg);
+    Det dd = detAT(p, 3.0, L_DIRT);
+    Det dg = detAT(p, 2.2, L_GRASS);
+    Det ds = detS(p, 4.0, L_SAND);
+    float rel = mix(mix(dd.rel, ds.rel, sandy), dg.rel, wg);
+    vec2 n = mix(mix(dd.n, ds.n * 0.5, sandy), dg.n, wg);
+    float r = mix(mix(dd.rough, 0.9, sandy), dg.rough, wg);
+    // Break the 1 m photo pixels with a little mid-frequency variation.
+    float mid = 0.9 + 0.2 * vn(p * 0.6);
+    vec3 a = ortho * 0.92 * mix(1.0, rel, 0.7) * mid;
+    alb += a * wO; nrm += n * wO; rough += mix(0.8, 1.0, r) * wO;
+  }
+  if (wA > 0.003) {
+    Det d = detAT(p, 3.0, L_ASPHALT);
+    vec3 a = cls * 0.5 * d.rel * (0.85 + 0.3 * macro);
+    alb += a * wA; nrm += d.n * 0.6 * wA; rough += mix(0.75, 0.95, d.rough) * wA;
+  }
+  if (wR > 0.003) {
+    float dirt = mB.b;
+    Det dc = detAT(p, 4.0, L_CONCRETE);
+    Det dd = detAT(p, 3.0, L_DIRT);
+    float rel = mix(dc.rel, dd.rel, dirt);
+    vec3 a = cls * mix(1.0, rel, 0.8) * (0.85 + 0.3 * macro);
+    alb += a * wR; nrm += mix(dc.n * 0.5, dd.n, dirt) * wR; rough += mix(0.85, mix(0.8, 1.0, dd.rough), dirt) * wR;
+  }
+  gAlb = alb;
+  gN = perturb(Ng, nrm);
+  gRough = clamp(rough, 0.05, 1.0);
+  gMetal = 0.0;
+}
+`;
+
+export const VERT_PARS = /* glsl */ `varying vec3 vWp;\nvarying vec3 vNw;\n`;
+export const VERT_MAIN = /* glsl */ `vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNw = normalize(mat3(modelMatrix) * objectNormal);\n`;
+
+type Shader = THREE.WebGLProgramParametersWithUniforms;
+
+/** Wire a surface() into a MeshStandardMaterial shader: albedo, normal, roughness, metalness, lamp light. */
+export function patchStandard(s: Shader, pars: string, extraVertPars = '', extraVertMain = '') {
+  bindNight(s);
+  s.uniforms.tDetail = groundShared.tDetail;
+  s.uniforms.uDetailMean = groundShared.uDetailMean;
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', `#include <common>\n${VERT_PARS}${extraVertPars}`)
+    .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERT_MAIN}${extraVertMain}`);
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${LIB}\n${pars}`)
+    .replace('#include <map_fragment>', 'surface();\ndiffuseColor.rgb = gAlb;')
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
+    .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vWp) * gAlb;');
+}

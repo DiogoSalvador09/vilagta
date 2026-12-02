@@ -1,0 +1,108 @@
+// Loads public/world/world.json (baked by tools/bake.mjs) and decodes decimetre ints into metres.
+// Axes: x = east, z = south. Origin = Praça Marquês de Pombal.
+
+export interface Road {
+  name: string | null;
+  cls: string;
+  width: number;
+  lanes: number;
+  oneway: number;
+  drivable: boolean;
+  roundabout: boolean;
+  bridge: boolean;
+  surface: string | null;
+  pts: Float32Array; // x,z pairs in metres
+}
+
+export interface Building {
+  id: number;
+  type: string;
+  levels: number;
+  height: number;
+  minHeight: number;
+  roofShape: string | null;
+  colour: string | null;
+  roofColour: string | null;
+  name: string | null;
+  pts: Float32Array; // outer ring, counter-clockwise in x/z (positive shoelace), not closed
+}
+
+export interface Area {
+  kind: string;
+  pts: Float32Array;
+  holes: Float32Array[];
+}
+
+export interface Poi { name: string; kind: string; x: number; z: number; height?: number }
+export interface Shop { name: string | null; kind: string; x: number; z: number }
+export interface Prop { kind: string; x: number; z: number }
+
+export interface Box { minx: number; minz: number; maxx: number; maxz: number }
+
+export interface World {
+  origin: { lat: number; lon: number };
+  attribution: string;
+  play: Box;
+  wide: Box;
+  roads: Road[];
+  buildings: Building[];
+  areas: Area[];
+  pois: Poi[];
+  shops: Shop[];
+  props: Prop[];
+}
+
+interface RawWorld {
+  origin: { lat: number; lon: number };
+  attribution: string;
+  play: number[];
+  wide: number[];
+  names: string[];
+  roads: { n: number; c: string; w: number; l: number; o: number; d: number; ra: number; br: number; s: string | null; p: number[] }[];
+  buildings: { id: number; t: string; lv: number; h: number; mh: number; rs: string | null; c: string | null; rc: string | null; n: number; p: number[] }[];
+  areas: { k: string; p: number[]; h: number[][] }[];
+  pois: { name: string; k: string; x: number; z: number; h?: number }[];
+  shops: { name: string | null; k: string; x: number; z: number }[];
+  props: [string, number, number][];
+}
+
+const dm = (a: number[]) => {
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) out[i] = a[i] / 10;
+  return out;
+};
+const box = (b: number[]): Box => ({ minx: b[0], minz: b[1], maxx: b[2], maxz: b[3] });
+
+export async function loadWorld(onProgress?: (f: number) => void): Promise<World> {
+  const res = await fetch('/world/world.json');
+  if (!res.ok) throw new Error(`world.json: ${res.status}`);
+  onProgress?.(0.5);
+  const r: RawWorld = await res.json();
+  const name = (i: number) => (i >= 0 ? r.names[i] : null);
+  return {
+    origin: r.origin,
+    attribution: r.attribution,
+    play: box(r.play),
+    wide: box(r.wide),
+    roads: r.roads.map((x) => ({
+      name: name(x.n), cls: x.c, width: x.w, lanes: x.l, oneway: x.o, drivable: x.d === 1,
+      roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
+    })),
+    buildings: r.buildings.map((b) => ({
+      id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
+      colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
+    })),
+    areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm) })),
+    pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),
+    shops: r.shops.map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),
+    props: r.props.map(([kind, x, z]) => ({ kind, x: x / 10, z: z / 10 })),
+  };
+}
+
+/** Deterministic 0..1 hash of an integer (stable per building id etc). */
+export function hash01(n: number): number {
+  let h = n | 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}

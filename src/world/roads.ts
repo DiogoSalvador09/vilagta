@@ -1,0 +1,293 @@
+// Asphalt ribbons for drivable roads, one draw call for the whole town. The surface is all in the shader:
+// PBR asphalt (ambientCG detail), sun-bleached macro variation, polished tyre tracks, patch repairs,
+// sealed cracks, oil drips, manholes and kerb drains, worn paint (centre/edge lines, zebra crossings at
+// town junctions) and granite setts for streets OSM tags as cobbled.
+// Ways are split into strips at junction vertices so every strip knows how far it is from a junction.
+import * as THREE from 'three';
+import type { Road, World } from './data';
+import type { Terrain } from './ground';
+import { patchStandard } from './ground/glsl';
+import { analyseNetwork, LIFT, mitres, type Network } from './ground/network';
+import { hash01 } from './data';
+
+const SETT = /^(sett|cobblestone|unhewn_cobblestone|paving_stones)$/;
+const ZEBRA_CLS = new Set(['residential', 'tertiary', 'secondary', 'primary', 'unclassified', 'trunk']);
+
+let sharedNet: Network | null = null;
+/** The road network analysis (computed once, shared with the kerbs). */
+export function roadNetwork(world: World): Network { return (sharedNet ??= analyseNetwork(world)); }
+
+export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
+  const net = roadNetwork(world);
+  const pos: number[] = [], uv: number[] = [], info: number[] = [], info2: number[] = [], idx: number[] = [];
+  net.roads.forEach((r, ri) => ribbon(r, ri, net, terrain, pos, uv, info, info2, idx));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('roadInfo', new THREE.Float32BufferAttribute(info, 4));
+  geo.setAttribute('roadInfo2', new THREE.Float32BufferAttribute(info2, 4));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, roadMaterial());
+  mesh.receiveShadow = true;
+  mesh.name = 'roads';
+  return mesh;
+}
+
+function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number[], uv: number[], info: number[], info2: number[], idx: number[]) {
+  const p = r.pts, n = p.length / 2;
+  if (n < 2) return;
+  const half = r.width / 2;
+  const lift = LIFT[r.cls] ?? 0.04;
+  const marking = r.roundabout ? 3 : r.oneway !== 0 || r.lanes < 2 || r.cls === 'service' || r.cls === 'living_street' ? 0 : r.cls === 'residential' || r.cls === 'unclassified' ? 1 : 2;
+  const urban = net.urban[ri];
+  const sett = r.surface !== null && SETT.test(r.surface);
+  const mt = mitres(p);
+  // Split points: road ends + interior junction vertices.
+  const cuts = [0];
+  for (let i = 1; i < n - 1; i++) if (net.junctionAt(p[i * 2], p[i * 2 + 1])) cuts.push(i);
+  cuts.push(n - 1);
+  for (let c = 0; c < cuts.length - 1; c++) {
+    const i0 = cuts[c], i1 = cuts[c + 1];
+    let total = 0;
+    for (let i = i0 + 1; i <= i1; i++) total += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+    const js = net.junctionAt(p[i0 * 2], p[i0 * 2 + 1]), je = net.junctionAt(p[i1 * 2], p[i1 * 2 + 1]);
+    const seed = hash01(ri * 131 + c * 7 + 1);
+    const zebraOk = urban && ZEBRA_CLS.has(r.cls) && !r.roundabout && r.width >= 5 && total > 22;
+    let flags = (urban ? 1 : 0) + (sett ? 8 : 0);
+    if (zebraOk && js && hash01(ri * 17 + c * 3) < 0.8) flags += 2;
+    if (zebraOk && je && hash01(ri * 19 + c * 5 + 2) < 0.8) flags += 4;
+    const cs = js ? js.maxHalf + 0.6 : 0, ce = je ? je.maxHalf + 0.6 : 0;
+    const base = pos.length / 3;
+    // Rows every <= 2 m (the terrain is a 2 m grid), three vertices across (edges + crown).
+    let dist = 0, rows = 0;
+    const row = (x: number, z: number, ox: number, oz: number) => {
+      for (const s of [-1, 0, 1]) {
+        const vx = x + ox * half * s, vz = z + oz * half * s;
+        pos.push(vx, terrain.heightAt(vx, vz) + lift, vz);
+        uv.push(s, dist);
+        info.push(r.width, marking, total, r.lanes);
+        info2.push(cs, ce, flags, seed);
+      }
+      rows++;
+    };
+    for (let i = i0; i <= i1; i++) {
+      const x = p[i * 2], z = p[i * 2 + 1];
+      const m = mt[i];
+      if (i > i0) {
+        const px = p[i * 2 - 2], pz = p[i * 2 - 1], pm = mt[i - 1];
+        const len = Math.hypot(x - px, z - pz), n = Math.ceil(len / 2);
+        for (let k = 1; k < n; k++) {
+          const t = k / n;
+          dist += len / n;
+          row(px + (x - px) * t, pz + (z - pz) * t, pm.nx * pm.k + (m.nx * m.k - pm.nx * pm.k) * t, pm.nz * pm.k + (m.nz * m.k - pm.nz * pm.k) * t);
+        }
+        dist += len / n;
+      }
+      row(x, z, m.nx * m.k, m.nz * m.k);
+    }
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < 2; j++) {
+      const a = base + i * 3 + j, b = a + 1, cc = a + 3, d = a + 4;
+      idx.push(a, b, cc, b, d, cc);
+    }
+  }
+}
+
+const ROAD_SURFACE = /* glsl */ `
+varying vec4 vRoad; varying vec4 vRoad2; varying vec2 vRuv;
+
+float boxMask(vec2 d, vec2 h, float aa) { vec2 q = abs(d) - h; return 1.0 - smoothstep(-aa, aa, max(q.x, q.y)); }
+
+void surface() {
+  vec2 p = vWp.xz;
+  gDx = dFdx(p); gDy = dFdy(p); gFp = max(length(gDx), length(gDy));
+  float aa = gFp;
+  vec3 Ng = normalize(vNw);
+  float width = vRoad.x, kind = vRoad.y, total = vRoad.z, lanes = max(vRoad.w, 1.0);
+  float cs = vRoad2.x, ce = vRoad2.y, flags = vRoad2.z, seed = vRoad2.w;
+  bool kerbed = mod(flags, 2.0) > 0.5;
+  bool zs = mod(floor(flags / 2.0), 2.0) > 0.5;
+  bool ze = mod(floor(flags / 4.0), 2.0) > 0.5;
+  bool sett = mod(floor(flags / 8.0), 2.0) > 0.5;
+  float hw = width * 0.5;
+  float lat = vRuv.x * hw;                 // metres from the centre line (left +)
+  float along = vRuv.y;
+  float edgeD = hw - abs(lat);
+  // Direction of increasing 'along' in world xz, from screen derivatives (top level only).
+  float dax = dFdx(along), day = dFdy(along);
+  float det = gDx.x * gDy.y - gDx.y * gDy.x;
+  vec2 grad = abs(det) > 1e-12 ? vec2(gDy.y * dax - gDx.y * day, -gDy.x * dax + gDx.x * day) / det : vec2(0.0, 1.0);
+  vec2 roadDir = normalize(grad + vec2(1e-7, 0.0));
+
+  vec3 alb; vec2 nrm; float rough; float metal = 0.0;
+  float macro = fbm3(p * 0.05);
+  float laneW = width / lanes;
+  float lp = mod(lat + hw, laneW) - laneW * 0.5;     // position within lane
+  float track = exp(-pow((abs(lp) - 0.82) / 0.32, 2.0));
+  float centreLane = exp(-pow(lp / 0.45, 2.0));
+
+  if (sett) {
+    // Granite setts (~10 cm) in rows across the street, running bond.
+    vec2 q = vec2(lat, along) / vec2(0.105, 0.115);
+    float row = floor(q.y);
+    q.x += 0.5 * mod(row, 2.0) + h12(vec2(row, seed)) * 0.3;
+    vec2 id = vec2(floor(q.x), row);
+    vec2 f = fract(q) - 0.5;
+    vec2 hs = h22(id + seed * 91.0);
+    float e = 0.5 - max(abs(f.x), abs(f.y));
+    float sAA = gFp / 0.11;
+    float stone = smoothstep(0.06 - sAA, 0.06 + sAA, e);
+    float far = smoothstep(0.35, 0.9, sAA);
+    vec3 granite = mix(vec3(0.13, 0.125, 0.12), vec3(0.24, 0.23, 0.215), hs.x) * (0.85 + 0.3 * h12(id * 3.7));
+    vec3 joint = vec3(0.05, 0.047, 0.043);
+    float t = clamp((e - 0.06) / 0.2, 0.0, 1.0);
+    vec3 nearAlb = mix(joint, granite * mix(0.7, 1.0, t), stone);
+    vec2 dir = abs(f.x) > abs(f.y) ? vec2(sign(f.x), 0.0) : vec2(0.0, sign(f.y));
+    vec2 nl = dir * 2.0 * (1.0 - t) * 0.12 * stone + (hs - 0.5) * 0.08 * stone;
+    vec3 farAlb = mix(vec3(0.17, 0.165, 0.155), joint, 0.15);
+    alb = mix(nearAlb, farAlb, far) * (0.85 + 0.3 * macro);
+    alb *= 1.0 - 0.15 * track;
+    rough = mix(mix(0.95, 0.55 - 0.15 * track, stone), 0.7, far);
+    // Road coords -> world: lateral axis is perpendicular to the strip direction.
+    nrm = (1.0 - far) * (vec2(-roadDir.y, roadDir.x) * nl.x + roadDir * nl.y);
+  } else {
+    Det d = detAT(p, 3.2, L_ASPHALT);
+    // Sun-bleached Algarve asphalt, darker and smoother in the wheel paths.
+    vec3 base = vec3(0.105, 0.104, 0.102) * (0.82 + 0.36 * macro);
+    alb = base * d.rel;
+    rough = mix(0.78, 0.96, d.rough);
+    nrm = d.n * 0.7;
+    alb *= 1.0 - 0.2 * track; rough -= 0.12 * track;
+
+    // Patch repairs: rectangles of fresher, darker asphalt with sealed seams.
+    float cell = floor(along / 9.0);
+    float hp = h12(vec2(cell, seed * 53.0 + floor((lat + hw) / laneW)));
+    if (hp < 0.16) {
+      float lane = floor((lat + hw) / laneW);
+      float pl = 1.5 + 5.0 * h12(vec2(cell, seed + 3.0));
+      vec2 c = vec2((lane + 0.5) * laneW - hw + (hp - 0.08) * 4.0, cell * 9.0 + 1.0 + pl * 0.5);
+      vec2 hsz = vec2(laneW * (0.25 + 0.2 * h12(vec2(cell, 9.0 + seed))), pl * 0.5);
+      vec2 dd = vec2(lat, along) - c;
+      float m = boxMask(dd, hsz, aa);
+      float seam = boxMask(dd, hsz + 0.05, aa) - m;
+      alb = mix(alb, alb * 0.62, m);
+      rough = mix(rough, rough - 0.08, m);
+      alb = mix(alb, vec3(0.025), seam * 0.85);
+      rough = mix(rough, 0.45, seam);
+    }
+    // Sealed cracks ("tar snakes"), only in some stretches.
+    float cz = smoothstep(0.55, 0.7, vn(p * 0.04 + seed * 13.0));
+    if (cz > 0.0) {
+      float w1 = vn(p * 0.32 + vn(p * 1.3) * 0.9);
+      float cr = 1.0 - smoothstep(0.012, 0.012 + aa * 0.5, abs(w1 - 0.5));
+      alb = mix(alb, vec3(0.02), cr * cz * 0.9);
+      rough = mix(rough, 0.35, cr * cz);
+    }
+    // Oil drips down the middle of each lane.
+    float oil = smoothstep(0.58, 0.82, fbm3(p * 0.9 + 4.0)) * centreLane;
+    alb *= 1.0 - 0.45 * oil; rough -= 0.3 * oil;
+    // Kerbed edges: a gutter band of dust and rubber; open roads crumble into the verge.
+    if (kerbed) {
+      float g = 1.0 - smoothstep(0.05, 0.5, edgeD);
+      alb = mix(alb, alb * 0.75 + vec3(0.03, 0.027, 0.022), g);
+    } else {
+      float g = 1.0 - smoothstep(0.0, 0.35, edgeD + (vn(p * 2.3) - 0.5) * 0.35);
+      alb = mix(alb, vec3(0.16, 0.14, 0.11), g * 0.8);
+      rough = mix(rough, 1.0, g);
+    }
+  }
+
+  // ---- markings ----
+  vec3 paint = vec3(0.62, 0.61, 0.57);
+  float line = 0.0;
+  float a0 = cs > 0.0 ? cs + 4.6 : -1.0;
+  float a1 = ce > 0.0 ? total - ce - 4.6 : total + 1.0;
+  float runM = smoothstep(a0, a0 + 0.3, along) * (1.0 - smoothstep(a1 - 0.3, a1, along));
+  if (kind > 0.5 && kind < 2.5 && !sett) {
+    float dash = kind < 1.5 ? step(fract(along / 9.0), 0.36) : 1.0;
+    line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, abs(lat))) * dash * runM);
+  }
+  if (kind > 1.5 && kind < 2.5 && !sett) {
+    float e = abs(abs(lat) - (hw - 0.3));
+    line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, e)) * runM);
+  }
+  // Zebra crossings: 0.5 m bars across the road, 3.5 m long, just outside the junction box.
+  float zebra = 0.0;
+  if (zs || ze) {
+    float zd = 9.0;
+    if (zs) zd = along - (cs + 0.4);
+    if (ze && along > total * 0.5) zd = (total - ce - 0.4) - along;
+    float inZ = smoothstep(-aa, aa, zd) * (1.0 - smoothstep(3.5 - aa, 3.5 + aa, zd));
+    float bars = smoothstep(0.25 + aa, 0.25 - aa, abs(fract(lat / 1.0) - 0.5));
+    zebra = inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat)));
+    line = max(line, zebra);
+  }
+  // Worn paint: eroded speckle, gone in the wheel paths.
+  float wear = smoothstep(0.22, 0.62, vn(p * 2.2) * 0.55 + vn(p * 9.0) * 0.3 + 0.25 + h12(floor(p * 40.0)) * 0.12);
+  line *= wear * (1.0 - 0.55 * track) * mix(0.85, 1.0, macro);
+  // Fade with distance a bit so thin lines do not shimmer.
+  line *= 1.0 - smoothstep(0.12, 0.5, gFp) * 0.4;
+  alb = mix(alb, paint, line);
+  rough = mix(rough, 0.62, line);
+
+  // ---- street furniture in the asphalt ----
+  if (!sett) {
+    // Manholes: one per ~23 m cell for some cells, in a lane.
+    float mc = floor(along / 23.0);
+    float hm = h12(vec2(mc, seed * 77.0 + 1.0));
+    if (hm < 0.45) {
+      float ca = mc * 23.0 + 4.0 + 15.0 * h12(vec2(mc, seed + 2.0));
+      float cl = (h12(vec2(mc, seed + 5.0)) - 0.5) * max(width - 2.4, 0.0);
+      vec2 dd = vec2(lat - cl, along - ca);
+      float r = length(dd);
+      if (r < 0.42) {
+        float lid = 1.0 - smoothstep(0.31 - aa, 0.31 + aa, r);
+        float rim = (1.0 - smoothstep(0.38 - aa, 0.38 + aa, r)) - lid;
+        vec2 gq = dd / 0.06;
+        float studs = step(0.5, fract(gq.x + 0.25 * step(0.5, fract(gq.y * 0.5)))) * step(0.4, fract(gq.y));
+        vec3 iron = vec3(0.055, 0.05, 0.045) * (0.8 + 0.4 * vn(dd * 20.0));
+        iron = mix(iron, iron * 1.6, studs * (1.0 - smoothstep(0.1, 0.4, gFp)));
+        float ring = 1.0 - smoothstep(0.012, 0.012 + aa, abs(r - 0.31));
+        alb = mix(alb, iron, lid); alb = mix(alb, iron * 1.4, rim); alb = mix(alb, vec3(0.01), ring);
+        rough = mix(rough, 0.42 - studs * 0.1, lid); rough = mix(rough, 0.55, rim);
+        metal = max(lid * 0.55, rim * 0.4);
+        nrm = mix(nrm, vec2(0.0), lid + rim);
+        nrm += normalize(dd + 1e-5) * ring * 0.3;
+      }
+    }
+    // Kerb drains (sarjetas): grates against the kerb every ~28 m.
+    if (kerbed) {
+      float dc = floor(along / 28.0);
+      float ha = h12(vec2(dc, seed * 31.0 + 9.0));
+      if (ha < 0.7) {
+        float side = ha < 0.35 ? 1.0 : -1.0;
+        vec2 dd = vec2(lat - side * (hw - 0.22), along - (dc * 28.0 + 6.0 + 16.0 * ha));
+        float m = boxMask(dd, vec2(0.18, 0.35), aa);
+        if (m > 0.0) {
+          float slot = smoothstep(0.3, 0.45, abs(fract(dd.y / 0.05) - 0.5));
+          vec3 g = mix(vec3(0.004), vec3(0.06, 0.055, 0.05), slot);
+          float frame = m - boxMask(dd, vec2(0.15, 0.32), aa);
+          g = mix(g, vec3(0.07, 0.065, 0.06), frame);
+          alb = mix(alb, g, m); rough = mix(rough, 0.5, m); metal = max(metal, m * 0.5 * slot);
+          nrm *= 1.0 - m;
+        }
+      }
+    }
+  }
+
+  gAlb = alb;
+  gN = perturb(Ng, nrm);
+  gRough = clamp(rough, 0.08, 1.0);
+  gMetal = metal;
+}
+`;
+
+function roadMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  m.onBeforeCompile = (s) => {
+    patchStandard(s, ROAD_SURFACE,
+      'attribute vec4 roadInfo;\nattribute vec4 roadInfo2;\nvarying vec4 vRoad; varying vec4 vRoad2; varying vec2 vRuv;\n',
+      'vRoad = roadInfo; vRoad2 = roadInfo2; vRuv = uv;\n');
+  };
+  return m;
+}

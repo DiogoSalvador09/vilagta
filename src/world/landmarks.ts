@@ -1,0 +1,37 @@
+// Hand-modelled landmarks, faithful to photos and the 2023 DGT ortho: the praça's obelisk, the lighthouse and its
+// keeper's house, the marina (pontoons + every moored boat from the photo) with the ferry, the stone quay along
+// the Guadiana, and the Igreja Matriz facade. Each lives in src/world/landmarks/*.
+import * as THREE from 'three';
+import type { World } from './data';
+import type { Terrain } from './ground';
+import type { Physics } from '../sim/physics';
+import { buildObelisk } from './landmarks/obelisk';
+import { buildLighthouse } from './landmarks/lighthouse';
+import { buildMarina } from './landmarks/marina';
+import { buildQuay } from './landmarks/quay';
+import { buildChurch } from './landmarks/church';
+
+export interface Landmarks { group: THREE.Group; update(time: number): void }
+
+export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics): Landmarks {
+  const group = new THREE.Group();
+  group.name = 'landmarks';
+  const parts: { update(t: number): void }[] = [];
+  const safe = <T>(name: string, f: () => T): T | null => {
+    try { return f(); } catch (e) { console.error(`landmark ${name} failed`, e); return null; }
+  };
+  const ob = safe('obelisk', () => buildObelisk(terrain, phys));
+  if (ob) group.add(ob);
+  const ch = safe('church', () => buildChurch(terrain));
+  if (ch) group.add(ch);
+  const qu = safe('quay', () => buildQuay(terrain, phys));
+  if (qu) group.add(qu);
+  const lh = safe('lighthouse', () => buildLighthouse(terrain, phys));
+  if (lh) { group.add(lh.group); parts.push(lh); }
+  const ma = safe('marina', () => buildMarina(terrain, phys));
+  if (ma) { group.add(ma.group); parts.push(ma); }
+  return {
+    group,
+    update(time: number) { for (const p of parts) p.update(time); },
+  };
+}

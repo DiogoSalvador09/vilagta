@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VILA</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f4f2ec'/%3E%3Crect y='46' width='64' height='18' fill='%23d8a23e'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --cal: #f4f2ec;      /* whitewash */
+      --barra: #d8a23e;    /* the painted plinth */
+      --rio: #13262b;      /* the Guadiana */
+      --azulejo: #2f5e8e;  /* street-plaque blue */
+      --ink: #0e1214;
+      --font: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--rio); font-family: var(--font); color: var(--cal); }
+    #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+
+    /* ---------- loading: a whitewashed wall whose barra paints itself in ---------- */
+    #loading { position: fixed; inset: 0; z-index: 50; background: var(--cal); color: var(--rio); transition: opacity .8s ease; }
+    #loading::before { content: ''; position: absolute; inset: 0; opacity: .5;
+      background-image: radial-gradient(rgba(0,0,0,.05) 1px, transparent 1.4px); background-size: 3px 3px; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    .load-title { position: absolute; left: 8vw; bottom: calc(22vh + 48px); }
+    .load-title h1 { margin: 0; font-weight: 700; font-stretch: condensed; font-size: clamp(72px, 14vw, 200px); line-height: .82; letter-spacing: -.02em; color: var(--rio); }
+    .load-title p { margin: 18px 0 0 4px; font-size: 15px; letter-spacing: .32em; text-transform: uppercase; color: var(--azulejo); }
+    #barra { position: absolute; left: 0; right: 0; bottom: 0; height: 22vh; background: rgba(216,162,62,.18); }
+    #barra-fill { position: absolute; inset: 0; background: var(--barra); transform-origin: left; transform: scaleX(.02); transition: transform .35s ease; }
+    #barra::after { content: ''; position: absolute; left: 0; right: 0; top: -3px; height: 3px; background: rgba(19,38,43,.18); }
+    #load-label { position: absolute; left: 8vw; bottom: calc(22vh + 14px); font-size: 13px; letter-spacing: .08em; color: rgba(19,38,43,.62); }
+    #credit { position: absolute; right: 2vw; bottom: 1.4vh; z-index: 2; font-size: 11px; color: rgba(19,38,43,.7); max-width: 60vw; text-align: right; }
+
+    /* ---------- HUD ---------- */
+    .hud { position: fixed; pointer-events: none; z-index: 10; text-shadow: 0 1px 2px rgba(14,18,20,.7), 0 0 12px rgba(14,18,20,.35); }
+    #minimap-wrap { left: 28px; bottom: 28px; width: 208px; height: 208px; border-radius: 6px; overflow: hidden; box-shadow: 0 2px 14px rgba(0,0,0,.35); border: 2px solid rgba(244,242,236,.9); }
+    #minimap { width: 100%; height: 100%; display: block; }
+    #north { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: .1em; color: var(--cal); opacity: .8; }
+
+    /* azulejo street plaque */
+    #plaque { left: 28px; bottom: 252px; padding: 7px; background: #fbfaf6; box-shadow: 0 2px 10px rgba(0,0,0,.3);
+      opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .35s ease; text-shadow: none; }
+    #plaque.on { opacity: 1; transform: none; }
+    #plaque .inner { border: 2px solid var(--azulejo); outline: 1px solid var(--azulejo); outline-offset: 2px; padding: 6px 14px 5px; }
+    #plaque-text { display: block; color: var(--azulejo); font-weight: 700; font-size: 17px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+
+    #speed { right: 34px; bottom: 30px; text-align: right; }
+    #speed-n { font-size: 64px; font-weight: 700; line-height: .9; font-variant-numeric: tabular-nums; }
+    #speed small { display: block; font-size: 13px; letter-spacing: .2em; opacity: .85; margin-top: 4px; }
+
+    #radio { left: 50%; top: 26px; transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .4s ease, transform .4s ease; }
+    #radio.on { opacity: 1; transform: translate(-50%, 0); }
+    #radio-name { font-size: 22px; font-weight: 700; letter-spacing: .02em; }
+    #radio-sub { display: block; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: var(--barra); margin-top: 3px; }
+
+    #toast { left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 18px; opacity: 0; transition: opacity .3s ease; }
+    #toast.on { opacity: 1; }
+
+    /* radio wheel: names on a ring, the picked one underlined in barra ochre */
+    #wheel { inset: 0; display: grid; place-items: center; background: rgba(14,18,20,.42); opacity: 0; transition: opacity .15s ease; }
+    #wheel.on { opacity: 1; }
+    #wheel-ring { position: relative; width: min(64vh, 600px); height: min(64vh, 600px); }
+    .wheel-item { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 17px; opacity: .62; white-space: nowrap; padding-bottom: 4px; border-bottom: 2px solid transparent; transition: opacity .1s; }
+    .wheel-item small { display: block; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--barra); }
+    .wheel-item.sel { opacity: 1; font-weight: 700; border-bottom-color: var(--barra); }
+    #wheel-centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 26px; font-weight: 700; }
+
+    /* pause map */
+    #pause { inset: 0; background: var(--rio); opacity: 0; transition: opacity .2s ease; pointer-events: none; text-shadow: none; }
+    #pause.on { opacity: 1; pointer-events: auto; }
+    #pause-map { position: absolute; inset: 70px 40px 60px; width: calc(100% - 80px); height: calc(100% - 130px); }
+    #pause h2 { position: absolute; left: 40px; top: 22px; margin: 0; font-size: 26px; letter-spacing: .04em; }
+    #pause h2 span { font-weight: 400; opacity: .6; margin-left: 10px; font-size: 16px; }
+    .keys { position: absolute; right: 40px; bottom: 22px; font-size: 13px; letter-spacing: .06em; opacity: .8; display: flex; gap: 22px; }
+    kbd { font-family: var(--font); border: 1px solid rgba(244,242,236,.5); padding: 1px 6px; margin-right: 6px; border-radius: 3px; }
+
+    #help { right: 34px; top: 26px; font-size: 13px; line-height: 1.7; text-align: right; opacity: .85; transition: opacity 1s ease; }
+    #help.off { opacity: 0; }
+  </style>
+</head>
+<body>
+  <canvas id="game" tabindex="0"></canvas>
+
+  <div id="loading">
+    <div class="load-title"><h1>VILA</h1><p>Vila Real de Santo António</p></div>
+    <div id="load-label">A abrir a vila…</div>
+    <div id="barra"><div id="barra-fill"></div></div>
+    <div id="credit">Mapa © contribuidores do OpenStreetMap (ODbL) · Carros: Kenney (CC0) · Rádio ao vivo das próprias estações</div>
+  </div>
+
+  <div id="minimap-wrap" class="hud"><canvas id="minimap"></canvas></div>
+  <div id="plaque" class="hud"><div class="inner"><span id="plaque-text"></span></div></div>
+  <div id="speed" class="hud"><span id="speed-n">0</span><small>KM/H</small></div>
+  <div id="radio" class="hud"><div id="radio-name"></div><span id="radio-sub"></span></div>
+  <div id="toast" class="hud"></div>
+  <div id="help" class="hud">
+    <kbd>W A S D</kbd>conduzir · <kbd>Espaço</kbd>travão de mão<br />
+    <kbd>Q</kbd>rádio · <kbd>V</kbd>câmara · <kbd>T</kbd>hora do dia<br />
+    <kbd>B</kbd>endireitar · <kbd>M</kbd>mapa
+  </div>
+  <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>
+  <div id="pause" class="hud">
+    <h2>Vila Real de Santo António<span>Algarve</span></h2>
+    <canvas id="pause-map"></canvas>
+    <div class="keys"><span><kbd>M</kbd>voltar</span></div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+ "note": "Bare-earth altitude (m, PT-TM06 heights) from DGT LiDAR 2024 MDT 50 cm, sampled every `step` m. Float32 row-major, row 0 = minz, col 0 = minx.",
+ "box": {
+  "minx": -1831,
+  "minz": -1573,
+  "maxx": 966,
+  "maxz": 1713
+ },
+ "step": 2,
+ "nx": 1399,
+ "nz": 1644,
+ "min": -0.8180000185966492,
+ "max": 18.825000762939453,
+ "praca": 3.7019999027252197,
+ "holes": 1072
+}
