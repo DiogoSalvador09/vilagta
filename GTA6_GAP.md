@@ -26,4 +26,4 @@ web scale". Status as of 2 Dec 2026, verified headless on the live build.
 2. ~~Night neon / glowing shop signs~~ (done: every real shop sign lights up after dark, 4 sign colours).
 3. Crowd behaviours: ~~idle chatting groups~~ (done: pairs talking outside real cafés/shops); still to do: sitting, phones, more people.
 4. ~~Glass breaking~~ (done: glass shards burst on hard impacts and settle on the road); detached parts still to do.
-5. Traffic lights and lane changes.
+5. Traffic lights: not applicable (OSM has no signals in the playable VRSA area; the town runs on roundabouts and give-ways). Lane changes still to do.
