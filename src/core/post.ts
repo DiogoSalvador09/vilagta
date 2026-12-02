@@ -1,105 +1,75 @@
-// Post-processing for a modern open-world look: SSAO, bloom on true highlights, ACES tone mapping,
-// a warm-highlight / cool-shadow grade with extra saturation and contrast, vignette, SMAA.
-// Safety: if the composer ever presents black frames on this GPU, fall back to direct rendering.
+// Post-processing with three.js's own addons (pmndrs bloom produced black blocks on this GPU):
+// GTAO ambient occlusion, Unreal bloom on true highlights, a warm-highlight / cool-shadow grade with
+// extra saturation and contrast, ACES tone mapping (OutputPass), vignette, SMAA.
+// Safety: if the composer ever presents black frames, fall back to direct rendering.
 import * as THREE from 'three';
-import {
-  EffectComposer, RenderPass, EffectPass, NormalPass, DepthDownsamplingPass, SSAOEffect, BloomEffect,
-  ToneMappingEffect, ToneMappingMode, VignetteEffect, SMAAEffect, SMAAPreset, BlendFunction,
-  HueSaturationEffect, BrightnessContrastEffect, Effect,
-} from 'postprocessing';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
-/** Split-tone grade: warm highlights, teal-ish shadows (the sunny "postcard" look). Runs after tone mapping. */
-class GradeEffect extends Effect {
-  constructor() {
-    super('GradeEffect', /* glsl */ `
-      uniform float strength;
-      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-        vec3 c = inputColor.rgb;
-        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        vec3 warm = vec3(1.06, 1.0, 0.9), cool = vec3(0.9, 0.98, 1.07);
-        vec3 tint = mix(cool, warm, smoothstep(0.15, 0.75, l));
-        c = mix(c, c * tint, strength);
-        // gentle S-curve
-        c = mix(c, c * c * (3.0 - 2.0 * c), 0.25 * strength);
-        outputColor = vec4(c, inputColor.a);
-      }`, { uniforms: new Map([['strength', new THREE.Uniform(1)]]) });
-  }
-}
-
-/** Replaces NaN/Inf (half-float overflow from tiny, very bright specular glints) before bloom spreads them. */
-class SanitizeEffect extends Effect {
-  constructor() {
-    super('SanitizeEffect', /* glsl */ `
-      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-        vec3 c = inputColor.rgb;
-        // Bit test: ANGLE/D3D optimises isnan()/isinf() away, this it cannot.
-        uvec3 e = floatBitsToUint(c) & uvec3(0x7f800000u);
-        if (any(equal(e, uvec3(0x7f800000u)))) c = vec3(0.0);
-        outputColor = vec4(min(c, vec3(64.0)), inputColor.a);
-      }`);
-  }
-}
+/** HDR sanitize + grade, before tone mapping: kills NaN/Inf, then saturation/contrast/split-tone/vignette. */
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.16 }, uContrast: { value: 1.06 }, uVignette: { value: 0.42 } },
+  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float uSat; uniform float uContrast; uniform float uVignette; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      uvec3 b = floatBitsToUint(c);
+      bvec3 special = equal(b & uvec3(0x7f800000u), uvec3(0x7f800000u));
+      for (int i = 0; i < 3; i++) if (special[i]) c[i] = 0.0;
+      c = clamp(c, 0.0, 32.0);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = max(mix(vec3(l), c, uSat), 0.0);
+      c = pow(c / 0.18, vec3(uContrast)) * 0.18;
+      float t = smoothstep(0.05, 0.6, l);
+      c *= mix(vec3(0.93, 0.99, 1.07), vec3(1.05, 1.0, 0.92), t);
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - uVignette * smoothstep(0.3, 0.85, length(d * vec2(1.25, 1.0)));
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
 
 export class Post {
   readonly composer: EffectComposer;
-  readonly ssao: SSAOEffect;
-  readonly bloom: BloomEffect;
-  private aoPass: EffectPass;
-  private normalPass: NormalPass;
-  private depthDown: DepthDownsamplingPass;
+  readonly bloom: UnrealBloomPass;
+  private gtao: GTAOPass;
   private frames = 0;
   private blackFrames = 0;
   private _direct = false;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
-    this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    const size = renderer.getSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
+    this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.normalPass = new NormalPass(scene, camera);
-    this.depthDown = new DepthDownsamplingPass({ normalBuffer: this.normalPass.texture, resolutionScale: 0.5 });
-    this.ssao = new SSAOEffect(camera, this.normalPass.texture, {
-      blendFunction: BlendFunction.MULTIPLY,
-      normalDepthBuffer: this.depthDown.texture,
-      samples: 16, rings: 5,
-      worldDistanceThreshold: 60, worldDistanceFalloff: 20,
-      worldProximityThreshold: 1.2, worldProximityFalloff: 0.6,
-      luminanceInfluence: 0.55,
-      radius: 0.08, intensity: 2.0, bias: 0.025, fade: 0.02,
-      resolutionScale: 0.5,
-    });
-    this.composer.addPass(this.normalPass);
-    this.composer.addPass(this.depthDown);
-    this.aoPass = new EffectPass(camera, this.ssao);
-    this.composer.addPass(this.aoPass);
-    this.composer.addPass(new EffectPass(camera, new SanitizeEffect()));
-    this.bloom = new BloomEffect({ luminanceThreshold: 0.95, luminanceSmoothing: 0.35, intensity: 0.8, mipmapBlur: false, kernelSize: 3 });
-    const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-    const sat = new HueSaturationEffect({ saturation: 0.16 });
-    const bc = new BrightnessContrastEffect({ contrast: 0.08 });
-    const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.42 });
-    this.composer.addPass(new EffectPass(camera, this.bloom));
-    this.composer.addPass(new EffectPass(camera, tone));
-    this.composer.addPass(new EffectPass(camera, sat, bc, new GradeEffect(), vignette));
-    this.composer.addPass(new EffectPass(camera, new SMAAEffect({ preset: SMAAPreset.HIGH })));
+    this.gtao = new GTAOPass(scene, camera, size.x, size.y);
+    this.gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2.0, scale: 1.0 });
+    this.gtao.blendIntensity = 0.85;
+    this.composer.addPass(this.gtao);
+    this.composer.addPass(new ShaderPass(GradeShader));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.composer.addPass(new SMAAPass());
     this.directRender = false;
   }
 
-  /** Direct = no composer (fallback). Tone mapping then happens in the renderer instead. */
   get directRender() { return this._direct; }
-  set directRender(v: boolean) {
-    this._direct = v;
-    this.renderer.toneMapping = v ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
-  }
+  set directRender(v: boolean) { this._direct = v; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; }
 
-  get aoEnabled() { return this.aoPass.enabled; }
-  set aoEnabled(v: boolean) { this.aoPass.enabled = v; this.normalPass.enabled = v; this.depthDown.enabled = v; }
+  get aoEnabled() { return this.gtao.enabled; }
+  set aoEnabled(v: boolean) { this.gtao.enabled = v; }
 
-  setSize(w: number, h: number) { this.composer.setSize(w, h); }
+  setSize(w: number, h: number) { this.composer.setSize(w, h); this.gtao.setSize(w, h); }
 
-  render(dt: number) {
+  render(_dt: number) {
     if (this._direct) { this.renderer.render(this.scene, this.camera); return; }
-    this.composer.render(dt);
-    // Black-frame watchdog for the first seconds: sample the centre of the screen.
+    this.composer.render();
     if (this.frames++ < 240 && this.frames > 20 && this.frames % 10 === 0) {
       const gl = this.renderer.getContext();
       const px = new Uint8Array(4);
