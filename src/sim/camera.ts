@@ -13,6 +13,18 @@ export class ChaseCam {
   private yaw = 0;
   private pos = new THREE.Vector3();
   private initialised = false;
+  // GTA-style free look: mouse orbits around the target; recentres behind it after a pause.
+  private orbitYaw = 0;
+  private orbitPitch = 0.12;
+  private idle = 10;
+
+  /** Feed raw mouse movement (pixels) each frame. */
+  look(dx: number, dy: number) {
+    if (dx === 0 && dy === 0) return;
+    this.orbitYaw -= dx * 0.0035;
+    this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * 0.0025, -0.35, 1.1);
+    this.idle = 0;
+  }
 
   constructor(readonly camera: THREE.PerspectiveCamera, private phys: Physics) {}
 
@@ -28,14 +40,23 @@ export class ChaseCam {
     // Bonnet cam is rigid; chase cams lag a little so turns read.
     this.yaw += d * Math.min(1, dt * (this.view === 2 || lookBehind ? 30 : 4.5));
     const kmh = Math.abs(speed) * 3.6;
+    // Recentre the free look after 1.5 s without mouse input (faster when moving).
+    this.idle += dt;
+    if (this.idle > 1.5 && this.view !== 2) {
+      const k = Math.min(1, dt * (kmh > 5 ? 2.5 : 0.6));
+      this.orbitYaw += (0 - Math.atan2(Math.sin(this.orbitYaw), Math.cos(this.orbitYaw))) * k;
+      this.orbitPitch += (0.12 - this.orbitPitch) * k;
+    }
     const dist = v.dist + (this.view === 2 ? 0 : Math.min(2.2, kmh / 70));
-    const back = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const yawO = this.view === 2 ? this.yaw : this.yaw + this.orbitYaw;
+    const back = new THREE.Vector3(-Math.sin(yawO), 0, -Math.cos(yawO));
     const p = target.position;
     let want: THREE.Vector3;
     if (this.view === 2) {
       want = new THREE.Vector3(0, v.height, 0.9).applyQuaternion(target.quaternion).add(p);
     } else {
-      want = p.clone().addScaledVector(back, dist).setY(p.y + v.height);
+      const pitch = this.orbitPitch;
+      want = p.clone().addScaledVector(back, dist * Math.cos(pitch)).setY(p.y + v.height + dist * Math.sin(pitch) - 0.8);
       // Pull in if a wall is between the car and the camera.
       const from = p.clone().setY(p.y + 1.4);
       const dir = want.clone().sub(from);

@@ -255,6 +255,7 @@ async function boot() {
       if (car.upright && Math.abs(car.speed) > 2 && !terrain.isWater(p.x, p.z) && streets.nearest(p.x, p.z, 4)) lastSafe = { pos: p.clone().setY(p.y + 0.5), heading: car.heading };
     }
 
+    cam.look(input.mouseDX, input.mouseDY);
     if (debug.cam) { camera.position.fromArray(debug.cam.pos); camera.lookAt(new THREE.Vector3().fromArray(debug.cam.look)); camera.fov = debug.cam.fov ?? 60; camera.updateProjectionMatrix(); }
     else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'));
     sky.follow(activePos);

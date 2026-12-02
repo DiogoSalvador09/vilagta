@@ -16,7 +16,7 @@ export class Input {
     addEventListener('blur', () => this.down.clear());
     addEventListener('mousemove', (e) => { this.mouseDX += e.movementX; this.mouseDY += e.movementY; });
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
-    target.addEventListener('click', () => target.focus());
+    target.addEventListener('click', () => { target.focus(); target.requestPointerLock?.(); });
   }
 
   held(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }
