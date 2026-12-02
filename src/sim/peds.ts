@@ -1,82 +1,87 @@
-// Pedestrians: walk along town pavements and react when a car approaches.
+// Pedestrians: animated people (CC0 Quaternius rig) walking the pavements near the player, each with
+// their own clothes tint, height and pace; they run when a car comes fast. People far away are
+// recycled onto streets near the player so the town always feels busy around you.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 
 interface Ped {
-  mesh: THREE.Group;
-  legL: THREE.Mesh;
-  legR: THREE.Mesh;
-  road: Road;
-  seg: number;
-  dir: 1 | -1;
-  side: 1 | -1;
-  t: number;
-  speed: number;
-  phase: number;
-  pos: THREE.Vector3;
-  heading: number;
+  mesh: THREE.Object3D;
+  mixer: THREE.AnimationMixer | null;
+  walk: THREE.AnimationAction | null;
+  run: THREE.AnimationAction | null;
+  running: boolean;
+  road: Road; seg: number; dir: 1 | -1; side: 1 | -1; t: number; speed: number;
+  pos: THREE.Vector3; heading: number;
 }
 
-const SHIRTS = ['#e6e1d6', '#3a6aa0', '#b85a3a', '#4d7a4f', '#d8a23e', '#7b5a8a', '#c96b6b'];
+const TINTS = ['#ffffff', '#c9d6ff', '#ffd9c4', '#d4f0d0', '#f2e3a0', '#e6c8f0', '#ffc9c9', '#b8c8d8', '#e0e0e0'];
+const RADIUS = 170;
 
 export class Peds {
   readonly group = new THREE.Group();
   readonly list: Ped[] = [];
+  private urban: Road[];
+  private rnd = 1;
 
-  constructor(world: World, private terrain: Terrain, count = 35) {
-    const urban = world.roads.filter((r) => r.drivable && r.pts.length >= 4 && r.cls !== 'trunk');
-    if (!urban.length) return;
-
-    const skin = new THREE.MeshStandardMaterial({ color: 0xdfb493, roughness: 0.75 });
-    const pants = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.85 });
-    const headGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
-    const torsoGeo = new THREE.BoxGeometry(0.38, 0.52, 0.2);
-    const legGeo = new THREE.BoxGeometry(0.15, 0.58, 0.15);
-    legGeo.translate(0, -0.29, 0);
-
+  constructor(world: World, private terrain: Terrain, count = 60) {
+    this.urban = world.roads.filter((r) => r.drivable && r.pts.length >= 4 && r.cls !== 'trunk' && r.cls !== 'primary');
+    if (!this.urban.length) return;
     for (let i = 0; i < count; i++) {
-      const road = urban[(i * 11 + 5) % urban.length];
-      const segCount = road.pts.length / 2 - 1;
-      const seg = Math.floor(((i * 0.61) % 1) * segCount);
-      const shirt = new THREE.MeshStandardMaterial({ color: SHIRTS[i % SHIRTS.length], roughness: 0.8 });
-
-      const mesh = new THREE.Group();
-      const head = new THREE.Mesh(headGeo, skin);
-      head.position.y = 1.5;
-      head.castShadow = true;
-
-      const torso = new THREE.Mesh(torsoGeo, shirt);
-      torso.position.y = 1.08;
-      torso.castShadow = true;
-
-      const legL = new THREE.Mesh(legGeo, pants);
-      legL.position.set(0.09, 0.8, 0);
-      legL.castShadow = true;
-
-      const legR = new THREE.Mesh(legGeo, pants);
-      legR.position.set(-0.09, 0.8, 0);
-      legR.castShadow = true;
-
-      mesh.add(head, torso, legL, legR);
-
       const ped: Ped = {
-        mesh,
-        legL,
-        legR,
-        road,
-        seg,
-        dir: i % 2 === 0 ? 1 : -1,
-        side: i % 3 === 0 ? 1 : -1,
-        t: (i * 0.29) % 1,
-        speed: 1.25 + (i % 4) * 0.2,
-        phase: i * 1.3,
-        pos: new THREE.Vector3(),
-        heading: 0,
+        mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false,
+        road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
+        t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0,
       };
-      this.place(ped);
-      this.group.add(mesh);
       this.list.push(ped);
+    }
+    const files = ['/assets/chars/hoodie.glb', '/assets/chars/ped2.glb', '/assets/chars/ped4.glb'];
+    Promise.all(files.map((f) => new GLTFLoader().loadAsync(f).catch(() => null))).then((models) => {
+      const ok = models.filter((m): m is NonNullable<typeof m> => !!m);
+      this.list.forEach((p, i) => this.dress(p, i, ok[i % ok.length]));
+    });
+  }
+
+  private dress(p: Ped, i: number, g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }) {
+    {
+      const box = new THREE.Box3().setFromObject(g.scene);
+      const baseScale = 1.74 / Math.max(0.1, box.max.y - box.min.y);
+      const clip = (n: string) => g.animations.find((a) => a.name.endsWith(`|${n}`)) ?? null;
+      const walkClip = clip('Walk'), runClip = clip('Run');
+      {
+        const m = cloneSkinned(g.scene);
+        const tint = new THREE.Color(TINTS[i % TINTS.length]);
+        m.traverse((o) => {
+          const mesh = o as THREE.SkinnedMesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true; mesh.frustumCulled = false;
+          const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+          if (i % 7 > 2) mat.color.multiply(tint);
+          mesh.material = mat;
+        });
+        m.scale.setScalar(baseScale * (0.92 + ((i * 37) % 13) / 100));
+        p.mesh = m;
+        p.mixer = new THREE.AnimationMixer(m);
+        if (walkClip) { p.walk = p.mixer.clipAction(walkClip); p.walk.play(); p.walk.time = (i * 0.37) % 1; }
+        if (runClip) { p.run = p.mixer.clipAction(runClip); p.run.play(); p.run.setEffectiveWeight(0); }
+        this.group.add(m);
+      }
+    }
+  }
+
+  private random() { this.rnd = (this.rnd * 16807) % 2147483647; return this.rnd / 2147483647; }
+
+  /** Put a ped on a random pavement within RADIUS of the player. */
+  private respawn(p: Ped, near: THREE.Vector3) {
+    for (let tries = 0; tries < 40; tries++) {
+      const r = this.urban[Math.floor(this.random() * this.urban.length)];
+      const segs = r.pts.length / 2 - 1;
+      const s = Math.floor(this.random() * segs);
+      const x = r.pts[s * 2], z = r.pts[s * 2 + 1];
+      const d = Math.hypot(x - near.x, z - near.z);
+      if (d < RADIUS * 0.9 && d > 25) { p.road = r; p.seg = s; p.t = this.random(); return; }
     }
   }
 
@@ -84,41 +89,40 @@ export class Peds {
     const pts = p.road.pts;
     const i0 = p.seg * 2, i1 = (p.seg + 1) * 2;
     const ax = pts[i0], az = pts[i0 + 1], bx = pts[i1], bz = pts[i1 + 1];
-    const x = ax + (bx - ax) * p.t;
-    const z = az + (bz - az) * p.t;
+    const x = ax + (bx - ax) * p.t, z = az + (bz - az) * p.t;
     const dx = (bx - ax) * p.dir, dz = (bz - az) * p.dir;
     const len = Math.hypot(dx, dz) || 1;
     const rx = -dz / len, rz = dx / len;
-    const off = (p.road.width * 0.5 + 1.1) * p.side;
+    const off = (p.road.width * 0.5 + 1.3) * p.side;
     const wx = x + rx * off, wz = z + rz * off;
-    const wy = this.terrain.heightAt(wx, wz);
-    p.pos.set(wx, wy, wz);
-    p.heading = Math.atan2(dx, dz);
+    p.pos.set(wx, this.terrain.heightAt(wx, wz) + 0.13, wz);
+    const want = Math.atan2(dx, dz);
+    let dh = want - p.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    p.heading += dh * 0.2;
     p.mesh.position.copy(p.pos);
     p.mesh.rotation.y = p.heading;
   }
 
-  update(dt: number, carPos: THREE.Vector3, carSpeed: number) {
+  update(dt: number, playerPos: THREE.Vector3, carSpeed: number) {
     for (const p of this.list) {
-      const dist = p.pos.distanceTo(carPos);
-      const run = dist < 8 && carSpeed > 4 ? 2.2 : 1.0;
+      if (p.pos.lengthSq() === 0 || p.pos.distanceTo(playerPos) > RADIUS) this.respawn(p, playerPos);
+      const dist = p.pos.distanceTo(playerPos);
+      const flee = dist < 10 && carSpeed > 5;
+      if (flee !== p.running) {
+        p.running = flee;
+        p.walk?.setEffectiveWeight(flee ? 0 : 1);
+        p.run?.setEffectiveWeight(flee ? 1 : 0);
+      }
+      const pace = p.speed * (flee ? 3.2 : 1);
       const pts = p.road.pts;
       const i0 = p.seg * 2, i1 = (p.seg + 1) * 2;
       const segLen = Math.hypot(pts[i1] - pts[i0], pts[i1 + 1] - pts[i0 + 1]) || 1;
-      p.t += (p.speed * run * dt * p.dir) / segLen;
+      p.t += (pace * dt * p.dir) / segLen;
       const segCount = pts.length / 2 - 1;
-      if (p.t > 1) {
-        if (p.seg < segCount - 1) { p.seg++; p.t -= 1; }
-        else { p.dir = -1; p.t = 1; }
-      } else if (p.t < 0) {
-        if (p.seg > 0) { p.seg--; p.t += 1; }
-        else { p.dir = 1; p.t = 0; }
-      }
-      p.phase += dt * 7 * run;
-      const swing = Math.sin(p.phase) * 0.45;
-      p.legL.rotation.x = swing;
-      p.legR.rotation.x = -swing;
+      if (p.t > 1) { if (p.seg < segCount - 1) { p.seg++; p.t -= 1; } else { p.dir = -1; p.t = 1; } }
+      else if (p.t < 0) { if (p.seg > 0) { p.seg--; p.t += 1; } else { p.dir = 1; p.t = 0; } }
       this.place(p);
+      if (p.mixer && dist < 120) p.mixer.update(dt * (flee ? 1 : p.speed / 1.3));
     }
   }
 }

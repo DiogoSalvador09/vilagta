@@ -124,7 +124,7 @@ async function boot() {
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);
   const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], 18);
   scene.add(traffic.group);
-  const peds = new Peds(world, terrain, 35);
+  const peds = new Peds(world, terrain, 60);
   scene.add(peds.group);
   const game = new GameLoop(phys, terrain, policeG.scene);
   scene.add(game.group);
@@ -280,7 +280,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug,
+    debug, peds, player, traffic,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
