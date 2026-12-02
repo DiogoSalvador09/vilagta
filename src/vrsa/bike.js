@@ -234,22 +234,25 @@ export class Bike {
     const MAXB = (6 + 30 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4))) + 3 * (this.hangOff || 0)) / 57.3;
     // Diogo's call (2 Dec): the bar-steered feel (sharp, upright, rider counter-leaning) all the way to ~55 km/h,
     // then a gradual hand-over to leaning, complete by ~80 km/h. Yaw rate in bar mode tops out ~1.15 rad/s.
-    const wBar = Math.min(av / R_BAR, 1.15), wLean = g * Math.tan(MAXB) / Math.max(av, 0.5);
+    // GRIP: in leaned turns the tyres hold ~1.5x what the lean alone gives (Diogo: 'better grip, turns faster'),
+    // so the same lean makes a tighter circle without laying the bike any further over.
+    const GRIP = 1.5;
+    const wBar = Math.min(av / R_BAR, 1.15), wLean = GRIP * g * Math.tan(MAXB) / Math.max(av, 0.5);
     const slow = 1 - THREE.MathUtils.smoothstep(kmh, 55, 80);                 // 1 below 55 km/h, 0 above 80
     const wLock = THREE.MathUtils.lerp(Math.min(wBar, wLean), wBar, slow);       // tightest yaw rate now
-    const leanLock = Math.min(MAXB, Math.atan(av * wLock / g));                // the lean that turn needs (capped)
+    const leanLock = Math.min(MAXB, Math.atan(av * wLock / (GRIP * g)));       // the lean that turn needs (capped)
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
       // slow: the rider keeps the bike close to upright (counterweighting); shown lean ~40% of the physics one
       const tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, 0.3, slow);
-      // The faster you go, the harder the bike is to lay over: softer spring + lower roll-rate cap at speed.
-      const hi = THREE.MathUtils.smoothstep(av, 4, 22);
-      const om = THREE.MathUtils.lerp(6.5, 2.5, hi), zeta = 0.62, rateMax = THREE.MathUtils.lerp(2.4, 0.8, hi);
+      // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
+      // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
+      const om = 7.0 / (1 + av / 14), zeta = 0.62, rateMax = 2.6 / (1 + av / 12);   // rad/s: 10 km/h ~2.1, 50 ~1.2, 90 ~0.8, 120 ~0.7
       const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
       this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~140 deg/s slow, ~45 deg/s fast
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
       const wKin = this.steer * steerMul * wLock * dir;                          // bars: turn straight away
-      const wBal = THREE.MathUtils.clamp(g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
+      const wBal = THREE.MathUtils.clamp(GRIP * g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
       let w = THREE.MathUtils.lerp(wKin, wBal, 1 - slow);                       // bars to ~55 km/h, lean from ~80
       if (hand && av > 5) w *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
       this.w = w; this.wA = w;
@@ -265,7 +268,9 @@ export class Bike {
     vS = this.vS;
     this.yawRate = this.w;
     // visible bar angle = the geometry this turn needs (big when slow, almost nothing at speed)
-    this.delta = THREE.MathUtils.clamp(Math.atan(this.w * L / Math.max(av, 0.3)) * dir, -LOCK, LOCK);
+    // stopped / crawling: the bars follow A/D directly (you can turn them standing still); moving: the geometry
+    const geo = THREE.MathUtils.clamp(Math.atan(this.w * L / Math.max(av, 0.3)) * dir, -LOCK, LOCK);
+    this.delta = THREE.MathUtils.lerp(this.steer * LOCK * 0.9, geo, THREE.MathUtils.smoothstep(av, 0.4, 2.5));
     this.slide = Math.abs(this.beta) > 0.12 && av > 5;
     this.barAngle = this.delta;
     this.h += this.w * dt;
