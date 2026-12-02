@@ -21,6 +21,7 @@ import { TownMap, StreetIndex } from './ui/map';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
+import { buildClutter } from './world/clutter';
 import { buildTrees } from './world/trees';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
@@ -88,6 +89,7 @@ async function boot() {
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
   scene.add(buildWater(world));
+  scene.add(await buildClutter(world, terrain));
   const lamps = buildLamps(world, terrain);
   scene.add(lamps.group);
   const landmarks = buildLandmarks(world, terrain, phys);
