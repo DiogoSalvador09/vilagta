@@ -133,6 +133,8 @@ async function boot() {
   const peds = new Peds(world, terrain, 60);
   scene.add(peds.group);
   post.skipInAO.push(peds.group, traffic.group);
+  // Reflective surfaces: the river/marina always, wet roads matter most in rain.
+  scene.traverse((o) => { if (o.name === 'water' || o.name === 'roads') post.ssr.selects!.push(o as THREE.Mesh); });
   const game = new GameLoop(phys, terrain, policeG.scene);
   scene.add(game.group);
   const rain = new Rain();
@@ -208,6 +210,7 @@ async function boot() {
   let lastSafe = { pos: spawn.pos.clone(), heading: spawn.heading };
   let safeTimer = 0, sinkTimer = 0;
   let radioStarted = false;
+  let ssrCheck = 0;
   const fps = { frames: 0, acc: 0, value: 0 };
 
   const frame = (now: number) => {
@@ -297,6 +300,17 @@ async function boot() {
     player.tickSeated(dt);
     police.update(dt, player.active ? player.position() : car.position);
     rain.update(dt, camera.position);
+    // Reflections only when they show: rain (wet roads) or water in front of the camera.
+    if ((ssrCheck -= dt) <= 0) {
+      ssrCheck = 0.5;
+      const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
+      let water = false;
+      for (let d = 10; d <= 70 && !water; d += 10) for (const side of [-0.15, 0, 0.15]) {
+        const x = camera.position.x + (f.x + f.z * side) * d, z = camera.position.z + (f.z - f.x * side) * d;
+        if (terrain.isWater(x, z)) { water = true; break; }
+      }
+      post.ssr.enabled = water || rain.intensity > 0.3;
+    }
     // Overcast while it rains: weaker sun, thicker haze.
     sky.tick(dt);
     sky.sun.intensity *= 1 - rain.intensity * 0.75;

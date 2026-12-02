@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -38,6 +39,8 @@ export class Post {
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
   private gtao: GTAOPass;
+  /** Screen-space reflections on selected surfaces (water, roads). */
+  readonly ssr: SSRPass;
   /** Objects skipped by the AO pass's extra scene render (skinned crowds are expensive there). */
   readonly skipInAO: THREE.Object3D[] = [];
   private frames = 0;
@@ -61,6 +64,17 @@ export class Post {
       this.skipInAO.forEach((o, i) => (o.visible = was[i]));
     };
     this.composer.addPass(this.gtao);
+    this.ssr = new SSRPass({ renderer, scene, camera, width: size.x / 2, height: size.y / 2, selects: [], groundReflector: null });
+    this.ssr.thickness = 0.02; this.ssr.maxDistance = 60; this.ssr.opacity = 0.55;
+    this.ssr.infiniteThick = false; this.ssr.fresnel = true; this.ssr.distanceAttenuation = true;
+    const ssrRender = this.ssr.render.bind(this.ssr);
+    this.ssr.render = (...args: Parameters<SSRPass['render']>) => {
+      const was = this.skipInAO.map((o) => o.visible);
+      this.skipInAO.forEach((o) => (o.visible = false));
+      ssrRender(...args);
+      this.skipInAO.forEach((o, i) => (o.visible = was[i]));
+    };
+    this.composer.addPass(this.ssr);
     this.composer.addPass(new ShaderPass(GradeShader));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
     this.composer.addPass(this.bloom);
@@ -75,7 +89,7 @@ export class Post {
   get aoEnabled() { return this.gtao.enabled; }
   set aoEnabled(v: boolean) { this.gtao.enabled = v; }
 
-  setSize(w: number, h: number) { this.composer.setSize(w, h); this.gtao.setSize(w, h); }
+  setSize(w: number, h: number) { this.composer.setSize(w, h); this.gtao.setSize(w, h); this.ssr.setSize(w / 2, h / 2); }
 
   render(_dt: number) {
     if (this._direct) { this.renderer.render(this.scene, this.camera); return; }
