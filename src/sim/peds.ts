@@ -26,6 +26,7 @@ const RADIUS = 170;
 export class Peds {
   readonly group = new THREE.Group();
   readonly list: Ped[] = [];
+  private idlers: { obj: THREE.Object3D; mixer: THREE.AnimationMixer }[] = [];
   /** Fired when a car knocks someone down (wanted level). */
   onHit?: () => void;
   private urban: Road[];
@@ -51,6 +52,32 @@ export class Peds {
         p.run = h.action('Jog_Fwd_Loop'); p.run?.play(); p.run?.setEffectiveWeight(0);
         p.death = h.action('Death01'); if (p.death) { p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
         this.group.add(h.object);
+      });
+      // People standing and chatting in pairs outside real cafés and shops.
+      const spots = world.shops.filter((sh) => /cafe|restaurant|bar|bakery|pastry|ice_cream/.test(sh.kind)).slice(0, 40);
+      spots.forEach((sh, k) => {
+        // Shop points sit inside the building: move to the pavement of the nearest street.
+        let best = { d: Infinity, x: 0, z: 0, w: 6 };
+        for (const r of this.urban) for (let i = 0; i < r.pts.length / 2 - 1; i++) {
+          const ax = r.pts[i * 2], az = r.pts[i * 2 + 1], ex = r.pts[i * 2 + 2] - ax, ez = r.pts[i * 2 + 3] - az;
+          const t = Math.max(0, Math.min(1, ((sh.x - ax) * ex + (sh.z - az) * ez) / (ex * ex + ez * ez || 1)));
+          const px = ax + ex * t, pz = az + ez * t, d = Math.hypot(sh.x - px, sh.z - pz);
+          if (d < best.d) best = { d, x: px, z: pz, w: r.width };
+        }
+        if (best.d > 30) return;
+        const nx = (sh.x - best.x) / (best.d || 1), nz = (sh.z - best.z) / (best.d || 1);
+        const off = Math.min(best.d - 0.8, best.w / 2 + 1.6);
+        const cx = best.x + nx * off, cz = best.z + nz * off;
+        for (const side of [-1, 1]) {
+          const h = makeHuman(a, randomOutfit(500 + k * 2 + side), 1.6 + ((k * 13) % 20) / 100);
+          const x = cx - nz * side * 0.5, z = cz + nx * side * 0.5;
+          h.object.position.set(x, this.terrain.heightAt(x, z) + 0.13, z);
+          h.object.rotation.y = Math.atan2(nz * side, -nx * side) + Math.PI / 2;
+          const talk = h.action(k % 3 === 0 ? 'Idle_Loop' : 'Idle_Talking_Loop');
+          talk?.play(); if (talk) talk.time = (k * 0.7 + side) % 3;
+          this.idlers.push({ obj: h.object, mixer: h.mixer });
+          this.group.add(h.object);
+        }
       });
     }).catch((e) => console.warn('peds', e));
   }
@@ -108,6 +135,11 @@ export class Peds {
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
     this.frame++;
+    for (const it of this.idlers) {
+      const d = it.obj.position.distanceTo(playerPos);
+      it.obj.visible = d < 120;
+      if (d < 60) it.mixer.update(dt);
+    }
     for (const p of this.list) {
       if (p.down > 0) {
         // Flying / lying on the road.
