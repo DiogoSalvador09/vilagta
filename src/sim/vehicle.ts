@@ -84,6 +84,7 @@ export class Car {
       const vis = buildCarVisual(paint ?? new THREE.Color('#e6e1d6'), GROUND_Y);
       this.visual = vis;
       this.root.add(vis.body);
+      this.addInterior();
       this.wheels = vis.wheels;
       this.spins = vis.spins ?? null;
     } catch (e) {
@@ -255,6 +256,27 @@ export class Car {
       }
       if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
     });
+  }
+
+  /** A simple cabin (seats, dashboard, steering wheel) so the tinted glass shows an interior. */
+  private addInterior() {
+    const g = new THREE.Group();
+    const fabric = new THREE.MeshStandardMaterial({ color: '#232427', roughness: 0.95 });
+    const dash = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.6 });
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b;
+    };
+    for (const x of [0.38, -0.38]) {
+      box(0.5, 0.14, 0.52, x, 0.52, -0.25, fabric);            // seat base
+      box(0.5, 0.62, 0.12, x, 0.86, -0.52, fabric, -0.18);      // backrest
+      box(0.26, 0.16, 0.1, x, 1.24, -0.6, fabric, -0.18);       // headrest
+    }
+    box(1.42, 0.5, 0.42, 0, 0.73, -1.35, fabric);               // rear bench
+    box(1.36, 0.2, 0.3, 0, 0.86, 0.22, dash);                    // dashboard
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 24), dash);
+    wheel.position.set(0.38, 0.95, 0.0); wheel.rotation.x = -1.1; g.add(wheel);
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = false; });
+    this.root.add(g);
   }
 
   get position(): THREE.Vector3 { return this.root.position; }
