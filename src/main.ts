@@ -88,12 +88,26 @@ async function boot() {
   scene.add(...extras);
   // Kerbs and raised sidewalks are solid: wheels ride up onto them on their suspension, feet step up.
   for (const o of extras) { const c = o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined; if (c) phys.addStaticMesh(c.verts, c.idx); }
+  // The asphalt and the kerb stones are solid too: without them wheels rode on the terrain under the road
+  // (~5 cm below the visible surface) and went through the kerb faces.
+  const solidify = (root: THREE.Object3D | undefined) => root?.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+    m.updateWorldMatrix(true, false);
+    const g = m.geometry.index ? m.geometry : null;
+    if (!g) return;
+    const pos = g.attributes.position, v = new Float32Array(pos.count * 3), t = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { t.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); v[i * 3] = t.x; v[i * 3 + 1] = t.y; v[i * 3 + 2] = t.z; }
+    phys.addStaticMesh(v, new Uint32Array(g.index!.array));
+  });
   // </ground>
 
   setLoading(0.42, 'A levantar os prédios');
   await tick();
   const roads = buildRoads(world, terrain);
   scene.add(roads);
+  solidify(roads);
+  solidify(extras.find((o) => o.name === 'kerbs'));
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
   scene.add(built.relief.group);
@@ -307,7 +321,7 @@ async function boot() {
       else if (near && nd < pp.distanceTo(car.position) && player.rig) {
         rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
         riding = near; player.ride(); rider.resetCam();
-        hud.say('Mota · W acelerar · S travar · A/D inclinar · Shift empinar · Q à frente · Espaço travão traseiro · F sair');
+        hud.say('Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
       } else if (!player.active) {
         const cp = car.position;
         player.spawnAt(new THREE.Vector3(cp.x + 1.8, cp.y, cp.z), car.heading);
@@ -385,7 +399,8 @@ async function boot() {
       ? {
           thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'),
           st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
-          back: input.held('ShiftLeft', 'ShiftRight'), frontLean: input.held('KeyQ'), hand: input.held('Space'),
+          // Shift + W = wheelie, Shift + S = stoppie (same modifier for both)
+          back: input.held('ShiftLeft', 'ShiftRight') && !input.held('KeyS', 'ArrowDown'), frontLean: input.held('ShiftLeft', 'ShiftRight') && input.held('KeyS', 'ArrowDown'), hand: input.held('Space'),
         }
       : {};
     const target = () => riding ? riding.pos : player.active ? player.position() : car.position;

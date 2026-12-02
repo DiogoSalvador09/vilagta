@@ -207,15 +207,20 @@ export class Bike {
     //    it takes ~0.4-0.6 s to lay it in, carries momentum, and swings a touch past upright when released.
     //    Slower to roll at speed (gyroscopic stiffness), quicker at town speeds.
     // 3) the TURN follows the lean (a = g * tan(lean)): the bike only turns once it is leaned over.
-    const MAXB = (50 * (1 - Math.exp(-kmh / 35)) + 5 * (this.hangOff || 0)) / 57.3;
+    // Full-input lean by speed: almost upright when crawling, ~3 deg at 10 km/h, ~9 at 20, ~27 at 40, ~37 at 70,
+    // ~45 at 100+ (a held hang-off adds a few degrees).
+    const MAXB = (48 * (1 - Math.exp(-Math.pow(kmh / 55, 1.6))) + 4 * (this.hangOff || 0)) / 57.3;
     const wLock = av * Math.tan(0.6) / L;                                        // tightest turn the bars allow
     const leanLock = Math.atan(av * wLock / g);                                  // the lean that tightest turn needs
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
       const tgt = this.steer * steerMul * Math.min(MAXB, leanLock);
-      const om = THREE.MathUtils.lerp(6.2, 3.8, THREE.MathUtils.smoothstep(av, 6, 40)), zeta = 0.6;
+      // The faster you go, the harder the bike is to lay over (gyroscopic stiffness): softer spring and a lower
+      // roll-rate cap at speed, so leaning in takes progressively longer.
+      const hi = THREE.MathUtils.smoothstep(av, 4, 45);
+      const om = THREE.MathUtils.lerp(4.6, 2.4, hi), zeta = 0.62, rateMax = THREE.MathUtils.lerp(1.6, 0.85, hi);
       const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
-      this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -2.4, 2.4);       // ~140 deg/s max roll rate
+      this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~90 deg/s at town speed, ~50 deg/s fast
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
       const wKin = this.steer * steerMul * wLock * dir;                          // walking pace: steer off the bars
       const wBal = THREE.MathUtils.clamp(g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
@@ -250,20 +255,31 @@ export class Bike {
       this.airPitch *= Math.exp(-12 * dt); if (Math.abs(this.airPitch) < 0.002) this.airPitch = 0; this.airT = 0;
     }    // wheelie / stoppie pitch dynamics (pivot moves to the contact wheel)
     if (!crashed) {
+      // Wheelie / stoppie as a balance: the centre of mass sits ~0.6 m up and ~0.7 m ahead of the rear axle, so
+      // gravity pulls the front down hard at first, less and less as it rises, nothing at the balance point
+      // (~49 deg) and beyond that it flips you. Throttle lifts it (strongly in 1st/2nd), lifting off lets it
+      // drop, the rear brake (S) brings it down fast. Stoppie: hard front braking at speed tips the rear up
+      // around the front axle, with its own balance point (~45 deg).
       let drive = 0;
-      // power wheelies come easily in 1st/2nd, need a hard pull in 3rd, impossible above
-      if (back && thr && vF > 2) drive = [7.8, 7.3, 6.95, 6.7, 6.55, 6.45][(this.gear || 1) - 1] * (this.shiftT > 0 ? 0.95 : 1);
-      else if (back && vF > 2) drive = 2.0;
-      if (frontLean && brk && vF > 4) drive = -7.4;
+      const PH_R = 0.71, PH_F = 0.79;
+      if (back && thr && vF > 2) drive = [7.7, 7.6, 7.1, 6.8, 6.5, 6.35][(this.gear || 1) - 1] * THREE.MathUtils.smoothstep(vF, 2, 7) * (this.shiftT > 0 ? 0.9 : 1) * (1 - 0.3 * THREE.MathUtils.smoothstep(vF, 25, 45));
+      else if (back && vF > 2) drive = 1.5;
+      if (this.pitch > 0 && brk && !frontLean) drive -= 9;                         // rear brake: front comes down
+      if (frontLean && brk && vF > 4) drive = -8.4 * Math.min(1, vF / 12);
       const up = this.pitch > 0 || (this.pitch === 0 && drive > 0);
-      const acc = up ? drive - 6.0 * Math.cos(this.pitch) : drive + 6.0 * Math.cos(this.pitch);
-      if (this.pitch === 0 && Math.abs(drive) <= 6) this.pv = 0;
+      const grav = up ? 8.0 * Math.cos(this.pitch + PH_R) / Math.cos(PH_R) * 0.75 : 8.0 * Math.cos(-this.pitch + PH_F) / Math.cos(PH_F) * 0.75;
+      const acc = up ? drive - grav : drive + grav;
+      if (this.pitch === 0 && Math.abs(drive) <= grav) this.pv = 0;
       else {
-        this.pv += acc * dt; this.pv *= Math.exp(-1.8 * dt);
+        this.pv += acc * dt; this.pv *= Math.exp(-1.6 * dt);
         const np = this.pitch + this.pv * dt;
-        if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) { this.pitch = 0; this.pv = 0; } else this.pitch = np;
+        if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
+          // touchdown: the fork / shock take the landing
+          if (this.S) { const hit = Math.min(1.4, Math.abs(this.pv) * 0.35); if (this.pitch > 0) this.S.vF -= hit; else this.S.vR -= hit; }
+          this.pitch = 0; this.pv = 0;
+        } else this.pitch = np;
       }
-      if (this.pitch > 1.25 || this.pitch < -0.95) this.fall();
+      if (this.pitch > 1.3 || this.pitch < -1.0) this.fall();
       // wheelie score
       if (this.pitch > 0.12) this.wheelieT = (this.wheelieT || 0) + dt; else if (this.wheelieT > 1) { this.game.toast?.(`Wheelie ${this.wheelieT.toFixed(1)}s`); this.wheelieT = 0; } else this.wheelieT = 0;
     } else { this.pitch *= Math.exp(-4 * dt); }
@@ -314,12 +330,21 @@ export class Bike {
   suspension(dt, np, f) {
     const L = WB * SCALE, half = L / 2;
     const S = (this.S ||= { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 });
-    const wheel = (sx, sz, prevY) => {
-      let gy = this.groundAt(np.x + f.x * sx, np.y, np.z + f.y * sx);
-      if (gy === null || gy > np.y + 0.3) gy = np.y;                       // wall / unclimbable: ignore
-      return gy;
+    // A tyre is a circle, not a point: probe the ground under its whole front-to-back footprint and lift the
+    // wheel until no probe is inside the tyre. That's what makes it ride up a kerb the moment its edge
+    // touches, instead of sinking into the kerb face while the axle is still over the road.
+    const RW = R * SCALE;
+    const wheel = (sx) => {
+      let best = -Infinity;
+      for (const d of [-0.85, -0.55, -0.25, 0, 0.25, 0.55, 0.85]) {
+        const dz = d * RW;
+        let gy = this.groundAt(np.x + f.x * (sx + dz), np.y, np.z + f.y * (sx + dz));
+        if (gy === null || gy > np.y + 0.3) continue;                       // wall / unclimbable: ignore
+        best = Math.max(best, gy - (RW - Math.sqrt(RW * RW - dz * dz)));   // contact height the circle needs
+      }
+      return best === -Infinity ? np.y : best;
     };
-    const gF = wheel(half, 0), gR = wheel(-half, 0);
+    const gF = wheel(half), gR = wheel(-half);
     const k = 360, c = 14;                                                 // spring rate / damping (slightly bouncy)
     const load = THREE.MathUtils.clamp((this.accel || 0) * 0.003, -0.045, 0.025);   // + squat rear, - dive front
     for (const [w, gy] of [['F', gF], ['R', gR]]) {
@@ -412,8 +437,11 @@ export class Bike {
     this.root.rotation.set(0, this.h, 0);
     this.lean.rotation.z = this.leanA + (this.standLean || 0);
     // wheelie pivots on the rear axle, stoppie on the front axle
-    if (this.pitch >= 0) { this.pivot.position.set(0, 0, -WB * SCALE / 2); this.model.position.set(0, 0, WB * SCALE / 2); }
-    else { this.pivot.position.set(0, 0, WB * SCALE / 2); this.model.position.set(0, 0, -WB * SCALE / 2); }
+    // pitch about the AXLE (wheel centre), not the contact patch: rotating about the patch sank the wheel
+    // into the road by R(1 - cos pitch) during wheelies and stoppies
+    const AY = R * SCALE;
+    if (this.pitch >= 0) { this.pivot.position.set(0, AY, -WB * SCALE / 2); this.model.position.set(0, -AY, WB * SCALE / 2); }
+    else { this.pivot.position.set(0, AY, WB * SCALE / 2); this.model.position.set(0, -AY, -WB * SCALE / 2); }
     this.pivot.rotation.x = -(this.pitch + (this.airPitch || 0) + (this.terrainPitch || 0) + (this.pitch === 0 ? (this.shiftKick || 0) * 0.012 : 0));
     // wheels move in their travel (fork / shock compression)
     this.front.position.y = this.front.userData.y0 + (this.compF || 0) / SCALE;

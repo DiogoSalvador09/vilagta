@@ -23,7 +23,9 @@ export class Input {
     addEventListener('mouseup', (e) => { if (e.button === 2) this.aiming = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
-    target.addEventListener('click', () => { target.focus(); target.requestPointerLock?.(); });
+    // No pointer lock under automation: headless Chromium on Windows clips the REAL cursor
+    // to its 1280x720 viewport while the lock is held, trapping the user's mouse.
+    target.addEventListener('click', () => { target.focus(); if (!navigator.webdriver) target.requestPointerLock?.(); });
   }
 
   held(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }
