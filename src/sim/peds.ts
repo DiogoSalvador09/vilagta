@@ -23,14 +23,25 @@ interface Ped {
 }
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
-const DRAW_DIST = 140, SHADOW_DIST = 45;
+const DRAW_DIST = 85, SHADOW_DIST = 25;
 
 const RADIUS = 170;
 
 export class Peds {
   readonly group = new THREE.Group();
   readonly list: Ped[] = [];
-  private idlers: { obj: THREE.Object3D; mixer: THREE.AnimationMixer }[] = [];
+  private idlers: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; shadow?: boolean }[] = [];
+  /** Set by main: people outside the view are not drawn at all (their meshes can't frustum-cull themselves). */
+  camera: THREE.Camera | null = null;
+  private frustum = new THREE.Frustum();
+  private sphere = new THREE.Sphere(new THREE.Vector3(), 1.3);
+  private m4 = new THREE.Matrix4();
+  private onScreen(at: THREE.Vector3) {
+    if (!this.camera) return true;
+    this.sphere.center.set(at.x, at.y + 0.9, at.z);
+    return this.frustum.intersectsSphere(this.sphere);
+  }
+  private setShadow(o: THREE.Object3D, on: boolean) { o.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = on; }); }
   /** Fired when a car knocks someone down (wanted level). */
   onHit?: () => void;
   private urban: Road[];
@@ -141,10 +152,17 @@ export class Peds {
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
     this.frame++;
+    if (this.camera) {
+      this.camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    }
     for (const it of this.idlers) {
       const d = it.obj.position.distanceTo(playerPos);
-      it.obj.visible = d < 120;
-      if (d < 60) it.mixer.update(dt);
+      const vis = d < DRAW_DIST && this.onScreen(it.obj.position);
+      if (it.obj.visible !== vis) it.obj.visible = vis;
+      const sh = d < SHADOW_DIST;
+      if (it.shadow !== sh) { it.shadow = sh; this.setShadow(it.obj, sh); }
+      if (vis && d < 50) it.mixer.update(dt);
     }
     for (const p of this.list) {
       if (p.down > 0) {
@@ -181,7 +199,7 @@ export class Peds {
       else if (p.t < 0) { if (p.seg > 0) { p.seg--; p.t += 1; } else { p.dir = 1; p.t = 0; } }
       this.place(p);
       // Cost control: nobody drawn far away, only the closest cast shadows, and sparser animation with distance.
-      const vis = dist < DRAW_DIST;
+      const vis = dist < DRAW_DIST && this.onScreen(p.pos);
       if (p.mesh.visible !== vis) p.mesh.visible = vis;
       const sh = dist < SHADOW_DIST;
       if (p.shadow !== sh) { p.shadow = sh; for (const m of p.parts) m.castShadow = sh; }

@@ -1,6 +1,7 @@
 // A drivable car: Rapier ray-cast vehicle + the procedural hatchback visual (carModel.ts). The Kenney model
 // passed in is only a fallback if the procedural build fails.
 import * as THREE from 'three';
+import { mergeChildren } from '../core/mergeChildren';
 import { buildCarVisual, type CarVisual } from './carModel';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
@@ -106,6 +107,7 @@ export class Car {
       this.visual = vis;
       this.root.add(vis.body);
       this.addInterior();
+      mergeChildren(this.root); // ~71 -> ~35 draw calls per car (wheels stay separate groups)
       this.wheels = vis.wheels;
       this.spins = vis.spins ?? null;
     } catch (e) {

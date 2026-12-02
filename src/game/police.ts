@@ -30,9 +30,13 @@ export class Police {
   }
 
   /** Busted / reset: no stars; the cops leave on their own once far away. */
+  /** Paused (2 Dec): police caused a hitch at 1 star; flip to true to bring them back. */
+  static ENABLED = false;
+
   clear() { if (this.wanted) { this.wanted = 0; this.onChange?.(0); } }
 
   crime(stars: number) {
+    if (!Police.ENABLED) return;
     const before = this.wanted;
     this.wanted = Math.min(5, Math.max(this.wanted, 0) + stars);
     this.calm = 0;
@@ -100,6 +104,7 @@ export class Police {
 
   /** Physics sub-step: steer each cop toward the target. */
   drive(target: THREE.Vector3, h: number) {
+    if (!Police.ENABLED) return;
     for (const c of this.cops) {
       const p = c.car.position, hd = c.car.heading;
       const want = Math.atan2(target.x - p.x, target.z - p.z);
@@ -114,6 +119,7 @@ export class Police {
   }
 
   update(dt: number, target: THREE.Vector3) {
+    if (!Police.ENABLED) return;
     this.t += dt;
     for (const b of this.blocks) {
       b.car.drive({ throttle: 0, brake: 1, steer: 0, handbrake: true }, dt);

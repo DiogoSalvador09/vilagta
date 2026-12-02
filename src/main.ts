@@ -143,7 +143,8 @@ async function boot() {
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);
   const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], 30);
   scene.add(traffic.group);
-  const peds = new Peds(world, terrain, 60);
+  const peds = new Peds(world, terrain, 36);
+  peds.camera = camera;
   scene.add(peds.group);
   post.skipInAO.push(peds.group, traffic.group);
   // Screen-space reflections on the wet roads. The river and the marina already mirror the town through the
