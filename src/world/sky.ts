@@ -134,6 +134,7 @@ export class SkySystem {
     const a = THREE.MathUtils.degToRad(p.azimuth);
     const thetaDes = Math.atan2(-Math.cos(a), Math.sin(a));
     const thetaCur = Math.atan2(L.sunTex.z, L.sunTex.x);
+    this.sunTex.copy(L.sunTex);
     this.rotation = thetaCur - thetaDes;
     const sunWorld = L.sunTex.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotation);
     // Dusk/night skies have no usable sun: light from a high moon on the preset azimuth.
@@ -165,7 +166,62 @@ export class SkySystem {
     this.scene.environmentIntensity = this.preset.env * (1 - k * 0.45);
   }
 
-  next(): SkyPreset { const n = (this.index + 1) % PRESETS.length; void this.apply(n); return PRESETS[n]; }
+  // ---------- continuous day/night (1 game hour = 1 real minute) ----------
+  hours = 15.5;
+  private sunTex = new THREE.Vector3(0, 1, 0);
+
+  /** Which photographed sky fits an hour of the day. */
+  static presetFor(h: number): number {
+    if (h >= 6.5 && h < 10) return 0;     // morning
+    if (h >= 10 && h < 14) return 1;      // midday
+    if (h >= 14 && h < 17.5) return 2;    // afternoon
+    if (h >= 17.5 && h < 19.3) return 3;  // golden
+    if (h >= 19.3 && h < 20.3) return 4;  // sunset
+    if (h >= 20.3 && h < 21.3) return 5;  // dusk
+    return 6;                             // night
+  }
+
+  /** Sun direction for Vila Real (lat 37.2°N, early summer), hour h local time. */
+  static sunAt(h: number): { dir: THREE.Vector3; elev: number } {
+    const lat = THREE.MathUtils.degToRad(37.2), dec = THREE.MathUtils.degToRad(18);
+    const ha = ((h - 13.6) / 12) * Math.PI; // solar noon ~13:36 in Portuguese summer time
+    const sinEl = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
+    const el = Math.asin(sinEl);
+    const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI; // from north, clockwise
+    const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
+    return { dir, elev: THREE.MathUtils.radToDeg(el) };
+  }
+
+  /** Advance time; swaps the photographed sky at boundaries, moves sun light and sky every frame. */
+  tick(dt: number, scale = 1 / 60) {
+    this.hours = (this.hours + dt * scale) % 24;
+    const want = SkySystem.presetFor(this.hours);
+    if (want !== this.index) { this.index = want; void this.apply(want); }
+    const { dir, elev } = SkySystem.sunAt(this.hours);
+    const p = this.preset;
+    if (elev > 1) {
+      this.lightDir.copy(dir.y < 0.06 ? dir.clone().setY(0.06).normalize() : dir);
+      const k = THREE.MathUtils.smoothstep(elev, 1, 14);
+      this.sun.intensity = Math.max(p.sun * k, 0.05);
+      this.sun.castShadow = true;
+      // Turn the photographed sky so its sun tracks the real one.
+      const thetaDes = Math.atan2(dir.z, dir.x);
+      const thetaCur = Math.atan2(this.sunTex.z, this.sunTex.x);
+      this.rotation = thetaCur - thetaDes;
+      this.scene.environmentRotation.set(0, this.rotation, 0);
+      this.domeMat.uniforms.uRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-this.rotation));
+    }
+  }
+
+  /** Jump the clock to the start of the next sky. */
+  next(): SkyPreset {
+    const starts = [6.5, 10, 14, 17.5, 19.3, 20.3, 21.3];
+    const n = (this.index + 1) % PRESETS.length;
+    this.hours = starts[n] + 0.01;
+    this.index = n; void this.apply(n);
+    return PRESETS[n];
+  }
+
 
   /** Keep the shadow box centred on the player (snapped to texels to stop shimmer). */
   follow(target: THREE.Vector3) {

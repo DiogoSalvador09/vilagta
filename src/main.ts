@@ -188,7 +188,7 @@ async function boot() {
     }
     if (!radioStarted && (input.held('KeyW') || input.held('ArrowUp'))) { radioStarted = true; if (radio.index < 0) radio.tune(0); }
 
-    if (input.pressed('KeyT')) hud.say(sky.next().label);
+    if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
     if (input.pressed('KeyN')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
     if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) cam.nextView();
@@ -244,7 +244,8 @@ async function boot() {
     skids.update(car, dt, camera);
     rain.update(dt, camera.position);
     // Overcast while it rains: weaker sun, thicker haze.
-    sky.sun.intensity = sky.preset.sun * (1 - rain.intensity * 0.75);
+    sky.tick(dt);
+    sky.sun.intensity *= 1 - rain.intensity * 0.75;
     sky.setOvercast(rain.intensity);
     (scene.fog as THREE.FogExp2).density = sky.preset.fogDensity * (1 + rain.intensity * 5);
 
