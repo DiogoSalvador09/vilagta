@@ -42,7 +42,10 @@ f = H / 1.81  # rig units per metre-ish
 tee = garment("Tee", lambda c: (1.0 * f < c.z < 1.56 * f) and abs(c.x) < 0.5 * f and not (c.z > 1.5 * f and abs(c.x) < 0.065 * f), 0.012 * f, (0.12, 0.13, 0.16))
 jeans = garment("Jeans", lambda c: (0.085 * f < c.z < 1.03 * f), 0.008 * f, (0.14, 0.2, 0.33))
 
-for g, fname in ((tee, "tee.glb"), (jeans, "jeans.glb")):
+longs = garment("LongSleeve", lambda c: (1.0 * f < c.z < 1.56 * f) and abs(c.x) < 0.8 * f and not (c.z > 1.5 * f and abs(c.x) < 0.065 * f), 0.013 * f, (0.3, 0.3, 0.32))
+shorts = garment("Shorts", lambda c: (0.5 * f < c.z < 1.03 * f), 0.009 * f, (0.6, 0.55, 0.45))
+
+for g, fname in ((tee, "tee.glb"), (jeans, "jeans.glb"), (longs, "longsleeve.glb"), (shorts, "shorts.glb")):
     bpy.ops.object.select_all(action='DESELECT')
     g.select_set(True); arm.select_set(True)
     bpy.context.view_layer.objects.active = g

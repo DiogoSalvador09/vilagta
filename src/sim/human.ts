@@ -6,7 +6,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 export interface Outfit { skin: string; top: string; bottom: string; shoes: string; hair: string; sleeves?: number; shorts?: boolean }
 
-let assets: Promise<{ body: GLTF; anims: GLTF; hair: GLTF | null; tee: GLTF | null; jeans: GLTF | null }> | null = null;
+let assets: Promise<{ body: GLTF; anims: GLTF; hair: GLTF | null; tee: GLTF | null; jeans: GLTF | null; longs: GLTF | null; shorts: GLTF | null }> | null = null;
 export function loadHumanAssets() {
   const l = new GLTFLoader();
   return (assets ??= Promise.all([
@@ -15,7 +15,9 @@ export function loadHumanAssets() {
     l.loadAsync('/assets/chars/hero/hair/Hair_SimpleParted.gltf').catch(() => null),
     l.loadAsync('/assets/chars/hero/clothes/tee.glb').catch(() => null),
     l.loadAsync('/assets/chars/hero/clothes/jeans.glb').catch(() => null),
-  ]).then(([body, anims, hair, tee, jeans]) => ({ body, anims, hair, tee, jeans })));
+    l.loadAsync('/assets/chars/hero/clothes/longsleeve.glb').catch(() => null),
+    l.loadAsync('/assets/chars/hero/clothes/shorts.glb').catch(() => null),
+  ]).then(([body, anims, hair, tee, jeans, longs, shorts]) => ({ body, anims, hair, tee, jeans, longs, shorts })));
 }
 
 function dress(mat: THREE.MeshStandardMaterial, o: Outfit) {
@@ -47,7 +49,7 @@ function dress(mat: THREE.MeshStandardMaterial, o: Outfit) {
 }
 
 /** A dressed, rigged human scaled to `height` metres, plus its mixer and named actions. */
-export function makeHuman(a: { body: GLTF; anims: GLTF; hair: GLTF | null; tee?: GLTF | null; jeans?: GLTF | null }, outfit: Outfit, height = 1.8) {
+export function makeHuman(a: { body: GLTF; anims: GLTF; hair: GLTF | null; tee?: GLTF | null; jeans?: GLTF | null; longs?: GLTF | null; shorts?: GLTF | null }, outfit: Outfit, height = 1.8) {
   const root = cloneSkinned(a.body.scene);
   let body: THREE.SkinnedMesh | null = null;
   root.traverse((o) => {
@@ -74,8 +76,8 @@ export function makeHuman(a: { body: GLTF; anims: GLTF; hair: GLTF | null; tee?:
       (body as THREE.SkinnedMesh).parent!.add(m);
     }
   };
-  attach(a.tee, outfit.top);
-  if (!outfit.shorts) attach(a.jeans, outfit.bottom);
+  attach((outfit.sleeves ?? 0.47) > 0.6 ? a.longs : a.tee, outfit.top);
+  attach(outfit.shorts ? a.shorts : a.jeans, outfit.bottom);
   if (a.hair && body) {
     const bodySk = (body as THREE.SkinnedMesh).skeleton;
     const byName = new Map(bodySk.bones.map((b) => [b.name, b]));
