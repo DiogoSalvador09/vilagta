@@ -14,7 +14,7 @@ web scale". Status as of 2 Dec 2026, verified headless on the live build.
 | Night | Neon, signage, car light trails | Street lamps with pools + halos, lit windows, headlights | Medium: no neon/shop signs glowing, no light trails |
 | Vegetation | Dense, wind-animated | Instanced, wind-animated, LOD impostors | Small |
 | Crowds | Hundreds, varied, reactive | 60 realistic clothed humans (4 garments), walk/jog/flee, knock-down | Medium: count, behaviours (sitting, talking, phones), faces |
-| Player | Detailed, many animations | Realistic body, clothes, hair, walk/sprint/punch/drive | Medium: no climb/jump/vault, no weapons wired |
+| Player | Detailed, many animations | Realistic body, clothes, hair, walk/sprint/punch/drive, pistol aim (RMB) + shoot (LMB) with muzzle flash and hits | Small-medium: no climb/vault |
 | Car physics | Weight, suspension, drifts | Ray-cast vehicle, body roll/pitch, handbrake drift, skids + smoke | Small |
 | Car damage | Deformation, glass, parts | Body dents at impact | Medium: no glass break, no detached parts |
 | Traffic | Dense, rule-following, reactive | 30 cars, junction routing, one-ways, follow distance, recycling | Medium: no signals/lane changes, no reaction to crashes |

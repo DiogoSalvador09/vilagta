@@ -150,6 +150,9 @@ async function boot() {
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
   game.addWanted = (level: number) => { if (level > police.wanted) police.crime(level - police.wanted); };
   police.onChange = (n) => { starsEl.textContent = n ? '★'.repeat(n) + '☆'.repeat(5 - n) : ''; if (n) hud.say('Procurado pela polícia'); };
+  const muzzle = new THREE.PointLight(0xffc070, 30, 6);
+  muzzle.visible = false;
+  scene.add(muzzle);
   const skids = new Skids();
   car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); };
   scene.add(skids.group);
@@ -272,7 +275,25 @@ async function boot() {
           handbrake: input.held('Space'),
           tuck: input.held('ShiftLeft', 'ShiftRight'),
         };
-    if (player.active && input.mouseDown) {
+    // Aim (right mouse) and shoot (left click while aiming); otherwise left click punches.
+    {
+      const f = new THREE.Vector3(); camera.getWorldDirection(f);
+      player.aim(player.active && input.aiming, Math.atan2(f.x, f.z));
+    }
+    if (player.active && input.mouseDown && player.aimingNow) {
+      const shot = player.shoot();
+      if (shot) {
+        muzzle.position.copy(shot.from); muzzle.visible = true; setTimeout(() => (muzzle.visible = false), 60);
+        // Bullet: step along the line; first person within reach goes down; world colliders stop it.
+        const hit = phys.world.castRay(new phys.R.Ray(shot.from, shot.dir), 80, true);
+        const range = hit ? hit.timeOfImpact : 80;
+        for (let d = 1; d < range; d += 0.7) {
+          const at = shot.from.clone().addScaledVector(shot.dir, d);
+          if (peds.strike(at, shot.dir.clone().multiplyScalar(4).setY(1.5), 0.6)) break;
+        }
+        police.crime(1);
+      }
+    } else if (player.active && input.mouseDown) {
       const at = player.punch();
       if (at) setTimeout(() => {
         const dir = new THREE.Vector3(at.x - player.position().x, 0, at.z - player.position().z).normalize().multiplyScalar(5);
@@ -365,7 +386,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, traffic, rain, police,
+    debug, peds, player, traffic, rain, police, input,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

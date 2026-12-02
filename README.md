@@ -34,7 +34,8 @@ Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
 | B | | put the car back on its wheels |
 | T | skip ahead in the day (continuous day/night) | |
 | R | rain on/off | |
-| Left click | punch (on foot) | |
+| Left click | punch (on foot); shoot while aiming | |
+| Right mouse (hold) | aim pistol | |
 | M / Esc | map | |
 | F9 | toggle ambient occlusion | |
 

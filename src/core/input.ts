@@ -7,6 +7,8 @@ export class Input {
   wheel = 0;
   /** Left button pressed this frame. */
   mouseDown = false;
+  /** Right button held (aim). */
+  aiming = false;
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -17,7 +19,9 @@ export class Input {
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
     addEventListener('mousemove', (e) => { this.mouseDX += e.movementX; this.mouseDY += e.movementY; });
-    addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) this.mouseDown = true; });
+    addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) this.mouseDown = true; if (e.button === 2) this.aiming = true; });
+    addEventListener('mouseup', (e) => { if (e.button === 2) this.aiming = false; });
+    addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     target.addEventListener('click', () => { target.focus(); target.requestPointerLock?.(); });
   }

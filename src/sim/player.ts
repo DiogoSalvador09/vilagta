@@ -40,7 +40,7 @@ export class Player {
       const h = makeHuman(a, { skin: '#b98a6c', top: '#1d1f24', bottom: '#2a3a5c', shoes: '#e8e8e8', hair: '#2a1d14' }, 1.8);
       this.mesh.add(h.object);
       this.mixer = h.mixer;
-      const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop', Punch: 'Punch_Jab', Drive: 'Driving_Loop' };
+      const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop', Punch: 'Punch_Jab', Drive: 'Driving_Loop', Aim: 'Pistol_Aim_Neutral', Shoot: 'Pistol_Shoot' };
       for (const [k, v] of Object.entries(map)) { const act = h.action(v); if (act) this.clips.set(k, act); }
       this.play('Idle');
     }).catch((e) => console.warn('player model failed', e));
@@ -112,12 +112,40 @@ export class Player {
       this.body.setLinvel({ x: this.body.linvel().x, y: 5.5, z: this.body.linvel().z }, true);
     }
     if (this.punchT > 0) this.punchT -= dt;
-    else this.play(len > 0.01 ? (inp.sprint ? 'Sprint' : 'Walk') : 'Idle');
+    else if (!this.aimingNow) this.play(len > 0.01 ? (inp.sprint ? 'Sprint' : 'Walk') : 'Idle');
     this.mixer?.update(dt);
     this.syncVisual();
   }
 
   private punchT = 0;
+  aimingNow = false;
+  private gun: THREE.Mesh | null = null;
+  /** Aim pose + pistol in the right hand; the body turns to face `yaw`. */
+  aim(on: boolean, yaw: number) {
+    if (!this.active) on = false;
+    this.aimingNow = on;
+    if (on) { this.heading = yaw; this.play('Aim'); }
+    if (!this.gun) {
+      let hand: THREE.Object3D | null = null;
+      this.mesh.traverse((o) => { if (!hand && /hand_r$|RightHand$/i.test(o.name)) hand = o; });
+      if (hand) {
+        this.gun = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: '#151618', roughness: 0.4, metalness: 0.6 }));
+        this.gun.scale.setScalar(1 / Math.max(0.001, (hand as THREE.Object3D).getWorldScale(new THREE.Vector3()).x));
+        (hand as THREE.Object3D).add(this.gun);
+      }
+    }
+    if (this.gun) this.gun.visible = on;
+  }
+  /** Fire: returns muzzle position and forward direction for the hit test. */
+  shoot(): { from: THREE.Vector3; dir: THREE.Vector3 } | null {
+    if (!this.aimingNow || this.punchT > 0) return null;
+    this.current = '';
+    const s = this.clips.get('Shoot'); if (s) { s.setLoop(THREE.LoopOnce, 1); }
+    this.play('Shoot');
+    this.punchT = 0.25;
+    const dir = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
+    return { from: this.position().add(new THREE.Vector3(0, 1.45, 0)).addScaledVector(dir, 0.6), dir };
+  }
   /** Throw a jab (one-shot); returns the point in front of the fist for hit tests. */
   punch(): THREE.Vector3 | null {
     if (!this.active || this.punchT > 0) return null;
