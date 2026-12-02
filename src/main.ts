@@ -22,6 +22,7 @@ import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
 import { buildClutter } from './world/clutter';
+import { Police } from './game/police';
 import { buildTrees } from './world/trees';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
@@ -134,6 +135,14 @@ async function boot() {
   scene.add(game.group);
   const rain = new Rain();
   scene.add(rain.mesh);
+  const police = new Police(world, terrain, phys, gltf.scene);
+  scene.add(police.group);
+  const starsEl = document.createElement('div');
+  starsEl.id = 'stars';
+  starsEl.style.cssText = 'position:fixed;right:34px;top:92px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
+  document.body.appendChild(starsEl);
+  peds.onHit = () => police.crime(1);
+  police.onChange = (n) => { starsEl.textContent = n ? '★'.repeat(n) + '☆'.repeat(5 - n) : ''; if (n) hud.say('Procurado pela polícia'); };
   const skids = new Skids();
   scene.add(skids.group);
   const cam = new ChaseCam(camera, phys);
@@ -240,10 +249,12 @@ async function boot() {
       : null;
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
+      police.drive(player.active ? player.position() : car.position, h);
       if (walk) player.step(walk, h);
     });
     car.sync(alpha);
     skids.update(car, dt, camera);
+    police.update(dt, player.active ? player.position() : car.position);
     rain.update(dt, camera.position);
     // Overcast while it rains: weaker sun, thicker haze.
     sky.tick(dt);
@@ -296,7 +307,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, traffic, rain,
+    debug, peds, player, traffic, rain, police,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

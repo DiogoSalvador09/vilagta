@@ -27,6 +27,8 @@ const RADIUS = 170;
 export class Peds {
   readonly group = new THREE.Group();
   readonly list: Ped[] = [];
+  /** Fired when a car knocks someone down (wanted level). */
+  onHit?: () => void;
   private urban: Road[];
   private rnd = 1;
 
@@ -115,6 +117,7 @@ export class Peds {
     p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
     p.walk?.stop(); p.run?.stop();
     p.death?.reset().play();
+    this.onHit?.();
   }
 
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
