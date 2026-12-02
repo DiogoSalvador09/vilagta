@@ -154,7 +154,7 @@ async function boot() {
   muzzle.visible = false;
   scene.add(muzzle);
   const skids = new Skids();
-  car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); };
+  car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); };
   scene.add(skids.group);
   const cam = new ChaseCam(camera, phys);
 

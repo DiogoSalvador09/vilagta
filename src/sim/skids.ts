@@ -17,6 +17,7 @@ export class Skids {
   private dummy = new THREE.Object3D();
   private markAge = new Float32Array(MAX_MARKS);
   private shards: THREE.InstancedMesh;
+  private debris: { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; age: number }[] = [];
   private shardData: { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; age: number }[] = [];
 
   constructor() {
@@ -61,7 +62,16 @@ export class Skids {
         if (i >= 2 && Math.random() < Math.min(1, slip * 0.6)) this.addPuff(cur);
       } else this.last[i] = null;
     }
-    this.updateShards(dt, car.position.y - 0.45);
+    this.updateShards(dt, car.position.y + 0.02);
+    const gy = car.position.y + 0.02;
+    for (const d of this.debris) {
+      d.age += dt;
+      if (d.mesh.position.y > gy + 0.08) {
+        d.vel.y -= 9.8 * dt; d.mesh.position.addScaledVector(d.vel, dt);
+        d.mesh.rotation.x += d.spin.x * dt; d.mesh.rotation.y += d.spin.y * dt; d.mesh.rotation.z += d.spin.z * dt;
+      } else { d.mesh.position.y = gy + 0.08; d.vel.multiplyScalar(0); d.mesh.rotation.x = 0; d.mesh.rotation.z = 0; }
+    }
+    this.debris = this.debris.filter((d) => { if (d.age > 60) { this.group.remove(d.mesh); return false; } return true; });
     // smoke
     const q = camera.quaternion;
     let n = 0;
@@ -83,6 +93,20 @@ export class Skids {
   }
 
   /** Burst of glass where a car hit something. */
+  /** Bumper/trim chunks flung off on very hard hits (car-coloured, physics-lite). */
+  breakParts(at: THREE.Vector3, strength: number, colour: THREE.Color) {
+    const n = strength > 12 ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const big = i === 0;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(big ? 1.4 : 0.45, big ? 0.22 : 0.1, big ? 0.18 : 0.35),
+        new THREE.MeshStandardMaterial({ color: big ? colour : new THREE.Color('#151617'), roughness: 0.4, metalness: 0.2 }));
+      m.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 0.6, (Math.random() - 0.5) * 3));
+      m.castShadow = true;
+      this.group.add(m);
+      this.debris.push({ mesh: m, vel: new THREE.Vector3((Math.random() - 0.5) * 7, 2 + Math.random() * 3, (Math.random() - 0.5) * 7), spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, Math.random() * 8), age: 0 });
+    }
+  }
+
   shatter(at: THREE.Vector3, strength: number) {
     const n = Math.min(160, Math.floor(strength * 10));
     for (let i = 0; i < n && this.shardData.length < 600; i++) {

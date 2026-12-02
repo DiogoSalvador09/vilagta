@@ -16,7 +16,7 @@ web scale". Status as of 2 Dec 2026, verified headless on the live build.
 | Crowds | Hundreds, varied, reactive | 60 realistic clothed humans (4 garments), walk/jog/flee, knock-down | Medium: count, behaviours (sitting, talking, phones), faces |
 | Player | Detailed, many animations | Realistic body, clothes, hair, walk/sprint/punch/drive, pistol aim (RMB) + shoot (LMB) with muzzle flash and hits | Small-medium: no climb/vault |
 | Car physics | Weight, suspension, drifts | Ray-cast vehicle, body roll/pitch, handbrake drift, skids + smoke | Small |
-| Car damage | Deformation, glass, parts | Body dents at impact | Medium: no glass break, no detached parts |
+| Car damage | Deformation, glass, parts | Body dents, glass shards, bumper/trim pieces fly off and stay on the road | Small: parts are generic, not torn from the mesh |
 | Traffic | Dense, rule-following, reactive | 30 cars, junction routing, one-ways, follow distance, recycling | Medium: no signals/lane changes, no reaction to crashes |
 | Police | Escalating response | Wanted stars, physics police chase, roadblocks from 3 stars, escape cools heat | Small-medium: no arrests on foot, no helicopters |
 | Performance | 30/60 on console | 60 fps (RTX 3070 Ti), ~11 s load live | OK |
