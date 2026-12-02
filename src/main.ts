@@ -19,6 +19,7 @@ import { Radio } from './audio/radio';
 import { Hud, setLoading, hideLoading } from './ui/hud';
 import { TownMap, StreetIndex } from './ui/map';
 import { Post } from './core/post';
+import { Skids } from './sim/skids';
 import { buildTrees } from './world/trees';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
@@ -128,6 +129,8 @@ async function boot() {
   scene.add(peds.group);
   const game = new GameLoop(phys, terrain, policeG.scene);
   scene.add(game.group);
+  const skids = new Skids();
+  scene.add(skids.group);
   const cam = new ChaseCam(camera, phys);
 
   const input = new Input(canvas);
@@ -234,6 +237,7 @@ async function boot() {
       if (walk) player.step(walk, h);
     });
     car.sync(alpha);
+    skids.update(car, dt, camera);
 
     const activePos = player.active ? player.position() : car.position;
     const activeHeading = player.active ? player.mesh.rotation.y : car.heading;

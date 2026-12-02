@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ headless: true, args: ['--enable-gpu','--use-angle=d3d11','--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+const errs=[]; p.on('pageerror', e=>errs.push(e.message));
+await p.goto('http://localhost:5199/'); await p.waitForFunction(()=>window.__vila,null,{timeout:120000}); await p.waitForTimeout(5000);
+await p.click('#game'); await p.keyboard.press('KeyF'); await p.waitForTimeout(800);
+await p.keyboard.down('KeyW'); await p.waitForTimeout(3500);
+await p.keyboard.down('KeyA'); await p.keyboard.down('Space'); await p.waitForTimeout(1300);
+await p.screenshot({path:'data/playtest/g6_drift.png'});
+console.log(JSON.stringify(await p.evaluate(()=>window.__vila.info())), errs.slice(0,3));
+await b.close();
