@@ -12,6 +12,74 @@ const R = 0.308;          // front wheel radius (model units)
 // GLB axes: front at -Z, Y up, ground y = -0.685, front axle (0,-0.34,-0.85), rear axle (0,-0.30,0.72) => wheelbase 1.57
 // Groups: Empty026_61 = steering assembly (forks, clamps, clip-ons, fender), Empty029_87 = front wheel, Empty028_96 = rear wheel
 let TEMPLATE = null;
+let TEMPLATE_DIRT = null;
+// 2026 Yamaha YZ450F (Res1n, CC-BY): glb landmarks measured from its vertices. Forward = -x; 1 unit = 0.2665 m
+// (wheelbase 5.56 units = the real 1,482 mm); both wheels are one mesh, fork/bars/fender another, so the
+// parts are cut out by position at load.
+const YZ = { k: 0.2665, fx: -14.0, fy: 1.431, rx: -8.44, ry: 1.274, zc: -67.18, g0: 0.02, headX: -12.85, headY: 4.3, rake: 0.47 };
+function buildDirt() {
+  const k = YZ.k, xm = (YZ.fx + YZ.rx) / 2;
+  const M = (x, y, z) => new THREE.Vector3(k * (z - YZ.zc), k * (y - YZ.g0), -k * (x - xm));   // glb -> model metres (+z forward)
+  const g = new THREE.Group();
+  const inner = TEMPLATE_DIRT.clone(true);
+  inner.rotation.y = Math.PI / 2; inner.scale.setScalar(k); inner.position.set(-k * YZ.zc, -k * YZ.g0, k * xm);
+  g.add(inner); g.updateMatrixWorld(true);
+  // cut each mesh by triangle centroid (in glb space): wheels split front/rear, fork + bars + fender steer,
+  // the fork lowers steer too, the swingarm rides with the rear suspension
+  const invInner = inner.matrixWorld.clone().invert();
+  const parts = { fw: [], rw: [], steer: [], rear: [] };
+  const meshes = []; inner.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const m of meshes) {
+    m.castShadow = true; m.receiveShadow = true;
+    const name = m.name || m.parent?.name || '';
+    const rel = invInner.clone().multiply(m.matrixWorld);
+    const geo = m.geometry, pos = geo.attributes.position, idx = geo.index ? geo.index.array : null;
+    const nTri = (idx ? idx.length : pos.count) / 3;
+    const buckets = {};
+    for (let t = 0; t < nTri; t++) {
+      const i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      a.fromBufferAttribute(pos, i0).applyMatrix4(rel); b.fromBufferAttribute(pos, i1).applyMatrix4(rel); c.fromBufferAttribute(pos, i2).applyMatrix4(rel);
+      const cx = (a.x + b.x + c.x) / 3;
+      let lab = 'body';
+      if (/Object_2/.test(name)) lab = cx < (YZ.fx + YZ.rx) / 2 ? 'fw' : 'rw';
+      else if (/Object_5/.test(name)) lab = 'steer';
+      else if (/Object_6/.test(name)) lab = cx < -12.3 ? 'steer' : 'rear';
+      (buckets[lab] ||= []).push(i0, i1, i2);
+    }
+    for (const [lab, list] of Object.entries(buckets)) {
+      if (lab === 'body' && Object.keys(buckets).length === 1) break;       // untouched mesh stays as is
+      const g2 = new THREE.BufferGeometry();
+      for (const [an, at] of Object.entries(geo.attributes)) g2.setAttribute(an, at);
+      g2.setIndex(list); g2.computeBoundingSphere();
+      const part = new THREE.Mesh(g2, m.material); part.castShadow = true; part.receiveShadow = true;
+      part.position.copy(m.position); part.quaternion.copy(m.quaternion); part.scale.copy(m.scale);
+      m.parent.add(part);
+      if (lab !== 'body') parts[lab].push(part);
+    }
+    if (Object.keys(buckets).length > 1 || !buckets.body) m.parent.remove(m);
+  }
+  g.updateMatrixWorld(true);
+  // same rig as the Panigale: tilt (rake) -> bars (steer yaw) -> front (fork travel) -> fSpin; rear -> rSpin
+  const tilt = new THREE.Group(); tilt.position.copy(M(YZ.headX, YZ.headY, YZ.zc)); tilt.rotation.x = -YZ.rake; g.add(tilt);
+  const bars = new THREE.Group(); tilt.add(bars);
+  const front = new THREE.Group(); bars.add(front);
+  const fSpin = new THREE.Group(); g.add(fSpin); fSpin.position.copy(M(YZ.fx, YZ.fy, YZ.zc));
+  g.updateMatrixWorld(true); front.attach(fSpin); front.userData.spin = fSpin;
+  const rear = new THREE.Group(); g.add(rear);
+  const rSpin = new THREE.Group(); rear.add(rSpin); rSpin.position.copy(M(YZ.rx, YZ.ry, YZ.zc)); rear.userData.spin = rSpin;
+  g.updateMatrixWorld(true);
+  for (const p of parts.steer) front.attach(p);
+  for (const p of parts.fw) fSpin.attach(p);
+  for (const p of parts.rw) rSpin.attach(p);
+  for (const p of parts.rear) rear.attach(p);
+  g.userData.bars = bars; g.userData.real = true;
+  // rider contact points (model metres; left hand = +x)
+  g.userData.grips = [new THREE.Vector3(0.36, 0.96, 0.57), new THREE.Vector3(-0.36, 0.96, 0.57)];
+  g.userData.seat = new THREE.Vector3(0, 0.98, -0.22);
+  g.userData.pegs = [new THREE.Vector3(0.24, 0.42, -0.17), new THREE.Vector3(-0.24, 0.42, -0.17)];
+  return { g, front, rear };
+}
 /**
  * Per-type riding profile. 'sport' = the Panigale as tuned with Diogo; 'dirt' = a 450 motocross bike: steered off
  * the bars at EVERY speed (never leans like the superbike, the rider only counterweights), tighter lock, softer
@@ -21,14 +89,14 @@ export const PROFILES = {
   sport: {
     barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.3, leanCapDeg: null,
     gearV: [40.3, 48.6, 56.9, 65.3, 73.6, 83.0], idle: 1300, red: 11500, pm: 480, ag: 9.6, drag: 0.00078,
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, wheelieLift: 1.3, slide: 0.3,
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, wheelieLift: 1.3, slide: 0.3, stoppie: 1,
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.25, leanCapDeg: 10,
-    gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.0011,
-    susK: 210, susC: 11, bump: 0.26, droop: 0.12, wheelieLift: 1.65, slide: 0.45,
+    gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.0013,
+    susK: 210, susC: 11, bump: 0.26, droop: 0.12, wheelieLift: 1.2, slide: 0.45, stoppie: 1.35,
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -157,18 +225,23 @@ export class Bike {
         m.transmission = 0; m.transparent = true; m.opacity = 0.35; m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.1); m.needsUpdate = true; } });
     }
     catch (e) { console.warn('bike model failed, using the built-in one', e); }
+    try { TEMPLATE_DIRT = (await new GLTFLoader().loadAsync('/assets/vehicles/dirt/yz450f.glb')).scene; }
+    catch (e) { console.warn('dirt bike model failed, it uses the superbike body', e); }
   }
   static GEARS = [2.65, 1.95, 1.58, 1.36, 1.21, 1.1];
   constructor(game, pos, heading, color, kind = 'sport') {
     this.game = game;
     this.kind = kind; this.P = PROFILES[kind] || PROFILES.sport;
-    const { g, front, rear } = buildModel(color);
+    // geometry per type: the dirt model is built in metres (scale 1); the superbike in its model units
+    const dirt = kind === 'dirt' && TEMPLATE_DIRT;
+    this.WB = dirt ? 1.482 : WB; this.R = dirt ? 0.355 : R; this.SC = dirt ? 1 : SCALE;
+    const { g, front, rear } = dirt ? buildDirt() : buildModel(color);
     this.model = g; this.front = front; this.rear = rear;
     front.userData.y0 = front.position.y; rear.userData.y0 = rear.position.y;
     // hierarchy: root(pos,yaw) -> lean(roll) -> pivot(at rear axle, pitch) -> model
     this.root = new THREE.Group(); this.lean = new THREE.Group(); this.pivot = new THREE.Group();
-    this.root.add(this.lean); this.lean.add(this.pivot); this.pivot.add(g); g.scale.setScalar(SCALE);
-    this.pivot.position.set(0, 0, -WB * SCALE / 2); g.position.set(0, 0, WB * SCALE / 2);
+    this.root.add(this.lean); this.lean.add(this.pivot); this.pivot.add(g); g.scale.setScalar(this.SC);
+    this.pivot.position.set(0, 0, -this.WB * this.SC / 2); g.position.set(0, 0, this.WB * this.SC / 2);
     this.seat = new THREE.Object3D(); this.seat.position.set(0, 1.02, -0.26); g.add(this.seat);
     this.bars = g.userData.bars;
     this.gripL = new THREE.Object3D(); this.gripL.position.set(0.3, 0, -0.06); this.bars.add(this.gripL);
@@ -230,7 +303,7 @@ export class Bike {
     this.steer += THREE.MathUtils.clamp(want - this.steer, -rate * dt, rate * dt);
     const av = Math.abs(vF);
     const P = this.P;
-    const L = WB * SCALE, g = 9.81, LOCK = P.barLock;                      // bar lock (sport 40 deg, dirt 46)
+    const L = this.WB * this.SC, g = 9.81, LOCK = P.barLock;                      // bar lock (sport 40 deg, dirt 46)
     this.w = this.w || 0; this.vS = this.vS || 0; this.beta = this.beta || 0;
     this.roll = this.roll || 0; this.rollV = this.rollV || 0;
     const dir = Math.sign(vF || 1);
@@ -269,7 +342,7 @@ export class Bike {
       if (P.leanCapDeg) tgt = THREE.MathUtils.clamp(tgt, -P.leanCapDeg / 57.3, P.leanCapDeg / 57.3);   // dirt: the bike barely leans
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
-      const om = 9.0 / (1 + av / 30), zeta = 0.62, rateMax = 3.2 / (1 + av / 25);   // superbike flick: rate cap 10 km/h ~170 deg/s, 100 ~95, 150 ~70
+      const om = 9.0 / (1 + av / 38), zeta = 0.62, rateMax = 3.2 / (1 + av / 32);   // superbike flick: rate cap 10 km/h ~170 deg/s, 100 ~95, 150 ~70
       const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
       this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~140 deg/s slow, ~45 deg/s fast
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
@@ -331,7 +404,7 @@ export class Bike {
         if (!thr && this.pitch > 0) alpha -= 3.2;   // throttle shut: engine braking slows the rear wheel, its reaction torque drops the nose
       } else {
         const ang = -this.pitch + PHI_F;
-        const d = frontLean && brk && vF > 4 ? 12.6 * Math.min(1, vF / 10) : 0; // braking decel (m/s^2, effective)
+        const d = frontLean && brk && vF > 4 ? 12.6 * this.P.stoppie * Math.min(1, vF / 10) : 0; // braking decel (m/s^2, effective)
         alpha = -K * (d * Math.sin(ang) - g0 * Math.cos(ang));
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
@@ -384,7 +457,7 @@ export class Bike {
     // suspension: dive under braking, squat under power; gear-change jolt
     this.shiftKick = (this.shiftKick || 0) * Math.exp(-9 * dt);
     this.susp = (this.susp || 0) + ((-(this.accel || 0) * 0.0042) - (this.susp || 0)) * Math.min(1, dt * 7);
-    this.spin += vF / (R * SCALE) * dt;
+    this.spin += vF / (this.R * this.SC) * dt;
     this.suspension(dt, np, f);    this.nextPos = np;
     this.sync();
     return vF;
@@ -393,12 +466,12 @@ export class Bike {
   // Curb: front tyre climbs it -> fork compresses -> chassis pitches up and bounces -> rear follows.
   // Brakes dive the fork, throttle squats the shock; landings compress and rebound.
   suspension(dt, np, f) {
-    const L = WB * SCALE, half = L / 2;
+    const L = this.WB * this.SC, half = L / 2;
     const S = (this.S ||= { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 });
     // A tyre is a circle, not a point: probe the ground under its whole front-to-back footprint and lift the
     // wheel until no probe is inside the tyre. That's what makes it ride up a kerb the moment its edge
     // touches, instead of sinking into the kerb face while the axle is still over the road.
-    const RW = R * SCALE;
+    const RW = this.R * this.SC;
     const wheel = (sx) => {
       let best = -Infinity;
       for (const d of [-0.85, -0.55, -0.25, 0, 0.25, 0.55, 0.85]) {
@@ -505,13 +578,14 @@ export class Bike {
     // wheelie pivots on the rear axle, stoppie on the front axle
     // pitch about the AXLE (wheel centre), not the contact patch: rotating about the patch sank the wheel
     // into the road by R(1 - cos pitch) during wheelies and stoppies
-    const AY = R * SCALE;
-    if (this.pitch >= 0) { this.pivot.position.set(0, AY, -WB * SCALE / 2); this.model.position.set(0, -AY, WB * SCALE / 2); }
-    else { this.pivot.position.set(0, AY, WB * SCALE / 2); this.model.position.set(0, -AY, -WB * SCALE / 2); }
+    const AY = this.R * this.SC;
+    const HL = this.WB * this.SC / 2;
+    if (this.pitch >= 0) { this.pivot.position.set(0, AY, -HL); this.model.position.set(0, -AY, HL); }
+    else { this.pivot.position.set(0, AY, HL); this.model.position.set(0, -AY, -HL); }
     this.pivot.rotation.x = -(this.pitch + (this.airPitch || 0) + (this.terrainPitch || 0) + (this.pitch === 0 ? (this.shiftKick || 0) * 0.012 : 0));
     // wheels move in their travel (fork / shock compression)
-    this.front.position.y = this.front.userData.y0 + (this.compF || 0) / SCALE;
-    this.rear.position.y = this.rear.userData.y0 + (this.compR || 0) / SCALE;
+    this.front.position.y = this.front.userData.y0 + (this.compF || 0) / this.SC;
+    this.rear.position.y = this.rear.userData.y0 + (this.compR || 0) / this.SC;
     this.front.userData.spin.rotation.x = this.spin; this.rear.userData.spin.rotation.x = this.spin;
     // visible steering: big at walking pace, almost none at speed (bikes counter-steer by leaning)
     if (!this.model.userData.real) this.front.rotation.y = this.barAngle || 0;

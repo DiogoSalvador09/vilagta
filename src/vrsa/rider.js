@@ -228,7 +228,7 @@ export class Rider {
     const rootB = K.bone('Bip01');
     if (rootB && R.rev > 0.01) { const wp1 = K.W(rootB).addScaledVector(up, -0.02 * R.rev); /* slide down off the seat so the feet reach the road */ rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true); }
     if (rootB && (R.hug > 0.01 || R.wh > 0.01)) { const wp2 = K.W(rootB).addScaledVector(up, -0.02 * R.hug - 0.02 * R.wh).addScaledVector(fw, 0.05 * R.wh); rootB.position.copy(rootB.parent.worldToLocal(wp2)); rootB.updateMatrixWorld(true); }
-    if (rootB && R.foot > 0.01) { const wp3 = K.W(rootB).addScaledVector(side, lSide * 0.06 * R.foot * (1 - R.rev)).addScaledVector(up, -0.015 * R.foot * (1 - R.rev)); /* backside slides off onto the planted foot */ rootB.position.copy(rootB.parent.worldToLocal(wp3)); rootB.updateMatrixWorld(true); }
+    if (rootB && R.foot > 0.01) { const wp3 = K.W(rootB).addScaledVector(side, lSide * (dirt ? 0.025 : 0.06) * R.foot * (1 - R.rev)).addScaledVector(up, -0.015 * R.foot * (1 - R.rev)); /* backside slides off onto the planted foot */ rootB.position.copy(rootB.parent.worldToLocal(wp3)); rootB.updateMatrixWorld(true); }
     if (rootB && R.hold > 0.01) {
       const off = side.clone().multiplyScalar(-inSide * 0.13 * R.hold * turnAmt).addScaledVector(up, -0.03 * R.hold);
       const wp0 = K.W(rootB).add(off); rootB.position.copy(rootB.parent.worldToLocal(wp0)); rootB.updateMatrixWorld(true);
@@ -256,7 +256,7 @@ export class Rider {
     const rh = K.bone('Bip01_R_Hand'); if (rh) K.rotW(rh, side, -fold * R.thr * 0.35);
     // legs: feet on the pegs, inside knee pushed out in corners, left toe flicks the lever on each shift,
     // and at a standstill the left foot goes down and the bike rests on it
-    b.standLean = -lSide * 0.11 * R.foot * (1 - R.rev);   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
+    b.standLean = -lSide * (dirt ? 0.2 : 0.11) * R.foot * (1 - R.rev);   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
     const inside = Math.sign(b.roll || 0) ? -Math.sign(b.roll) : 1;                               // +side = the bike's +x side
     const kneeOut = dirt ? 0 : 0.7 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.3;   // knee out: real lean AND real speed
     const legHint = (s) => fw.clone().add(up).add(out(s * (0.3 + (Math.sign(s) === inside ? kneeOut * 1.4 : 0))));
@@ -272,7 +272,7 @@ export class Rider {
     if (R.foot > 0.02) {
       // plant point on the actual ground beside the bike (horizontal offset, not along the tilted bike axis)
       const flatSide = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.h).multiplyScalar(lSide);
-      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + 0.085;   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
+      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + (dirt ? 0.13 : 0.085);   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
       pegL.lerp(ground, R.foot);
     }
     if (R.rev > 0.02) {
@@ -285,7 +285,7 @@ export class Rider {
     }
     K.ik(K.bone('Bip01_L_Thigh'), K.bone('Bip01_L_Calf'), K.bone('Bip01_L_Foot'), pegL, legHint(lSide));
     K.ik(K.bone('Bip01_R_Thigh'), K.bone('Bip01_R_Calf'), K.bone('Bip01_R_Foot'), pegR, legHint(-lSide));
-    if (R.foot > 0.3 && R.rev < 0.02) {
+    if (R.foot > 0.3 && R.rev < 0.02 && !dirt) {
       // planted foot lies flat on the road (toe level with the heel), never heel-down/toes-up
       const ft = K.bone('Bip01_L_Foot'), toe = K.bone('Bip01_L_Toe0');
       if (ft && toe) {

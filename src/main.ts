@@ -228,7 +228,7 @@ async function boot() {
     const start = new THREE.Vector3(spawn.pos.x + 2.2, 0, spawn.pos.z);
     // the red Panigale (sport physics) and the Yamaha YZ450F dirt bike (bars only, rider counterweights)
     ([[0x9b1b1b, 'sport'], [0x1b3f9b, 'dirt']] as const).forEach(([color, kind], k) => {
-      const p = start.clone().addScaledVector(f, -3.5 - k * 1.7);
+      const p = start.clone().addScaledVector(f, -3.5 - k * 2.6);
       p.y = terrain.heightAt(p.x, p.z) + 0.3;
       const b = new Bike(bikeGame, p, spawn.heading + 0.12, color, kind);
       bikes.push(b);
@@ -367,7 +367,7 @@ async function boot() {
       else if (near && nd < pp.distanceTo(car.position) && player.rig) {
         rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
         riding = near; player.ride(); rider.resetCam();
-        hud.say('Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
+        hud.say(near.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
       } else if (!player.active) {
         const cp = car.position;
         player.spawnAt(new THREE.Vector3(cp.x + 1.8, cp.y, cp.z), car.heading);

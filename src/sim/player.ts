@@ -23,7 +23,9 @@ export interface WalkInput {
 }
 
 const BASE = '/assets/chars/rocketbox/';
-const AVATAR = { fbx: 'Male_Adult_03', tex: 'm004' };
+// The VILA hero: Rocketbox Male_Adult_02 (MIT) reshaped and repainted in Blender (tools/hero/: uvs.py, paint.py,
+// build.py). Same Bip01 skeleton, so every clip below still fits. Old avatar: { fbx: 'Male_Adult_03', tex: 'm004' }.
+const AVATAR = { fbx: 'Hero_Vila', tex: 'hero' };
 // Rocketbox male mocap set (same Bip01 skeleton as the avatar: no retargeting needed).
 const ANIMS: Record<string, string> = {
   Idle: 'm_idle_neutral_01', IdleBreathe: 'm_idle_breathe_01', IdleLook: 'm_idle_look_around_01',
@@ -46,7 +48,8 @@ async function loadCharacter() {
   // The FBX names its original .tga textures; FBXLoader would fetch them (404 on GitHub Pages) only for the
   // materials to be replaced. Answer them with a blank image; everything else keeps the base-path fix (base.ts).
   const manager = new THREE.LoadingManager();
-  manager.setURLModifier((u) => (/\.tga$/i.test(u) ? BLANK_PNG : THREE.DefaultLoadingManager.resolveURL(u)));
+  // (Blender-exported FBX names its images bare, next to the .fbx: blank those too; the real ones live in Textures/.)
+  manager.setURLModifier((u) => (/\.tga$/i.test(u) || (/rocketbox\/[^/]+\.(jpe?g|png)$/i.test(u)) ? BLANK_PNG : THREE.DefaultLoadingManager.resolveURL(u)));
   const fbx = new FBXLoader(manager);
   const names = Object.keys(ANIMS);
   const urls = [BASE + AVATAR.fbx + '.fbx', ...names.map((n) => BASE + 'anim/' + ANIMS[n] + '.fbx')];
@@ -66,7 +69,8 @@ async function loadCharacter() {
     map: tex(`${AVATAR.tex}_${part}_color.jpg`, true), normalMap: tex(`${AVATAR.tex}_${part}_normal.jpg`, false), roughness: 0.72, metalness: 0,
   });
   const body = mk('body'), head = mk('head');
-  const lash = new THREE.MeshStandardMaterial({ map: tex(`${AVATAR.tex}_opacity_color.png`, true), transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  // Hair cards + lashes as alpha cut-outs (depth-written): blended cards sort wrongly and show light bands from above.
+  const lash = new THREE.MeshStandardMaterial({ map: tex(`${AVATAR.tex}_opacity_color.png`, true), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 });
   model.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;

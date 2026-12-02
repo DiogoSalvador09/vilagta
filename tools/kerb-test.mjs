@@ -1,14 +1,16 @@
 // Kerb climb probe: puts a bike on the road 4 m from the nearest kerb, rides slowly into it, and screenshots
 // the front wheel from the side as it climbs (checks the tyre rides up instead of sinking into the kerb).
 import { chromium } from 'playwright';
+const BIKE = Number(process.env.BIKE ?? 0);   // which parked bike (0 = red sport, 1 = dirt)
 const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 await p.goto(process.env.URL ?? 'http://localhost:5199/');
 await p.waitForFunction(() => window.__vila && window.__vila.bikes?.length, null, { timeout: 120000 });
 await p.waitForTimeout(6000);
 await p.click('#game');
-const setup = await p.evaluate(() => {
-  const v = window.__vila; const bk = v.bikes[0]; const c = v.car.position;
+const setup = await p.evaluate((bi) => {
+  const v = window.__vila; const bk = v.bikes[bi]; const c = v.car.position;
+  if (bi > 0) { const b0 = v.bikes[0]; b0.place(b0.pos.clone().add(new c.constructor(0, 0, 40)), b0.h); }
   const k = v.scene.getObjectByName('kerbs'); const V = c.constructor;
   let best = null, bd = 1e9; const t = new V();
   k.traverse((m) => { if (!m.isMesh) return; const pos = m.geometry.attributes.position; for (let i = 0; i < pos.count; i += 7) { t.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); const d = Math.hypot(t.x - c.x, t.z - c.z); if (d > 3 && d < bd) { bd = d; best = t.clone(); } } });
@@ -17,7 +19,7 @@ const setup = await p.evaluate(() => {
   const h = Math.atan2(dir.x, dir.z);
   bk.place(start, h); v.player.spawnAt(start.clone().add(new V(1.2, 0, 0)), 0);
   return { kerb: best.toArray().map((n) => +n.toFixed(2)), h };
-});
+}, BIKE);
 await p.waitForTimeout(300);
 await p.keyboard.press('KeyF');
 await p.waitForTimeout(700);

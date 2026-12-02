@@ -2,6 +2,7 @@
 // screenshots the bike from the side at the highest pitch (checks the wheel on the ground doesn't sink).
 // Usage: node tools/wheelie-test.mjs wheelie|stoppie <startKmh> <holdSeconds>
 import { chromium } from 'playwright';
+const BIKE = Number(process.env.BIKE ?? 0);   // which parked bike (0 = red sport, 1 = dirt)
 const mode = process.argv[2] ?? 'wheelie', kmh = Number(process.argv[3] ?? 25), holdS = Number(process.argv[4] ?? 2);
 const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
@@ -10,7 +11,7 @@ await p.waitForFunction(() => window.__vila && window.__vila.bikes?.length, null
 await p.waitForTimeout(6000);
 await p.click('#game');
 // put a bike on the riverfront avenue pointing north (long straight)
-await p.evaluate(() => { const v = window.__vila; const bk = v.bikes[0]; const q = bk.pos; v.player.spawnAt(new q.constructor(q.x + 1.2, q.y, q.z), 0); });
+await p.evaluate((bi) => { const v = window.__vila; const bk = v.bikes[bi]; if (bi > 0) { const b0 = v.bikes[0], q0 = b0.pos, h0 = b0.h; b0.place(q0.clone().add(new q0.constructor(0, 0, 40)), h0); bk.place(q0, h0); } const q = bk.pos; v.player.spawnAt(new q.constructor(q.x + 1.2, q.y, q.z), 0); }, BIKE);
 await p.waitForTimeout(400);
 await p.keyboard.press('KeyF');
 await p.waitForTimeout(800);

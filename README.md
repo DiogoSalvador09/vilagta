@@ -130,7 +130,7 @@ Known issues / next:
   Character: Quaternius (CC0)
 - From the VRSA project (merged in, see MERGE_NOTES.md):
   - HDRI skies, lime plaster, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
-  - Player character and its mocap clips: Microsoft Rocketbox avatars and animations (MIT); jumps, punches
+  - Player character and its mocap clips: Microsoft Rocketbox avatars and animations (MIT), the hero being Male_Adult_02 reshaped and repainted in Blender (tools/hero/); jumps, punches
     (jab, cross; the combo's third is the cross mirrored) and pistol clips from the Quaternius Universal
     Animation Library (CC0)
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)

@@ -1,0 +1,141 @@
+# VILA hero: Rocketbox Male_Adult_02 (MIT) reshaped toward the references, retextured, rendered, exported.
+import bpy, mathutils, math, os, sys
+from mathutils import Vector as V
+D=r"C:/Users/diogo/AppData/Local/Temp/claude/53293023dc29ecdf/0ccf2bbf-3b9b-4156-a03d-822d5e4d1d1b/scratchpad/m02/"
+O=D+"out/"; args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+TAG=args[0] if args else 'v'
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.fbx(filepath=D+"Male_Adult_02.fbx")
+arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0]
+me=[o for o in bpy.data.objects if o.type=='MESH'][0]
+mw=me.matrix_world; mwi=mw.inverted()
+def g(p,c,r):
+    d=(p-V(c)).length/r; return math.exp(-d*d*2.0)
+def ge(p,c,r):  # ellipsoid radius (rx,ry,rz)
+    d=V(((p.x-c[0])/r[0],(p.y-c[1])/r[1],(p.z-c[2])/r[2])).length; return math.exp(-d*d*2.0)
+for v in me.data.vertices:
+    p=mw@v.co
+    if p.z<1.50: continue
+    d=V((0,0,0))
+    sx=1 if p.x>=0 else -1; ax=abs(p.x)
+    front=p.y<-0.03
+    if front:
+        q=V((ax,p.y,p.z))
+        # hollow cheeks (under the cheekbone, in front of the masseter)
+        w=ge(q,(0.050,-0.100,1.628),(0.024,0.03,0.022)); d+=V((-sx*0.0075,0.005,0))*w
+        # less jowl / soft lower-face mass
+        w=ge(q,(0.046,-0.085,1.595),(0.022,0.03,0.018)); d+=V((-sx*0.0055,0.002,0.0))*w
+        # cheekbones a touch higher/wider
+        w=ge(q,(0.056,-0.092,1.668),(0.016,0.02,0.012)); d+=V((sx*0.0025,-0.0015,0.0015))*w
+        # brow ridge forward and down (brooding, deep-set eyes)
+        w=ge(q,(0.030,-0.118,1.703),(0.026,0.015,0.008)); d+=V((0,-0.0025,-0.0018))*w
+        # longer, squarer chin
+        w=ge(q,(0.0,-0.125,1.572),(0.028,0.03,0.018)); d+=V((0,-0.002,-0.006))*w
+    # tighten under the chin (no double chin)
+    w=ge(V((ax,p.y,p.z)),(0.0,-0.085,1.562),(0.045,0.035,0.018)); d+=V((0,0.009,0.004))*w
+    # narrow the whole lower face slightly
+    if p.y<0.0 and 1.60<p.z<1.68:
+        t=math.sin(math.pi*(p.z-1.60)/0.08); d+=V((-p.x*0.035*t,0,0))
+    if front:
+        q=V((ax,p.y,p.z))
+        w=ge(q,(0.060,-0.045,1.585),(0.018,0.03,0.02)); d+=V((sx*0.005,0,-0.002))*w          # wide square jaw angle
+        w=ge(q,(0.016,-0.12,1.575),(0.012,0.02,0.015)); d+=V((sx*0.002,0,0))*w              # broader chin
+        w=ge(q,(0.056,-0.092,1.672),(0.016,0.02,0.012)); d+=V((sx*0.0015,-0.001,0.0015))*w  # cheekbones higher
+        w=ge(q,(0.0,-0.135,1.603),(0.022,0.012,0.006)); d+=V((0,-0.0016,-0.0008))*w         # fuller bottom lip
+        w=ge(q,(0.0,-0.136,1.618),(0.02,0.012,0.005)); d+=V((0,-0.001,0))*w                # upper lip
+        w=ge(q,(0.030,-0.118,1.703),(0.026,0.015,0.008)); d+=V((0,-0.001,-0.0008))*w        # heavier brow
+        w=ge(q,(0.033,-0.112,1.692),(0.016,0.012,0.004)); d+=V((0,0.0004,-0.0016))*w        # upper lid lower: almond, hooded
+        w=ge(q,(0.034,-0.111,1.678),(0.014,0.012,0.003)); d+=V((0,0,0.0007))*w              # lower lid up
+        w=ge(q,(0.035,-0.115,1.700),(0.024,0.014,0.004)); d+=V((0,0,-0.0018))*w             # brows lower, straighter
+        w=ge(q,(0.017,-0.128,1.645),(0.007,0.012,0.007)); d+=V((-0.0016,0,0))*w             # slimmer nostrils
+        if p.x>0:
+            w=ge(p,(0.028,-0.12,1.611),(0.009,0.012,0.008)); d+=V((0.0008,0,0.0018))*w      # half smirk
+    if d.length>0: v.co=mwi@(p+d)
+
+# ---------- aesthetic frame: V-taper, chest, delts, traps, arms, neck (weights blend it, no seams) ----------
+gname={g.index:g.name for g in me.vertex_groups}
+bw=lambda b: (arm.matrix_world@arm.data.bones[b].head_local)
+def bell(x,c,r): return math.exp(-((x-c)/r)**2)
+def radial(p,a,b,s):
+    ax_=(b-a).normalized(); proj=a+ax_*(p-a).dot(ax_); return proj+(p-proj)*s
+for v in me.data.vertices:
+    p=mw@v.co
+    if p.z>1.56: continue
+    W={gname[g.group]:g.weight for g in v.groups}
+    spine=sum(W.get(n,0) for n in ('Bip01 Spine','Bip01 Spine1','Bip01 Spine2','Bip01 Pelvis'))
+    sx=1 if p.x>=0 else -1; S='L' if p.x>=0 else 'R'
+    q=p.copy()
+    if spine>0:
+        lat=1+0.10*bell(p.z,1.30,0.10)+(0.03*bell(p.z,1.30,0.10) if p.y>0 else 0)
+        waist=1-0.075*bell(p.z,1.03,0.08)
+        q.x=p.x+(p.x*(lat*waist)-p.x)*spine
+        if p.y<-0.04: q.y+=(0.008*bell(p.z,1.03,0.08)-0.013*bell(p.z,1.345,0.06)*max(0,1-abs(p.x)/0.15))*spine
+    ua=W.get(f'Bip01 {S} UpperArm',0); fa=W.get(f'Bip01 {S} Forearm',0); nk=W.get('Bip01 Neck',0)
+    if ua: q=q+(radial(q,bw(f'Bip01 {S} UpperArm'),bw(f'Bip01 {S} Forearm'),1.14)-q)*ua
+    if fa: q=q+(radial(q,bw(f'Bip01 {S} Forearm'),bw(f'Bip01 {S} Hand'),1.07)-q)*fa
+    if nk: q=q+(radial(q,V((0,0.01,1.45)),V((0,0.0,1.60)),1.08)-q)*nk
+    c=V((sx*0.13,0.02,1.39)); g_=ge(V((p.x,p.y,p.z)),(sx*0.20,0.02,1.43),(0.07,0.08,0.07))
+    q+= (p-c).normalized()*0.012*g_                                              # round delts
+    q.z+=0.009*ge(p,(sx*0.10,0.035,1.485),(0.045,0.05,0.035))                     # traps
+    if (q-p).length>0: v.co=mwi@q
+# ---------- fringe: pull the front hair pieces down over the forehead, kept off the skin ----------
+from mathutils.bvhtree import BVHTree
+import bmesh
+hi=[i for i,m in enumerate(me.data.materials) if 'head' in m.name][0]
+oi=[i for i,m in enumerate(me.data.materials) if 'opac' in m.name][0]
+bm=bmesh.new(); bm.from_mesh(me.data); bm.transform(mw)
+bmesh.ops.delete(bm,geom=[f for f in bm.faces if f.material_index!=hi],context='FACES')
+tree=BVHTree.FromBMesh(bm)
+hv=set(i for pl in me.data.polygons if pl.material_index==oi for i in pl.vertices)
+moved=0
+for i in hv:
+    v=me.data.vertices[i]; p=mw@v.co
+    if True: continue
+    f=min(1,max(0,(-p.y)/0.06))*min(1,max(0,(p.z-1.68)/0.03))
+    if f<=0: continue
+    nz=max(p.z-0.024*f, 1.714+(p.z-1.68)*0.25)
+    q=V((p.x-0.007*f, p.y, nz))
+    hit=tree.ray_cast(V((q.x,-0.4,q.z)),V((0,1,0)))
+    if hit[0] is not None and q.y>hit[0].y-0.005: q.y=hit[0].y-0.005
+    v.co=mwi@q; moved+=1
+print("FRINGE moved",moved)
+def mat(name,col,nrm,alpha=False):
+    m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree; b=nt.nodes["Principled BSDF"]
+    t=nt.nodes.new("ShaderNodeTexImage"); t.image=bpy.data.images.load(O+col); nt.links.new(t.outputs[0],b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value=0.85 if "opac" in col else 0.7
+    if alpha: nt.links.new(t.outputs[1],b.inputs["Alpha"])
+    if nrm:
+        n=nt.nodes.new("ShaderNodeTexImage"); n.image=bpy.data.images.load(O+nrm); n.image.colorspace_settings.name='Non-Color'
+        nm=nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(n.outputs[0],nm.inputs[1]); nt.links.new(nm.outputs[0],b.inputs["Normal"])
+    return m
+mats={'body':mat('hero_body','hero_body_color.jpg','hero_body_normal.jpg'),'head':mat('hero_head','hero_head_color.jpg','hero_head_normal.jpg'),
+      'opacity':mat('hero_opacity','hero_opacity_color.png',None,True)}
+for i,m in enumerate(list(me.data.materials)):
+    k='head' if 'head' in m.name else 'opacity' if 'opac' in m.name else 'body'
+    me.data.materials[i]=mats[k]
+me.name='hero_hipoly_81_bones_opacity'
+bpy.ops.wm.save_as_mainfile(filepath=O+"hero.blend")
+if 'export' in args:
+    bpy.ops.export_scene.fbx(filepath=O+"Hero_Vila.fbx", use_selection=False, add_leaf_bones=False, bake_anim=False,
+        path_mode='STRIP', apply_unit_scale=True, primary_bone_axis='Y', secondary_bone_axis='X', object_types={'ARMATURE','MESH'})
+# ---------- renders ----------
+sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.samples=48; sc.cycles.device='CPU'
+sc.render.resolution_x=sc.render.resolution_y=700; sc.view_settings.view_transform='AgX'
+w=bpy.data.worlds.new("w"); sc.world=w; w.use_nodes=True; w.node_tree.nodes["Background"].inputs[0].default_value=(0.06,0.06,0.07,1); w.node_tree.nodes["Background"].inputs[1].default_value=1
+def light(n,t,e,rot,size=0.5):
+    l=bpy.data.objects.new(n,bpy.data.lights.new(n,t)); l.data.energy=e; l.rotation_euler=rot
+    if t=='AREA': l.data.size=size
+    sc.collection.objects.link(l); return l
+k=light("key",'SUN',3.2,(math.radians(60),0,math.radians(-35)))
+f=light("fill",'SUN',0.7,(math.radians(75),0,math.radians(50)))
+r=light("rim",'SUN',2.0,(math.radians(-60),0,math.radians(160)))
+cam=bpy.data.objects.new("C",bpy.data.cameras.new("C")); sc.collection.objects.link(cam); sc.camera=cam
+H=V((0,-0.03,1.665))
+def shot(name,yaw,dist=0.62,lens=85,tgt=H,zoff=0.0):
+    a=math.radians(yaw); pos=tgt+V((math.sin(a)*dist,-math.cos(a)*dist,zoff))
+    cam.location=pos; cam.data.lens=lens
+    cam.rotation_euler=(tgt-pos).to_track_quat('-Z','Y').to_euler()
+    sc.render.filepath=D+f"r_{TAG}_{name}.png"; bpy.ops.render.render(write_still=True)
+shot("front",0); shot("q",35); shot("side",88)
+shot("full",25,dist=4.2,lens=50,tgt=V((0,0,0.95)))
+shot("torso",0,dist=2.2,lens=50,tgt=V((0,0,1.25)))
