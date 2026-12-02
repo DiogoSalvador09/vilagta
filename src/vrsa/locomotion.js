@@ -27,7 +27,11 @@ export function prepareClips(model, raw, kinds) {
     const T = [], pos = [], q = [], yaw = [], dz = [], fL = [], fR = [];
     for (let k = 0; k < n; k++) {
       const t = Math.min(clip.duration, k / FPS); T.push(t);
-      mixer.setTime(t); holder.updateMatrixWorld(true);
+      // Just inside the end: on a looping action three.js wraps t = duration back to 0, so the "last frame" was the
+      // first. That left the Jog cycle travelling 1.4 m and snapping back every loop (the body surging ahead of
+      // the capsule and jumping back: the "teleport" when changing keys fast) and bent every start/stop/turn
+      // trajectory back toward its start at the end (the slide back after stopping, and wild exit speeds).
+      mixer.setTime(Math.min(t, clip.duration - 1e-4)); holder.updateMatrixWorld(true);
       pos.push(v(root)); q.push(root.getWorldQuaternion(new THREE.Quaternion()));
       const lat = v(thL).sub(v(thR)); yaw.push(Math.atan2(lat.x, lat.z));
       dz.push(v(ftL).z - v(ftR).z); fL.push(v(ftL)); fR.push(v(ftR));
@@ -52,10 +56,15 @@ export function prepareClips(model, raw, kinds) {
       let bi = 0; for (let k = 0; k < n; k++) if (dz[k] > dz[bi]) bi = k;
       meta[name].phase0 = T[bi] / clip.duration;
     } else if (kind === 'rm' || kind === 'rmturn') {
+      // Centred moving average whose window shrinks evenly at both ends, so the path starts and ends exactly on
+      // the root. (A window clipped on one side ran ~half its span ahead at the start; re-anchoring that shifted
+      // the whole path, which left the in-place pose 0.2-0.5 m ahead of the body through every stop and start:
+      // a lurch forward on stopping, then the slide back into idle.)
       const W = Math.round(0.3 * FPS);
       for (let k = 0; k < n; k++) {
+        const r = Math.min(W, k, n - 1 - k);
         let sx = 0, sz = 0, sy = 0, c = 0;
-        for (let j = Math.max(0, k - W); j <= Math.min(n - 1, k + W); j++) { sx += pos[j].x; sz += pos[j].z; sy += yaw[j]; c++; }
+        for (let j = k - r; j <= k + r; j++) { sx += pos[j].x; sz += pos[j].z; sy += yaw[j]; c++; }
         tr.push(new THREE.Vector3(sx / c, 0, sz / c)); ty.push(kind === 'rmturn' ? sy / c : 0);
       }
       const y0 = ty[0]; for (let k = 0; k < n; k++) ty[k] -= y0;

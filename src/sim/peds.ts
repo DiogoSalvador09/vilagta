@@ -20,6 +20,9 @@ interface Ped {
   pos: THREE.Vector3; heading: number;
   /** Level of detail: the meshes (shadow on/off), and animation time saved up between sparse updates. */
   parts: THREE.Mesh[]; shadow: boolean; animAcc: number; animK: number;
+  /** Punched: > 0 while rocked (standing, flinching), blows taken (the third knocks them down), > 0 while running off scared. */
+  stun: number; hurt: number; scared: number;
+  flinch: THREE.AnimationAction[];
 }
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
@@ -56,6 +59,7 @@ export class Peds {
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0,
         parts: [], shadow: true, animAcc: 0, animK: i % 4,
+        stun: 0, hurt: 0, scared: 0, flinch: [],
       };
       this.list.push(ped);
     }
@@ -68,6 +72,8 @@ export class Peds {
         p.walk = h.action('Walk_Loop'); p.walk?.play(); if (p.walk) p.walk.time = (i * 0.37) % 1;
         p.run = h.action('Jog_Fwd_Loop'); p.run?.play(); p.run?.setEffectiveWeight(0);
         p.death = h.action('Death01'); if (p.death) { p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
+        p.flinch = ['Hit_Head', 'Hit_Chest'].map((n) => h.action(n)).filter((x): x is THREE.AnimationAction => !!x);
+        for (const f of p.flinch) { f.setLoop(THREE.LoopOnce, 1); f.clampWhenFinished = true; }
         this.group.add(h.object);
       });
       // People standing and chatting in pairs outside real cafés and shops.
@@ -131,20 +137,52 @@ export class Peds {
     p.mesh.rotation.y = p.heading;
   }
 
-  /** Knock a ped over: thrown along the car's velocity, then the fall animation. */
-  /** Knock down whoever is within `r` of a point (punches). Returns true on a hit. */
-  strike(at: THREE.Vector3, push: THREE.Vector3, r = 1.5): boolean {
+  /**
+   * Hit whoever is within `r` of a point (punches, shots). `knock`: knocked down (a shot, the punch combo's
+   * finisher); otherwise rocked: a flinch toward the blow, then they run off, and the third blow in a row knocks
+   * them down anyway. Returns true on a hit.
+   */
+  strike(at: THREE.Vector3, push: THREE.Vector3, r = 1.5, knock = true): boolean {
     for (const p of this.list) {
       if (p.down > 0) continue;
-      if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) { this.hit(p, push); return true; }
+      if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) {
+        if (knock || p.hurt >= 2 || !p.flinch.length) this.hit(p, push); else this.rock(p, push);
+        return true;
+      }
     }
     return false;
   }
 
+  /** Who a punch turns to: the nearest person standing within `reach` of `from` and about 70° either side of `facing`. */
+  target(from: THREE.Vector3, facing: number, reach = 2.3): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null, bd = reach;
+    for (const p of this.list) {
+      if (p.down > 0 || Math.abs(p.pos.y - from.y) > 1.5) continue;
+      const dx = p.pos.x - from.x, dz = p.pos.z - from.z, d = Math.hypot(dx, dz);
+      if (d >= bd) continue;
+      let a = Math.atan2(dx, dz) - facing; a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) < 1.2) { bd = d; best = p.pos; }
+    }
+    return best;
+  }
+
+  /** A blow that doesn't drop them: they turn to it and flinch, then run off along the street, away from it. */
+  private rock(p: Ped, push: THREE.Vector3) {
+    p.hurt++; p.stun = 0.55; p.scared = 8;
+    p.heading = Math.atan2(-push.x, -push.z);
+    p.mesh.rotation.y = p.heading;
+    const pts = p.road.pts, i0 = p.seg * 2;
+    p.dir = (pts[i0 + 2] - pts[i0]) * push.x + (pts[i0 + 3] - pts[i0 + 1]) * push.z >= 0 ? 1 : -1;
+    p.walk?.setEffectiveWeight(0); p.run?.setEffectiveWeight(0);
+    for (const f of p.flinch) f.stop();
+    p.flinch[p.hurt % p.flinch.length].reset().setEffectiveWeight(1).play();
+  }
+
   private hit(p: Ped, carVel: THREE.Vector3) {
-    p.down = 12;
+    p.down = 12; p.stun = 0;
     p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
     p.walk?.stop(); p.run?.stop();
+    for (const f of p.flinch) f.stop();
     p.death?.reset().play();
     this.onHit?.();
   }
@@ -174,16 +212,25 @@ export class Peds {
         if (p.pos.y < g) { p.pos.y = g; p.vel.multiplyScalar(0.4); p.vel.y = 0; }
         p.mesh.position.copy(p.pos);
         p.mixer?.update(dt);
-        if (p.down <= 0) { p.death?.stop(); p.walk?.reset().play(); p.run?.reset().play(); p.run?.setEffectiveWeight(0); p.running = false; this.respawn(p, playerPos); }
+        if (p.down <= 0) { p.death?.stop(); p.walk?.reset().play(); p.run?.reset().play(); p.run?.setEffectiveWeight(0); p.running = false; p.hurt = 0; p.scared = 0; this.respawn(p, playerPos); }
         continue;
       }
+      if (p.stun > 0) {
+        // Rocked by a punch: stands and flinches, then (scared) runs off.
+        p.stun -= dt;
+        p.mixer?.update(dt);
+        if (p.stun > 0) continue;
+        for (const f of p.flinch) f.stop();
+        p.walk?.setEffectiveWeight(p.running ? 0 : 1); p.run?.setEffectiveWeight(p.running ? 1 : 0);
+      }
+      if (p.scared > 0 && (p.scared -= dt) <= 0) p.hurt = 0;
       if (carPos && carVel && carVel.lengthSq() > 9 && Math.abs(p.pos.x - carPos.x) < 2.6 && Math.abs(p.pos.z - carPos.z) < 2.6 && p.pos.distanceTo(carPos) < 2.3) {
         this.hit(p, carVel);
         continue;
       }
       if (p.pos.lengthSq() === 0 || p.pos.distanceTo(playerPos) > RADIUS) this.respawn(p, playerPos);
       const dist = p.pos.distanceTo(playerPos);
-      const flee = dist < 10 && carSpeed > 5;
+      const flee = (dist < 10 && carSpeed > 5) || p.scared > 0;
       if (flee !== p.running) {
         p.running = flee;
         p.walk?.setEffectiveWeight(flee ? 0 : 1);

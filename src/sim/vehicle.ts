@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeChildren } from '../core/mergeChildren';
 import { buildCarVisual, type CarVisual } from './carModel';
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { Physics } from './physics';
+import { NOT_SURFACE, type Physics } from './physics';
 
 export interface DriveInput { throttle: number; brake: number; steer: number; handbrake: boolean }
 
@@ -208,7 +208,7 @@ export class Car {
       this.body.applyImpulse({ x: -lv.x * k, y: -lv.y * k, z: -lv.z * k }, true);
       this.body.applyImpulse({ x: 0, y: -sp * sp * 0.6 * dt, z: 0 }, true);
     }
-    this.ctrl.updateVehicle(dt);
+    this.ctrl.updateVehicle(dt, undefined, NOT_SURFACE);   // wheels on the ground they were tuned on (see SURFACE)
     const t = this.body.translation(), r = this.body.rotation();
     this.curPos.set(t.x, t.y, t.z); this.curRot.set(r.x, r.y, r.z, r.w);
   }

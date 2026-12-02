@@ -54,6 +54,7 @@ function facingYaw(get, L, R, LT, RT) {
 //   standing height but never rise above it: physics flies the body, and the clip's own lift came on top of it)
 // opts.narrow[name]: 0..1, how much of each leg's sideways spread to keep (the whole leg swings about the hip,
 //   so the knees point forward): UAL's jumps throw the knees out sideways, the "froggy" jump
+// opts.mirror[name]: play it mirrored left-right (each bone takes its opposite twin's motion, reflected)
 export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
   const sGet = (n) => src.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n)), tGet = (n) => tgt.getObjectByName(n);
   const rig = src.getObjectByName('mixamorigHips') ? RIG.mixamo : src.getObjectByName('pelvis') ? RIG.ue : RIG.def, MAPR = rig.map;
@@ -116,6 +117,12 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
     bones: [p + 'Thigh', p + 'Calf', p + 'Foot', p + 'Toe0'].map(tGet).filter(Boolean),
   })).filter((l) => l.s0 && l.s1);
   const side = new THREE.Vector3(Math.cos(tYaw), 0, -Math.sin(tYaw));
+  // For opts.mirror: each source bone's opposite-side twin (centre bones are their own).
+  const swapLR = (n) => n.replace(/_(l|r)$/, (m, s) => (s === 'l' ? '_r' : '_l')).replace(/\.(L|R)$/, (m, s) => (s === 'L' ? '.R' : '.L'))
+    .replace(/Left|Right/, (m) => (m === 'Left' ? 'Right' : 'Left'));
+  const twin = new Map(pairs.map(([s]) => { const m = sGet(swapLR(s.name)); return [s, m && sRest.has(m) ? m : s]; }));
+  // Reflect a world-space rotation (or offset) across the body's left-right mirror plane.
+  const mirrorQ = (q) => { const v = new THREE.Vector3(q.x, q.y, q.z); v.addScaledVector(side, -2 * v.dot(side)); return q.set(-v.x, -v.y, -v.z, q.w); };
 
   const out = {};
   for (const name of names) {
@@ -127,12 +134,16 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
     const pv = new Float32Array(n * 3); let this0 = null;
     for (let k = 0; k < n; k++) {
       const t = Math.min(clip.duration, k / fps); times[k] = t;
-      sMix.setTime(t); holderS.updateMatrixWorld(true);
+      // Just inside the end (a looping action wraps t = duration to 0: the clip's last key was its first pose,
+      // so a landing held on its last frame showed the crouch it starts with, and the jab's end the guard).
+      sMix.setTime(Math.min(t, clip.duration - 1e-4)); holderS.updateMatrixWorld(true);
       // reset target to rest, then solve top-down (pairs are in hierarchy order)
       for (const [b, q] of tLocalRest) b.quaternion.copy(q);
       tRoot.position.copy(rootRestPos);
       // hips translation: source hip offset from its rest, rotated + scaled into the target
       const dh = wp(sGet(rig.hips)).sub(sHip0).applyQuaternion(A).multiplyScalar(hScale);
+      const mirror = !!opts.mirror?.[name];
+      if (mirror) dh.addScaledVector(side, -2 * dh.dot(side));
       const mode = opts.root?.[name] || 'full';
       if (mode !== 'full') { if (k === 0) { this0 = dh.clone(); } dh.x = this0.x; dh.z = this0.z; if (mode === 'jump') dh.y = Math.min(dh.y, 0); }
       // Legs pulled in toward the body's forward plane (see opts.narrow): one swing per leg, about the hip.
@@ -151,10 +162,13 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
       tRoot.position.copy(rootW.applyMatrix4(rootParentInv));
       holderT.updateMatrixWorld(true);
       pv.set([tRoot.position.x, tRoot.position.y, tRoot.position.z], k * 3);
-      for (const [s, tb] of pairs) {
+      for (const [s0, tb] of pairs) {
         // world target = A * (srcWorld * srcRest^-1) * A^-1 * tgtRest
+        // (mirrored: the opposite-side twin's motion, reflected, so the left hand throws what the right threw)
+        const s = mirror ? twin.get(s0) : s0;
         const delta = wq(s).multiply(sRest.get(s).clone().invert());
-        const want = A.clone().multiply(delta).multiply(Ai).multiply(tRest.get(tb));
+        const D = A.clone().multiply(delta).multiply(Ai);
+        const want = (mirror ? mirrorQ(D) : D).multiply(tRest.get(tb));
         const sw = legSwing.get(tb); if (sw) want.premultiply(sw);
         const pq = wq(tb.parent);
         tb.quaternion.copy(pq.invert().multiply(want));

@@ -4,6 +4,15 @@ import type { Terrain } from '../world/ground';
 
 export type Rapier = typeof RAPIER;
 
+/**
+ * Collision group of the drawn ground surfaces that lie a few cm above the terrain (road ribbons 3.4-5 cm, the
+ * Teófilo Braga paving 2.2 cm). Without them feet stood on the terrain under the road, shoes sunk into it.
+ * Vehicles leave them out (NOT_SURFACE): their wheels keep the ground they were tuned on.
+ */
+export const SURFACE = 0x0008;
+/** Query groups: every collider except the drawn surfaces. */
+export const NOT_SURFACE = ((0xffff << 16) | (0xffff & ~SURFACE)) >>> 0;
+
 export class Physics {
   readonly R: Rapier;
   readonly world: RAPIER.World;
@@ -31,6 +40,14 @@ export class Physics {
 
   addStaticMesh(verts: Float32Array, idx: Uint32Array) {
     const desc = this.R.ColliderDesc.trimesh(verts, idx).setFriction(0.6);
+    this.world.createCollider(desc);
+  }
+
+  /** A drawn ground surface (world-space vertices: roads, paving) as a collider in the SURFACE group. */
+  addSurfaceMesh(verts: ArrayLike<number>, idx: ArrayLike<number> | undefined) {
+    if (!idx || !idx.length) return;
+    const desc = this.R.ColliderDesc.trimesh(Float32Array.from(verts), Uint32Array.from(idx))
+      .setFriction(1.0).setCollisionGroups(((SURFACE << 16) | 0xffff) >>> 0);
     this.world.createCollider(desc);
   }
 

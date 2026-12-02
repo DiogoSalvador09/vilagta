@@ -96,17 +96,37 @@ async function loadCharacter() {
     const ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
     // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
     // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
-    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Pistol_Aim_Neutral', 'Pistol_Shoot'], 30, {
-      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace' },
+    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Pistol_Aim_Neutral', 'Pistol_Shoot'], 30, {
+      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace' },
       narrow: { Jump_Start: 0.3, Jump_Loop: 0.3, Jump_Land: 0.45 },
     });
     pistol.aim = extra.Pistol_Aim_Neutral ?? null; pistol.shoot = extra.Pistol_Shoot ?? null;
     delete extra.Pistol_Aim_Neutral; delete extra.Pistol_Shoot;
-    const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch' };
+    // The combo's finisher: the cross thrown mirrored, a left power straight with the hips turning back through it
+    // (the libraries' own hooks are sword-style lunges that fold the body to the ground).
+    const power = retargetClips(ual.scene, ual.animations, model, ['Punch_Cross'], 30, { root: { Punch_Cross: 'inplace' }, mirror: { Punch_Cross: true } });
+    if (power.Punch_Cross) extra.Power = power.Punch_Cross;
+    // The punch combo: jab, cross, power straight.
+    const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch', Punch_Cross: 'PunchCross' };
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
   return { model, clips, meta, pistol };
 }
+/**
+ * The punch combo. Each click throws the next blow; a click while one is still out is kept and thrown as soon as the
+ * fist is back far enough (`chain`, seconds into the clip). `hit`: when the fist lands (measured on the clips: the
+ * moment it is furthest out). `end`: back to standing when no click follows. `push`: how hard it sends someone
+ * back; the third knocks them down, the jab and cross only rock them.
+ */
+interface Blow { clip: string; hit: number; chain: number; end: number; push: number; knock: boolean }
+const COMBO: Blow[] = [
+  { clip: 'Punch', hit: 0.2, chain: 0.32, end: 0.55, push: 3, knock: false },        // left jab
+  { clip: 'PunchCross', hit: 0.27, chain: 0.4, end: 0.68, push: 4, knock: false },  // right cross
+  { clip: 'Power', hit: 0.27, chain: 0.5, end: 0.75, push: 7, knock: true },        // left power straight
+];
+/** After a combo blow ends, a click this soon carries the combo on (later: it starts again with the jab). */
+const COMBO_GRACE = 0.35;
+
 /** Bones the pistol pose drives (the legs stay on the locomotion). */
 const UPPER_BODY = /Spine|Neck|Head$|Clavicle|UpperArm|Forearm|Hand$|Finger/;
 
@@ -175,7 +195,20 @@ export class Player {
   private accel = 0;
   private prevSpeed = 0;
   private headYaw = 0;
-  private punchT = 0;
+  /** The blow being thrown (index into COMBO; -1: none), time into it, a click kept for the next, landed yet. */
+  private blow = -1;
+  private blowT = 0;
+  private blowQueued = false;
+  private blowLanded = false;
+  /** Which way to turn for this blow (toward whoever is being punched), or null. */
+  private blowYaw: number | null = null;
+  /** The combo's next blow, and how much longer a click carries the combo on. */
+  private comboNext = 0;
+  private comboGrace = 0;
+  /** Set by the game: a blow landed at `at` (world), shoving whoever is there by `push`; `knock` = the finisher. */
+  onStrike?: (at: THREE.Vector3, push: THREE.Vector3, knock: boolean) => void;
+  /** Set by the game: someone to turn to and punch (in reach, roughly in front), or null. */
+  meleeTarget?: (from: THREE.Vector3, facing: number) => THREE.Vector3 | null;
   private spr = { z: { x: 0, v: 0 }, x: { x: 0, v: 0 }, cz: { x: 0, v: 0 }, hz: { x: 0, v: 0 } };
   private bones: Record<string, THREE.Object3D | undefined> = {};
   /**
@@ -233,7 +266,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; }
+  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; }
   tickSeated(_dt: number) { /* nothing to animate while hidden */ }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
@@ -249,6 +282,7 @@ export class Player {
     const V = this.vis;
     V.p0.copy(this.mesh.position); V.p1.copy(this.mesh.position); V.f0 = V.f1 = heading; V.x0 = V.x1 = V.z0 = V.z1 = 0;
     this.poseOk = false;
+    this.blow = -1; this.comboGrace = 0;
   }
 
   /** Draw the body between the last two physics steps (`alpha` = how far this frame is into the next one). */
@@ -293,22 +327,30 @@ export class Player {
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;
     let jumpNow = false;
-    if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.punchT <= 0) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
+    if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
+    if (this.comboGrace > 0) this.comboGrace -= dt;
 
     let move: THREE.Vector3;
     const prevFacing = this.facing;
-    if (this.punchT > 0) {
-      // Jab: stand and throw it, then hand back to the locomotion. The clip runs on its own clock and stops on
-      // its last frame (with the mixer's clock it looped back into a second jab while fading out).
-      this.punchT -= dt;
+    if (this.blow >= 0 && loco) {
+      // The combo: stand and throw the blow (the run's momentum bleeds off), turning during the wind-up toward
+      // whoever is being punched, or the way the keys point. The clip runs on its own clock and holds its last
+      // frame (on the mixer's clock it looped back into a second punch while fading out).
+      const B = COMBO[this.blow];
+      this.blowT += dt;
       this.speed *= Math.exp(-8 * dt);
-      if (loco) {
-        const a = loco.act.Punch;
-        if (a) a.time = Math.min(a.getClip().duration, a.time + dt);
-        loco.applyWeights(dt); loco.mixer.update(0);
+      const want = this.blowYaw ?? (has ? Math.atan2(dir.x, dir.z) : null);
+      if (want !== null && this.blowT < B.hit) this.facing += THREE.MathUtils.clamp(wrap(want - this.facing), -9 * dt, 9 * dt);
+      const a = loco.act[B.clip];
+      if (a) a.time = Math.min(a.getClip().duration, this.blowT);
+      loco.applyWeights(dt); loco.mixer.update(0);
+      if (!this.blowLanded && this.blowT >= B.hit) { this.blowLanded = true; this.land(B); }
+      if (this.blowQueued && this.blowT >= B.chain) this.startBlow((this.blow + 1) % COMBO.length);
+      else if (this.blowT >= B.end) {
+        this.comboNext = (this.blow + 1) % COMBO.length; this.comboGrace = COMBO_GRACE; this.blow = -1;
+        loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.25);
       }
-      if (this.punchT <= 0 && loco) { loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.25); }
       move = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
     } else if (loco && this.aimingNow) {
       // Aiming: the body turns to the aim and walks (legs on the walk cycle), stepping wherever the keys say.
@@ -430,7 +472,7 @@ export class Player {
   }
   /** Fire: returns muzzle position and forward direction for the hit test. */
   shoot(): { from: THREE.Vector3; dir: THREE.Vector3 } | null {
-    if (!this.aimingNow || this.shootT > 0 || this.punchT > 0) return null;
+    if (!this.aimingNow || this.shootT > 0 || this.blow >= 0) return null;
     this.shootT = this.shootLen > 0 ? Math.min(this.shootLen, 0.45) : 0.25;
     const dir = new THREE.Vector3(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw));
     return { from: this.position().add(new THREE.Vector3(0, 1.45, 0)).addScaledVector(dir, 0.6), dir };
@@ -457,14 +499,33 @@ export class Player {
     }
   }
 
-  /** Throw a jab; returns the point in front of the fist for hit tests. */
-  punch(): THREE.Vector3 | null {
-    if (!this.active || this.punchT > 0 || !this.loco?.act.Punch) return null;
-    const a = this.loco.act.Punch;
+  /**
+   * Left click: throw the combo's next blow (jab, cross, hook, then the jab again). A click while a blow is still
+   * out is kept and thrown as soon as it can be, so clicking in rhythm strings the combo together.
+   */
+  punch(): boolean {
+    const loco = this.loco;
+    if (!this.active || !loco?.act.Punch || this.aimingNow) return false;
+    if (this.blow >= 0) { this.blowQueued = true; return true; }
+    if (!this.grounded || loco.state === 'air') return false;
+    this.startBlow(this.comboGrace > 0 ? this.comboNext : 0);
+    return true;
+  }
+  private startBlow(i: number) {
+    const loco = this.loco!;
+    if (!loco.act[COMBO[i].clip]) i = 0;   // the finisher's file didn't load: jab and cross only
+    const B = COMBO[i], a = loco.act[B.clip];
     a.time = 0; a.timeScale = 0;
-    this.loco.setTarget({ Punch: 1 }, 0.1);
-    this.punchT = 0.55;
-    return this.position().add(new THREE.Vector3(Math.sin(this.facing), 1.2, Math.cos(this.facing)).multiplyScalar(0.9));
+    loco.setTarget({ [B.clip]: 1 }, this.blow >= 0 ? 0.08 : 0.1);
+    this.blow = i; this.blowT = 0; this.blowQueued = false; this.blowLanded = false;
+    const t = this.meleeTarget?.(this.position(), this.facing);
+    this.blowYaw = t ? Math.atan2(t.x - this.mesh.position.x, t.z - this.mesh.position.z) : null;
+  }
+  /** The fist lands: tell the game where (in front of the chest), how hard, and whether it's the knockdown. */
+  private land(B: Blow) {
+    const f = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+    const at = this.position().addScaledVector(f, 0.9); at.y += 1.2;
+    this.onStrike?.(at, f.multiplyScalar(B.push).setY(B.knock ? 2.5 : 0.5), B.knock);
   }
 }
 

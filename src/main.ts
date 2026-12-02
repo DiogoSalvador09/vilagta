@@ -139,6 +139,14 @@ async function boot() {
   await tick();
   phys.addTerrain(terrain);
   phys.addStaticMesh(built.colliderVerts, built.colliderIdx);
+  // Feet stand on the roads and the Teófilo Braga paving as drawn (a few cm above the terrain), not sunk into them.
+  {
+    const t0 = performance.now();
+    phys.addSurfaceMesh(roads.geometry.getAttribute('position').array, roads.geometry.index?.array);
+    const pave = life.group.getObjectByName('teofilo-paving') as THREE.Mesh | undefined;
+    if (pave) phys.addSurfaceMesh(pave.geometry.getAttribute('position').array, pave.geometry.index?.array);
+    console.info(`[physics] walk surfaces: ${(roads.geometry.index?.count ?? 0) / 3} road tris${pave ? ' + paving' : ''}, ${(performance.now() - t0).toFixed(0)} ms`);
+  }
 
   setLoading(0.82, 'A ligar o motor');
   const loader = new GLTFLoader();
@@ -176,6 +184,9 @@ async function boot() {
   starsEl.style.cssText = 'position:fixed;right:34px;top:92px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
   document.body.appendChild(starsEl);
   peds.onHit = () => police.crime(1);
+  // Punch combo: the player says when and where each blow lands; the jab and cross rock people, the hook drops them.
+  player.onStrike = (at, push, knock) => { peds.strike(at, push, 1.5, knock); };
+  player.meleeTarget = (from, facing) => peds.target(from, facing);
   police.onBusted = () => { hud.say('Detido pela polícia'); car.teleport(spawn.pos, spawn.heading); player.seatIn(car.root); };
   // One wanted system: the mission loop's stars feed the physics police, and its own police are off.
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
@@ -382,11 +393,7 @@ async function boot() {
         police.crime(1);
       }
     } else if (player.active && input.mouseDown) {
-      const at = player.punch();
-      if (at) setTimeout(() => {
-        const dir = new THREE.Vector3(at.x - player.position().x, 0, at.z - player.position().z).normalize().multiplyScalar(5);
-        peds.strike(at, dir.setY(2));
-      }, 180);
+      player.punch();   // the hit itself comes back through player.onStrike when the fist lands
     }
     const walk = player.active && !hud.wheelOpen && !fly.on
       ? {
