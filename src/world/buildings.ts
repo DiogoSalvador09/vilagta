@@ -117,6 +117,22 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   }
 
   const meshes: THREE.Mesh[] = [];
+  if (balconies.length) {
+    // Stone slab + iron railing, instanced.
+    const slab = new THREE.BoxGeometry(1.9, 0.14, 0.42); slab.translate(0, 0.02, 0.21);
+    const sm = new THREE.InstancedMesh(slab, new THREE.MeshStandardMaterial({ color: '#cfc7b6', roughness: 0.85 }), balconies.length);
+    const railParts: THREE.BufferGeometry[] = [];
+    const bar = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); railParts.push(g); };
+    bar(1.86, 0.05, 0.05, 0, 1.05, 0.4); bar(1.86, 0.03, 0.03, 0, 0.3, 0.4);
+    bar(0.05, 0.05, 0.4, -0.92, 1.05, 0.2); bar(0.05, 0.05, 0.4, 0.92, 1.05, 0.2);
+    for (let x = -0.9; x <= 0.9; x += 0.12) bar(0.022, 0.95, 0.022, x, 0.58, 0.4);
+    for (const z of [0.12, 0.26]) for (const x of [-0.92, 0.92]) bar(0.022, 0.95, 0.022, x, 0.58, z);
+    const rail = mergeGeos(railParts);
+    const rm = new THREE.InstancedMesh(rail, new THREE.MeshStandardMaterial({ color: '#1b1d1f', roughness: 0.55, metalness: 0.4 }), balconies.length);
+    balconies.forEach((m, i) => { sm.setMatrixAt(i, m); rm.setMatrixAt(i, m); });
+    for (const m of [sm, rm]) { m.castShadow = true; m.receiveShadow = true; m.name = 'balconies'; meshes.push(m); }
+    balconies.length = 0;
+  }
   for (const acc of tiles.values()) {
     const m = new THREE.Mesh(acc.geometry(), material);
     m.castShadow = true; m.receiveShadow = true;
@@ -304,6 +320,10 @@ function isRectish(p: Float32Array): boolean {
   return true;
 }
 
+/** Real balcony geometry for Pombaline French windows (same layout maths as the facade shader). */
+const balconies: THREE.Matrix4[] = [];
+const fract = (x: number) => x - Math.floor(x);
+
 class Acc {
   pitch = PITCH;
   pos: number[] = []; nor: number[] = []; uv: number[] = []; colr: number[] = []; trim: number[] = []; fac: number[] = []; w2: number[] = []; idx: number[] = [];
@@ -328,6 +348,28 @@ class Acc {
 
   wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, ground: number, nx: number, nz: number, tx: number, tz: number,
     u0: number, runLen: number, height: number, seed: number, style: number, c: THREE.Color, t: THREE.Color, shop: boolean, eave: boolean, cv: number[], ci: number[]) {
+    if (style === S.Pombaline && runLen > 4) {
+      const sp = 3.15 + fract(seed * 13.7) * 0.35;
+      const count = Math.floor((runLen - 1.4) / sp);
+      const marg = (runLen - count * sp) * 0.5;
+      const len = Math.hypot(bx - ax, bz - az);
+      const tmp = new THREE.Object3D();
+      for (let k = 0; k < count; k++) {
+        const uc = marg + (k + 0.5) * sp; // bay centre along the run
+        if (uc < u0 || uc >= u0 + len) continue;
+        const t = (uc - u0) / len;
+        for (let fl = 1; fl < 7; fl++) {
+          const floorBase = 3.8 + (fl - 1) * 3.1;
+          if (floorBase + 3.1 > height - 0.45) break;
+          const french = fl < 2 || fract(seed * 7.1) > 0.6;
+          if (!french) continue;
+          tmp.position.set(ax + (bx - ax) * t + nx * 0.2, ground + floorBase, az + (bz - az) * t + nz * 0.2);
+          tmp.rotation.set(0, Math.atan2(nx, nz), 0);
+          tmp.updateMatrix();
+          balconies.push(tmp.matrix.clone());
+        }
+      }
+    }
     const len = Math.hypot(bx - ax, bz - az);
     const f = [runLen, height, seed, style];
     const w = [tx, tz, shop ? 1 : 0, eave ? 1 : 0];
@@ -470,6 +512,21 @@ class Acc {
     g.computeBoundingSphere();
     return g;
   }
+}
+
+function mergeGeos(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  for (const g of gs) {
+    const base = pos.length / 3;
+    pos.push(...(g.attributes.position.array as Float32Array));
+    nor.push(...(g.attributes.normal.array as Float32Array));
+    const ia = g.index!.array; for (let k = 0; k < ia.length; k++) idx.push(base + ia[k]);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setIndex(idx);
+  return out;
 }
 
 function loadTex(url: string, srgb: boolean): THREE.Texture {
