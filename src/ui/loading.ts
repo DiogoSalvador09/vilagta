@@ -32,6 +32,7 @@ const auto = navigator.webdriver;                 // headless tests: no gate, no
 
 let si = 0, ti = 0, last = performance.now(), shown = 0, target = 0, ready = false, done = false, started = false;
 let level = Math.min(1, Math.max(0, Number(localStorage.getItem('vila.loadVol') ?? 0.5))), muted = localStorage.getItem('vila.loadMute') === '1';
+let actx: AudioContext | null = null;
 let an: AnalyserNode | null = null, buf: Uint8Array<ArrayBuffer> | null = null, avg = 0, gain: GainNode | null = null;
 
 function show() {
@@ -47,7 +48,7 @@ function show() {
 
 function listen() {
   try {
-    const ctx = new AudioContext();
+    const ctx = (actx = new AudioContext());
     const src = ctx.createMediaElementSource(song);
     an = ctx.createAnalyser(); an.fftSize = 1024;
     gain = ctx.createGain(); gain.gain.value = out();
@@ -83,11 +84,20 @@ function applyVol() {
   vol.classList.toggle('low', level < 0.45);
   localStorage.setItem('vila.loadVol', String(level)); localStorage.setItem('vila.loadMute', muted ? '1' : '0');
 }
+// The song runs through an AudioContext (for the beat sync). A context made before any user gesture stays
+// SUSPENDED: the <audio> then "plays" into silence. So every attempt also resumes the context, and the music
+// only counts as started once the element is playing AND the context is running.
 function startMusic() {
   if (started || done) return;
   if (!an) listen();
-  song.play().then(() => { started = true; }).catch(() => {});   // blocked until a gesture: retried on one
+  void actx?.resume().catch(() => {});        // never settles before a gesture: don't wait on it
+  song.play().then(() => true, () => false).then((p) => setTimeout(() => {
+    started = p && (!actx || actx.state === 'running');
+    hint.classList.toggle('on', !started && !done);
+  }, 250));
 }
+const hint = document.createElement('span'); hint.id = 'ld-hint'; hint.textContent = 'Clica para ligar o som';
+vol.insertBefore(hint, vol.firstChild);
 ['pointerdown', 'keydown'].forEach((t) => addEventListener(t, startMusic, { capture: true }));
 
 // Intro card: the logo + ring for ~1.8 s and until the first artwork has loaded, then the slideshow.

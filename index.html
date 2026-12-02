@@ -59,6 +59,8 @@
     #ld-mute .spk { fill: #fff; } #ld-mute .x { display: none; }
     #ld-vol.muted .w1, #ld-vol.muted .w2 { display: none; } #ld-vol.muted .x { display: inline; }
     #ld-vol.low .w2 { display: none; }
+    #ld-hint { display: none; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #fff; padding-left: 8px; animation: ld-breathe 2.2s ease-in-out infinite; }
+    #ld-hint.on { display: inline; }
     #ld-volume { -webkit-appearance: none; appearance: none; width: 96px; height: 2px; background: linear-gradient(to right, #fff var(--v, 50%), rgba(255,255,255,.25) var(--v, 50%)); outline: none; cursor: pointer; }
     #ld-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,.25); }
     #ld-volume::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
