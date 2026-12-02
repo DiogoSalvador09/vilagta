@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadHumanAssets, makeHuman } from './human';
 
 export interface WalkInput {
   forward: number;
@@ -35,68 +35,13 @@ export class Player {
     );
     this.body.setEnabled(false);
 
-    // Realistic-proportion CC0 body (Quaternius Universal Base Characters) driven by the Universal
-    // Animation Library clips on the same rig; height normalised to 1.80 m.
-    const loader = new GLTFLoader();
-    Promise.all([loader.loadAsync('/assets/chars/hero/Superhero_Male_FullBody.gltf'), loader.loadAsync('/assets/chars/anims.glb')]).then(([g, a]) => {
-      const m = g.scene;
-      m.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.castShadow = true; mesh.frustumCulled = false;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat?.name?.includes('Superhero')) {
-          // The free base mesh is a bare body: dress it in the shader by rest-pose position
-          // (T-pose, y up, 1.81 m): trainers, jeans, white T-shirt, skin on head/forearms/hands.
-          mat.color.set('#ffffff');
-          mat.onBeforeCompile = (s) => {
-            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
-              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
-            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
-              .replace('#include <map_fragment>', `#include <map_fragment>
-{
-  float y = vRest.y, ax = abs(vRest.x);
-  vec3 skin = vec3(0.55, 0.36, 0.26);
-  vec3 tee = vec3(0.12, 0.13, 0.15);
-  vec3 jeans = vec3(0.16, 0.22, 0.34) * (0.85 + 0.15 * fract(sin(dot(floor(vRest.xy * 180.0), vec2(12.9, 78.2))) * 43758.5));
-  vec3 shoe = vec3(0.09, 0.09, 0.1);
-  vec3 c = skin;
-  if (y < 0.09) c = shoe;
-  else if (y < 1.0) c = jeans;
-  else if (y < 1.56 && ax < 0.47 && !(y > 1.5 && ax < 0.06)) c = tee;
-  diffuseColor.rgb = c * (0.75 + 0.25 * diffuseColor.r / max(0.05, max(diffuseColor.g, diffuseColor.b) + 0.001));
-}`);
-          };
-          mat.roughness = 0.8;
-        }
-      });
-      const box = new THREE.Box3().setFromObject(m);
-      m.scale.setScalar(1.8 / Math.max(0.1, box.max.y - box.min.y));
-      m.position.y = -box.min.y * m.scale.y;
-      this.mesh.add(m);
-      // Hair: a separate skinned mesh on the same 65-bone rig; rebind it to the body's bones by name.
-      loader.loadAsync('/assets/chars/hero/hair/Hair_SimpleParted.gltf').then((hg) => {
-        let body: THREE.SkinnedMesh | null = null;
-        m.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && !body) body = o as THREE.SkinnedMesh; });
-        const bodySk = (body as THREE.SkinnedMesh | null)?.skeleton;
-        if (!bodySk) return;
-        const byName = new Map(bodySk.bones.map((b) => [b.name, b]));
-        hg.scene.traverse((o) => {
-          const hm = o as THREE.SkinnedMesh;
-          if (!hm.isSkinnedMesh) return;
-          const bones = hm.skeleton.bones.map((b) => byName.get(b.name) ?? b);
-          hm.bind(new THREE.Skeleton(bones, hm.skeleton.boneInverses), hm.bindMatrix);
-          hm.castShadow = true; hm.frustumCulled = false;
-          (hm.material as THREE.MeshStandardMaterial).color.set('#3a2a1e');
-          body!.parent!.add(hm);
-        });
-      }).catch(() => {});
-      this.mixer = new THREE.AnimationMixer(m);
+    // Realistic CC0 human (shared with pedestrians): body + Blender-made clothes + hair, UAL animations.
+    loadHumanAssets().then((a) => {
+      const h = makeHuman(a, { skin: '#b98a6c', top: '#1d1f24', bottom: '#2a3a5c', shoes: '#e8e8e8', hair: '#2a1d14' }, 1.8);
+      this.mesh.add(h.object);
+      this.mixer = h.mixer;
       const map: Record<string, string> = { Idle: 'Idle_Loop', Walk: 'Walk_Loop', Run: 'Jog_Fwd_Loop', Sprint: 'Sprint_Loop', Punch: 'Punch_Jab', Drive: 'Driving_Loop' };
-      for (const [k, v] of Object.entries(map)) {
-        const clip = a.animations.find((c) => c.name === v);
-        if (clip) this.clips.set(k, this.mixer.clipAction(clip));
-      }
+      for (const [k, v] of Object.entries(map)) { const act = h.action(v); if (act) this.clips.set(k, act); }
       this.play('Idle');
     }).catch((e) => console.warn('player model failed', e));
     this.mesh.visible = false;
