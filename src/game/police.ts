@@ -23,6 +23,9 @@ export class Police {
     this.roads = world.roads.filter((r) => r.drivable && r.cls !== 'service' && r.cls !== 'track');
   }
 
+  /** Busted / reset: no stars; the cops leave on their own once far away. */
+  clear() { if (this.wanted) { this.wanted = 0; this.onChange?.(0); } }
+
   crime(stars: number) {
     const before = this.wanted;
     this.wanted = Math.min(5, Math.max(this.wanted, 0) + stars);
