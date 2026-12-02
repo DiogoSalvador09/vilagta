@@ -1,0 +1,438 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeSubtree, optimizerReady } from './optimize.js';
+
+// Ported from VRSA. Arcade motorbike: kinematic controller for collisions, custom dynamics for
+// speed / steering / lean / wheelie / stoppie / rear-brake slides.
+const WB = 1.42;          // wheelbase (model units)
+const SCALE = 0.95;       // superbike size: ~1.41 m wheelbase (Panigale V4: 1.469 m), ~0.9 m seat
+const R = 0.308;          // front wheel radius (model units)
+
+// GLB axes: front at -Z, Y up, ground y = -0.685, front axle (0,-0.34,-0.85), rear axle (0,-0.30,0.72) => wheelbase 1.57
+// Groups: Empty026_61 = steering assembly (forks, clamps, clip-ons, fender), Empty029_87 = front wheel, Empty028_96 = rear wheel
+let TEMPLATE = null;
+const GK = WB / 1.57;                                   // glb units -> bike-model units
+const G = (x, y, z) => new THREE.Vector3(-x * GK, (y + 0.685) * GK, (-z - 0.065) * GK);   // glb point -> model coords
+function buildReal(color) {
+  const g = new THREE.Group();
+  const inner = TEMPLATE.clone(true);
+  inner.rotation.y = Math.PI; inner.scale.setScalar(GK); inner.position.set(0, 0.685 * GK, -0.065 * GK);
+  g.add(inner);
+  // repaint: the red paint becomes this bike's colour (red stays factory red)
+  const paint = new Map();
+  inner.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    const m = o.material;
+    if (/red_paint/.test(m.name) && color !== 0x9b1b1b) {
+      if (!paint.has(m)) { const c = m.clone(); c.color.setHex(color); paint.set(m, c); }
+      o.userData.origMat = m; o.material = paint.get(m);
+    }
+  });
+  g.updateMatrixWorld(true);
+  // steering: tilted axis through the triple clamps (21 deg rake); bars = yaw about that axis
+  const top = G(0, 0.31, -0.57);
+  const tilt = new THREE.Group(); tilt.position.copy(top); tilt.rotation.x = -0.37; g.add(tilt);
+  const bars = new THREE.Group(); tilt.add(bars);
+  // front suspension slides along the steering axis; wheel spins inside it
+  const front = new THREE.Group(); bars.add(front);
+  const fSpin = new THREE.Group(); g.add(fSpin); fSpin.position.copy(G(0, -0.34, -0.85));
+  g.updateMatrixWorld(true); front.attach(fSpin); front.userData.spin = fSpin;
+  const rear = new THREE.Group(); g.add(rear);
+  const rSpin = new THREE.Group(); rear.add(rSpin); rSpin.position.copy(G(0, -0.30, 0.72));
+  g.updateMatrixWorld(true);
+  const steerParts = inner.getObjectByName('Empty026_61'), fw = inner.getObjectByName('Empty029_87'), rw = inner.getObjectByName('Empty028_96');
+  if (steerParts) front.attach(steerParts);             // forks + fender move with the fork travel, clamps/bars too (small)
+  if (fw) fSpin.attach(fw);
+  if (rw) { rSpin.attach(rw); rw.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(inner.getObjectByName('CAUCHO_DE_ATRAS_002_88') || rw).getCenter(new THREE.Vector3()); const lc = g.worldToLocal(c.clone()); rear.position.x -= lc.x; }
+  rear.userData.spin = rSpin;
+  // 107 meshes / 373k tris -> a few merged meshes per moving part, with a simplified far LOD (perf)
+  const remap = (m) => paint.get(m) || m;
+  for (const [o, k] of [[inner, 'bk_body'], [steerParts, 'bk_steer'], [fw, 'bk_fw'], [rw, 'bk_rw']]) if (o) mergeSubtree(o, k, { lodDist: 14, ratios: [0.12], remap });
+  g.userData.bars = bars; g.userData.real = true;
+  g.userData.grips = [G(-0.34, 0.29, -0.55), G(0.34, 0.29, -0.55)];   // model coords (L = +x after the flip)
+  g.userData.seat = G(0, 0.33 + 0.08, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
+  return { g, front, rear };
+}
+
+function buildModel(color = 0x9b1b1b) {
+  if (TEMPLATE) return buildReal(color);
+  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.95 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xdedede, metalness: 1, roughness: 0.18 });
+  const alu = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.9, roughness: 0.35 });
+  const lightM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d8, emissiveIntensity: 3 });
+  const tailM = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 2 });
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
+  const wheel = (z) => {
+    // outer group = steering (yaw), inner group = rolling (spin): separate axes so the wheel never wobbles
+    const steerG = new THREE.Group();
+    const w = new THREE.Group(); steerG.add(w); steerG.userData.spin = w;
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(R - 0.07, 0.075, 12, 32), rubber); tire.rotation.y = Math.PI / 2; tire.castShadow = true; w.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.1, R - 0.1, 0.05, 24, 1, true), alu); rim.rotation.z = Math.PI / 2; w.add(rim);
+    for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, (R - 0.1) * 2, 0.04), alu); s.rotation.x = (i / 5) * Math.PI; w.add(s); }
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.012, 24), chrome); disc.rotation.z = Math.PI / 2; disc.position.x = 0.06; w.add(disc);
+    steerG.position.set(0, R, z); g.add(steerG); return steerG;
+  };
+  const front = wheel(WB / 2), rear = wheel(-WB / 2);
+  // frame + swingarm
+  add(new THREE.BoxGeometry(0.12, 0.08, 0.75), alu, 0.1, R + 0.05, -WB / 2 + 0.38, 0.12);
+  add(new THREE.BoxGeometry(0.12, 0.08, 0.75), alu, -0.1, R + 0.05, -WB / 2 + 0.38, 0.12);
+  add(new THREE.BoxGeometry(0.1, 0.1, 0.95), alu, 0, 0.78, 0.15, -0.45);
+  // engine
+  add(new THREE.BoxGeometry(0.3, 0.3, 0.42), black, 0, 0.52, 0.0);
+  add(new THREE.CylinderGeometry(0.11, 0.11, 0.38, 20), alu, 0, 0.5, 0.05, 0, 0, Math.PI / 2);
+  // sport-bike bodywork: side silhouettes extruded with a big bevel (z forward, y up in the profile)
+  const prof = (pts, width, bevel, mat, x = 0) => {
+    const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]);
+    s.splineThru([...pts.slice(1), pts[0]].map((p) => new THREE.Vector2(p[0], p[1])));
+    const geo = new THREE.ExtrudeGeometry(s, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: 6, curveSegments: 48 });
+    geo.translate(0, 0, -(width - 2 * bevel) / 2); geo.rotateY(-Math.PI / 2); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); m.position.x = x; m.castShadow = true; g.add(m); return m;
+  };
+  // tank + tail (one piece)
+  prof([[0.42, 0.86], [0.3, 1.0], [0.05, 1.04], [-0.12, 0.93], [-0.42, 0.9], [-0.78, 1.02], [-0.84, 0.98], [-0.6, 0.8], [-0.1, 0.76], [0.38, 0.74]], 0.34, 0.07, paint);
+  // seat
+  prof([[-0.1, 0.93], [-0.44, 0.9], [-0.46, 0.94], [-0.12, 0.98]], 0.26, 0.04, black);
+  // front fairing with nose
+  prof([[0.8, 0.9], [0.62, 1.06], [0.46, 1.08], [0.38, 0.92], [0.42, 0.74], [0.62, 0.72]], 0.3, 0.06, paint);
+  // belly pan
+  prof([[0.3, 0.6], [-0.1, 0.36], [-0.3, 0.4], [-0.2, 0.6]], 0.3, 0.05, black);
+  add(new THREE.BoxGeometry(0.12, 0.04, 0.03), tailM, 0, 0.99, -0.84);
+  // headlights + screen
+  add(new THREE.SphereGeometry(0.055, 16, 10), lightM, 0.08, 0.92, 0.85);
+  add(new THREE.SphereGeometry(0.055, 16, 10), lightM, -0.08, 0.92, 0.85);
+  add(new THREE.BoxGeometry(0.3, 0.2, 0.015), new THREE.MeshPhysicalMaterial({ color: 0x1a2530, transparent: true, opacity: 0.55, roughness: 0.03, metalness: 0.2 }), 0, 1.2, 0.62, -1.0);
+  // forks + bars
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 10), chrome, 0.09, 0.66, WB / 2 - 0.12, -0.42);
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 10), chrome, -0.09, 0.66, WB / 2 - 0.12, -0.42);
+  // clip-on bars + grips, above the fairing so the hands visibly hold them
+  // steering head pivot: bars + grips turn with the front wheel
+  const bars = new THREE.Group(); bars.position.set(0, 1.13, 0.48); g.add(bars);
+  const addB = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; bars.add(m); return m; };
+  addB(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 8), alu, 0, 0, -0.06, 0, 0, Math.PI / 2);
+  addB(new THREE.CylinderGeometry(0.03, 0.03, 0.13, 10), black, 0.3, 0, -0.06, 0, 0, Math.PI / 2);
+  addB(new THREE.CylinderGeometry(0.03, 0.03, 0.13, 10), black, -0.3, 0, -0.06, 0, 0, Math.PI / 2);
+  addB(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 10), alu, 0, -0.07, -0.03, -0.3);
+  g.userData.bars = bars;
+  // exhaust
+  add(new THREE.CylinderGeometry(0.055, 0.045, 0.55, 14), chrome, 0.16, 0.55, -0.55, Math.PI / 2 + 0.25);
+  return { g, front, rear };
+}
+
+export class Bike {
+  static async preload() {
+    try { const [gl] = await Promise.all([new GLTFLoader().loadAsync('/assets/vehicles/bike/panigale.glb'), optimizerReady]); TEMPLATE = gl.scene; }
+    catch (e) { console.warn('bike model failed, using the built-in one', e); }
+  }
+  static GEARS = [2.65, 1.95, 1.58, 1.36, 1.21, 1.1];
+  constructor(game, pos, heading, color) {
+    this.game = game;
+    const { g, front, rear } = buildModel(color);
+    this.model = g; this.front = front; this.rear = rear;
+    front.userData.y0 = front.position.y; rear.userData.y0 = rear.position.y;
+    // hierarchy: root(pos,yaw) -> lean(roll) -> pivot(at rear axle, pitch) -> model
+    this.root = new THREE.Group(); this.lean = new THREE.Group(); this.pivot = new THREE.Group();
+    this.root.add(this.lean); this.lean.add(this.pivot); this.pivot.add(g); g.scale.setScalar(SCALE);
+    this.pivot.position.set(0, 0, -WB * SCALE / 2); g.position.set(0, 0, WB * SCALE / 2);
+    this.seat = new THREE.Object3D(); this.seat.position.set(0, 1.02, -0.26); g.add(this.seat);
+    this.bars = g.userData.bars;
+    this.gripL = new THREE.Object3D(); this.gripL.position.set(0.3, 0, -0.06); this.bars.add(this.gripL);
+    this.gripR = new THREE.Object3D(); this.gripR.position.set(-0.3, 0, -0.06); this.bars.add(this.gripR);
+    this.pegL = new THREE.Object3D(); this.pegL.position.set(0.2, 0.5, -0.2); g.add(this.pegL);
+    this.pegR = new THREE.Object3D(); this.pegR.position.set(-0.2, 0.5, -0.2); g.add(this.pegR);
+    if (g.userData.real) {
+      g.updateMatrixWorld(true);
+      const U = g.userData; this.seat.position.copy(U.seat);
+      for (const [o, p] of [[this.gripL, U.grips[0]], [this.gripR, U.grips[1]]]) { g.add(o); o.position.copy(p); o.updateMatrixWorld(true); this.bars.attach(o); }
+      this.pegL.position.copy(U.pegs[0]); this.pegR.position.copy(U.pegs[1]);
+    }
+    game.scene.add(this.root);
+    if (game.setup) g.traverse((m) => { if (m.isMesh && m.material) game.setup(m.material); });
+    // physics proxy
+    const W = game.phys;
+    // body origin = ground contact point. The wall-collision capsule floats ABOVE curb height
+    // (bottom at 0.5 m) so curbs/kerbs/slab edges never snag it; ground height comes from a downward ray.
+    this.body = W.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y, pos.z));
+    this.col = W.createCollider(RAPIER.ColliderDesc.capsule(0.3, 0.32).setTranslation(0, 1.12, 0).setCollisionGroups((0x0004 << 16) | 0xfffd), this.body);   // ragdolls (group 2) pass through
+    this.kcc = W.createCharacterController(0.03);
+    this.kcc.setSlideEnabled(true);
+    this.kcc.setApplyImpulsesToDynamicBodies(true);
+    this.groundFilter = (c) => { const p = c.parent(); return !p || p.isFixed(); };
+    this.h = heading; this.vel = new THREE.Vector2(0, 0); // world-space horizontal velocity (x,z)
+    this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.spin = 0;
+    this.sync();
+  }
+  get pos() { const t = this.body.translation(); return new THREE.Vector3(t.x, t.y, t.z); }
+  groundAt(x, y, z) {
+    const W = this.game.phys;
+    const hit = W.castRay(new RAPIER.Ray({ x, y: y + 1.4, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, this.col, undefined, this.groundFilter);
+    return hit ? y + 1.4 - hit.timeOfImpact : null;
+  }
+  speed() { const f = this.fwd(); return this.vel.x * f.x + this.vel.y * f.y; }
+  fwd() { return new THREE.Vector2(Math.sin(this.h), Math.cos(this.h)); }
+
+  update(dt, input) {
+    const t0 = this.nextPos || this.body.translation();
+    this.prevVis = { x: t0.x, y: this.visY ?? t0.y, z: t0.z, h: this.h };
+    const { thr = 0, brk = 0, st = 0, back = 0, frontLean = 0, hand = 0 } = input || {};
+    const f = this.fwd(), r = new THREE.Vector2(f.y, -f.x);
+    let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
+    let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
+    const crashed = this.crash > 0;
+    if (crashed) { this.crash -= dt; vF *= Math.exp(-2.5 * dt); vS *= Math.exp(-3 * dt); }
+    else vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean);
+    // steering input: quick in, quicker back to centre
+    const want = crashed ? 0 : st;
+    // PROGRESSIVE input: holding A/D builds lean gradually (tap = slight lean, hold ~1.3 s = full lean);
+    // releasing lets the bike stand back up smoothly
+    const pressing = want !== 0 && Math.sign(want) === Math.sign(this.steer || want);
+    const rate = pressing ? 5.5 : (want !== 0 ? 9 : 6);         // ~0.18 s to full input, quicker release / direction change
+    this.steer += THREE.MathUtils.clamp(want - this.steer, -rate * dt, rate * dt);
+    const av = Math.abs(vF);
+    const L = WB * SCALE, g = 9.81, LOCK = 0.70;                           // 40 deg bar lock
+    const muG = crashed ? 0.4 : 2.0 + 1.0 * THREE.MathUtils.smoothstep(av, 4, 24) + 0.6 * THREE.MathUtils.smoothstep(av, 24, 50);
+    const ayMax = Math.min(av * av * Math.tan(LOCK) / L, muG * g);          // steering lock limits slow, tyres limit fast
+    this.w = this.w || 0; this.vS = this.vS || 0; this.beta = this.beta || 0;
+    const dir = Math.sign(vF || 1);
+    const steerMul = this.pitch > 0.12 ? 0.35 : 1;
+    let wT = av > 0.05 ? (this.steer * steerMul * ayMax / Math.max(av, 0.5)) * dir : 0;
+    if (this.air) wT = 0;
+    if (hand && av > 5) wT *= 1 + 0.6 * Math.min(1, Math.abs(this.beta || 0) / 0.3);    // slide = tighter line
+    // HIGH SPEED (the arcade feel, unchanged): the turn comes straight from the input and the lean follows it.
+    // yaw follows the request with a short lag (the bike has to roll in first): ~0.25 s at speed
+    const tau = 0.05 + 0.09 * THREE.MathUtils.smoothstep(av, 3, 30);
+    const wA0 = this.wA ?? this.w;
+    this.wA = wA0 + (wT - wA0) * Math.min(1, dt / tau);                          // arcade yaw, its own state
+    if (this.air) this.wA *= Math.exp(-3 * dt);
+    const MAXB = (40 + 6 * (this.hangOff || 0)) / 57.3;
+    this.roll = this.roll || 0; this.rollV = this.rollV || 0;
+    const ayA = vF * this.wA;
+    const tgtHi = MAXB * Math.tanh(1.6 * Math.abs(ayA) / (Math.max(1.2, muG) * g)) * Math.sign(ayA) * THREE.MathUtils.smoothstep(av, 1.2, 5);
+    // LOW SPEED (real balance): the input asks for a lean and the lean decides the turn, a = g·tan(lean), never
+    // tighter than the bars allow (~34 deg lock). The lean builds like a falling pendulum (~0.3 s), so the bike
+    // rolls in before it turns and can't flick from side to side; at walking pace it steers off the bars (feet down).
+    const wLock = av * Math.tan(0.6) / L;                                        // tightest turn the bars allow
+    const tgtLo = this.steer * steerMul * Math.min(MAXB, Math.atan(av * wLock / g));   // the lean that turn needs
+    const sHi = THREE.MathUtils.smoothstep(av, 8, 28);                           // 29 -> 100 km/h: physics below, arcade above
+    if (crashed || this.air) { this.w = this.wA; this.rollV = 0; }               // lean holds, as before
+    else {
+      const tgt = THREE.MathUtils.lerp(tgtLo, tgtHi, sHi);
+      const om = 9;
+      const rv = THREE.MathUtils.clamp(this.rollV + (om * om * (tgt - this.roll) - 2 * om * this.rollV) * dt, -3.2, 3.2);
+      const rollLo = this.roll + rv * dt;
+      const kHi = Math.abs(tgt) > Math.abs(this.roll) ? 13 : 8;
+      const rollHi = this.roll + THREE.MathUtils.clamp((tgt - this.roll) * Math.min(1, dt * kHi), -4.5 * dt, 4.5 * dt);
+      const rollNew = THREE.MathUtils.lerp(rollLo, rollHi, sHi);
+      this.rollV = (rollNew - this.roll) / Math.max(dt, 1e-4);
+      this.roll = rollNew;
+      const wKin = this.steer * steerMul * wLock * dir;
+      const wBal = THREE.MathUtils.clamp(g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
+      let wLo = THREE.MathUtils.lerp(wKin, wBal, THREE.MathUtils.smoothstep(av, 1.5, 3.5));
+      if (hand && av > 5) wLo *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);
+      this.w = THREE.MathUtils.lerp(wLo, this.wA, sHi);
+    }
+    // rear-brake / handbrake slide (Space): the rear steps out, yaw is boosted, the bike carries a slip angle
+    let betaT = 0;
+    if (!crashed && av > 5 && !this.air) {
+      if (hand) betaT = -this.steer * 0.3 * dir;
+      else if (brk) betaT = -this.steer * 0.06;
+    }
+    this.beta += (betaT - this.beta) * Math.min(1, dt * (betaT ? 4 : 4.5));
+    this.vS = vF * Math.tan(this.beta);
+    vS = this.vS;
+    this.yawRate = this.w;
+    // visible bar angle = the geometry this turn needs (big when slow, almost nothing at speed)
+    this.delta = THREE.MathUtils.clamp(Math.atan(this.w * L / Math.max(av, 0.3)) * dir, -LOCK, LOCK);
+    this.slide = Math.abs(this.beta) > 0.12 && av > 5;
+    this.barAngle = this.delta;
+    this.h += this.w * dt;
+    this.targetLean = this.roll;
+    const f2 = this.fwd(), r2 = new THREE.Vector2(f2.y, -f2.x);
+    this.vel.set(f2.x * vF + r2.x * vS, f2.y * vF + r2.y * vS);
+    if (this.air && !crashed) {
+      this.airPitch = (this.airPitch || 0) + ((back ? 1 : 0) - (frontLean ? 1 : 0)) * 2.2 * dt;
+      if (!back && !frontLean) this.airPitch *= Math.exp(-1.6 * dt);
+      this.airT = (this.airT || 0) + dt;
+    } else if (this.airPitch) {
+      if (Math.abs(this.airPitch) > 0.75 && (this.airT || 0) > 0.3) this.fall();      // landed on the nose / tail
+      this.airPitch *= Math.exp(-12 * dt); if (Math.abs(this.airPitch) < 0.002) this.airPitch = 0; this.airT = 0;
+    }    // wheelie / stoppie pitch dynamics (pivot moves to the contact wheel)
+    if (!crashed) {
+      let drive = 0;
+      // power wheelies come easily in 1st/2nd, need a hard pull in 3rd, impossible above
+      if (back && thr && vF > 2) drive = [7.8, 7.3, 6.95, 6.7, 6.55, 6.45][(this.gear || 1) - 1] * (this.shiftT > 0 ? 0.95 : 1);
+      else if (back && vF > 2) drive = 2.0;
+      if (frontLean && brk && vF > 4) drive = -7.4;
+      const up = this.pitch > 0 || (this.pitch === 0 && drive > 0);
+      const acc = up ? drive - 6.0 * Math.cos(this.pitch) : drive + 6.0 * Math.cos(this.pitch);
+      if (this.pitch === 0 && Math.abs(drive) <= 6) this.pv = 0;
+      else {
+        this.pv += acc * dt; this.pv *= Math.exp(-1.8 * dt);
+        const np = this.pitch + this.pv * dt;
+        if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) { this.pitch = 0; this.pv = 0; } else this.pitch = np;
+      }
+      if (this.pitch > 1.25 || this.pitch < -0.95) this.fall();
+      // wheelie score
+      if (this.pitch > 0.12) this.wheelieT = (this.wheelieT || 0) + dt; else if (this.wheelieT > 1) { this.game.toast?.(`Wheelie ${this.wheelieT.toFixed(1)}s`); this.wheelieT = 0; } else this.wheelieT = 0;
+    } else { this.pitch *= Math.exp(-4 * dt); }
+    // horizontal move with wall collisions (capsule is above kerb height)
+    const desired = { x: this.vel.x * dt, y: 0, z: this.vel.y * dt };
+    this.kcc.computeColliderMovement(this.col, desired);
+    const mv = this.kcc.computedMovement(); mv.y = 0;
+    const dH = Math.hypot(desired.x, desired.z), mH = Math.hypot(mv.x, mv.z);
+    const ratio = dH > 1e-4 ? mH / dH : 1;
+    // only a real head-on wall hit at speed knocks you off (curbs and grazes don't)
+    if (ratio < 0.2 && Math.abs(vF) > 19 && !crashed) {
+      let headOn = false;
+      for (let i = 0; i < this.kcc.numComputedCollisions(); i++) { const c = this.kcc.computedCollision(i); if (c && Math.abs(c.normal1.y) < 0.3 && (Math.abs(c.normal1.x * f.x + c.normal1.z * f.y) > 0.8)) headOn = true; }
+      if (headOn) this.fall();
+    }
+    // slide along walls: remove only the velocity going INTO what we hit (curbs/steps are climbed by autostep)
+    if (ratio < 0.98 && dH > 0.005) {
+      for (let i = 0; i < this.kcc.numComputedCollisions(); i++) {
+        const c = this.kcc.computedCollision(i); if (!c) continue;
+        const n = c.normal1; if (Math.abs(n.y) > 0.6) continue;
+        const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl;
+        const into = this.vel.x * nx + this.vel.y * nz;
+        if (into < 0) { this.vel.x -= into * nx; this.vel.y -= into * nz; }
+      }
+    }
+    const t = this.body.translation();
+    const np = { x: t.x + mv.x, y: t.y, z: t.z + mv.z };
+    // ground follow: snap to the surface under the wheels; fall freely off ledges
+    const gy = this.groundAt(np.x, t.y, np.z);
+    if (gy !== null && gy > t.y - 0.25 - Math.max(0, -this.vy) * dt) { np.y = gy; this.vy = 0; this.air = false; }
+    else { this.vy -= 9.81 * dt; np.y = t.y + this.vy * dt; this.air = true; if (gy !== null && np.y < gy) { np.y = gy; this.vy = 0; } }
+    if (np.y < -5) np.y = 0.1;
+    this.body.setNextKinematicTranslation(np);
+    // visual lean
+    if (crashed) this.leanA += (1.35 - this.leanA) * Math.min(1, dt * 3);
+    else this.leanA = -this.roll;                     // visual lean IS the physical lean
+    // suspension: dive under braking, squat under power; gear-change jolt
+    this.shiftKick = (this.shiftKick || 0) * Math.exp(-9 * dt);
+    this.susp = (this.susp || 0) + ((-(this.accel || 0) * 0.0042) - (this.susp || 0)) * Math.min(1, dt * 7);
+    this.spin += vF / (R * SCALE) * dt;
+    this.suspension(dt, np, f);    this.nextPos = np;
+    this.sync();
+    return vF;
+  }
+  // ---- two-wheel suspension: each wheel finds its own ground, the chassis rides on springs ----
+  // Curb: front tyre climbs it -> fork compresses -> chassis pitches up and bounces -> rear follows.
+  // Brakes dive the fork, throttle squats the shock; landings compress and rebound.
+  suspension(dt, np, f) {
+    const L = WB * SCALE, half = L / 2;
+    const S = (this.S ||= { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 });
+    const wheel = (sx, sz, prevY) => {
+      let gy = this.groundAt(np.x + f.x * sx, np.y, np.z + f.y * sx);
+      if (gy === null || gy > np.y + 0.3) gy = np.y;                       // wall / unclimbable: ignore
+      return gy;
+    };
+    const gF = wheel(half, 0), gR = wheel(-half, 0);
+    const k = 360, c = 14;                                                 // spring rate / damping (slightly bouncy)
+    const load = THREE.MathUtils.clamp((this.accel || 0) * 0.003, -0.045, 0.025);   // + squat rear, - dive front
+    for (const [w, gy] of [['F', gF], ['R', gR]]) {
+      // tyre: snaps up onto a step quickly (rolls over the edge), drops with gravity when the ground falls away
+      const y = 'y' + w, h = 'h' + w, v = 'v' + w;
+      if (this.air) { S[y] = Math.min(S[h] - 0.05, Math.max(gy, S[y] - 9.81 * dt * dt * 40)); }
+      else if (gy > S[y]) S[y] += Math.min(gy - S[y], dt * 2.6);
+      else S[y] = Math.max(gy, S[y] - dt * 3.5);
+      // chassis corner on its spring
+      const rest = S[y] + (w === 'F' ? load : -load) * (w === 'F' ? 1 : 0.7);
+      if (this.air) { S[v] = this.vy; S[h] = np.y; }
+      else { S[v] += (k * (rest - S[h]) - c * S[v]) * dt; S[h] += S[v] * dt; }
+      // travel limits: bottom out (wheel can only push up 0.11) / top out (droops 0.06)
+      if (S[h] < S[y] - 0.14) { S[h] = S[y] - 0.14; if (S[v] < 0) S[v] *= -0.2; }
+      if (S[h] > S[y] + 0.08) { S[h] = S[y] + 0.08; if (S[v] > 0) S[v] = 0; }
+    }
+    this.compF = THREE.MathUtils.clamp(S.yF - S.hF, -0.08, 0.14);
+    this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -0.08, 0.14);
+    this.terrainPitch = Math.atan2(S.hF - S.hR, L);
+    this.visY = this.pitch < 0 ? S.hF : S.hR;
+    if (Math.abs(this.visY - np.y) > 1.2) { Object.assign(S, { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 }); this.visY = np.y; }
+  }
+  // Each gear is defined by its speed at the limiter; drive force scales with the gear (constant power feel).
+  static GEARV = [40.3, 48.6, 56.9, 65.3, 73.6, 83.0];      // m/s at the limiter: real Panigale V4 S gearing, 145 / 175 / 205 / 235 / 265 / 299 km/h
+  drivetrain(dt, vF, thr, brk, hand, frontLean) {
+    const GV = Bike.GEARV, NG = GV.length;
+    const IDLE = 1300, RED = 11500;
+    if (!this.gear) { this.gear = 1; this.rpm = IDLE; this.shiftT = 0; }
+    const av = Math.abs(vF);
+    const locked = av / GV[this.gear - 1] * RED;
+    // clutch slip off the line: revs flare to ~6-7k while the bike gets going
+    const slip = thr ? 5200 + 1800 * Math.min(1, av / 8) : IDLE;
+    const target = av < 8 && this.gear === 1 ? Math.max(locked, slip * (1 - Math.min(1, locked / slip)) + locked) : Math.max(IDLE, locked);
+    this.rpm += (Math.min(RED + 150, target) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 8 : 16));
+    if (this.shiftT <= 0) {
+      if (thr && locked > RED * 0.955 && this.gear < NG) this.shift(+1);
+      else if (this.gear > 1 && av / GV[this.gear - 2] * RED < RED * (thr ? 0.8 : 0.62)) this.shift(-1);
+    }
+    if (this.shiftT > 0) this.shiftT -= dt;
+    // torque shape: strong mid-range, tapering at the limiter (a 1000cc four)
+    const r = Math.min(1.02, this.rpm / RED);
+    const shape = 0.74 + 0.26 * Math.sin(Math.min(1, r * 1.15) * Math.PI * 0.85) - (this.rpm > RED ? 0.5 : 0);
+    const cut = this.shiftT > 0 ? 0.12 : 1;
+    // Panigale V4 S: 215 hp, 198 kg + rider ~283 kg -> ~480 W/kg at the wheel. Grip/wheelie-limited to ~0.98 g off the line,
+    // power-limited above ~50 m/s; drag balances power at 299 km/h. 0-100 ~2.8 s, 0-200 ~6.5 s.
+    const PM = 480, AG = 9.6;
+    let a = 0;
+    if (thr && vF >= -0.5) a += Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1);
+    if (brk) { if (vF > 0.5) a -= frontLean ? 15.5 : 13.5; else if (!thr) a -= 5; }
+    if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
+    if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
+    a -= Math.sign(vF) * (0.00078 * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
+    if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
+    if (brk && vF <= 0.5 && !thr) vF = Math.max(-1.2, vF - 2 * dt);           // ~4 km/h paddle reverse
+    vF += a * dt;
+    if (!thr && !brk && Math.abs(vF) < 0.35) vF = 0;
+    if (brk && vF > 0 && vF < 0.4 && !thr) vF = 0;
+    this.accel = a; this.thr = thr ? 1 : 0;
+    this.audio?.update(this.rpm, thr ? 1 : 0, this.gear, this.shiftT > 0);
+    return vF;
+  }  shift(d) {
+    this.gear += d; this.shiftT = d > 0 ? 0.2 : 0.14;
+    this.shiftKick = d > 0 ? 1 : -0.6;                    // jolt the chassis / camera
+    if (d < 0) this.rpm = Math.min(11400, this.rpm * Bike.GEARV[this.gear] / Bike.GEARV[this.gear - 1]);                          // auto-blip on downshift
+    this.audio?.shift(d);
+  }
+  fall() {
+    if (this.crash > 0) return;
+    this.crash = 2.0; this.pitch = 0; this.pv = 0;
+    this.game.onBikeCrash?.(this);
+    this.game.toast?.('Caíste!');
+  }
+  /** Blend the drawn pose between the last two physics steps (alpha 0..1). */
+  interp(alpha) {
+    const p = this.prevVis; if (!p) return;
+    const t = this.nextPos || this.body.translation(), y = this.visY ?? t.y;
+    this.root.position.set(p.x + (t.x - p.x) * alpha, p.y + (y - p.y) * alpha, p.z + (t.z - p.z) * alpha);
+    let d = this.h - p.h; d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.root.rotation.set(0, p.h + d * alpha, 0);
+  }
+  /** Put the bike somewhere (stopped, upright). */
+  place(pos, heading) {
+    this.body.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true); this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y, z: pos.z });
+    this.h = heading; this.vel.set(0, 0); this.vy = 0; this.crash = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rollV = 0; this.leanA = 0; this.beta = 0; this.w = 0; this.wA = 0;
+    this.nextPos = { x: pos.x, y: pos.y, z: pos.z }; this.S = null; this.visY = pos.y; this.prevVis = null; this.sync();
+  }
+  sync() {
+    const t = this.nextPos || this.body.translation();
+    this.root.position.set(t.x, this.visY ?? t.y, t.z);
+    this.root.rotation.set(0, this.h, 0);
+    this.lean.rotation.z = this.leanA + (this.standLean || 0);
+    // wheelie pivots on the rear axle, stoppie on the front axle
+    if (this.pitch >= 0) { this.pivot.position.set(0, 0, -WB * SCALE / 2); this.model.position.set(0, 0, WB * SCALE / 2); }
+    else { this.pivot.position.set(0, 0, WB * SCALE / 2); this.model.position.set(0, 0, -WB * SCALE / 2); }
+    this.pivot.rotation.x = -(this.pitch + (this.airPitch || 0) + (this.terrainPitch || 0) + (this.pitch === 0 ? (this.shiftKick || 0) * 0.012 : 0));
+    // wheels move in their travel (fork / shock compression)
+    this.front.position.y = this.front.userData.y0 + (this.compF || 0) / SCALE;
+    this.rear.position.y = this.rear.userData.y0 + (this.compR || 0) / SCALE;
+    this.front.userData.spin.rotation.x = this.spin; this.rear.userData.spin.rotation.x = this.spin;
+    // visible steering: big at walking pace, almost none at speed (bikes counter-steer by leaning)
+    if (!this.model.userData.real) this.front.rotation.y = this.barAngle || 0;
+    if (this.bars) this.bars.rotation.y = this.barAngle || 0;
+  }
+}

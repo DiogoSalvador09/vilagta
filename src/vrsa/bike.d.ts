@@ -1,0 +1,45 @@
+// Types for bike.js (ported from VRSA as plain JS): arcade superbike with a kinematic controller, its own
+// tyre/lean/wheelie/stoppie dynamics, two-wheel suspension and an automatic 6-speed box.
+import type * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+
+export interface BikeGame {
+  phys: RAPIER.World;
+  scene: THREE.Scene;
+  setup?: (m: THREE.Material) => void;
+  toast?: (msg: string) => void;
+  onBikeCrash?: (b: Bike) => void;
+}
+
+export interface BikeInput {
+  thr?: boolean | number;
+  brk?: boolean | number;
+  st?: number;        // +1 left, -1 right
+  back?: boolean;     // lean back (wheelie)
+  frontLean?: boolean; // lean forward (stoppie with the brake)
+  hand?: boolean;     // rear brake slide
+}
+
+export class Bike {
+  static preload(): Promise<void>;
+  constructor(game: BikeGame, pos: THREE.Vector3, heading: number, color?: number);
+  root: THREE.Group;
+  model: THREE.Group;
+  seat: THREE.Object3D;
+  body: RAPIER.RigidBody;
+  col: RAPIER.Collider;
+  vel: THREE.Vector2;
+  h: number;
+  gear?: number;
+  rpm?: number;
+  pitch: number;
+  roll?: number;
+  crash: number;
+  readonly pos: THREE.Vector3;
+  speed(): number;
+  update(dt: number, input: BikeInput | null): number;
+  interp(alpha: number): void;
+  place(pos: THREE.Vector3, heading: number): void;
+  fall(): void;
+  sync(): void;
+}

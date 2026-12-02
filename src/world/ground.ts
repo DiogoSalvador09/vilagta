@@ -51,6 +51,18 @@ export function groundMasks(world: World, box: Box, anisotropy: number): GroundM
   return buildMasks(world, box, COLOUR_STYLE, anisotropy);
 }
 
+/** VRSA calçada stones (Poly Haven, CC0): colour + OpenGL normal, tiling. */
+const CALC_TEX = (() => {
+  const load = (f: string, srgb: boolean) => {
+    const t = new THREE.TextureLoader().load(f);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: load('/assets/tex/vrsa/calcada_diff.jpg', true), normal: load('/assets/tex/vrsa/calcada_nor.jpg', false) };
+})();
+
 /** Material for the near ground (or, with `slab`, the raised sidewalks) from already-built masks. */
 export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, slab: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
@@ -62,6 +74,8 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
     s.uniforms.tOrtho = { value: ortho };
     s.uniforms.uGBox = { value: new THREE.Vector4(b.minx, b.minz, b.maxx - b.minx, b.maxz - b.minz) };
     s.uniforms.uSlab = { value: slab ? 1 : 0 };
+    s.uniforms.tCalc = { value: CALC_TEX.map };
+    s.uniforms.tCalcN = { value: CALC_TEX.normal };
     patchStandard(s, CALCADA + GROUND_SURFACE);
     if (!slab) {
       // Sink the terrain a little under the asphalt so 2 m terrain facets never poke through a ribbon.

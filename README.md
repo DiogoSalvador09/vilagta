@@ -122,8 +122,16 @@ Known issues / next:
 ## Credits / licences
 
 - Map data © OpenStreetMap contributors (ODbL)
+- Buildings OpenStreetMap doesn't have yet (`public/world/extra-buildings.json`): Microsoft Global ML Building
+  Footprints (ODbL), roofs read from the DGT 2023 orthophoto
 - Ortofotos 2023 and LiDAR 2024 © Direção-Geral do Território (CC BY 4.0)
 - Street-level imagery: Mapillary contributors (CC BY-SA 4.0)
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
+- From the VRSA project (merged in, see MERGE_NOTES.md):
+  - HDRI skies, lime plaster, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
+  - Player character and its mocap clips: Microsoft Rocketbox avatars and animations (MIT); jumps, jab and
+    pistol clips from the Quaternius Universal Animation Library (CC0)
+  - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
+  - Water normal map: three.js examples (MIT)
 - Radio: live public streams of each station (no audio stored here)

@@ -93,6 +93,19 @@ export function makeHuman(a: { body: GLTF; anims: GLTF; hair: GLTF | null; tee?:
       (body as THREE.SkinnedMesh).parent!.add(hm);
     });
   }
+  // Frustum culling for every skinned part: a fixed sphere around the rest pose (T-pose: arms out, so it
+  // also covers walking, running and lying down), a little enlarged. Off-screen people then cost nothing
+  // (no draw, no skinning). The sphere is computed once from the geometry, so it never depends on bone
+  // matrices that haven't been updated yet.
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isMesh) return;
+    m.geometry.computeBoundingSphere();
+    const s = m.geometry.boundingSphere!.clone();
+    s.radius *= 1.35;
+    m.boundingSphere = s;
+    m.frustumCulled = true;
+  });
   const box = new THREE.Box3().setFromObject(root);
   root.scale.setScalar(height / Math.max(0.1, box.max.y - box.min.y));
   root.position.y = -box.min.y * root.scale.y;

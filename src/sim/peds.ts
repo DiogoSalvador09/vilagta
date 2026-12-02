@@ -16,10 +16,14 @@ interface Ped {
   /** > 0 while knocked down: seconds left before the ped is recycled. */
   down: number;
   vel: THREE.Vector3;
-  shadow?: boolean;
   road: Road; seg: number; dir: 1 | -1; side: 1 | -1; t: number; speed: number;
   pos: THREE.Vector3; heading: number;
+  /** Level of detail: the meshes (shadow on/off), and animation time saved up between sparse updates. */
+  parts: THREE.Mesh[]; shadow: boolean; animAcc: number; animK: number;
 }
+
+/** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
+const DRAW_DIST = 140, SHADOW_DIST = 45;
 
 const RADIUS = 170;
 
@@ -40,6 +44,7 @@ export class Peds {
         mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false, death: null, down: 0, vel: new THREE.Vector3(),
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0,
+        parts: [], shadow: true, animAcc: 0, animK: i % 4,
       };
       this.list.push(ped);
     }
@@ -47,6 +52,7 @@ export class Peds {
       this.list.forEach((p, i) => {
         const h = makeHuman(a, randomOutfit(i + 1), 1.62 + ((i * 37) % 23) / 100);
         p.mesh = h.object;
+        h.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) p.parts.push(o as THREE.Mesh); });
         p.mixer = h.mixer;
         p.walk = h.action('Walk_Loop'); p.walk?.play(); if (p.walk) p.walk.time = (i * 0.37) % 1;
         p.run = h.action('Jog_Fwd_Loop'); p.run?.play(); p.run?.setEffectiveWeight(0);
@@ -174,12 +180,18 @@ export class Peds {
       if (p.t > 1) { if (p.seg < segCount - 1) { p.seg++; p.t -= 1; } else { p.dir = -1; p.t = 1; } }
       else if (p.t < 0) { if (p.seg > 0) { p.seg--; p.t += 1; } else { p.dir = 1; p.t = 0; } }
       this.place(p);
-      // Cost control: animate near people every frame, mid-range every 3rd frame, none far away;
-      // only the closest cast shadows; far ones hidden.
-      const near = dist < 45;
-      if (p.mixer && (near || (dist < 110 && (this.frame + p.seg) % 3 === 0))) p.mixer.update(dt * (near ? 1 : 3) * (flee ? 1 : p.speed / 1.3));
-      p.mesh.visible = dist < 140;
-      if (near !== p.shadow) { p.shadow = near; p.mesh.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = near; }); }
+      // Cost control: nobody drawn far away, only the closest cast shadows, and sparser animation with distance.
+      const vis = dist < DRAW_DIST;
+      if (p.mesh.visible !== vis) p.mesh.visible = vis;
+      const sh = dist < SHADOW_DIST;
+      if (p.shadow !== sh) { p.shadow = sh; for (const m of p.parts) m.castShadow = sh; }
+      if (p.mixer && vis) {
+        // Animation LOD: every frame up close, every 2nd / 4th frame further out; the time is saved up,
+        // so the gait keeps its pace and stays in step with the walking speed.
+        const every = dist < 30 ? 1 : dist < 70 ? 2 : 4;
+        p.animAcc += dt;
+        if (++p.animK >= every) { p.animK = 0; p.mixer.update(p.animAcc * (flee ? 1 : p.speed / 1.3)); p.animAcc = 0; }
+      }
     }
   }
 }

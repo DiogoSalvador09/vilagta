@@ -1,0 +1,34 @@
+// Types for locomotion.js (ported from VRSA as plain JS): GTA-style on-foot animation controller for the
+// Rocketbox (Bip01) character: phase-locked gait blend space + root-motion start/stop/turn clips + jumps.
+import type * as THREE from 'three';
+
+export interface ClipMeta { kind: string; dur: number; speed?: number; mixamo?: boolean; [k: string]: unknown }
+
+export function prepareClips(
+  model: THREE.Object3D,
+  raw: Record<string, THREE.AnimationClip>,
+  kinds: Record<string, string>,
+): { clips: Record<string, THREE.AnimationClip>; meta: Record<string, ClipMeta> };
+
+export interface LocoInput {
+  dir: THREE.Vector3 | null;
+  gait: 'walk' | 'jog' | 'sprint';
+  facing: number;
+  speed: number;
+  grounded: boolean;
+  air: number;
+  jumpNow: boolean;
+}
+
+export class Locomotion {
+  constructor(model: THREE.Object3D, clips: Record<string, THREE.AnimationClip>, meta: Record<string, ClipMeta>);
+  mixer: THREE.AnimationMixer;
+  act: Record<string, THREE.AnimationAction>;
+  state: string;
+  t: number;
+  reset(): void;
+  setTarget(weights: Record<string, number>, fade?: number): void;
+  applyWeights(dt: number): void;
+  update(dt: number, I: LocoInput): { facing: number; speed: number; rm: THREE.Vector3 | null };
+  getUp(pose: THREE.AnimationAction): void;
+}

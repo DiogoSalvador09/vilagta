@@ -103,8 +103,30 @@ float calcPattern(vec2 p, float decor, float ped) {
   return s;
 }
 
-// Returns albedo, world normal offset (xz), roughness. fp = pixel footprint (m).
+// VRSA calçada (ported): photographed stones (CC0 PBR set, 1.6 m per repeat) recoloured into white limestone and
+// black basalt by the town's real patterns above. Returns albedo, world normal offset (xz), roughness.
+uniform sampler2D tCalc; uniform sampler2D tCalcN;
 void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nrm, out float rough) {
+  vec2 uv = toGrid(p) / 1.6;
+  float l = dot(texture2D(tCalc, uv).rgb, vec3(0.333));
+  float lm = dot(textureLod(tCalc, vec2(0.5), 12.0).rgb, vec3(0.333));   // texture mean (smallest mip)
+  float k = clamp(l / max(lm, 1e-3), 0.0, 1.6);                            // 1 = average stone, ~0.3 = joint
+  float black = smoothstep(-fp, fp, calcPattern(p, decor, ped));
+  float grime = fbm3(p * 0.35);
+  float stain = smoothstep(0.55, 0.85, fbm3(p * 0.09 + 11.0));
+  vec3 white = vec3(0.60, 0.585, 0.545) * (0.42 + 0.58 * k);
+  vec3 basalt = vec3(0.060, 0.058, 0.060) * (0.55 + 0.6 * k);
+  alb = mix(white, basalt, black) * (0.9 + 0.18 * grime) * (1.0 - 0.15 * stain);
+  vec3 tn = texture2D(tCalcN, uv).xyz * 2.0 - 1.0;
+  vec2 nGrid = tn.xy / max(tn.z, 0.35) * 0.9;
+  float cs = cos(GA), sn = sin(GA);
+  nrm = vec2(cs * nGrid.x - sn * nGrid.y, sn * nGrid.x + cs * nGrid.y);
+  // Worn limestone: satin, not glossy (a lower value turned the whole square into glare looking into the sun).
+  rough = mix(0.95, 0.72 - 0.08 * black, smoothstep(0.5, 1.0, k));
+}
+
+// Original procedural VILA stones (kept for reference / fallback).
+void calcadaProcedural(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nrm, out float rough) {
   float far = smoothstep(0.32, 0.85, fp / CS);
   // Average look for when stones are sub-pixel: pattern AA'd by the footprint.
   float black = smoothstep(-fp, fp, calcPattern(p, decor, ped));

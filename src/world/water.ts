@@ -1,11 +1,15 @@
-// The Guadiana, the marina and the salt pans: one flat surface at water level with animated ripples.
+// The Guadiana, the marina and the salt pans: VILA's real water polygons, drawn with the VRSA water (ported):
+// three's planar-reflection Water with scrolling normal maps and sun glints, lit by the current sun.
+// The reflection is a second render of the scene, so it only draws the big silhouettes (buildings, landmarks
+// and boats, the sky) and refreshes every other frame.
 import * as THREE from 'three';
+import { Water } from 'three/addons/objects/Water.js';
 import type { World } from './data';
 import { WATER_LEVEL } from './ground';
 
 export const waterUniforms = { uTime: { value: 0 } };
 
-export function buildWater(world: World): THREE.Mesh {
+export function buildWater(world: World): Water {
   const shapes: THREE.Shape[] = [];
   for (const a of world.areas) {
     if (a.kind !== 'water') continue;
@@ -15,42 +19,50 @@ export function buildWater(world: World): THREE.Mesh {
     for (const h of a.holes) { const hp = new THREE.Path(); ring(hp, h); s.holes.push(hp); }
     shapes.push(s);
   }
-  // Shapes are built in x/-z so ShapeGeometry's +z normal becomes +y after rotating -90° about x.
+  // Shapes are in x/-z; the mesh is turned -90° about x so they lie flat (the mirror normal is the mesh's +z).
   const geo = new THREE.ShapeGeometry(shapes, 1);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, WATER_LEVEL, 0);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1d3a40, roughness: 0.1, metalness: 0.05 });
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.uTime = waterUniforms.uTime;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWwp;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWwp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-uniform float uTime; varying vec3 vWwp;
-float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(wh(i), wh(i+vec2(1,0)), f.x), mix(wh(i+vec2(0,1)), wh(i+vec2(1,1)), f.x), f.y); }
-float waves(vec2 p){
-  return wn(p * 0.35 + vec2(uTime * 0.12, uTime * 0.05)) * 0.5
-       + wn(p * 0.9 - vec2(uTime * 0.2, -uTime * 0.13)) * 0.3
-       + wn(p * 2.3 + vec2(-uTime * 0.31, uTime * 0.27)) * 0.2;
-}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
-  vec2 p = vWwp.xz;
-  float e = 0.15;
-  float h0 = waves(p), hx = waves(p + vec2(e, 0.0)), hz = waves(p + vec2(0.0, e));
-  float fade = 1.0 - smoothstep(40.0, 320.0, length(vViewPosition));
-  float k = 0.32 * fade + 0.03;
-  vec3 wn3 = normalize(vec3(-(hx - h0) / e * k, 1.0, -(hz - h0) / e * k));
-  normal = normalize((viewMatrix * vec4(wn3, 0.0)).xyz);
-}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-diffuseColor.rgb *= 0.85 + 0.3 * wn(vWwp.xz * 0.02);`);
+  const waterNormals = new THREE.TextureLoader().load('/assets/tex/vrsa/waternormals.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+  waterNormals.wrapS = waterNormals.wrapT = THREE.RepeatWrapping;
+  const water = new Water(geo, {
+    textureWidth: 512, textureHeight: 512, waterNormals,
+    sunDirection: new THREE.Vector3(0.3, 0.8, 0.5).normalize(), sunColor: 0xffffff,
+    waterColor: 0x0b3a3c, distortionScale: 2.2, fog: true, alpha: 1.0,
+  });
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = WATER_LEVEL;
+  water.material.uniforms.size.value = 2.5;
+  water.material.uniforms.time = waterUniforms.uTime;
+  // HDR sky and sun glints in the mirror: keep the sample finite and bounded so it can't blow out the bloom.
+  water.material.fragmentShader = water.material.fragmentShader.replace(
+    'vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );',
+    'vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) ); if (reflectionSample != reflectionSample) reflectionSample = vec3(0.0); reflectionSample = clamp(reflectionSample, 0.0, 24.0);');
+  water.receiveShadow = false;
+  water.name = 'water';
+  return water;
+}
+
+/** Keep the reflection cheap: hide these while it renders, and refresh it only every other frame.
+ *  Only the real colour pass may refresh it: the AO pass draws the scene again with a normals override
+ *  material, and a mirror captured then shows purple/green normal colours instead of the scene. */
+export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Object3D[]) {
+  const render = water.onBeforeRender;
+  let frames = 0, lastT = -1;
+  water.onBeforeRender = function (...a: Parameters<THREE.Object3D['onBeforeRender']>) {
+    const sc = a[1] as THREE.Scene;
+    if (sc.overrideMaterial) return;
+    const t = waterUniforms.uTime.value;
+    if (t === lastT) return;          // already refreshed (or skipped) this frame
+    lastT = t;
+    if ((frames++ & 1) === 1) return;
+    const hidden: THREE.Object3D[] = [];
+    for (const o of hide) if (o.visible && o.parent === scene) { o.visible = false; hidden.push(o); }
+    render.apply(this, a);
+    for (const o of hidden) o.visible = true;
   };
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.name = 'water';
-  return mesh;
+}
+/** Sun glints follow the day: direction and colour from the sky's directional light. */
+export function updateWaterSun(water: Water, sun: THREE.DirectionalLight) {
+  const u = water.material.uniforms;
+  (u.sunDirection.value as THREE.Vector3).copy(sun.position).sub(sun.target.position).normalize();
+  (u.sunColor.value as THREE.Color).copy(sun.color).multiplyScalar(Math.min(1.2, sun.intensity / 3.5));
 }

@@ -12,7 +12,7 @@ export class Input {
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow') || e.code.startsWith('Alt')) e.preventDefault();
       if (!this.down.has(e.code)) this.hits.add(e.code);
       this.down.add(e.code);
     });

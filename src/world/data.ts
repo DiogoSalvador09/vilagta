@@ -25,6 +25,9 @@ export interface Building {
   roofColour: string | null;
   name: string | null;
   pts: Float32Array; // outer ring, counter-clockwise in x/z (positive shoelace), not closed
+  /** Buildings OSM doesn't have (extra-buildings.json): roof from the aerial photo, [wall, ridge] heights. */
+  roof?: { c: string; k: 'tile' | 'flat' | 'metal'; t: number; u: number };
+  heights?: [number, number];
 }
 
 export interface Area {
@@ -79,6 +82,18 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
   onProgress?.(0.5);
   const r: RawWorld = await res.json();
   const name = (i: number) => (i >= 0 ? r.names[i] : null);
+  // Buildings OpenStreetMap doesn't have yet (tools/bake-extra-buildings.mjs). Optional.
+  let extra: Building[] = [];
+  try {
+    const e = await fetch('/world/extra-buildings.json');
+    if (e.ok) {
+      const x = (await e.json()) as { buildings: { id: number; t: string; h: number; rr: number; r: Building['roof'] | null; p: number[] }[] };
+      extra = x.buildings.map((b) => ({
+        id: b.id, type: b.t, levels: Math.max(1, Math.round(b.h / 3)), height: b.h, minHeight: 0, roofShape: null,
+        colour: null, roofColour: null, name: null, pts: dm(b.p), roof: b.r ?? undefined, heights: [b.h, b.h + b.rr] as [number, number],
+      }));
+    }
+  } catch { /* optional */ }
   return {
     origin: r.origin,
     attribution: r.attribution,
@@ -88,10 +103,10 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       name: name(x.n), cls: x.c, width: x.w, lanes: x.l, oneway: x.o, drivable: x.d === 1,
       roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
     })),
-    buildings: r.buildings.map((b) => ({
+    buildings: r.buildings.map((b): Building => ({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
-    })),
+    })).concat(extra),
     areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm) })),
     pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),
     shops: r.shops.map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),

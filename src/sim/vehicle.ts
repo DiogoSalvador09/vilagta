@@ -9,15 +9,32 @@ export interface DriveInput { throttle: number; brake: number; steer: number; ha
 
 export interface CarSpec {
   mass: number;
-  power: number; // watts
-  maxForce: number; // N at the wheels, low speed
+  torque: number; // engine torque multiplier on the hot-hatch curve below (1 = 290 N·m peak)
   drag: number;
-  grip: number;
+  grip: number; // front tyre friction
+  rearGrip: number;
   wheelbase: number; // half, metres (front/back wheel z)
   track: number; // half, metres (left/right wheel x)
+  brake: number; // brake impulse per wheel per 60 Hz physics step
+  handbrake: number; // extra rear brake impulse while the handbrake is pulled
+  handbrakeGrip: number; // rear tyre friction while the handbrake is pulled
 }
 
-export const DEFAULT_SPEC: CarSpec = { mass: 1250, power: 72000, maxForce: 6200, drag: 0.42, grip: 2.4, wheelbase: 1.3, track: 0.8 };
+export const DEFAULT_SPEC: CarSpec = { mass: 1250, torque: 1, drag: 0.42, grip: 1.7, rearGrip: 1.9, wheelbase: 1.3, track: 0.8, brake: 70, handbrake: 20, handbrakeGrip: 0.8 };
+
+// Driving model ported from VRSA: front-wheel drive, a torque curve through a 6-speed gearbox,
+// speed-sensitive Ackermann steering and a rear handbrake that lets the tail slide.
+const TORQUE: [number, number][] = [[800, 140], [2000, 230], [3000, 290], [4200, 290], [5500, 250], [7000, 170]];
+const RATIOS = [3.4, 2.1, 1.45, 1.1, 0.88, 0.72];
+const FINAL = 3.9, IDLE_RPM = 850, SHIFT_UP = 6300, SHIFT_DOWN = 3800;
+function torqueAt(rpm: number): number {
+  if (rpm <= TORQUE[0][0]) return TORQUE[0][1];
+  for (let i = 1; i < TORQUE.length; i++) {
+    const [a, ta] = TORQUE[i - 1], [b, tb] = TORQUE[i];
+    if (rpm <= b) return ta + (tb - ta) * (rpm - a) / (b - a);
+  }
+  return 150;
+}
 
 const BODY_SCALE = new THREE.Vector3(1.3, 1.35, 1.65);
 const WHEEL_RADIUS = 0.34;
@@ -45,6 +62,8 @@ export class Car {
   private curPos = new THREE.Vector3();
   private curRot = new THREE.Quaternion();
   speed = 0; // m/s, signed along the car
+  rpm = IDLE_RPM;
+  gear = 1;
   brakeLights = 0;
   readonly lights: { tail: THREE.MeshStandardMaterial[]; head: THREE.MeshStandardMaterial[] } = { tail: [], head: [] };
 
@@ -61,7 +80,7 @@ export class Car {
     );
     const col = R.ColliderDesc.cuboid(0.92, 0.42, 2.05)
       .setTranslation(0, 0.95, 0)
-      .setMassProperties(spec.mass, { x: 0, y: 0.45, z: 0.05 }, { x: 1800, y: 2050, z: 480 }, { x: 0, y: 0, z: 0, w: 1 })
+      .setMassProperties(spec.mass, { x: 0, y: 0.25, z: 0.05 }, { x: 1800, y: 2050, z: 480 }, { x: 0, y: 0, z: 0, w: 1 })
       .setFriction(0.3)
       .setRestitution(0.1);
     phys.world.createCollider(col, this.body);
@@ -78,7 +97,7 @@ export class Car {
       this.ctrl.setWheelSuspensionRelaxation(i, 3.2);
       this.ctrl.setWheelMaxSuspensionTravel(i, 0.3);
       this.ctrl.setWheelMaxSuspensionForce(i, 1e5);
-      this.ctrl.setWheelFrictionSlip(i, spec.grip);
+      this.ctrl.setWheelFrictionSlip(i, i < 2 ? spec.grip : spec.rearGrip);
       this.ctrl.setWheelSideFrictionStiffness(i, 1.0);
     });
 
@@ -143,32 +162,41 @@ export class Car {
     this.prevPos.copy(this.curPos); this.prevRot.copy(this.curRot);
     this.speed = this.ctrl.currentVehicleSpeed();
     const v = Math.abs(this.speed);
-    // Speed-sensitive steering, eased.
-    const maxSteer = THREE.MathUtils.lerp(0.62, 0.17, Math.min(1, v / 32));
-    const target = inp.steer * maxSteer;
-    this.steer += (target - this.steer) * Math.min(1, dt * (inp.steer === 0 ? 7 : 4.5));
-    this.ctrl.setWheelSteering(0, this.steer);
-    this.ctrl.setWheelSteering(1, this.steer);
+    // Steering: lock shrinks with speed, eased in quickly; the inner wheel turns more (Ackermann).
+    // steer > 0 turns left (A), so the left wheel (index 0, +x) is the inner one.
+    const maxSteer = (34.5 * Math.PI / 180) / (1 + v * 0.045);
+    this.steer += (inp.steer * maxSteer - this.steer) * Math.min(1, dt * 6);
+    const inner = this.steer * 1.08, outer = this.steer * 0.92;
+    this.ctrl.setWheelSteering(0, this.steer > 0 ? inner : outer);
+    this.ctrl.setWheelSteering(1, this.steer > 0 ? outer : inner);
 
-    let engine = 0, brake = 0;
-    const forward = this.speed > 0.6, backward = this.speed < -0.6;
-    const push = Math.min(s.maxForce, s.power / Math.max(v, 1));
-    if (inp.throttle > 0) {
-      if (backward) brake = 70; else engine = push * inp.throttle;
-    }
-    if (inp.brake > 0) {
-      if (forward) brake = 70 * inp.brake;
-      else engine = -Math.min(s.maxForce * 0.5, 3000) * inp.brake; // reverse
-    }
+    // Pedals: W drives (or brakes while rolling backwards); S brakes, then reverses once stopped.
+    let throttle = 0, brake = 0;
+    if (inp.throttle > 0) { if (this.speed < -0.5) brake = inp.throttle; else throttle = inp.throttle; }
+    if (inp.brake > 0) { if (this.speed > 0.5) brake = Math.max(brake, inp.brake); else throttle = -0.6 * inp.brake; }
+
+    // Gearbox + torque curve -> force at the front wheels.
+    const wheelRpm = v / (2 * Math.PI * WHEEL_RADIUS) * 60;
+    let g = this.gear;
+    if (throttle < 0) g = 1;
+    else if (g < RATIOS.length && wheelRpm * RATIOS[g - 1] * FINAL > SHIFT_UP) g++;
+    else if (g > 1 && wheelRpm * RATIOS[g - 2] * FINAL < SHIFT_DOWN) g--;
+    this.gear = g;
+    const rpmTarget = Math.max(IDLE_RPM, wheelRpm * RATIOS[g - 1] * FINAL) + Math.abs(throttle) * 600;
+    this.rpm += (rpmTarget - this.rpm) * Math.min(1, dt * 8);
+    const force = throttle * torqueAt(this.rpm) * s.torque * RATIOS[g - 1] * FINAL / WHEEL_RADIUS;
+    this.ctrl.setWheelEngineForce(0, force / 2);
+    this.ctrl.setWheelEngineForce(1, force / 2);
+    this.ctrl.setWheelEngineForce(2, 0);
+    this.ctrl.setWheelEngineForce(3, 0);
+
+    // Brakes biased to the front; the handbrake locks the rear and lets it slide.
+    const hb = inp.handbrake ? 1 : 0;
+    const coast = throttle === 0 && brake === 0 && !hb ? 3 : 0; // engine braking
+    for (let i = 0; i < 4; i++) this.ctrl.setWheelBrake(i, i < 2 ? brake * s.brake + coast : brake * s.brake * 0.45 + hb * s.handbrake);
+    this.ctrl.setWheelFrictionSlip(2, hb ? s.handbrakeGrip : s.rearGrip);
+    this.ctrl.setWheelFrictionSlip(3, hb ? s.handbrakeGrip : s.rearGrip);
     this.brakeLights = brake > 0 ? 1 : 0;
-    // Engine on the rear wheels (classic RWD feel), split per wheel.
-    for (let i = 0; i < 4; i++) this.ctrl.setWheelEngineForce(i, i >= 2 ? engine / 2 : 0);
-    for (let i = 0; i < 4; i++) this.ctrl.setWheelBrake(i, brake);
-    const hb = inp.handbrake;
-    this.ctrl.setWheelFrictionSlip(2, hb ? s.grip * 0.32 : s.grip);
-    this.ctrl.setWheelFrictionSlip(3, hb ? s.grip * 0.32 : s.grip);
-    if (hb) { this.ctrl.setWheelBrake(2, 18); this.ctrl.setWheelBrake(3, 18); }
-    if (inp.throttle === 0 && inp.brake === 0 && !hb) for (let i = 0; i < 4; i++) this.ctrl.setWheelBrake(i, 4); // engine braking
 
     // Aero drag + a touch of downforce for stability.
     const lv = this.body.linvel();

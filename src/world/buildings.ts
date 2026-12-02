@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
+import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
 
 export const facadeUniforms = { uNight: nightUniforms.uNight };
 
@@ -25,7 +26,7 @@ const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6
 
 export interface RoofInfo { c: string; k: 'tile' | 'flat' | 'metal'; t: number; u: number }
 
-interface Built { meshes: THREE.Mesh[]; colliderVerts: Float32Array; colliderIdx: Uint32Array; material: THREE.MeshStandardMaterial }
+interface Built { meshes: THREE.Mesh[]; colliderVerts: Float32Array; colliderIdx: Uint32Array; material: THREE.MeshStandardMaterial; relief: FacadeRelief }
 
 async function json<T>(url: string): Promise<T | null> {
   try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : null; } catch { return null; }
@@ -41,6 +42,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   const shopBuildings = assignShops(world);
   const index = new FootprintIndex(world.buildings);
   const material = facadeMaterial();
+  const relief = new ReliefBuilder();
   const TILE = 400;
   const tiles = new Map<string, Acc>();
   const colV: number[] = [];
@@ -71,7 +73,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     }
 
     // Roof: from the aerial photo when we have it.
-    const r = roofs?.[b.id];
+    const r = roofs?.[b.id] ?? b.roof;
     let roofKind: RoofInfo['k'] = r ? r.k : style === S.House && seed < 0.6 ? 'tile' : 'flat';
     if (style === S.Industrial && roofKind === 'tile' && (r?.t ?? 0) < 0.6) roofKind = 'metal';
     if (r) setRoofColour(roofCol, r.c, roofKind);
@@ -82,7 +84,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     for (let i = 0; i < n; i++) ground = Math.min(ground, terrain.heightAt(b.pts[i * 2], b.pts[i * 2 + 1]));
     if (ground < -0.5) ground = Math.max(ground, -0.5);
     // LiDAR (eaves / terrace height and ridge) when measured; OSM floor counts otherwise.
-    const lidar = heights?.[b.id];
+    const lidar = heights?.[b.id] ?? b.heights;
     const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
     const ridgeRise = lidar ? lidar[1] - lidar[0] : NaN;
     const y0 = ground - 0.4 + b.minHeight;
@@ -95,6 +97,15 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     const sgn = a2 > 0 ? 1 : -1;
     const runs = computeRuns(b.pts);
 
+    const party: boolean[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      party.push(len >= 0.05 && style !== S.Canopy && index.isParty(b.id, ax, az, bx, bz, (bz - az) / len * sgn, -(bx - ax) / len * sgn));
+    }
+    // Real relief (surrounds, sills, cornices, plinths) on the street walls of the playable town.
+    const relieved = cx > world.play.minx && cx < world.play.maxx && cz > world.play.minz && cz < world.play.maxz && b.minHeight < 0.5;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
@@ -102,13 +113,29 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       if (len < 0.05) continue;
       const tx = (bx - ax) / len, tz = (bz - az) / len;
       const nx = tz * sgn, nz = -tx * sgn;
-      const party = style !== S.Canopy && index.isParty(b.id, ax, az, bx, bz, nx, nz);
-      const st = style === S.Canopy ? S.Canopy : party ? S.Party : style;
+      const st = style === S.Canopy ? S.Canopy : party[i] ? S.Party : style;
       const ya = style === S.Canopy ? roofY - 0.6 : y0;
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI);
+      if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j]);
     }
 
-    if (style === S.Canopy) acc.flatRoof(b.pts, roofY, S.RoofFlat, seed, roofCol, uneven, colV, colI, roofY - 0.6);
+    if (style === S.Canopy) {
+      acc.flatRoof(b.pts, roofY, S.RoofFlat, seed, roofCol, uneven, colV, colI, roofY - 0.6);
+      // A canopy stands on posts: one inside each corner, then every ~5 m along the edges.
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 0.5) continue;
+        const tx = (bx - ax) / len, tz = (bz - az) / len, ix = -tz * sgn, iz = tx * sgn; // inward
+        const k = Math.max(1, Math.round(len / 5));
+        for (let s = 0; s < k; s++) {
+          const u = Math.min(len - 0.3, Math.max(0.3, (s / k) * len));
+          const px = ax + tx * u + ix * 0.3, pz = az + tz * u + iz * 0.3;
+          acc.post(px, pz, terrain.heightAt(px, pz) - 0.2, roofY - 0.6, 0.07, ground, POST, colV, colI);
+        }
+      }
+    }
     else if (tile) acc.tileRoof(b.pts, sgn, roofY, seed, roofCol, uneven, col, colV, colI, ridgeRise);
     else {
       acc.flatRoof(b.pts, roofY + 0.02, roofKind === 'metal' ? S.RoofMetal : S.RoofFlat, seed, roofCol, uneven, colV, colI, null);
@@ -139,12 +166,15 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     m.name = 'buildings';
     meshes.push(m);
   }
-  return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material };
+  const rel = relief.finish();
+  console.info('facade relief', rel.counts);
+  return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material, relief: rel };
 }
 
 function styleOf(b: Building, cx: number, cz: number): number {
   const t = b.type;
   if (t === 'roof' || t === 'carport') return S.Canopy;
+  if (t === 'tomb' || t === 'storage_tank' || t === 'wall') return S.Party; // plain walls: no windows, doors or shopfronts
   if (['industrial', 'warehouse', 'hangar', 'service', 'garage', 'garages', 'shed', 'hut', 'stadium', 'sports_hall', 'grandstand', 'transportation'].includes(t)) return S.Industrial;
   // The Pombaline grid (1774): the planned town around the praça.
   if (Math.hypot(cx * 0.9, cz) < 470 && b.levels >= 1 && t !== 'detached') return S.Pombaline;
@@ -320,6 +350,8 @@ function isRectish(p: Float32Array): boolean {
   return true;
 }
 
+const POST = new THREE.Color('#8e9294');
+
 /** Real balcony geometry for Pombaline French windows (same layout maths as the facade shader). */
 const balconies: THREE.Matrix4[] = [];
 const fract = (x: number) => x - Math.floor(x);
@@ -381,6 +413,20 @@ class Acc {
     const e = this.v(ax, y1, az, n, u0, v1, c, t, f, w);
     // (a,b,d) faces (-tz, 0, tx); flip if that points inward.
     if (-tz * nx + tx * nz >= 0) this.quad([a, b, d, e], cv, ci); else this.quad([a, e, d, b], cv, ci);
+  }
+
+  /** A square post (canopies), plain painted metal. */
+  post(x: number, z: number, y0: number, y1: number, r: number, ground: number, c: THREE.Color, cv: number[], ci: number[]) {
+    const f = [2 * r, y1 - ground, 0.5, S.Party], t = [c.r, c.g, c.b];
+    const k4 = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+    for (let k = 0; k < 4; k++) {
+      const [ax, az] = k4[k], [bx, bz] = k4[(k + 1) % 4];
+      const tx = Math.sign(bx - ax), tz = Math.sign(bz - az), n = { x: tz, y: 0, z: -tx };
+      const w = [tx, tz, 0, 0];
+      const a = this.v(ax, y0, az, n, 0, y0 - ground, c, t, f, w), b = this.v(bx, y0, bz, n, 2 * r, y0 - ground, c, t, f, w);
+      const d = this.v(bx, y1, bz, n, 2 * r, y1 - ground, c, t, f, w), e = this.v(ax, y1, az, n, 0, y1 - ground, c, t, f, w);
+      if (-tz * n.x + tx * n.z >= 0) this.quad([a, b, d, e], cv, ci); else this.quad([a, e, d, b], cv, ci);
+    }
   }
 
   flatRoof(p: Float32Array, y: number, style: number, seed: number, c: THREE.Color, uneven: number, cv: number[], ci: number[], underside: number | null) {
@@ -539,12 +585,20 @@ function loadTex(url: string, srgb: boolean): THREE.Texture {
 
 function facadeMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-  const tPlaster = loadTex('/assets/tex/plaster/color.jpg', true);
-  const tPlasterN = loadTex('/assets/tex/plaster/normal.jpg', false);
+  // VRSA lime plaster (Poly Haven, CC0, 2048^2): colour detail, normal relief and ARM (micro-AO, roughness).
+  const tPlaster = loadTex('/assets/tex/vrsa/plaster_diff.jpg', true);
+  const tPlasterN = loadTex('/assets/tex/vrsa/plaster_nor.jpg', false);
+  const tPlasterA = loadTex('/assets/tex/vrsa/plaster_arm.jpg', false);
+  // VRSA clay roof tiles (Poly Haven, CC0), tinted per building by the aerial-photo colour (roofs.json).
+  const tRoof = loadTex('/assets/tex/vrsa/roof_diff.jpg', true);
+  const tRoofN = loadTex('/assets/tex/vrsa/roof_nor.jpg', false);
   m.onBeforeCompile = (s) => {
     bindNight(s);
     s.uniforms.tPlaster = { value: tPlaster };
     s.uniforms.tPlasterN = { value: tPlasterN };
+    s.uniforms.tPlasterA = { value: tPlasterA };
+    s.uniforms.tRoof = { value: tRoof };
+    s.uniforms.tRoofN = { value: tRoofN };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec3 trim; attribute vec4 fac; attribute vec4 wall2;
@@ -554,13 +608,27 @@ varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varyin
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 ${LAMP_GLSL}
-uniform sampler2D tPlaster; uniform sampler2D tPlasterN;
+uniform sampler2D tPlaster; uniform sampler2D tPlasterN; uniform sampler2D tPlasterA; uniform sampler2D tRoof; uniform sampler2D tRoofN;
 varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2;
+float gRoofN = 0.0; vec2 gRoofUv = vec2(0.0);
+// Wall plaster relief: uv (metres / tile), strength (0 on glass), roughness from the ARM map.
+float gWallN = 0.0; vec2 gWallUv = vec2(0.0); float gWallNs = 1.0; float gWallR = -1.0;
+// Tangent frame from screen-space derivatives (no tangent attribute needed).
+mat3 roofTBN(vec3 N, vec3 p, vec2 uv) {
+  vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 du1 = dFdx(uv), du2 = dFdy(uv);
+  vec3 dp2p = cross(dp2, N), dp1p = cross(N, dp1);
+  vec3 T = dp2p * du1.x + dp1p * du2.x, B = dp2p * du1.y + dp1p * du2.y;
+  float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+  return mat3(T * im, B * im, N);
+}
 float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(bh(i), bh(i+vec2(1,0)), f.x), mix(bh(i+vec2(0,1)), bh(i+vec2(1,1)), f.x), f.y); }
 float aab(vec2 p, vec2 lo, vec2 hi, vec2 w){ vec2 a = smoothstep(lo - w, lo + w, p) * (1.0 - smoothstep(hi - w, hi + w, p)); return a.x * a.y; }
 float gGlass = 0.0; vec3 gEmit = vec3(0.0); float gHeight = 0.0; float gBump = 0.0; float gRough = -1.0;
+// Recessed openings: coverage, sun visibility through the opening, ambient occlusion, face hit (0 back,
+// 1 jamb, 2 head/sill) and its world normal.
+float gRecess = 0.0, gRecessVis = 1.0, gRecessAO = 1.0, gRecessFace = 0.0; vec3 gRecessN = vec3(0.0, 1.0, 0.0);
 // A room seen through a window (interior mapping). q: metres from the window's centre line / above the room
 // floor, on the glass plane; d: view direction in wall space (x along the wall, y up, z into the room).
 vec3 room(vec2 q, vec3 d, float hw, float rs) {
@@ -602,12 +670,25 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     bool shop = vW2.z > 0.5;
     bool eave = vW2.w > 0.5;
     vec3 wall = diffuseColor.rgb;
-    float pl = dot(texture2D(tPlaster, vec2(u, v) / 3.2 + seed * 7.0).rgb, vec3(0.333));
-    wall *= mix(1.0, pl / 0.8, 0.5);
-    wall *= 0.78 + 0.22 * smoothstep(0.0, 1.8, v);                         // ground grime
+    // Lime plaster: the photographed texture's light/shade around its mean (keeps each building's own
+    // colour), its micro-occlusion, and its relief (normal map, below). 2.4 m per tile, offset per building.
+    vec2 wuv = vec2(u, v) / 2.4 + vec2(seed * 7.31, seed * 3.7);
+    float pl = dot(texture2D(tPlaster, wuv).rgb, vec3(0.333));
+    float plM = dot(textureLod(tPlaster, vec2(0.5), 12.0).rgb, vec3(0.333));
+    vec3 parm = texture2D(tPlasterA, wuv).rgb;
+    wall *= mix(1.0, clamp(pl / max(plM, 1e-3), 0.4, 1.6), 0.55) * mix(1.0, parm.r, 0.6);
+    gWallN = 1.0; gWallUv = wuv; gWallR = mix(0.78, 1.0, parm.g);
+    // Weathering. Patches: repainted, sun-bleached or yellowed whitewash (two scales, per building).
+    float mac = bn(vBwp.xz * 0.045 + v * 0.06 + seed * 13.0) * 0.6 + bn(vec2(u, v) * 0.32 + seed * 5.0) * 0.4;
+    wall *= 0.9 + 0.17 * mac;
+    wall *= mix(vec3(1.0), vec3(1.0, 0.965, 0.88), smoothstep(0.55, 0.85, mac) * 0.6);
+    // Rising damp: a darker, slightly green-brown band at the foot of the wall with a ragged top edge.
+    float dampTop = 0.45 + 0.6 * bn(vec2(u * 1.3 + seed * 40.0, 1.0)) + 0.2 * bn(vec2(u * 7.0, seed * 9.0));
+    float damp = 1.0 - smoothstep(dampTop - 0.3, dampTop + 0.04, v);
+    wall *= mix(vec3(1.0), vec3(0.72, 0.71, 0.64), damp * 0.7);
+    wall *= 0.86 + 0.14 * smoothstep(0.0, 1.2, v);                         // splash grime right at the pavement
     float streak = bn(vec2(u * 2.3 + seed * 31.0, 0.5)) * smoothstep(height - 4.0, height - 0.5, v);
-    wall *= 1.0 - 0.12 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
-    wall *= 0.94 + 0.06 * bn(vBwp.xz * 0.07 + v * 0.11);
+    wall *= 1.0 - 0.14 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
     vec3 col = wall;
     vec3 stone = vec3(0.79, 0.76, 0.69) * (0.9 + 0.1 * bn(vec2(u, v) * 4.0));
     float frameMask = 0.0;
@@ -649,72 +730,64 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       float fv = v - floorBase;
       bool below = floorBase + (fl < 0.5 ? gH : storey) <= height - (fl < 0.5 ? 0.15 : (pomb ? 0.45 : 0.15));
       float cxw = sp * 0.5;
-      float win = 0.0, frame = 0.0, door = 0.0, blind = 0.0, rail = 0.0, sign = 0.0;
+      float frame = 0.0, rail = 0.0, sign = 0.0, slab = 0.0;
       float hw = 0.55, sill = 1.0, wtop = 2.35;
+      // The opening this fragment can look into: rect (u0, v0, u1, v1) in bay coordinates, recess depth and
+      // kind (1 window, 2 door, 3 shop window). A shop's door is a deeper recess inside its shopfront.
+      vec4 opR = vec4(0.0); float opD = 0.0, opK = 0.0; vec4 drR = vec4(0.0); bool french = false;
       if (inRange && below) {
         if (industrial) {
-          win = (v > height - 1.6 && v < height - 0.5) ? aab(vec2(fu, v), vec2(cxw - 2.0, height - 1.5), vec2(cxw + 2.0, height - 0.6), dF) : 0.0;
           hw = 2.0; sill = height - 1.5 - floorBase; wtop = sill + 0.9;
+          opR = vec4(cxw - 2.0, sill, cxw + 2.0, wtop); opD = 0.12; opK = 1.0;
         } else if (fl < 0.5) {
           float isDoor = step(fract(seed * 91.3 + colI * 0.37), shop ? 0.4 : pomb ? 0.3 : 0.22);
           if (shop) {
-            hw = cxw - 0.3; sill = 0.05; wtop = 2.75;
-            win = aab(vec2(fu, fv), vec2(0.3, 0.45), vec2(sp - 0.3, 2.75), dF);
-            frame = aab(vec2(fu, fv), vec2(0.18, 0.0), vec2(sp - 0.18, 2.88), dF) - win;
-            door = isDoor * aab(vec2(fu, fv), vec2(cxw - 0.55, 0.0), vec2(cxw + 0.55, 2.55), dF);
-            win *= 1.0 - door;
+            hw = cxw - 0.3; sill = 0.45; wtop = 2.75;
+            opR = vec4(0.3, 0.45, sp - 0.3, 2.75); opD = 0.2; opK = 3.0;
+            if (isDoor > 0.5) drR = vec4(cxw - 0.55, 0.0, cxw + 0.55, 2.55);
+            frame = aab(vec2(fu, fv), vec2(0.18, 0.0), vec2(sp - 0.18, 2.88), dF);
             sign = aab(vec2(fu, fv), vec2(0.18, 2.95), vec2(sp - 0.18, 3.5), dF);
           } else if (isDoor > 0.5) {
-            door = aab(vec2(fu, fv), vec2(cxw - 0.55, 0.0), vec2(cxw + 0.55, 2.5), dF);
-            frame = aab(vec2(fu, fv), vec2(cxw - 0.72, 0.0), vec2(cxw + 0.72, 2.68), dF) - door;
+            opR = vec4(cxw - 0.55, 0.0, cxw + 0.55, 2.5); opD = pomb ? 0.32 : 0.24; opK = 2.0;
+            frame = aab(vec2(fu, fv), vec2(cxw - 0.72, 0.0), vec2(cxw + 0.72, 2.68), dF);
           } else {
             hw = pomb ? 0.6 : 0.55; sill = pomb ? 1.05 : 1.0; wtop = 2.45;
-            win = aab(vec2(fu, fv), vec2(cxw - hw, sill), vec2(cxw + hw, wtop), dF);
-            frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.15, sill - 0.12), vec2(cxw + hw + 0.15, wtop + 0.15), dF) - win;
+            opR = vec4(cxw - hw, sill, cxw + hw, wtop); opD = pomb ? 0.24 : 0.16; opK = 1.0;
+            frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.15, sill - 0.12), vec2(cxw + hw + 0.15, wtop + 0.15), dF);
           }
         } else {
-          bool french = pomb ? (fl < 1.5 || fract(seed * 7.1) > 0.6) : (style > 0.5 && fract(seed * 7.1) > 0.55);
+          french = pomb ? (fl < 1.5 || fract(seed * 7.1) > 0.6) : (style > 0.5 && fract(seed * 7.1) > 0.55);
           hw = pomb ? 0.6 : 0.55; sill = french ? 0.12 : 0.95; wtop = pomb ? 2.55 : 2.4;
-          win = aab(vec2(fu, fv), vec2(cxw - hw, sill), vec2(cxw + hw, wtop), dF);
+          opR = vec4(cxw - hw, sill, cxw + hw, wtop); opD = pomb ? 0.24 : 0.16; opK = 1.0;
           float fw = pomb ? 0.17 : 0.12;
-          frame = aab(vec2(fu, fv), vec2(cxw - hw - fw, sill - fw), vec2(cxw + hw + fw, wtop + fw), dF) - win;
-          if (pomb) {
-            // "orelhas": the surround's ears at the top corners, and a projecting cap
-            frame = max(frame, aab(vec2(fu, fv), vec2(cxw - hw - fw - 0.1, wtop - 0.05), vec2(cxw + hw + fw + 0.1, wtop + fw + 0.08), dF));
-          }
+          frame = aab(vec2(fu, fv), vec2(cxw - hw - fw, sill - fw), vec2(cxw + hw + fw, wtop + fw), dF);
+          // "orelhas": the Pombaline surround's ears at the top corners, and a projecting cap
+          if (pomb) frame = max(frame, aab(vec2(fu, fv), vec2(cxw - hw - fw - 0.1, wtop - 0.05), vec2(cxw + hw + fw + 0.1, wtop + fw + 0.08), dF));
           if (french) {
-            float y0 = 0.0, y1 = 1.05;
-            float slab = aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.05), vec2(cxw + hw + 0.35, 0.12), dF);
+            float y1 = 1.05;
+            slab = aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.05), vec2(cxw + hw + 0.35, 0.12), dF);
             float bars = (1.0 - smoothstep(0.08, 0.14, abs(fract(fu * 8.0) - 0.5) * 2.0)) * aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.12), vec2(cxw + hw + 0.3, y1), dF);
             float rails = aab(vec2(fu, fv), vec2(cxw - hw - 0.3, y1 - 0.06), vec2(cxw + hw + 0.3, y1), dF) + aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.3), vec2(cxw + hw + 0.3, 0.34), dF);
             rail = clamp(bars + rails, 0.0, 1.0);
-            col = mix(col, stone * 0.85, slab);
-            col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.45), vec2(cxw + hw + 0.35, -0.05), dF); // slab shadow
-            y0 = y0;
           }
         }
-        // roller blinds ("persianas"), not on Pombaline sashes or shops
-        if (!pomb && !(shop && fl < 0.5)) {
-          float drop = fract(sin(colI * 12.9898 + fl * 78.233 + seed * 437.0) * 43758.5);
-          float blindTo = wtop - drop * drop * (wtop - sill);
-          blind = win * step(blindTo, fv) * step(0.35, fract(seed * 3.3 + 0.2));
-          win -= blind;
-        }
       }
-      frameMask = clamp(frame, 0.0, 1.0);
+      float opM = opK > 0.5 ? aab(vec2(fu, fv), opR.xy, opR.zw, dF) : 0.0;
+      if (drR.z > drR.x) opM = max(opM, aab(vec2(fu, fv), drR.xy, drR.zw, dF));
+      frameMask = clamp(frame - opM, 0.0, 1.0);
       vec3 frameCol = pomb ? stone : industrial ? vec3(0.5) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
       col = mix(col, frameCol, frameMask);
-      // reveal: a little shade inside the opening's top and sides
-      // Recess: thick walls put the opening's top and one side in shadow (blinds included).
-      float opening = clamp(win + blind, 0.0, 1.0);
-      float topSh = 1.0 - smoothstep(0.0, 0.32, wtop - fv);
-      float sideSh = 1.0 - smoothstep(0.0, 0.16, fu - (cxw - hw));
-      float reveal = opening * max(topSh * 0.6, sideSh * 0.45);
-      vec3 blindCol = mix(vec3(0.8, 0.76, 0.68), vec3(0.56, 0.46, 0.36), step(0.6, fract(seed * 5.7)));
-      col = mix(col, blindCol * (0.86 + 0.14 * step(0.5, fract(fv * 22.0))), clamp(blind, 0.0, 1.0));
-      vec3 doorCol = mix(vec3(0.3, 0.2, 0.13), mix(vec3(0.16, 0.27, 0.4), vec3(0.2, 0.32, 0.22), step(0.5, fract(seed * 23.0))), step(0.55, fract(seed * 17.3)));
-      col = mix(col, doorCol * (0.82 + 0.18 * step(0.5, fract(fu * 3.0))), clamp(door, 0.0, 1.0));
+      gWallNs = 1.0 - 0.5 * frameMask;                                         // dressed surrounds are smoother
+      // Dirt washed down from the sills: streaks under upper-floor windows.
+      if (inRange && below && !industrial && fl > 0.5) {
+        float under = (1.0 - smoothstep(hw + 0.02, hw + 0.24, abs(fu - cxw))) * step(fv, sill - 0.1) * (1.0 - smoothstep(0.0, 1.7, sill - 0.1 - fv));
+        float st = smoothstep(0.35, 0.85, bn(vec2(fu * 11.0 + colI * 3.1 + seed * 17.0, fv * 0.15)));
+        col *= 1.0 - 0.22 * under * st * (1.0 - frameMask);
+      }
+      col = mix(col, stone * 0.85, slab);
+      if (french) col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.45), vec2(cxw + hw + 0.35, -0.05), dF); // slab shadow
       col = mix(col, vec3(0.12, 0.13, 0.14), clamp(sign, 0.0, 1.0) * 0.9);
+      gWallNs *= 1.0 - 0.75 * clamp(sign, 0.0, 1.0);
       // Shop signs light up after dark: lettering-like bands in one of a few sign colours.
       if (sign > 0.01) {
         float hue = fract(seed * 7.31 + colI * 0.13);
@@ -723,36 +796,100 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         gEmit += signCol * clamp(sign, 0.0, 1.0) * (0.25 + 2.6 * letters) * uNight;
         col = mix(col, signCol * 0.5, clamp(sign, 0.0, 1.0) * letters * 0.6);
       }
-      col = mix(col, vec3(0.06, 0.065, 0.07), rail);
-      // ---- glass with a room behind it ----
-      float g = clamp(win, 0.0, 1.0);
-      if (g > 0.001) {
-        vec3 T = vec3(vW2.x, 0.0, vW2.y), N = vWn;
-        vec3 V = normalize(vBwp - cameraPosition);
-        vec3 d = vec3(dot(V, T), V.y, dot(V, -N));
+
+      // ---- the opening: a real recess in the thick wall, seen in parallax ----
+      // March the view ray from the wall plane into the box behind the opening: it lands on the back (glass,
+      // door leaf, blind) or on a reveal (jamb, head, sill). Then trace the sun back out through the opening,
+      // so heads and jambs cast exact shadows into it; deep corners get less sky (lighting hooks below).
+      if (opM > 0.001) {
+        vec4 R = opR; float D = opD, K = opK;
+        if (drR.z > drR.x && fu > drR.x && fu < drR.z && fv < drR.w) { R = drR; D = 0.26; K = 2.0; }
+        vec3 Tw = vec3(vW2.x, 0.0, vW2.y), Nw = normalize(vWn);
+        vec3 Vw = normalize(vBwp - cameraPosition);
+        vec3 d = vec3(dot(Vw, Tw), Vw.y, -dot(Vw, Nw));
+        d.z = max(d.z, 0.03);
+        vec2 p0 = clamp(vec2(fu, fv), R.xy, R.zw);
+        float tb = D / d.z;
+        float tx = abs(d.x) > 1e-4 ? ((d.x > 0.0 ? R.z : R.x) - p0.x) / d.x : 1e9;
+        float ty = abs(d.y) > 1e-4 ? ((d.y > 0.0 ? R.w : R.y) - p0.y) / d.y : 1e9;
+        float far = smoothstep(0.03, 0.12, max(dF.x, dF.y));               // far off: no parallax, rooms melt
+        float th = max(min(min(tx, ty), tb), 0.0);
+        float face = (th >= tb - 1e-4 || far > 0.5) ? 0.0 : (tx < ty ? 1.0 : 2.0);   // 0 back, 1 jamb, 2 head/sill
+        vec3 H = face < 0.5 ? (far > 0.5 ? vec3(p0, D) : vec3(p0 + d.xy * tb, D)) : vec3(p0 + d.xy * th, d.z * th);
+        H.xy = clamp(H.xy, R.xy, R.zw);
+        vec3 hn = face < 0.5 ? Nw : face < 1.5 ? Tw * (d.x > 0.0 ? -1.0 : 1.0) : vec3(0.0, d.y > 0.0 ? -1.0 : 1.0, 0.0);
+        vec3 Lw = normalize(uSunDir);
+        vec3 L = vec3(dot(Lw, Tw), Lw.y, dot(Lw, Nw));
+        float vis = 0.0;
+        if (L.z > 0.02) {
+          float s = H.z / L.z;
+          vis = aab(H.xy + L.xy * s, R.xy, R.zw, vec2(0.004 + 0.02 * s));
+        }
+        float edge = min(min(H.x - R.x, R.z - H.x), min(H.y - R.y, R.w - H.y));
+        float ao = mix(1.0, 0.55, clamp(H.z / max(D, 1e-3), 0.0, 1.0)) * (face < 0.5 ? 0.72 + 0.28 * smoothstep(0.0, 0.2, edge) : 1.0);
+        gRecess = opM; gRecessVis = vis; gRecessAO = ao; gRecessN = hn; gRecessFace = face;
         float rs = fract(sin(colI * 4.1 + fl * 17.7 + seed * 91.0) * 1753.3);
-        vec2 q = vec2(fu - cxw, fv);
-        bool shopFloor = shop && fl < 0.5;
-        vec3 rc = room(q, d, max(hw + 0.4, 1.2), rs);
-        if (shopFloor) rc = mix(rc, vec3(0.9, 0.85, 0.75), 0.35);
-        // muntins: centre mullion and a transom
-        float mull = (1.0 - smoothstep(0.02, 0.035, abs(fu - cxw))) + (1.0 - smoothstep(0.02, 0.035, abs(fv - (sill + (wtop - sill) * (pomb ? 0.66 : 0.72)))));
-        if (pomb) mull += (1.0 - smoothstep(0.02, 0.035, abs(fv - (sill + (wtop - sill) * 0.33))));
-        mull = clamp(mull, 0.0, 1.0) * (shopFloor ? 0.0 : 1.0);
-        // curtains at the sides of some windows
-        float curtain = step(0.45, fract(rs * 5.3)) * (1.0 - smoothstep(hw * 0.45, hw * 0.55, hw - abs(fu - cxw))) * (shopFloor ? 0.0 : 1.0);
-        float lit = step(rs, shopFloor ? 0.75 : 0.38) * uNight;
-        vec3 lamp = mix(vec3(1.0, 0.72, 0.45), vec3(1.0, 0.92, 0.8), fract(rs * 7.0));
-        vec3 inside = mix(rc, vec3(0.86, 0.82, 0.74), curtain);
-        float far = smoothstep(0.03, 0.12, max(dF.x, dF.y));               // far off: rooms melt into a dark average
-        inside = mix(inside, vec3(0.18, 0.17, 0.16), far);
-        gEmit += inside * (0.32 * uDay * (1.0 - reveal) + lit * (shopFloor ? 2.6 : 1.7) * lamp) * g * (1.0 - mull);
-        col = mix(col, vec3(0.015), g * (1.0 - mull));
-        col = mix(col, frameCol, mull * g);
-        gGlass = g * (1.0 - mull);
+        vec3 rc;
+        if (face > 0.5) {
+          // reveals: dressed stone on Pombaline fronts and round doors, plaster otherwise; sills are stone
+          rc = (pomb || K > 1.5) ? stone * 0.95 : wall * 0.98;
+          if (face > 1.5 && d.y < 0.0) rc = K > 2.5 ? vec3(0.55) : stone * 1.02;
+        } else if (K > 1.5 && K < 2.5) {
+          // door leaf: framed panels in painted wood; a shop's door is glass in a dark metal frame
+          vec2 q = H.xy - R.xy, sz = R.zw - R.xy;
+          vec3 doorCol = mix(vec3(0.3, 0.2, 0.13), mix(vec3(0.16, 0.27, 0.4), vec3(0.2, 0.32, 0.22), step(0.5, fract(seed * 23.0))), step(0.55, fract(seed * 17.3)));
+          float leafs = sz.x > 1.0 ? 2.0 : 1.0;
+          float lx = fract(q.x / sz.x * leafs);
+          float pnl = aab(vec2(lx, q.y), vec2(0.18, 0.22), vec2(0.82, sz.y * 0.48), vec2(0.01)) + aab(vec2(lx, q.y), vec2(0.18, sz.y * 0.56), vec2(0.82, sz.y - 0.25), vec2(0.01));
+          float split = 1.0 - (1.0 - smoothstep(0.004, 0.012, abs(q.x - sz.x * 0.5))) * step(1.5, leafs) * 0.7;
+          rc = doorCol * (0.86 + 0.16 * pnl) * split * (0.92 + 0.08 * bn(q * vec2(2.0, 30.0) + seed));
+          if (shop) {
+            float gl = aab(q, vec2(0.08), sz - vec2(0.08, 0.1), vec2(0.004));
+            rc = mix(vec3(0.18, 0.18, 0.19), vec3(0.02), gl);
+            gGlass = gl * opM;
+            gEmit += mix(vec3(0.75, 0.7, 0.62) * 0.25 * uDay, vec3(1.0, 0.85, 0.65) * 1.8, uNight) * gl * opM;
+          }
+        } else {
+          // glass in its sash, glazing bars (many small panes on the Pombaline sashes), a blind, a room behind
+          vec2 q = H.xy;
+          bool shopFloor = K > 2.5;
+          float sw = shopFloor ? 0.05 : 0.065;
+          float gl = aab(q, R.xy + sw, R.zw - sw, vec2(0.003));
+          float bars = 0.0;
+          if (!shopFloor && !industrial) {
+            vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
+            vec2 cr = pomb ? vec2(4.0, french ? 5.0 : 4.0) : vec2(2.0, 1.0);
+            vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
+            bars = (1.0 - smoothstep(0.012, 0.02, g2.x)) + (cr.y > 1.5 ? 1.0 - smoothstep(0.012, 0.02, g2.y) : 0.0);
+            if (!pomb) bars += 1.0 - smoothstep(0.015, 0.025, abs(q.y - (R.y + sz.y * 0.72)));
+            bars = clamp(bars, 0.0, 1.0);
+          }
+          vec3 sashCol = shopFloor ? vec3(0.22, 0.22, 0.23) : pomb ? mix(vec3(0.93, 0.92, 0.88), vec3(0.14, 0.3, 0.2), step(0.55, fract(seed * 5.1)))
+            : industrial ? vec3(0.45) : mix(vec3(0.92), vec3(0.36, 0.27, 0.2), step(0.6, fract(seed * 2.7)));
+          float blind = 0.0;   // roller blinds ("persianas") on the modern ones
+          if (!pomb && !shopFloor && !industrial) {
+            float drop = fract(sin(colI * 12.9898 + fl * 78.233 + seed * 437.0) * 43758.5);
+            blind = step(R.w - drop * drop * (R.w - R.y), q.y) * step(0.35, fract(seed * 3.3 + 0.2));
+          }
+          vec3 blindCol = mix(vec3(0.8, 0.76, 0.68), vec3(0.56, 0.46, 0.36), step(0.6, fract(seed * 5.7)));
+          vec3 rcol = room(vec2(q.x - cxw, q.y), d, max(hw + 0.4, 1.2), rs);
+          if (shopFloor) rcol = mix(rcol, vec3(0.9, 0.85, 0.75), 0.35);
+          float curtain = step(0.45, fract(rs * 5.3)) * (1.0 - smoothstep(hw * 0.45, hw * 0.55, hw - abs(q.x - cxw))) * (shopFloor ? 0.0 : 1.0);
+          float lit = step(rs, shopFloor ? 0.75 : 0.38) * uNight;
+          vec3 lamp = mix(vec3(1.0, 0.72, 0.45), vec3(1.0, 0.92, 0.8), fract(rs * 7.0));
+          vec3 inside = mix(mix(rcol, vec3(0.86, 0.82, 0.74), curtain), vec3(0.18, 0.17, 0.16), far);
+          float g = gl * (1.0 - bars) * (1.0 - blind);
+          gEmit += inside * (0.32 * uDay * mix(0.6, 1.0, vis) + lit * (shopFloor ? 2.6 : 1.7) * lamp) * g * opM;
+          rc = mix(sashCol, vec3(0.015), g);
+          rc = mix(rc, blindCol * (0.86 + 0.14 * step(0.5, fract(q.y * 22.0))), blind * gl);
+          gGlass = g * opM;
+        }
+        col = mix(col, rc, opM);
+        gWallNs *= 1.0 - 0.8 * opM * step(face, 0.5);    // painted wood, metal, glass: no plaster relief
       }
-      col *= 1.0 - reveal;
-      gHeight = frameMask * 0.04 + rail * 0.02 - win * 0.03;
+      col = mix(col, vec3(0.06, 0.065, 0.07), rail);
+      gWallNs *= 1.0 - 0.75 * rail;
+      gHeight = frameMask * 0.04 + rail * 0.02;
     }
     diffuseColor.rgb = col;
     gBump = 1.0;
@@ -764,29 +901,38 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     diffuseColor.rgb *= 1.0 - 0.15 * uneven * step(0.7, bn(vF * 0.12 + 5.0));
     if (style > 11.5) { float rib = abs(fract(vBwp.x * 4.0) - 0.5); diffuseColor.rgb *= 0.9 + 0.1 * step(0.25, rib); gHeight = rib * 0.02; gBump = 1.0; }
   } else if (style > 19.5 && style < 21.5) {
-    // Portuguese barrel tiles ("telha"): channels across the eave, courses up the slope.
+    // VRSA clay tiles (ported): the photographed tile texture (channels across the eave, courses up the slope),
+    // keeping each roof's own colour from the aerial photo: photo colour x the texture's detail around its mean.
     float uneven = vTrim.r;
     vec2 t = style < 20.5 ? vF : vBwp.xz;
-    float cw = 0.22, rh = 0.4;
-    float ch = floor(t.x / cw), row = floor(t.y / rh);
-    float across = fract(t.x / cw), up = fract(t.y / rh);
-    float barrel = sin(across * 3.14159);                            // the curve of each tile
-    float overlap = smoothstep(0.0, 0.12, up);                       // shadow where a course laps the next
-    float jit = bh(vec2(ch, row) + vFac.z * 13.0);
-    vec3 c = diffuseColor.rgb * (0.82 + 0.3 * jit);
-    c *= mix(0.62, 1.0, barrel) * mix(0.7, 1.0, overlap);
-    float lichen = smoothstep(0.55, 0.85, bn(t * 0.6 + vFac.z * 20.0)) * (0.3 + uneven);
-    c = mix(c, vec3(0.42, 0.4, 0.33), lichen * 0.45);
-    float newTile = step(0.985, bh(vec2(ch, row) * 1.7));
-    c = mix(c, vec3(0.72, 0.36, 0.22), newTile * 0.6);
+    vec2 ruv = t / 3.4 + vec2(vFac.z * 7.31, vFac.z * 3.17);            // ~14 cm channels; offset per building
+    vec3 tc = texture2D(tRoof, ruv).rgb;
+    vec3 tm = textureLod(tRoof, vec2(0.5), 12.0).rgb;                  // texture mean (smallest mip)
+    float lum = dot(tc, vec3(0.2126, 0.7152, 0.0722)) / max(dot(tm, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+    vec3 det = mix(vec3(lum), tc / max(tm, vec3(1e-3)), 0.45);         // mostly light/shade, some per-tile hue
+    vec3 c = diffuseColor.rgb * clamp(det, 0.0, 2.2);
+    float lichen = smoothstep(0.6, 0.9, bn(t * 0.6 + vFac.z * 20.0)) * (0.25 + uneven);
+    c = mix(c, vec3(0.42, 0.4, 0.33) * lum, lichen * 0.35);
     diffuseColor.rgb = c;
-    gHeight = barrel * 0.05 * (dF.x < 0.08 ? 1.0 : 0.0) + overlap * 0.02;
-    gBump = 1.0; gRough = 0.75;
+    gRoofN = 1.0; gRoofUv = ruv; gRough = 0.72;
   } else if (style > 21.5) {
     diffuseColor.rgb *= 0.9;
   }
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (gWallN > 0.5) {
+  // Plaster relief in the wall's own frame: u runs along the wall (vW2.xy), v straight up.
+  vec3 pn = texture2D(tPlasterN, gWallUv).xyz * 2.0 - 1.0;
+  float ks = 1.2 * gWallNs * (1.0 - gGlass);
+  vec3 Nw = normalize(vWn), Tw = normalize(vec3(vW2.x, 0.0, vW2.y));
+  vec3 nw = normalize(Tw * (pn.x * ks) + vec3(0.0, pn.y * ks, 0.0) + Nw * max(pn.z, 0.2));
+  normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
+}
+if (gRoofN > 0.5) {
+  vec3 mapN = texture2D(tRoofN, gRoofUv).xyz * 2.0 - 1.0;
+  mapN.xy *= 1.3;
+  normal = normalize(roofTBN(normal, -vViewPosition, gRoofUv) * mapN);
+}
 if (gBump > 0.5) {
   // Bump from the procedural height (surface gradient), in view space.
   vec3 sp = -vViewPosition;
@@ -796,8 +942,15 @@ if (gBump > 0.5) {
   vec3 grad = sign(det) * (dFdx(gHeight) * r1 + dFdy(gHeight) * r2);
   vec3 nn = abs(det) * normal - grad;
   if (dot(nn, nn) > 1e-12) normal = normalize(nn);
+}
+if (gRecess > 0.001 && gRecessFace > 0.5) normal = normalize(mix(normal, normalize((viewMatrix * vec4(gRecessN, 0.0)).xyz), gRecess));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+if (gRecess > 0.001) {
+  float sv = mix(1.0, gRecessVis, gRecess), ao2 = mix(1.0, gRecessAO, gRecess);
+  reflectedLight.directDiffuse *= sv; reflectedLight.directSpecular *= sv;
+  reflectedLight.indirectDiffuse *= ao2; reflectedLight.indirectSpecular *= ao2;
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (gRough > 0.0) roughnessFactor = gRough;\nroughnessFactor = mix(roughnessFactor, 0.04, gGlass);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (gRough > 0.0) roughnessFactor = gRough;\nif (gWallR > 0.0) roughnessFactor = mix(0.7, gWallR, gWallNs);\nroughnessFactor = mix(roughnessFactor, 0.04, gGlass);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gEmit + lampLight(vBwp) * diffuseColor.rgb;');
   };
   return m;

@@ -1,0 +1,319 @@
+// Ported from VRSA: the rider on the motorbike and the bike camera.
+// The riding pose is solved once with IK (pelvis on the seat, fists on the grips, feet on the pegs) and the rider
+// is parented to the bike; every frame body language is layered on top: hanging off into corners, tucking in at
+// speed, weight over the front in wheelies, the left foot down at a standstill, paddling backwards in reverse.
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+
+function spring(s, target, dt, w, z) {
+  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
+  for (let i = 0; i < n; i++) { s.v += (w * w * (target - s.x) - 2 * z * w * s.v) * h; s.x += s.v * h; }
+  return s.x;
+}
+
+function riderKit(root) {
+  const cache = (root.userData.boneCache ||= {});
+  const bone = (n) => (cache[n] ||= root.getObjectByName(n));
+  const W = (o) => { const v = new THREE.Vector3(); o.getWorldPosition(v); return v; };
+  const aim = (b0, b1, target) => {
+    const p0 = W(b0), cur = W(b1).sub(p0).normalize(), want = target.clone().sub(p0).normalize();
+    const dq = new THREE.Quaternion().setFromUnitVectors(cur, want);
+    const wq = new THREE.Quaternion(); b0.getWorldQuaternion(wq);
+    const pq = new THREE.Quaternion(); b0.parent.getWorldQuaternion(pq);
+    b0.quaternion.copy(pq.invert().multiply(dq.multiply(wq))); b0.updateMatrixWorld(true);
+  };
+  const ik = (a, m, e, target, hint) => {
+    if (!a || !m || !e) return;
+    const pa = W(a), l1 = pa.distanceTo(W(m)), l2 = W(m).distanceTo(W(e));
+    const toT = target.clone().sub(pa); const d = Math.max(0.05, Math.min(toT.length(), (l1 + l2) * 0.999)); toT.normalize();
+    const cosA = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const bend = hint.clone().sub(toT.clone().multiplyScalar(hint.dot(toT))).normalize();
+    const mid = pa.clone().addScaledVector(toT, l1 * cosA).addScaledVector(bend, l1 * Math.sqrt(1 - cosA * cosA));
+    aim(a, m, mid); aim(m, e, target);
+  };
+  const rotW = (o, axis, ang) => {
+    const pq = new THREE.Quaternion(); o.parent.getWorldQuaternion(pq);
+    const dq = new THREE.Quaternion().setFromAxisAngle(axis, ang);
+    const wq = pq.clone().multiply(o.quaternion);
+    o.quaternion.copy(pq.invert().multiply(dq.multiply(wq))); o.updateMatrixWorld(true);
+  };
+  return { bone, W, aim, ik, rotW };
+}
+
+function lerpAngle(a, b, t) { let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }
+
+export class Rider {
+  /** player: the character root (holds the Bip01 skeleton); charModel: the skinned model inside it. */
+  constructor({ player, charModel, loco, scene, camera, phys }) {
+    Object.assign(this, { player, charModel, loco, scene, camera, phys });
+    this.mounted = null; this.riderLocked = false; this.carYawOff = 0; this.bikeView = 1;
+  }
+  /** Mouse look while riding (recentres by itself at speed). */
+  look(dx) { this.carYawOff -= dx * 0.0022; }
+  /** Mouse wheel / V: close, standard, far. */
+  nextView(dir = 1) { this.bikeView = ((this.bikeView ?? 1) + (dir > 0 ? 1 : 2)) % 3; }
+  resetCam() { this.bikeCamYaw = undefined; this.camTY = undefined; this.carYawOff = 0; }
+  mountBike(b) {
+    if (this.mounted) this.dismount();
+    const lean = b.leanA, pitch = b.pitch, steer = b.steer;
+    b.leanA = 0; b.pitch = 0; b.steer = 0; b.sync(); b.root.updateMatrixWorld(true);
+    this.loco.mixer.stopAllAction();
+    // base = neutral standing pose (clean, forward-facing); IK builds the riding pose from it
+    const sit = this.loco.act.Idle; sit.reset().setEffectiveWeight(1).play(); sit.time = 0; sit.timeScale = 0;
+    this.charModel.rotation.y = 0;
+    this.loco.mixer.update(0);
+    this.player.visible = true;
+    const sp = new THREE.Vector3(); b.seat.getWorldPosition(sp);
+    const sq = new THREE.Quaternion(); b.seat.getWorldQuaternion(sq);
+    this.player.quaternion.copy(sq); this.player.position.copy(sp);
+    this.poseRider(b, sp);
+    b.model.attach(this.player);                 // rider becomes part of the bike
+    this.mounted = b; this.riderLocked = true;
+    b.leanA = lean; b.pitch = pitch; b.steer = steer; b.sync();
+  }
+  dismount() {
+    if (!this.mounted) return;
+    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) this.player.getObjectByName(n)?.scale.setScalar(1);
+    this.scene.attach(this.player);
+    this.mounted = null; this.riderLocked = false;
+  }
+  poseRider(b, seatPos) {
+    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) this.player.getObjectByName(n)?.scale.setScalar(1.06);   // Rocketbox legs are short for 1.84 m: lets the feet reach the road beside a superbike
+    const bone = (n) => (this._bones ||= {})[n] ||= this.player.getObjectByName(n);
+    const pelvis = bone('Bip01_Pelvis');
+    this.player.updateMatrixWorld(true);
+    const pw = new THREE.Vector3(); pelvis.getWorldPosition(pw);
+    this.player.position.add(seatPos.clone().sub(pw));
+    this.player.updateMatrixWorld(true);
+    const aim = (b0, b1, target) => {
+      const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
+      b0.getWorldPosition(p0); b1.getWorldPosition(p1);
+      const cur = p1.sub(p0).normalize(), want = target.clone().sub(p0).normalize();
+      const dq = new THREE.Quaternion().setFromUnitVectors(cur, want);
+      const wq = new THREE.Quaternion(); b0.getWorldQuaternion(wq);
+      const pq = new THREE.Quaternion(); b0.parent.getWorldQuaternion(pq);
+      b0.quaternion.copy(pq.invert().multiply(dq.multiply(wq)));
+      b0.updateMatrixWorld(true);
+    };
+    // two-bone IK with a bend hint
+    const ik = (a, m, e, target, hint) => {
+      const pa = new THREE.Vector3(), pm = new THREE.Vector3(), pe = new THREE.Vector3();
+      a.getWorldPosition(pa); m.getWorldPosition(pm); e.getWorldPosition(pe);
+      const l1 = pa.distanceTo(pm), l2 = pm.distanceTo(pe);
+      const toT = target.clone().sub(pa); const d = Math.min(toT.length(), (l1 + l2) * 0.999); toT.normalize();
+      const cosA = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+      const bendAxisDir = hint.clone().sub(toT.clone().multiplyScalar(hint.dot(toT))).normalize();
+      const mid = pa.clone().addScaledVector(toT, l1 * cosA).addScaledVector(bendAxisDir, l1 * Math.sqrt(1 - cosA * cosA));
+      aim(a, m, mid); aim(m, e, target);
+    };
+    const W = (o) => { const v = new THREE.Vector3(); o.getWorldPosition(v); return v; };
+    const q = new THREE.Quaternion(); b.seat.getWorldQuaternion(q);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fw = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    // rotate a bone about a WORLD axis (correct for rotated parents, unlike Object3D.rotateOnWorldAxis)
+    const rotW = (o, axis, ang) => {
+      const pq = new THREE.Quaternion(); o.parent.getWorldQuaternion(pq);
+      const dq = new THREE.Quaternion().setFromAxisAngle(axis, ang);
+      const wq = pq.clone().multiply(o.quaternion);
+      o.quaternion.copy(pq.invert().multiply(dq.multiply(wq)));
+      o.updateMatrixWorld(true);
+    };
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    // the side axis that tilts the torso FORWARD: pick the sign that moves the head toward +fw
+    const headB = bone('Bip01_Head'), spine = bone('Bip01_Spine') || bone('Bip01_Spine1'), spineUp = bone('Bip01_Spine2');
+    let fold = 1;
+    if (spine && headB) {
+      const h0 = W(headB); rotW(spine, side, 0.1); const h1 = W(headB); rotW(spine, side, -0.1);
+      fold = h1.sub(h0).dot(fw) > 0 ? 1 : -1;
+    }
+    // sport-bike posture: lean from the hips with a FLAT back (fold at the lowest spine bone, chest slightly opened)
+    if (spine) rotW(spine, side, 0.42 * fold);
+    if (spineUp) rotW(spineUp, side, -0.1 * fold);
+    if (headB) rotW(headB, side, -0.28 * fold);
+    // fold the torso forward exactly as much as needed so both grips are within ~92% of arm length
+    const shL = bone('Bip01_L_UpperArm'), faL = bone('Bip01_L_Forearm'), hdL = bone('Bip01_L_Hand');
+    if (shL && spine) {
+      this._armLen ||= W(shL).distanceTo(W(faL)) + W(faL).distanceTo(W(hdL));
+      const reach = this._armLen * 0.96;
+      const ls = W(shL).sub(W(b.seat)).dot(side) > 0;
+      const far = () => Math.max(W(shL).distanceTo(W(ls ? b.gripL : b.gripR)), W(bone('Bip01_R_UpperArm')).distanceTo(W(ls ? b.gripR : b.gripL)));
+      for (let k = 0; k < 20 && far() > reach; k++) { rotW(spine, side, 0.04 * fold); if (headB) rotW(headB, side, -0.03 * fold); }
+    }
+    // each limb goes to the grip/peg on ITS side (the skeleton's L side is the bike's -x side)
+    const sideOf = (o) => { const v = W(o).sub(W(b.seat)); return v.dot(new THREE.Vector3(1, 0, 0).applyQuaternion(q)) > 0 ? 1 : -1; };
+    const lSide = sideOf(bone('Bip01_L_UpperArm'));
+    const gL = lSide > 0 ? b.gripL : b.gripR, gR = lSide > 0 ? b.gripR : b.gripL;
+    const pL = lSide > 0 ? b.pegL : b.pegR, pR = lSide > 0 ? b.pegR : b.pegL;
+    const out = (s) => new THREE.Vector3(s, 0, 0).applyQuaternion(q);
+    ik(bone('Bip01_L_UpperArm'), bone('Bip01_L_Forearm'), bone('Bip01_L_Hand'), W(gL), up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(lSide * 0.12)));
+    ik(bone('Bip01_R_UpperArm'), bone('Bip01_R_Forearm'), bone('Bip01_R_Hand'), W(gR), up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(-lSide * 0.12)));
+    ik(bone('Bip01_L_Thigh'), bone('Bip01_L_Calf'), bone('Bip01_L_Foot'), W(pL), fw.clone().add(up).add(out(lSide * 0.3)));
+    ik(bone('Bip01_R_Thigh'), bone('Bip01_R_Calf'), bone('Bip01_R_Foot'), W(pR), fw.clone().add(up).add(out(-lSide * 0.3)));
+    this._fold = fold; this._lSide = lSide;
+    // fists closed around the grips (not palmed): curl every finger joint toward the bar
+    {
+      const V = THREE.Vector3, wp = (o) => o.getWorldPosition(new V());
+      for (const n of ['L', 'R']) {
+        const hand = this.player.getObjectByName('Bip01_' + n + '_Hand'); if (!hand) continue;
+        const grip = [b.gripL, b.gripR].sort((a, c) => wp(a).distanceTo(wp(hand)) - wp(c).distanceTo(wp(hand)))[0];
+        const gp = wp(grip);
+        for (let f = 0; f <= 4; f++) {
+          const chain = ['', '1', '2'].map((k) => this.player.getObjectByName('Bip01_' + n + '_Finger' + f + k)).filter(Boolean);
+          if (chain.length < 2) continue;
+          const tip = chain[chain.length - 1], amt = f === 0 ? [0.35, 0.3, 0.2] : [0.85, 1.0, 0.7];
+          // which way is 'closing'? try both on the base joint, keep the one that brings the tip to the bar
+          let best = 1, bd = 1e9;
+          for (const sg of [1, -1]) { const q0 = chain[0].quaternion.clone(); chain[0].rotateZ(sg * 0.6); chain[0].updateMatrixWorld(true); const d = wp(tip).distanceTo(gp); if (d < bd) { bd = d; best = sg; } chain[0].quaternion.copy(q0); chain[0].updateMatrixWorld(true); }
+          chain.forEach((bn, i) => { bn.rotateZ(best * amt[i]); bn.updateMatrixWorld(true); });
+        }
+      }
+    }    // remember the solved riding pose; animateRider() layers body language on top of it every frame
+    this.riderBase = new Map();
+    this.player.traverse((o) => { if (o.isBone) this.riderBase.set(o, o.quaternion.clone()); });
+    this.riderRootPos = this.player.getObjectByName('Bip01')?.position.clone();
+  }
+  animateRider(b, dt, input) {
+    if (!this.riderBase) return;
+    for (const [bn, q0] of this.riderBase) bn.quaternion.copy(q0);
+    if (this.riderRootPos) this.player.getObjectByName('Bip01')?.position.copy(this.riderRootPos);
+    this.player.updateMatrixWorld(true);
+    const K = riderKit(this.player);
+    const av = Math.abs(b.speed());
+    const R = (this.rd ||= { hang: 0, tuck: 0, back: 0, look: 0, foot: 0, bob: 0 });
+    const k = 1 - Math.exp(-9 * dt);
+    // the rider LEADS: his weight shifts the instant you steer, the bike's roll follows
+    R.lead = (R.lead || 0) + ((input.st || 0) - (R.lead || 0)) * (1 - Math.exp(-12 * dt));
+    const turnAmt = THREE.MathUtils.smoothstep(av, 4, 12);                // no hanging off at walking pace
+    // hips lead into the corner (spring, slight overshoot), chest and head follow through a beat later
+    const RS = (R.spr ||= { h: { x: 0, v: 0 }, c: { x: 0, v: 0 }, hd: { x: 0, v: 0 } });
+    // MotoGP hang-off: keep the turn held at speed and the rider commits more and more (hips off the seat,
+    // chest + head down to the inside, knee out). Builds over ~0.6 s, releases quickly.
+    const holding = Math.abs(input.st || 0) > 0.7 && av > 10 && Math.abs(b.roll || 0) > 0.35;
+    R.hold = (R.hold || 0) + ((holding ? 1 : 0) - (R.hold || 0)) * (1 - Math.exp(-(holding ? 2.2 : 5) * dt));
+    b.hangOff = R.hold;
+    // 'hug the bike': at high speed and in wheelies the rider drops onto the tank (hips forward, chest down, head up)
+    const hugT = THREE.MathUtils.smoothstep(av, 14, 34);
+    R.wh = (R.wh || 0) + (THREE.MathUtils.clamp(((b.pitch || 0) - 0.05) / 0.22, 0, 1) - (R.wh || 0)) * (1 - Math.exp(-7 * dt));   // wheelie: throw the weight over the front
+    R.hug = (R.hug || 0) + (hugT - (R.hug || 0)) * (1 - Math.exp(-4 * dt));
+    const hangT = (-(b.roll || 0) * (0.34 + 0.4 * R.hold) - R.lead * 0.14) * turnAmt;
+    R.hang = spring(RS.h, hangT, dt, 14, 0.76);
+    R.chest = spring(RS.c, R.hang, dt, 10.5, 0.72);
+    R.headF = spring(RS.hd, R.chest, dt, 9, 0.8);
+    R.bar = (R.bar || 0) + ((b.barAngle || 0) * (1 - turnAmt) - (R.bar || 0)) * k;   // slow: shoulders follow the bars
+    R.headYaw = (R.headYaw || 0) + (THREE.MathUtils.clamp(this.carYawOff || 0, -1.1, 1.1) - (R.headYaw || 0)) * k;
+    R.thr = (R.thr || 0) + ((input.thr ? 1 : 0) - (R.thr || 0)) * (1 - Math.exp(-14 * dt));
+    R.shiftFoot = b.shiftT > 0 ? 1 : (R.shiftFoot || 0) * Math.exp(-14 * dt);
+    R.tuck += (Math.min(1, av / 32) - R.tuck) * (1 - Math.exp(-2 * dt)); // tuck in at speed
+    const surge = THREE.MathUtils.clamp((b.accel || 0) * 0.012, -0.14, 0.08);   // throttle pushes him back, brakes throw him forward
+    R.back += ((b.pitch > 0 ? b.pitch * 0.85 * (1 - (R.wh || 0)) : b.pitch * 0.7) + surge + 0.32 * (R.foot || 0) - R.back) * k;
+    R.look += ((b.steer || 0) - R.look) * k;                              // look where you're going
+    const stopped = av < 0.7 && !input.thr;
+    R.foot += ((stopped ? 1 : 0) - R.foot) * (1 - Math.exp(-(stopped ? 5 : 10) * dt));   // foot down at a standstill
+    R.bob += dt * (8 + (b.rpm || 0) / 600);
+    const vRev = b.speed();
+    R.rev = (R.rev || 0) + ((vRev < -0.12 ? 1 : 0) - (R.rev || 0)) * (1 - Math.exp(-6 * dt));
+    R.revPh = (R.revPh || 0) + Math.min(0, vRev) * dt / 0.32 * Math.PI;
+    const q = new THREE.Quaternion(); b.seat.getWorldQuaternion(q);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fw = new THREE.Vector3(0, 0, 1).applyQuaternion(q), side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const fold = this._fold || 1, lSide = this._lSide || 1;
+    const spineLow = K.bone('Bip01_Spine'), spine = K.bone('Bip01_Spine1'), neck = K.bone('Bip01_Neck'), head = K.bone('Bip01_Head');
+    const vib = Math.sin(R.bob) * 0.006 * (0.3 + (b.rpm || 0) / 11500);  // engine vibration through the body
+    // hips slide off the seat toward the inside of the corner
+    const inSide = -Math.sign(b.roll || 0);                                // +1 = bike's +x side is the inside
+    const rootB = K.bone('Bip01');
+    if (rootB && R.rev > 0.01) { const wp1 = K.W(rootB).addScaledVector(up, -0.02 * R.rev); /* slide down off the seat so the feet reach the road */ rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true); }
+    if (rootB && (R.hug > 0.01 || R.wh > 0.01)) { const wp2 = K.W(rootB).addScaledVector(up, -0.02 * R.hug - 0.02 * R.wh).addScaledVector(fw, 0.05 * R.wh); rootB.position.copy(rootB.parent.worldToLocal(wp2)); rootB.updateMatrixWorld(true); }
+    if (rootB && R.foot > 0.01) { const wp3 = K.W(rootB).addScaledVector(side, lSide * 0.15 * R.foot * (1 - R.rev)).addScaledVector(up, -0.035 * R.foot * (1 - R.rev)); /* backside slides off onto the planted foot */ rootB.position.copy(rootB.parent.worldToLocal(wp3)); rootB.updateMatrixWorld(true); }
+    if (rootB && R.hold > 0.01) {
+      const off = side.clone().multiplyScalar(-inSide * 0.13 * R.hold * turnAmt).addScaledVector(up, -0.03 * R.hold);
+      const wp0 = K.W(rootB).add(off); rootB.position.copy(rootB.parent.worldToLocal(wp0)); rootB.updateMatrixWorld(true);
+    }
+    if (spineLow) { K.rotW(spineLow, fw, R.hang); K.rotW(spineLow, up, R.bar * 0.45 + inSide * 0.12 * R.hold * turnAmt); }
+    if (spineLow) K.rotW(spineLow, side, fold * (0.12 * R.hold * turnAmt + 0.15 * (R.hug || 0) + 0.24 * (R.wh || 0)));     // chest down to the tank / apex
+    const sp2 = K.bone('Bip01_Spine2'); if (sp2) K.rotW(sp2, fw, (R.chest - R.hang) * 1.0 + R.hang * 0.2);
+    if (spineLow) K.rotW(spineLow, side, fold * (0.14 * R.tuck - R.back * 0.7));
+    if (spine) K.rotW(spine, side, fold * (0.06 * R.tuck - R.back * 0.3 + vib));
+    if (neck) K.rotW(neck, up, R.headYaw * 0.4 + 0.45 * R.rev);
+    if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * 0.08 * R.rev);   // sits up a little; the look back is head + neck only   // twist round and sit up to look behind
+    if (head) {
+      K.rotW(head, side, -fold * ((0.2 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0)));   // eyes up the road when tucked
+      K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) + R.headYaw * 0.6 + 0.95 * R.rev);   // looks into the turn / at the apex
+      K.rotW(head, fw, -R.hang * 0.75 - (R.headF - R.hang) * 0.5);       // eyes level-ish, settles last
+    }
+    // hands stay on the grips; right wrist rolls the throttle
+    const gL = lSide > 0 ? b.gripL : b.gripR, gR = lSide > 0 ? b.gripR : b.gripL;
+    const out = (s) => side.clone().multiplyScalar(s);
+    const elbow = (s) => up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(s * 0.12));   // elbows tucked in, pointing down at the tank
+    K.ik(K.bone('Bip01_L_UpperArm'), K.bone('Bip01_L_Forearm'), K.bone('Bip01_L_Hand'), K.W(gL), elbow(lSide));
+    K.ik(K.bone('Bip01_R_UpperArm'), K.bone('Bip01_R_Forearm'), K.bone('Bip01_R_Hand'), K.W(gR), elbow(-lSide));
+    const rh = K.bone('Bip01_R_Hand'); if (rh) K.rotW(rh, side, -fold * R.thr * 0.35);
+    // legs: feet on the pegs, inside knee pushed out in corners, left toe flicks the lever on each shift,
+    // and at a standstill the left foot goes down and the bike rests on it
+    b.standLean = -lSide * 0.36 * R.foot * (1 - R.rev);   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
+    const inside = Math.sign(-R.hang) || 1;                               // +side = the bike's +x side
+    const kneeOut = Math.min(1.6, Math.abs(R.hang) * 3 + (R.hold || 0) * 0.8);
+    const legHint = (s) => fw.clone().add(up).add(out(s * (0.3 + (Math.sign(s) === inside ? kneeOut * 1.4 : 0))));
+    const pegL = K.W(lSide > 0 ? b.pegL : b.pegR), pegR = K.W(lSide > 0 ? b.pegR : b.pegL);
+    pegL.addScaledVector(up, R.shiftFoot * 0.07).addScaledVector(fw, R.shiftFoot * 0.04);
+    if (R.foot > 0.02) {
+      // plant point on the actual ground beside the bike (horizontal offset, not along the tilted bike axis)
+      const flatSide = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.h).multiplyScalar(lSide);
+      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + 0.085;   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
+      pegL.lerp(ground, R.foot);
+    }
+    if (R.rev > 0.02) {
+      // both feet on the road beside the bike, stepping backwards in turn (foot lifts on the recovery stroke)
+      const flat = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h));
+      // feet planted just outside the bike, under the hips (not under the bike's rear-axle origin)
+      const hip = K.W(b.seat);
+      const step = (s, ph) => { const p = hip.clone().addScaledVector(flat, s * 0.25).addScaledVector(fwFlat, 0.1 + 0.11 * Math.sin(ph)); p.y = b.root.position.y + 0.11 + Math.max(0, Math.cos(ph)) * 0.05; return p; };   // ankle up: tiptoes   // ankle ~8 cm above the sole
+      pegL.lerp(step(lSide, R.revPh), R.rev); pegR.lerp(step(-lSide, R.revPh + Math.PI), R.rev);   // both feet walk it back in turn
+    }
+    K.ik(K.bone('Bip01_L_Thigh'), K.bone('Bip01_L_Calf'), K.bone('Bip01_L_Foot'), pegL, legHint(lSide));
+    K.ik(K.bone('Bip01_R_Thigh'), K.bone('Bip01_R_Calf'), K.bone('Bip01_R_Foot'), pegR, legHint(-lSide));
+    if (R.foot > 0.3 && R.rev < 0.02) {
+      // planted foot lies flat on the road (toe level with the heel), never heel-down/toes-up
+      const ft = K.bone('Bip01_L_Foot'), toe = K.bone('Bip01_L_Toe0');
+      if (ft && toe) {
+        const gy = b.root.position.y + 0.03;
+        for (let i = 0; i < 16; i++) { const d = K.W(toe).y - gy; if (Math.abs(d) < 0.008) break; const y0 = K.W(toe).y; K.rotW(ft, side, 0.05); const better = Math.abs(K.W(toe).y - gy) < Math.abs(y0 - gy); if (!better) K.rotW(ft, side, -0.1); }
+      }
+    }    if (R.rev > 0.02) {
+      // point the feet down until the toes touch the road (tiptoe push), heel stays up
+      const gy = b.root.position.y + 0.015;
+      for (const n of ['L', 'R']) {
+        const ft = K.bone('Bip01_' + n + '_Foot'), toe = K.bone('Bip01_' + n + '_Toe0'); if (!ft || !toe) continue;
+        const ty = () => K.W(toe).y;
+        const y0 = ty(); K.rotW(ft, side, 0.1); const dir = ty() < y0 ? 1 : -1; K.rotW(ft, side, -0.1);
+        for (let i = 0; i < 18 && ty() > gy + 0.005; i++) K.rotW(ft, side, dir * 0.08 * R.rev);
+      }
+    }  }
+  bikeCam(dt, b, speed) {
+    const av = Math.abs(speed);
+    this.carYawOff *= Math.exp(-(av > 3 ? 2.5 : 0.6) * dt);   // mouse look recentres when riding
+    if (this.bikeCamYaw === undefined) this.bikeCamYaw = b.h;
+    this.bikeCamYaw = lerpAngle(this.bikeCamYaw, b.h, 1 - Math.exp(-(4 + av * 0.12) * dt));
+    const h = this.bikeCamYaw + this.carYawOff;
+    const back = new THREE.Vector3(-Math.sin(h), 0, -Math.cos(h));
+    const V = [[2.9, 0.4], [3.9, 0.55], [5.6, 0.95]][this.bikeView ?? 1];
+    this.bvD = this.bvD === undefined ? V[0] : this.bvD + (V[0] - this.bvD) * (1 - Math.exp(-6 * dt));
+    this.bvH = this.bvH === undefined ? V[1] : this.bvH + (V[1] - this.bvH) * (1 - Math.exp(-6 * dt));
+    const dist = this.bvD + Math.min(1.6, av * 0.03);
+    const target = b.root.position.clone(); target.y += 1.3;
+    this.camTY = this.camTY === undefined ? target.y : this.camTY + (target.y - this.camTY) * (1 - Math.exp(-10 * dt));
+    target.y = this.camTY;
+    const want = target.clone().addScaledVector(back, dist); want.y += this.bvH;
+    const dir = want.clone().sub(target); const L = dir.length(); dir.normalize();
+    const hit = this.phys.castRay(new RAPIER.Ray(target, dir), L + 0.5, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+    if (hit && hit.timeOfImpact < L) want.copy(target).addScaledVector(dir, Math.max(1.2, hit.timeOfImpact - 0.3));
+    // speed shake
+    const sh = Math.min(0.006, Math.max(0, av - 35) * 0.00015);   /* faint high-speed buzz, never a shake */ this._t = (this._t || 0) + dt;
+    want.x += Math.sin(this._t * 37) * sh; want.y += Math.sin(this._t * 53 + 1) * sh;
+    // gear-change jolt: camera lags back a touch on upshift, nudges forward on downshift
+    want.addScaledVector(back, (b.shiftKick || 0) * 0.12);
+    this.camera.position.copy(want);
+    const look = target.clone().addScaledVector(back, -2.5); look.y -= 0.15;
+    this.camera.lookAt(look);
+    this.camera.rotateZ(b.leanA * 0.18);                      // a touch of roll with the lean
+    this.camera.fov += ((60 + Math.min(14, av * 0.2)) - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix();
+  }
+}

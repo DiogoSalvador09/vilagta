@@ -51,7 +51,8 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
     if (n < 3) continue;
     const x0 = b.pts[0], z0 = b.pts[1];
     if (x0 < play.minx || x0 > play.maxx || z0 < play.minz || z0 > play.maxz) continue;
-    const h = heights[b.id]?.[0] ?? b.height;
+    if (b.type === 'carport' || b.type === 'tomb' || b.type === 'storage_tank' || b.type === 'wall') continue;
+    const h = heights[b.id]?.[0] ?? b.heights?.[0] ?? b.height;
     const ground = terrain.heightAt(x0, z0);
     let a2 = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += b.pts[i * 2] * b.pts[j * 2 + 1] - b.pts[j * 2] * b.pts[i * 2 + 1]; }
@@ -91,7 +92,7 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
       }
     }
     // Roof kit on flat terraces: satellite dish, solar water heater.
-    if (roofs[b.id]?.k === 'flat' && h > 2.5) {
+    if ((roofs[b.id] ?? b.roof)?.k === 'flat' && h > 2.5) {
       let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += b.pts[i * 2]; cz += b.pts[i * 2 + 1]; } cx /= n; cz /= n;
       const s = hash01(b.id * 17);
       const px = cx + (b.pts[0] - cx) * 0.45, pz = cz + (b.pts[1] - cz) * 0.45;

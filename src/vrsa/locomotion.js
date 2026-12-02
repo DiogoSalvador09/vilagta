@@ -1,0 +1,299 @@
+// GTA-style on-foot animation controller for the Rocketbox (Bip01) character.
+//  * gait blend space: Walk / Jog / Run / Sprint mocap loops, phase-locked (feet always in step)
+//  * transitions are REAL mocap clips driven by their own root motion (no foot sliding):
+//      start (walk/run), stop (walk/run), start-at-an-angle (60 / 180 turn-to-walk), 180 pivot while moving
+//  * idle variations, jump (take-off / air / land), get-up blend from a ragdoll pose
+import * as THREE from 'three';
+
+const FPS = 30;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ---------- clip preparation (runs once at load) ----------
+// kind 'loop': strip the linear travel -> in-place cycle, measure speed + foot phase curve
+// kind 'rm'  : extract a smoothed root trajectory (+ yaw for turns) -> in-place clip + root-motion track
+export function prepareClips(model, raw, kinds) {
+  const holder = new THREE.Group(); const parent0 = model.parent; holder.add(model);
+  model.position.set(0, 0, 0); model.rotation.set(0, 0, 0);
+  const mixer = new THREE.AnimationMixer(model);
+  const root = model.getObjectByName('Bip01'), P = root.parent;
+  const get = (n) => model.getObjectByName(n);
+  const thL = get('Bip01_L_Thigh'), thR = get('Bip01_R_Thigh'), ftL = get('Bip01_L_Foot'), ftR = get('Bip01_R_Foot');
+  const v = (o) => o.getWorldPosition(new THREE.Vector3());
+  const out = {}, meta = {};
+  for (const [name, clip] of Object.entries(raw)) {
+    const kind = kinds[name] || 'static';
+    mixer.stopAllAction(); const act = mixer.clipAction(clip); act.play();
+    const n = Math.max(2, Math.round(clip.duration * FPS) + 1);
+    const T = [], pos = [], q = [], yaw = [], dz = [], fL = [], fR = [];
+    for (let k = 0; k < n; k++) {
+      const t = Math.min(clip.duration, k / FPS); T.push(t);
+      mixer.setTime(t); holder.updateMatrixWorld(true);
+      pos.push(v(root)); q.push(root.getWorldQuaternion(new THREE.Quaternion()));
+      const lat = v(thL).sub(v(thR)); yaw.push(Math.atan2(lat.x, lat.z));
+      dz.push(v(ftL).z - v(ftR).z); fL.push(v(ftL)); fR.push(v(ftR));
+    }
+    // unwrap yaw
+    for (let k = 1; k < n; k++) yaw[k] = yaw[k - 1] + wrap(yaw[k] - yaw[k - 1]);
+    const tr = [], ty = [];
+    if (kind === 'loop') {
+      const d = pos[n - 1].clone().sub(pos[0]); d.y = 0;
+      for (let k = 0; k < n; k++) { tr.push(pos[0].clone().addScaledVector(d, k / (n - 1)).setY(0)); ty.push(0); }
+      // ground speed = speed of the planted (lowest) foot relative to the body: works for in-place clips too
+      let sv = 0, cnt = 0;
+      for (let k = 1; k < n; k++) {
+        const F = fL[k].y < fR[k].y ? fL : fR;
+        const rel1 = F[k].clone().sub(pos[k]), rel0 = F[k - 1].clone().sub(pos[k - 1]);
+        const vv = Math.hypot(rel1.x - rel0.x, rel1.z - rel0.z) * FPS;
+        if (Math.abs(F[k].y - F[k - 1].y) * FPS < 0.4) { sv += vv; cnt++; }
+      }
+      const footSpeed = cnt ? sv / cnt : 0, travel = d.length() / clip.duration;
+      meta[name] = { kind, dur: clip.duration, speed: travel > 0.5 ? travel : footSpeed, footSpeed, travel, dz };
+      // phase: time of max left-foot-forward
+      let bi = 0; for (let k = 0; k < n; k++) if (dz[k] > dz[bi]) bi = k;
+      meta[name].phase0 = T[bi] / clip.duration;
+    } else if (kind === 'rm' || kind === 'rmturn') {
+      const W = Math.round(0.3 * FPS);
+      for (let k = 0; k < n; k++) {
+        let sx = 0, sz = 0, sy = 0, c = 0;
+        for (let j = Math.max(0, k - W); j <= Math.min(n - 1, k + W); j++) { sx += pos[j].x; sz += pos[j].z; sy += yaw[j]; c++; }
+        tr.push(new THREE.Vector3(sx / c, 0, sz / c)); ty.push(kind === 'rmturn' ? sy / c : 0);
+      }
+      const y0 = ty[0]; for (let k = 0; k < n; k++) ty[k] -= y0;
+      // re-anchor so the trajectory starts where the root starts
+      const off = new THREE.Vector3(pos[0].x - tr[0].x, 0, pos[0].z - tr[0].z);
+      for (const p of tr) p.add(off);
+      const x = [], z = [];
+      for (let k = 0; k < n; k++) { x.push(tr[k].x - tr[0].x); z.push(tr[k].z - tr[0].z); }
+      const last = n - 1, prev = Math.max(0, n - 1 - 4);
+      const endSpeed = Math.hypot(x[last] - x[prev], z[last] - z[prev]) / Math.max(1e-3, T[last] - T[prev]);
+      meta[name] = { kind, dur: clip.duration, rm: { T, x, z, yaw: ty }, endSpeed, dz, totalYaw: ty[last] };
+    } else {
+      for (let k = 0; k < n; k++) { tr.push(pos[0].clone().setY(0)); ty.push(0); }
+      meta[name] = { kind, dur: clip.duration, dz };
+    }
+    // rebuild the root's tracks: pose minus trajectory (and minus trajectory yaw, about the trajectory point)
+    const Pm = P.matrixWorld.clone(), Pi = Pm.clone().invert();
+    const Pq = P.getWorldQuaternion(new THREE.Quaternion()), Pqi = Pq.clone().invert();
+    const pv = new Float32Array(n * 3), qv = new Float32Array(n * 4);
+    const Y = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < n; k++) {
+      const ry = new THREE.Quaternion().setFromAxisAngle(Y, -ty[k]);
+      const rel = pos[k].clone().sub(tr[k]); const yy = rel.y; rel.y = 0; rel.applyQuaternion(ry);
+      const wpos = new THREE.Vector3(tr[0].x + rel.x, pos[k].y, tr[0].z + rel.z);
+      const lp = wpos.applyMatrix4(Pi); pv.set([lp.x, lp.y, lp.z], k * 3);
+      const lq = Pqi.clone().multiply(ry.clone().multiply(q[k])); qv.set([lq.x, lq.y, lq.z, lq.w], k * 4);
+    }
+    const times = new Float32Array(T);
+    const tracks = clip.tracks.filter((t) => t.name !== 'Bip01.position' && t.name !== 'Bip01.quaternion');
+    tracks.push(new THREE.VectorKeyframeTrack('Bip01.position', times, pv), new THREE.QuaternionKeyframeTrack('Bip01.quaternion', times, qv));
+    out[name] = new THREE.AnimationClip(name, clip.duration, tracks);
+  }
+  mixer.stopAllAction(); mixer.uncacheRoot(model);
+  holder.remove(model); if (parent0) parent0.add(model);
+  return { clips: out, meta };
+}
+
+function sampleRM(rm, t) {
+  const T = rm.T, n = T.length;
+  if (t <= 0) return { x: 0, z: 0, yaw: 0 };
+  if (t >= T[n - 1]) return { x: rm.x[n - 1], z: rm.z[n - 1], yaw: rm.yaw[n - 1] };
+  const f = t * FPS, i = Math.min(n - 2, Math.floor(f)), a = f - i;
+  return { x: rm.x[i] + (rm.x[i + 1] - rm.x[i]) * a, z: rm.z[i] + (rm.z[i + 1] - rm.z[i]) * a, yaw: rm.yaw[i] + (rm.yaw[i + 1] - rm.yaw[i]) * a };
+}
+
+// ---------- runtime controller ----------
+export class Locomotion {
+  constructor(model, clips, meta) {
+    this.model = model; this.meta = meta;
+    this.mixer = new THREE.AnimationMixer(model);
+    this.act = {};
+    for (const [n, c] of Object.entries(clips)) this.act[n] = this.mixer.clipAction(c);
+    this.gaits = ['Walk', 'Jog', 'Run', 'Sprint'].filter((n) => this.act[n] && meta[n]?.speed > 0.3)
+      .sort((a, b) => meta[a].speed - meta[b].speed);
+    this.speeds = Object.fromEntries(this.gaits.map((g) => [g, meta[g].speed]));
+    this.reset();
+  }
+  reset() {
+    this.mixer.stopAllAction();
+    this.w = new Map(); this.tw = new Map(); this.fade = 0.25;
+    for (const a of Object.values(this.act)) { a.reset(); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.w.set(a, 0); }
+    this.state = 'idle'; this.phase = 0; this.t = 0; this.cur = null; this.idleT = 0; this.idleVar = null;
+    this.setTarget({ Idle: 1 }, 0); this.applyWeights(1);
+  }
+  setTarget(obj, fade = this.fade) {
+    this.fade = fade;
+    for (const a of Object.values(this.act)) this.tw.set(a, 0);
+    for (const [n, wt] of Object.entries(obj)) if (this.act[n]) this.tw.set(this.act[n], wt);
+  }
+  applyWeights(dt) {
+    const r = this.fade <= 0 ? 1 : Math.min(1, dt / this.fade);
+    let sum = 0;
+    for (const [a, w] of this.w) {
+      const t = this.tw.get(a) || 0;
+      const nw = w + Math.sign(t - w) * Math.min(Math.abs(t - w), r);
+      this.w.set(a, nw); sum += nw;
+    }
+    // weights must always add up to 1: anything missing is filled with the BIND pose by three.js
+    // (hips at floor level = the character sinking into the ground during transitions)
+    const k = sum > 1e-4 ? 1 / sum : 0;
+    for (const [a, w] of this.w) a.setEffectiveWeight(w * k);
+  }
+  // blend-space weights for a speed (2 neighbouring gaits) + idle under walking pace
+  gaitWeights(s) {
+    const G = this.gaits, V = G.map((g) => this.speeds[g]);
+    const out = {};
+    if (s <= V[0]) { const k = Math.min(1, s / (V[0] * 0.6)); out.Idle = 1 - k; out[G[0]] = k; return out; }
+    for (let i = 0; i < G.length - 1; i++) if (s <= V[i + 1]) { const t = (s - V[i]) / (V[i + 1] - V[i]); out[G[i]] = 1 - t; out[G[i + 1]] = t; return out; }
+    out[G[G.length - 1]] = 1; return out;
+  }
+  // phase of a pose given its left-right foot spacing and whether the left foot is moving forward
+  matchPhase(gait, dz0, rising) {
+    const M = this.meta[gait], d = M.dz, n = d.length;
+    let best = 0, be = 1e9;
+    for (let k = 0; k < n - 1; k++) { const up = d[k + 1] > d[k]; if (up !== rising) continue; const e = Math.abs(d[k] - dz0); if (e < be) { be = e; best = k; } }
+    return ((best / (n - 1)) - M.phase0 + 1) % 1;
+  }
+  playRM(name, yawScale = 1, fade = 0.2) {
+    const a = this.act[name]; if (!a) return false;
+    this.state = 'rm'; this.cur = name; this.t = 0; this.yawScale = yawScale; this.prevRM = { x: 0, z: 0, yaw: 0 };
+    a.time = 0; this.setTarget({ [name]: 1 }, fade);
+    return true;
+  }
+  // in: { dir (unit world vec or null), gait 'walk'|'jog'|'sprint', facing, speed, grounded, air, jumpNow }
+  // out: { facing, speed, rm (world displacement or null) }
+  update(dt, I) {
+    let facing = I.facing, speed = I.speed, rm = null;
+    const want = I.dir ? Math.atan2(I.dir.x, I.dir.z) : facing;
+    const need = wrap(want - facing);
+    const gv = this.speeds;
+    // Pace: walk ~1.4 m/s, run ~4.6 m/s (17 km/h, a run/sprint clip blend at natural rate), sprint ~7.4 m/s
+    // (27 km/h, the sprint clip at 1.24x). Clips are time-scaled to match, max 1.4x, so the feet never slide.
+    const target = !I.dir ? 0 : I.gait === 'walk' ? Math.min(1.4, gv.Walk * 1.4) : I.gait === 'sprint' ? (gv.Sprint || gv.Run) * 1.24 : Math.min(4.6, gv.Run * 1.6);
+    // ---- airborne ----
+    if (I.jumpNow && this.act.JumpStart) {
+      const js = this.jumpClip = speed < 1.2 && this.act.JumpStand ? 'JumpStand' : 'JumpStart';   // standing hop vs running leap
+      this.state = 'air'; this.airPhase = 'start'; this.t = 0; this.act[js].time = (this.meta[js].mixamo ? 0.12 : 0.42) * this.meta[js].dur; this.setTarget({ [js]: 1 }, 0.08);
+    }
+    else if (this.state !== 'air' && this.state !== 'getup' && !I.grounded && I.air > 0.3 && this.act.JumpLoop) { this.state = 'air'; this.airPhase = 'loop'; this.t = 0; this.setTarget({ JumpLoop: 1 }, 0.25); }
+    if (this.state === 'air') {
+      this.t += dt;
+      if (this.airPhase === 'start') { const js = this.jumpClip || 'JumpStart'; this.act[js].time = Math.min(this.meta[js].dur, this.act[js].time + dt); if (this.t > Math.min(0.55, this.meta[js].dur * 0.6)) { this.airPhase = 'loop'; this.setTarget({ JumpLoop: 1 }, 0.25); } }
+      if (this.act.JumpLoop) this.act.JumpLoop.time = (this.act.JumpLoop.time + dt) % this.meta.JumpLoop.dur;
+      if (I.grounded && this.t > 0.1) {
+        this.landClip = I.air > 0.9 && this.act.LandHard ? 'LandHard' : 'JumpLand';   // long drops land heavy
+        this.state = 'land'; this.t = 0; const a = this.act[this.landClip]; if (a) a.time = (this.meta[this.landClip].mixamo ? (speed > 3 ? 0.35 : 0.2) : (speed > 3 ? 0.3 : 0.1)) * this.meta[this.landClip].dur;
+        this.setTarget({ [this.landClip]: 1 }, 0.08);
+      }
+      if (I.dir) facing += THREE.MathUtils.clamp(need, -2 * dt, 2 * dt);
+    } else if (this.state === 'land') {
+      this.t += dt; const lc = this.landClip || 'JumpLand', a = this.act[lc]; if (a) a.time = Math.min(this.meta[lc].dur, a.time + dt);
+      speed *= Math.exp(-(I.dir ? 1 : 6) * dt);
+      if (this.t > (speed > 3 ? 0.2 : this.landClip === 'LandHard' ? 0.7 : 0.4)) this.state = speed > 0.5 ? 'move' : 'idle';
+    } else if (this.state === 'rm') {
+      // ---- root-motion transition clip ----
+      const a = this.act[this.cur], M = this.meta[this.cur];
+      this.t += dt; a.time = Math.min(M.dur, this.t);
+      const s = sampleRM(M.rm, this.t), p = this.prevRM;
+      const dx = s.x - p.x, dz = s.z - p.z, dy = (s.yaw - p.yaw) * this.yawScale;
+      this.prevRM = s;
+      // trajectory is in the clip's start frame; rotate it by the facing at clip start
+      const f0 = this.rmFacing0;
+      const c = Math.cos(f0), sn = Math.sin(f0);
+      rm = new THREE.Vector3(dx * c + dz * sn, 0, -dx * sn + dz * c);
+      facing += dy; speed = Math.hypot(dx, dz) / Math.max(dt, 1e-4);
+      const isStop = /Stop/.test(this.cur), isStart = /Start|Turn/.test(this.cur);
+      const remain = M.dur - this.t;
+      if (isStop && I.dir) {
+        this.toMove(I, Math.max(speed, 1.2), 0.15);  // changed mind: go again at once (GTA cancels the stop)
+      } else if (isStart && !I.dir && this.t < M.dur * 0.45) {
+        this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.35); speed = 0;
+      } else if (remain < (isStop ? 0.3 : 0.22) || (isStop && this.t > (this.cur === 'RunStop' ? 0.8 : 0.9))) {   // stops settle fast, then idle
+        if (isStop || !I.dir) { this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.3); speed = 0; }
+        else this.toMove(I, M.endSpeed, 0.22);
+      }
+    } else if (this.state === 'idle') {
+      speed = 0;
+      if (I.dir) {
+        const ang = Math.abs(need), run = I.gait !== 'walk';
+        this.rmFacing0 = facing;
+        if (!run && ang > 2.2 && this.playRM(need > 0 ? 'TurnL180' : 'TurnR180', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL180' : 'TurnR180']?.totalYaw || Math.PI))) {}
+        else if (!run && ang > 0.6 && this.playRM(need > 0 ? 'TurnL60' : 'TurnR60', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL60' : 'TurnR60']?.totalYaw || 1.05))) {}
+        else if (run) { this.toMove(I, 1.0, 0.12); }   // GTA: jog/sprint just goes, the body swings round on the move
+        else { facing = want; this.rmFacing0 = facing; if (!this.playRM('WalkStart', 1, 0.15)) this.toMove(I, 0.5, 0.2); }
+      } else {
+        // idle variations every ~6-10 s
+        this.idleT += dt;
+        const base = this.act.Idle; base.time = (base.time + dt) % this.meta.Idle.dur;
+        if (this.idleVar) {
+          const a = this.act[this.idleVar]; a.time += dt;
+          if (a.time > this.meta[this.idleVar].dur - 0.5) { this.setTarget({ Idle: 1 }, 0.5); this.idleVar = null; this.idleT = 0; }
+        } else if (this.idleT > 7 && (this.act.IdleLook || this.act.IdleBreathe)) {
+          { const pool = ['IdleLook', 'IdleBreathe', 'IdleShake'].filter((n) => this.act[n]); this.idleVar = pool[Math.floor(Math.random() * pool.length)]; }
+          this.act[this.idleVar].time = 0; this.setTarget({ [this.idleVar]: 1 }, 0.6);
+        }
+      }
+    } else if (this.state === 'move') {
+      if (!I.dir) {
+        const stop = speed > (gv.Walk + (gv.Jog || gv.Run)) / 2 ? 'RunStop' : 'WalkStop';
+        this.rmFacing0 = facing;
+        if (speed > 0.7 && this.playRM(stop, 1, 0.2)) {}
+        else { this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.3); speed = 0; }
+      } else if (I.gait === 'walk' && Math.abs(need) > 2.4 && speed > 1.2 && this.act.TurnL180) {
+        this.rmFacing0 = facing;                          // planted 180 pivot
+        const n = need > 0 ? 'TurnL180' : 'TurnR180';
+        this.playRM(n, Math.abs(need) / Math.abs(this.meta[n].totalYaw || Math.PI), 0.15);
+      } else {
+        const acc = target > speed ? (I.gait === 'sprint' ? 4.6 : 3.8) : 5.5;
+        speed += THREE.MathUtils.clamp(target - speed, -acc * dt, acc * dt);
+        // rad/s: wide arcs when sprinting, but a hard reverse plants and swings round quickly
+        let rate = speed > 5 ? 3.6 : speed > 2.5 ? 5.5 : 8;
+        if (Math.abs(need) > 2.0) { rate = 9; speed = Math.max(0.8, speed - 14 * dt); }
+        facing += THREE.MathUtils.clamp(need, -rate * dt, rate * dt);
+        this.drive(dt, speed);
+      }
+    } else if (this.state === 'getup') {
+      this.t += dt;
+      const base = this.act.Idle; base.time = (base.time + dt) % this.meta.Idle.dur;
+      const G = this.act.GetUp, gd = G ? this.meta.GetUp.dur : 1;
+      const gr = this.meta.GetUp?.mixamo ? 1.15 : 0.85;
+      if (G) { G.time = Math.min(gd, this.t * gr); if (this.t * gr > gd - 0.35 && !this.guOut) { this.guOut = true; this.setTarget({ Idle: 1 }, 0.4); } }   // real mocap get-up, a touch slower (heavier man)
+      if (this.t * (G ? gr : 1) > (G ? gd : 1.0)) this.state = 'idle';
+      speed = 0;
+    }
+    this.applyWeights(dt);
+    this.mixer.update(0);       // times are driven explicitly above
+    return { facing: wrap(facing), speed, rm };
+  }
+  toMove(I, speed, fade) {
+    this.state = 'move';
+    const w = this.gaitWeights(Math.max(0.6, speed));
+    const g = Object.keys(w).filter((k) => k !== 'Idle').sort((a, b) => w[b] - w[a])[0] || this.gaits[0];
+    // phase-match: where are the feet in the clip we're leaving? find the same moment in the gait cycle
+    const M = this.cur && this.meta[this.cur];
+    if (M && M.dz) {
+      const n = M.dz.length, k = Math.min(n - 2, Math.max(0, Math.round(this.t * 30)));
+      this.phase = this.matchPhase(g, M.dz[k], M.dz[k + 1] > M.dz[k]);
+    } else this.phase = 0;
+    this.fade = fade;
+    this.drive(0, speed);
+  }  // advance the shared gait phase and place every gait clip on it
+  drive(dt, speed) {
+    const w = this.gaitWeights(speed);
+    let D = 0, V = 0, sw = 0;
+    for (const g of this.gaits) { const k = w[g] || 0; D += this.meta[g].dur * k; V += this.speeds[g] * k; sw += k; }
+    if (sw < 1e-3) { D = this.meta[this.gaits[0]].dur; V = this.speeds[this.gaits[0]]; sw = 1; } else { D /= sw; V /= sw; }
+    const rate = THREE.MathUtils.clamp(speed / V, 0.5, 1.4) / D;       // cycles per second
+    this.phase = (this.phase + rate * dt) % 1;
+    for (const g of this.gaits) { const M = this.meta[g]; this.act[g].time = ((this.phase + M.phase0) % 1) * M.dur; }
+    const base = this.act.Idle; base.time = (base.time + dt) % this.meta.Idle.dur;
+    this.setTarget(w, this.fade);
+  }
+  // blend out of a frozen ragdoll pose
+  getUp(poseAction) {
+    this.state = 'getup'; this.t = 0;
+    for (const a of Object.values(this.act)) { a.setEffectiveWeight(0); this.w.set(a, 0); }   // nothing standing may leak in on the first frames
+    if (poseAction) { this.act.RagPose = poseAction; poseAction.play(); poseAction.setEffectiveWeight(1); this.w.set(poseAction, 1); }
+    this.guOut = false;
+    if (this.act.GetUp) { this.act.GetUp.time = 0; this.setTarget({ GetUp: 1 }, 0.45); } else this.setTarget({ Idle: 1 }, 0.9);
+  }
+}

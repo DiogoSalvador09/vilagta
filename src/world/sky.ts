@@ -1,7 +1,11 @@
-// Sky and light from real photographed skies (Poly Haven "qwantani" pure-sky HDRIs, one place from dawn
-// to night). The HDR lights the scene (PMREM); a 4k tone-mapped JPG is the visible dome, expanded back
-// toward linear so the sun blooms. The sun is found in each HDR and the sky is turned so it sits where it
-// would over Vila Real (morning over Spain to the east, sunset over the land to the west).
+// Sky, sun and moon through a continuous day (1 game hour = 1 real minute).
+// The skies are real photographed HDRs (Poly Haven, CC0): the VRSA set (golden haze, cumulus midday, sunset,
+// starry night) plus VILA's qwantani dusk. Each HDR lights the scene (PMREM) and is drawn as the sky itself,
+// in HDR, so the sun disc is a true highlight that blooms. Neighbouring skies crossfade over ~20 s, and the
+// light, fog, exposure and night factor blend with them, so the day never pops. The sun follows the real
+// path over Vila Real (37.2°N, early summer) and the photographed sky is turned so its sun sits there. At
+// night a moon rides opposite the sun: drawn on the sky (maria, limb darkening, a soft glow) and lighting the
+// town with a cool directional light that casts shadows.
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { nightUniforms } from './lighting';
@@ -9,42 +13,67 @@ import { nightUniforms } from './lighting';
 export interface SkyPreset {
   id: string;
   label: string;
+  /** HDR under /assets/sky/ (without .hdr). */
   file: string;
-  azimuth: number; // where we want the sun, degrees from north clockwise
+  /** Hour this sky starts (it runs until the next one starts). */
+  start: number;
+  azimuth: number; // where the sun sits for T/apply jumps, degrees from north clockwise
   exposure: number;
-  sun: number; // directional light intensity
-  sunTint: string;
-  env: number; // environment (sky light) intensity
-  skyGain: number; // brightness of the visible dome
-  fog: string;
+  sun: number; // sun strength relative to the sun measured in this sky's photo (1 = as photographed)
+  env: number; // environment (sky light) intensity; the sun itself is clipped out of it
+  skyGain: number; // brightness of the visible sky
   fogDensity: number;
   night: number; // 0 day .. 1 night: window lights, lamps
+  bloom: number; // 0 day bloom .. 1 night bloom (lamps, windows, moon glow)
 }
 
 export const PRESETS: SkyPreset[] = [
-  { id: 'morning', label: 'Manhã', file: 'qwantani_morning', azimuth: 100, exposure: 0.72, sun: 3.4, sunTint: '#ffe0bf', env: 0.85, skyGain: 1.0, fog: '#c7d1da', fogDensity: 0.00045, night: 0 },
-  { id: 'midday', label: 'Meio-dia', file: 'qwantani_noon', azimuth: 175, exposure: 0.62, sun: 3.9, sunTint: '#fff4e6', env: 0.9, skyGain: 1.0, fog: '#cbd7e2', fogDensity: 0.0003, night: 0 },
-  { id: 'afternoon', label: 'Tarde', file: 'qwantani_afternoon', azimuth: 232, exposure: 0.66, sun: 3.7, sunTint: '#ffeedb', env: 0.85, skyGain: 1.0, fog: '#cad5df', fogDensity: 0.00034, night: 0 },
-  { id: 'golden', label: 'Fim de tarde', file: 'qwantani_late_afternoon', azimuth: 255, exposure: 0.78, sun: 3.4, sunTint: '#ffcf96', env: 0.75, skyGain: 1.0, fog: '#d9c7ad', fogDensity: 0.00045, night: 0.1 },
-  { id: 'sunset', label: 'Pôr do sol', file: 'qwantani_sunset', azimuth: 285, exposure: 0.95, sun: 2.4, sunTint: '#ff9a5a', env: 0.7, skyGain: 1.0, fog: '#c49b87', fogDensity: 0.0006, night: 0.55 },
-  { id: 'dusk', label: 'Anoitecer', file: 'qwantani_dusk_2', azimuth: 290, exposure: 1.0, sun: 0.0, sunTint: '#9aa6d0', env: 0.3, skyGain: 1.0, fog: '#5d6078', fogDensity: 0.0007, night: 0.9 },
-  { id: 'night', label: 'Noite', file: 'qwantani_night', azimuth: 140, exposure: 1.0, sun: 0.12, sunTint: '#9fb4e6', env: 0.08, skyGain: 0.6, fog: '#1a2030', fogDensity: 0.0007, night: 1 },
+  // The photographed skies are all stored at about the same brightness (mean 0.5-1.1); skyGain sets how bright
+  // each really is (sunset ~half of day, dusk ~7%, night ~1.5%), and env/fog follow it.
+  // Sun energy comes from the photos (measured on load: golden 5.5, midday 4.5, sunset 3.2 in sky irradiance
+  // units; half floats clip the hottest suns, hence the >1 multipliers), so sun vs shade on the ground is a
+  // clear-day ~3.5-4:1 instead of the old ~1.5:1 that looked overcast.
+  { id: 'morning', label: 'Manhã', file: 'vrsa/golden', start: 6.5, azimuth: 100, exposure: 0.9, sun: 1.35, env: 0.9, skyGain: 1.0, fogDensity: 0.00035, night: 0, bloom: 0 },
+  { id: 'midday', label: 'Meio-dia', file: 'vrsa/midday', start: 10, azimuth: 175, exposure: 0.85, sun: 1.3, env: 0.9, skyGain: 1.0, fogDensity: 0.00026, night: 0, bloom: 0 },
+  { id: 'afternoon', label: 'Tarde', file: 'vrsa/midday', start: 14, azimuth: 232, exposure: 0.88, sun: 1.3, env: 0.9, skyGain: 1.0, fogDensity: 0.0003, night: 0, bloom: 0 },
+  { id: 'golden', label: 'Fim de tarde', file: 'vrsa/golden', start: 17.5, azimuth: 255, exposure: 0.92, sun: 1.4, env: 0.85, skyGain: 0.95, fogDensity: 0.00035, night: 0.08, bloom: 0.05 },
+  { id: 'sunset', label: 'Pôr do sol', file: 'vrsa/sunset', start: 19.3, azimuth: 285, exposure: 1.0, sun: 1.25, env: 0.5, skyGain: 0.42, fogDensity: 0.00042, night: 0.5, bloom: 0.2 },
+  { id: 'dusk', label: 'Anoitecer', file: 'qwantani_dusk_2_puresky_1k', start: 20.3, azimuth: 290, exposure: 1.1, sun: 0.0, env: 0.14, skyGain: 0.07, fogDensity: 0.0005, night: 0.9, bloom: 0.75 },
+  { id: 'night', label: 'Noite', file: 'vrsa/night', start: 21.3, azimuth: 140, exposure: 1.15, sun: 0.0, env: 0.06, skyGain: 0.016, fogDensity: 0.00045, night: 1, bloom: 1 },
 ];
+/** How long (game hours) the crossfade into the next sky takes, ending at its start time. */
+const FADE = 0.35;
 
-interface Loaded { hdr: THREE.DataTexture; env: THREE.WebGLRenderTarget; jpg: THREE.Texture; sunTex: THREE.Vector3 }
+/**
+ * A loaded sky. `env` is lit by the sky only: the sun disc is clipped out of the photo before it becomes
+ * the environment light, and its energy (`sunE`, irradiance facing the sun, measured from the photo) drives
+ * the shadow-casting sun instead. Otherwise the photographed sun lights everything a second time with no
+ * shadows, and the town looks overcast.
+ */
+interface Loaded { tex: THREE.DataTexture; env: THREE.WebGLRenderTarget; sunTex: THREE.Vector3; sunColor: THREE.Color; fog: THREE.Color; sunE: number }
+
+const lerp = THREE.MathUtils.lerp;
 
 export class SkySystem {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
-  /** Bounce fill: sunlit pavement and whitewash throw warm light back into the shade. */
-  readonly bounce = new THREE.HemisphereLight(0xbfd6ff, 0xe8d2b0, 0.9);
+  /** Bounce fill: sunlit pavement and whitewash throw warm light back into the shade (from below only: the
+   *  sky's own light comes from the environment). Strength follows how much sun lands on the ground. */
+  readonly bounce = new THREE.HemisphereLight(0x000000, 0xf0e2cf, 0.9);
   readonly lightDir = new THREE.Vector3(0.4, 0.8, 0.3).normalize();
+  /** Where the moon is (unit vector); its light replaces the sun's at night. */
+  readonly moonDir = new THREE.Vector3(0, 1, 0);
   index = 2;
+  hours = 15.5;
+  onChange?: (p: SkyPreset) => void;
+  /** The blended current state (what `preset` returns): label of the sky in charge, blended numbers. */
+  private cur: SkyPreset = { ...PRESETS[2] };
   private pmrem: THREE.PMREMGenerator;
   private cache = new Map<string, Promise<Loaded>>();
+  private ready = new Map<string, Loaded>();
   private dome: THREE.Mesh;
   private domeMat: THREE.ShaderMaterial;
-  private rotation = 0;
-  onChange?: (p: SkyPreset) => void;
+  private overcast = 0;
+  private envFile = '';
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
     scene.add(this.sun, this.sun.target, this.bounce);
@@ -60,8 +89,9 @@ export class SkySystem {
 
     this.domeMat = new THREE.ShaderMaterial({
       uniforms: {
-        tSky: { value: null }, uRot: { value: new THREE.Matrix3() }, uGain: { value: 1 },
-        uHaze: { value: new THREE.Color() }, uOver: { value: 0 },
+        tSkyA: { value: null }, tSkyB: { value: null }, uRotA: { value: new THREE.Matrix3() }, uRotB: { value: new THREE.Matrix3() },
+        uMix: { value: 0 }, uGain: { value: 1 }, uHaze: { value: new THREE.Color() }, uOver: { value: 0 },
+        uMoonDir: { value: this.moonDir }, uMoon: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -71,23 +101,51 @@ export class SkySystem {
           gl_Position = p.xyww;
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D tSky; uniform mat3 uRot; uniform float uGain; uniform vec3 uHaze; uniform float uOver;
+        uniform sampler2D tSkyA; uniform sampler2D tSkyB; uniform mat3 uRotA; uniform mat3 uRotB; uniform float uMix;
+        uniform float uGain; uniform vec3 uHaze; uniform float uOver;
+        uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
         varying vec3 vDir;
         #include <common>
-        void main() {
-          vec3 d = normalize(uRot * vDir);
+        vec3 sky(sampler2D t, mat3 r, vec3 dir) {
+          vec3 d = normalize(r * dir);
           vec2 uv = vec2(atan(d.z, d.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);
-          vec3 c = texture2D(tSky, uv).rgb;
-          // Lift only the sun disc core so 8-bit JPG gradients don't show compression blocks.
-          float l = max(max(c.r, c.g), c.b);
-          c *= 1.0 + 4.0 * smoothstep(0.95, 1.0, l);
-          c *= uGain;
+          return texture2D(t, uv).rgb;
+        }
+        float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+        float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+        void main() {
+          vec3 dir = normalize(vDir);
+          vec3 c = sky(tSkyA, uRotA, dir);
+          if (uMix > 0.001) c = mix(c, sky(tSkyB, uRotB, dir), uMix);
+          c = min(c, vec3(60.0)) * uGain;
+          // Moon: a lit sphere ~1 deg across with maria and a cool glow (only when it's up and the sky is dark).
+          if (uMoon > 0.001) {
+            float cm = dot(dir, uMoonDir);
+            float R = 0.0175;
+            vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0) + vec3(1e-4, 0.0, 0.0)));
+            vec3 t2 = cross(t1, uMoonDir);
+            vec2 p = vec2(dot(dir, t1), dot(dir, t2)) / R;
+            float r = length(p);
+            float glow = exp(-max(acos(clamp(cm, -1.0, 1.0)) - R, 0.0) * 28.0);
+            c += vec3(0.55, 0.65, 0.9) * glow * 0.12 * uMoon;
+            if (cm > 0.0 && r < 1.0) {
+              vec3 n = vec3(p, sqrt(1.0 - r * r));
+              float maria = smoothstep(0.42, 0.62, fbm(p * 2.2 + 3.0)) * 0.55 + smoothstep(0.55, 0.75, fbm(p * 5.0 + 11.0)) * 0.2;
+              float craters = 0.9 + 0.1 * vn(p * 18.0);
+              float lit = clamp(dot(n, normalize(vec3(-0.28, 0.12, 1.0))), 0.0, 1.0);
+              vec3 moon = vec3(1.0, 0.97, 0.9) * (1.0 - maria) * craters * (0.25 + 0.75 * lit) * (0.82 + 0.18 * n.z);
+              float edge = smoothstep(1.0, 0.96, r);
+              c = mix(c, moon * 3.2, edge * uMoon);
+            }
+          }
           // Below the horizon the photo shows a mirror; fade into haze instead.
-          float h = smoothstep(-0.02, 0.06, vDir.y);
+          float h = smoothstep(-0.02, 0.06, dir.y);
           c = mix(uHaze, c, h);
-          c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, vDir.y)) * 0.55 * h);
+          c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, dir.y)) * 0.55 * h);
           // Rain clouds: a flat grey lid, darker overhead.
-          vec3 cloud = mix(vec3(0.42, 0.45, 0.5), vec3(0.62, 0.65, 0.68), 1.0 - smoothstep(0.0, 0.6, vDir.y));
+          vec3 cloud = mix(vec3(0.42, 0.45, 0.5), vec3(0.62, 0.65, 0.68), 1.0 - smoothstep(0.0, 0.6, dir.y));
           c = mix(c, cloud * uGain, uOver);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
@@ -101,84 +159,56 @@ export class SkySystem {
     scene.add(this.dome);
   }
 
-  get preset(): SkyPreset { return PRESETS[this.index]; }
+  get preset(): SkyPreset { return this.cur; }
 
-  private load(p: SkyPreset): Promise<Loaded> {
-    let pr = this.cache.get(p.id);
+  private load(file: string): Promise<Loaded> {
+    let pr = this.cache.get(file);
     if (pr) return pr;
     pr = (async () => {
-      const base = `/assets/sky/${p.file}_puresky`;
-      const [hdr, jpg] = await Promise.all([
-        new HDRLoader().setDataType(THREE.FloatType).loadAsync(`${base}_1k.hdr`),
-        new THREE.TextureLoader().loadAsync(`${base}.jpg`),
-      ]);
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      jpg.colorSpace = THREE.SRGBColorSpace;
-      jpg.anisotropy = 4;
-      const env = this.pmrem.fromEquirectangular(hdr);
-      return { hdr, env, jpg, sunTex: findSun(hdr) };
+      // Half floats: linear filtering works on every GPU, and the sun stays a real highlight (up to 65504).
+      const tex = await new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(`/assets/sky/${file}.hdr`);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+      tex.wrapS = THREE.RepeatWrapping;
+      const a = analyse(tex);
+      const { texture: skyOnly, sunE } = withoutSun(tex, a.px, a.py);
+      const env = this.pmrem.fromEquirectangular(skyOnly);
+      skyOnly.dispose();
+      const L: Loaded = { tex, env, sunTex: a.sunTex, sunColor: a.sunColor, fog: a.fog, sunE };
+      this.ready.set(file, L);
+      return L;
     })();
-    this.cache.set(p.id, pr);
+    this.cache.set(file, pr);
     return pr;
   }
 
-  /** Preload a preset so T is instant. */
-  prefetch(i: number) { void this.load(PRESETS[(i + PRESETS.length) % PRESETS.length]); }
+  /** Preload a sky so its crossfade can start on time. */
+  prefetch(i: number) { void this.load(PRESETS[(i + PRESETS.length) % PRESETS.length].file); }
 
+  /** Jump to a sky (tests and the T key): the clock moves into its span and everything snaps. */
   async apply(i: number) {
-    this.index = i;
     const p = PRESETS[i];
-    const L = await this.load(p);
-    if (this.index !== i) return;
-    // Turn the sky so its sun points at the wanted azimuth (north = -z, east = +x).
-    const a = THREE.MathUtils.degToRad(p.azimuth);
-    const thetaDes = Math.atan2(-Math.cos(a), Math.sin(a));
-    const thetaCur = Math.atan2(L.sunTex.z, L.sunTex.x);
-    this.sunTex.copy(L.sunTex);
-    this.rotation = thetaCur - thetaDes;
-    const sunWorld = L.sunTex.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotation);
-    // Dusk/night skies have no usable sun: light from a high moon on the preset azimuth.
-    if (p.sun < 0.5) sunWorld.set(Math.sin(a) * 0.5, 0.75, -Math.cos(a) * 0.5).normalize();
-    this.lightDir.copy(sunWorld.y < 0.06 ? sunWorld.setY(0.06).normalize() : sunWorld);
-    this.sun.color.set(p.sunTint);
-    this.sun.intensity = p.sun;
-    this.sun.castShadow = p.sun > 0.15;
-    this.bounce.intensity = (1 - p.night) * 0.9 * Math.min(1, p.sun / 3) + 0.04;
-
-    this.scene.environment = L.env.texture;
-    this.scene.environmentIntensity = p.env;
-    this.scene.environmentRotation.set(0, this.rotation, 0);
-    this.domeMat.uniforms.tSky.value = L.jpg;
-    this.domeMat.uniforms.uRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-this.rotation));
-    this.domeMat.uniforms.uGain.value = p.skyGain;
-    this.domeMat.uniforms.uHaze.value.set(p.fog);
-    const fog = this.scene.fog as THREE.FogExp2;
-    fog.color.set(p.fog); fog.density = p.fogDensity;
-    this.renderer.toneMappingExposure = p.exposure;
-    nightUniforms.uNight.value = p.night; nightUniforms.uDay.value = 1 - p.night * 0.95;
+    const next = PRESETS[(i + 1) % PRESETS.length];
+    const span = ((next.start - p.start + 24) % 24) || 24;
+    this.hours = (p.start + Math.min(span * 0.35, 1.2)) % 24;
+    await Promise.all([this.load(p.file), this.load(next.file)]);
+    this.index = i;
+    this.tick(0);
     this.onChange?.(p);
-    this.prefetch(i + 1);
   }
 
   /** 0 clear .. 1 fully overcast (rain). */
   setOvercast(k: number) {
+    this.overcast = k;
     this.domeMat.uniforms.uOver.value = k;
-    this.scene.environmentIntensity = this.preset.env * (1 - k * 0.45);
+    this.scene.environmentIntensity = this.cur.env * (1 - k * 0.45);
   }
 
-  // ---------- continuous day/night (1 game hour = 1 real minute) ----------
-  hours = 15.5;
-  private sunTex = new THREE.Vector3(0, 1, 0);
-
-  /** Which photographed sky fits an hour of the day. */
+  /** Which sky an hour belongs to. */
   static presetFor(h: number): number {
-    if (h >= 6.5 && h < 10) return 0;     // morning
-    if (h >= 10 && h < 14) return 1;      // midday
-    if (h >= 14 && h < 17.5) return 2;    // afternoon
-    if (h >= 17.5 && h < 19.3) return 3;  // golden
-    if (h >= 19.3 && h < 20.3) return 4;  // sunset
-    if (h >= 20.3 && h < 21.3) return 5;  // dusk
-    return 6;                             // night
+    let k = PRESETS.length - 1; // before the first start it's still night
+    for (let i = 0; i < PRESETS.length; i++) if (h >= PRESETS[i].start) k = i;
+    return k;
   }
 
   /** Sun direction for Vila Real (lat 37.2°N, early summer), hour h local time. */
@@ -192,36 +222,95 @@ export class SkySystem {
     return { dir, elev: THREE.MathUtils.radToDeg(el) };
   }
 
-  /** Advance time; swaps the photographed sky at boundaries, moves sun light and sky every frame. */
+  /** Turn an HDR so its sun lands on the wanted direction (yaw only). */
+  private rotFor(L: Loaded, want: THREE.Vector3): number {
+    return Math.atan2(L.sunTex.z, L.sunTex.x) - Math.atan2(want.z, want.x);
+  }
+
+  /** Advance time and blend everything for the current hour. */
   tick(dt: number, scale = 1 / 60) {
-    this.hours = (this.hours + dt * scale) % 24;
-    const want = SkySystem.presetFor(this.hours);
-    if (want !== this.index) { this.index = want; void this.apply(want); }
-    const { dir, elev } = SkySystem.sunAt(this.hours);
-    const p = this.preset;
-    if (elev > 1) {
-      this.lightDir.copy(dir.y < 0.06 ? dir.clone().setY(0.06).normalize() : dir);
-      const k = THREE.MathUtils.smoothstep(elev, 1, 14);
-      this.sun.intensity = Math.max(p.sun * k, 0.05);
+    this.hours = (this.hours + dt * scale + 24) % 24;
+    const h = this.hours;
+    const i = SkySystem.presetFor(h), j = (i + 1) % PRESETS.length;
+    const A = PRESETS[i], B = PRESETS[j];
+    // Crossfade over the last FADE hours before B starts.
+    const toB = ((B.start - h) + 24) % 24;
+    const m = toB < FADE ? THREE.MathUtils.smoothstep(FADE - toB, 0, FADE) : 0;
+    const LA = this.ready.get(A.file), LB = this.ready.get(B.file);
+    if (!LA) { void this.load(A.file); }
+    if (!LB) { void this.load(B.file); }
+    if (i !== this.index) { this.index = i; this.onChange?.(A); }
+    const mix = LB ? m : 0;
+    const k = (a: number, b: number) => lerp(a, b, mix);
+
+    // Blended numbers (what the rest of the game reads through `preset`).
+    const c = this.cur;
+    Object.assign(c, mix < 0.5 ? { id: A.id, label: A.label, file: A.file, start: A.start, azimuth: A.azimuth } : { id: B.id, label: B.label, file: B.file, start: B.start, azimuth: B.azimuth });
+    c.exposure = k(A.exposure, B.exposure); c.sun = k(A.sun, B.sun); c.env = k(A.env, B.env); c.skyGain = k(A.skyGain, B.skyGain);
+    c.fogDensity = k(A.fogDensity, B.fogDensity); c.night = k(A.night, B.night); c.bloom = k(A.bloom, B.bloom);
+
+    // Sun and moon.
+    const { dir: sunDir, elev } = SkySystem.sunAt(h);
+    const { dir: moonDir, elev: moonEl } = SkySystem.sunAt((h + 12.4) % 24);   // a near-full moon, opposite the sun
+    this.moonDir.copy(moonDir);
+    this.domeMat.uniforms.uSunDir.value.copy(sunDir);
+    const moonUp = THREE.MathUtils.smoothstep(moonEl, -1, 6) * THREE.MathUtils.smoothstep(c.night, 0.35, 0.95);
+    this.domeMat.uniforms.uMoon.value = moonUp * (1 - this.overcast);
+    const sunK = THREE.MathUtils.smoothstep(elev, 0.5, 14);
+    const sunColor = LA && LB ? LA.sunColor.clone().lerp(LB.sunColor, mix) : (LA?.sunColor.clone() ?? new THREE.Color(1, 0.95, 0.88));
+    const sunE = LA && LB ? lerp(LA.sunE, LB.sunE, mix) : (LA?.sunE ?? 5);
+    if (sunK > 0.002 && c.sun > 0.05) {
+      this.lightDir.copy(sunDir.y < 0.06 ? sunDir.clone().setY(0.06).normalize() : sunDir);
+      this.sun.color.copy(sunColor);
+      this.sun.intensity = Math.max(c.sun * sunE * sunK, 0.05);
       this.sun.castShadow = true;
-      // Turn the photographed sky so its sun tracks the real one.
-      const thetaDes = Math.atan2(dir.z, dir.x);
-      const thetaCur = Math.atan2(this.sunTex.z, this.sunTex.x);
-      this.rotation = thetaCur - thetaDes;
-      this.scene.environmentRotation.set(0, this.rotation, 0);
-      this.domeMat.uniforms.uRot.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-this.rotation));
+    } else {
+      // Moonlight: cool, soft, from where the moon is.
+      const md = moonDir.y < 0.25 ? moonDir.clone().setY(0.25).normalize() : moonDir.clone();
+      this.lightDir.copy(md);
+      this.sun.color.set(0x9fb4e6);
+      this.sun.intensity = 0.32 * Math.max(moonUp, 0.25) * THREE.MathUtils.smoothstep(c.night, 0.3, 0.9) + 0.02;
+      this.sun.castShadow = this.sun.intensity > 0.12;
     }
+    nightUniforms.uSunDir.value.copy(this.lightDir);
+    // Light reflected by the ground: sun on it (when it's the sun, not the moon) plus sky, times ~0.3 of it
+    // reaching walls and undersides from below (white calçada and whitewash bounce a lot).
+    const onGround = (sunK > 0.002 && c.sun > 0.05 ? this.sun.intensity * Math.max(0, this.lightDir.y) : 0) + 1.3 * c.env;
+    this.bounce.intensity = (1 - c.night) * 0.3 * onGround + 0.04;
+
+    // The visible sky: A crossfading into B, each turned so its sun sits on the real sun (night skies keep
+    // their own orientation: the Milky Way doesn't need to follow anything).
+    const u = this.domeMat.uniforms;
+    const rot = (L: Loaded, p: SkyPreset) => p.night >= 0.9 ? 0 : this.rotFor(L, elev > -2 ? sunDir : SkySystem.sunAt(p.start + 0.5).dir);
+    if (LA) { u.tSkyA.value = LA.tex; u.uRotA.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LA, A))); }
+    if (LB) { u.tSkyB.value = LB.tex; u.uRotB.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LB, B))); }
+    u.uMix.value = mix;
+    u.uGain.value = c.skyGain;
+    // Environment light: the sky in charge (swapped halfway through the fade, under the blend).
+    const envL = mix < 0.5 ? LA : LB;
+    const envP = mix < 0.5 ? A : B;
+    if (envL) {
+      if (this.envFile !== envP.file) { this.scene.environment = envL.env.texture; this.envFile = envP.file; }
+      this.scene.environmentRotation.set(0, rot(envL, envP), 0);
+    }
+    this.scene.environmentIntensity = c.env * (1 - this.overcast * 0.45);
+    // Fog and haze matched to the horizon of the photographed skies.
+    const fogC = (LA && LB ? LA.fog.clone().lerp(LB.fog, mix) : (LA?.fog.clone() ?? new THREE.Color(0.75, 0.8, 0.85))).multiplyScalar(Math.min(1, c.skyGain * 1.6));
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.copy(fogC); fog.density = c.fogDensity;
+    u.uHaze.value.copy(fogC);
+    this.renderer.toneMappingExposure = c.exposure;
+    nightUniforms.uNight.value = c.night; nightUniforms.uDay.value = 1 - c.night * 0.95;
+    // Keep the next sky warm.
+    if (toB < 1.0) this.prefetch(j);
   }
 
   /** Jump the clock to the start of the next sky. */
   next(): SkyPreset {
-    const starts = [6.5, 10, 14, 17.5, 19.3, 20.3, 21.3];
     const n = (this.index + 1) % PRESETS.length;
-    this.hours = starts[n] + 0.01;
-    this.index = n; void this.apply(n);
+    void this.apply(n);
     return PRESETS[n];
   }
-
 
   /** Keep the shadow box centred on the player (snapped to texels to stop shimmer). */
   follow(target: THREE.Vector3) {
@@ -232,17 +321,75 @@ export class SkySystem {
   }
 }
 
-/** Brightest region of an equirect HDR as a direction (texture space, before rotation). */
-function findSun(tex: THREE.DataTexture): THREE.Vector3 {
-  const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Float32Array };
+/**
+ * Reads a photographed sky (half-float equirect): where its sun is (texture space, before rotation), the sun's
+ * colour, and the haze colour just above the horizon (for fog), normalised like the VRSA renderer did.
+ */
+function analyse(tex: THREE.DataTexture): { sunTex: THREE.Vector3; sunColor: THREE.Color; fog: THREE.Color; px: number; py: number } {
+  const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Uint16Array };
+  const f = THREE.DataUtils.fromHalfFloat;
   let best = -1, bx = 0, by = 0;
-  for (let y = 0; y < h / 2; y++) for (let x = 0; x < w; x++) {
+  for (let y = 0; y < h / 2; y += 2) for (let x = 0; x < w; x += 2) {
     const i = (y * w + x) * 4;
-    const l = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+    const l = f(data[i]) * 0.2126 + f(data[i + 1]) * 0.7152 + f(data[i + 2]) * 0.0722;
     if (l > best) { best = l; bx = x; by = y; }
   }
+  const sun = new THREE.Color(0, 0, 0);
+  const R = Math.max(2, Math.round(w / 512));
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const x = (bx + dx + w) % w, y = Math.min(h - 1, Math.max(0, by + dy)), i = (y * w + x) * 4;
+    sun.r += f(data[i]); sun.g += f(data[i + 1]); sun.b += f(data[i + 2]);
+  }
+  const mx = Math.max(sun.r, sun.g, sun.b, 1e-6);
+  const sunColor = best > 50 ? new THREE.Color(sun.r / mx, sun.g / mx, sun.b / mx) : new THREE.Color(1, 0.96, 0.9);
+  const hz = new THREE.Color(0, 0, 0); let n = 0;
+  for (let y = Math.floor(h * 0.44); y < Math.floor(h * 0.49); y++) for (let x = 0; x < w; x += 8) {
+    const i = (y * w + x) * 4; hz.r += f(data[i]); hz.g += f(data[i + 1]); hz.b += f(data[i + 2]); n++;
+  }
+  hz.multiplyScalar(1 / n);
+  const fm = Math.max(hz.r, hz.g, hz.b, 1e-6);
+  hz.multiplyScalar(Math.min(1, 0.85 / fm) * Math.min(1, fm * 1.2));
   // Row 0 is the top of the image; three samples equirects with v = asin(y)/pi + 0.5 (flipY).
   const u = (bx + 0.5) / w, v = 1 - (by + 0.5) / h;
   const el = (v - 0.5) * Math.PI, az = (u - 0.5) * Math.PI * 2;
-  return new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+  return { sunTex: new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)), sunColor, fog: hz, px: bx, py: by };
+}
+
+/**
+ * Copy of a sky photo with the sun clipped out (for the environment light), plus the energy that was clipped:
+ * the sun's irradiance on a surface facing it, in the same units as the environment (three.js lights).
+ * The clip level sits just above the bright sky (1.5x its 99th percentile, at least 6x its median), so the
+ * sky's gradient and haze stay; only the disc and its hot core go. Works on a window round the brightest
+ * pixel (the sun), so it costs a few ms, not a pass over the whole photo.
+ */
+function withoutSun(tex: THREE.DataTexture, sx: number, sy: number): { texture: THREE.DataTexture; sunE: number } {
+  const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Uint16Array };
+  const f = THREE.DataUtils.fromHalfFloat, toH = THREE.DataUtils.toHalfFloat;
+  const lum = (i: number) => f(data[i]) * 0.2126 + f(data[i + 1]) * 0.7152 + f(data[i + 2]) * 0.0722;
+  const s: number[] = [];
+  for (let y = 0; y < h / 2; y += 4) for (let x = 0; x < w; x += 4) s.push(lum((y * w + x) * 4));
+  s.sort((a, b) => a - b);
+  const clip = Math.max(s[Math.floor(s.length * 0.99)] * 1.5, s[Math.floor(s.length * 0.5)] * 6, 0.5);
+  const out = new Uint16Array(data);
+  const R = Math.round(w / 12);                         // +-15 degrees round the sun
+  let sunE = 0;
+  for (let y = Math.max(0, sy - R); y <= Math.min(h - 1, sy + R); y++) {
+    const el = (0.5 - (y + 0.5) / h) * Math.PI;
+    const dOmega = (Math.PI / h) * ((2 * Math.PI) / w) * Math.cos(el);
+    for (let dx = -R; dx <= R; dx++) {
+      const i = (y * w + ((sx + dx + w) % w)) * 4;
+      const l = lum(i);
+      if (l <= clip) continue;
+      sunE += (l - clip) * dOmega;
+      const k = clip / l;
+      out[i] = toH(f(data[i]) * k); out[i + 1] = toH(f(data[i + 1]) * k); out[i + 2] = toH(f(data[i + 2]) * k);
+    }
+  }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = tex.colorSpace;
+  t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  t.flipY = tex.flipY;
+  t.needsUpdate = true;
+  return { texture: t, sunE };
 }

@@ -13,11 +13,16 @@ const WALK = 2.4;
 const RAMP = 0.9;
 const STEP = 0.5;
 
-export interface KerbBuild { kerbs: THREE.Mesh; slabs: THREE.Mesh }
+export interface KerbBuild { kerbs: THREE.Mesh; slabs: THREE.Mesh; collider: { verts: Float32Array; idx: Uint32Array } }
 
-export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.Material): KerbBuild {
+/** The shader drops slab pixels closer than this to any asphalt (glsl.ts, uSlab); the collider follows it. */
+const SLAB_CUT = 0.14;
+
+export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.Material, isPedestrian: (x: number, z: number) => boolean = () => false): KerbBuild {
   const kp: number[] = [], ku: number[] = [], ki: number[] = [];
   const sp: number[] = [], si: number[] = [];
+  // Collider: the kerb faces as drawn, plus the slab top and ramp, cut where the drawn slab is cut.
+  const cp: number[] = [], ci: number[] = [];
 
   net.roads.forEach((r, ri) => {
     if (!net.urban[ri]) return;
@@ -34,7 +39,9 @@ export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.M
       const keep = (seg: number, t: number) => {
         const s = at(seg, t);
         const x = s.cx + s.vx * (half + 0.08), z = s.cz + s.vz * (half + 0.08);
-        return net.inTown(x, z) && net.sdfOthers(x, z, ri) > 0.12 && !terrain.isWater(x, z);
+        // ...and not where the slab (centre ~1.3 m behind the kerb) would sit on a pedestrian area.
+        const sx = s.cx + s.vx * (half + 1.3), sz = s.cz + s.vz * (half + 1.3);
+        return net.inTown(x, z) && net.sdfOthers(x, z, ri) > 0.12 && !terrain.isWater(x, z) && !isPedestrian(sx, sz);
       };
       // Walk the edge, collecting runs of kept samples (bisecting the cut points).
       const runs: { seg: number; t: number }[][] = [];
@@ -90,6 +97,38 @@ export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.M
             if (side > 0) ki.push(a, b, c, b, d, c); else ki.push(a, c, b, b, c, d);
           }
         });
+        // Collider for the slab: same profile as drawn, but cut against the other roads' asphalt on the
+        // fine (0.5 m) samples so a junction mouth never gets an invisible step. Kept cells are merged
+        // into ~2 m quads (the terrain grid) to keep the triangle count down.
+        const fine = raw.map((s) => at(s.seg, s.t));
+        const bands: [number, number, number, number][] = [[SLAB_CUT, KERB_H - 0.002, WALK, KERB_H - 0.002], [WALK, KERB_H - 0.002, WALK + RAMP, -lift + 0.004]];
+        for (const [o0, y0, o1, y1] of bands) {
+          const clear = (f: { cx: number; cz: number; vx: number; vz: number }, o: number) =>
+            net.sdfOthers(f.cx + f.vx * (half + o), f.cz + f.vz * (half + o), ri) >= SLAB_CUT;
+          const ok = fine.map((f) => clear(f, o0) && clear(f, (o0 + o1) / 2) && clear(f, o1));
+          let i = 0;
+          while (i < fine.length - 1) {
+            if (!(ok[i] && ok[i + 1])) { i++; continue; }
+            let j = i + 1;
+            while (j < fine.length - 1 && ok[j + 1]) j++;
+            // fine[i..j] is a run of kept cells: rows at i, every >= 2 m, and j.
+            const rows = [i];
+            let acc = 0;
+            for (let k = i + 1; k <= j; k++) {
+              acc += Math.hypot(fine[k].cx - fine[k - 1].cx, fine[k].cz - fine[k - 1].cz);
+              if (k === j || acc >= 2) { rows.push(k); acc = 0; }
+            }
+            for (let r = 0; r < rows.length - 1; r++) {
+              const b0 = cp.length / 3;
+              for (const k of [rows[r], rows[r + 1]]) for (const [o, y] of [[o0, y0], [o1, y1]] as const) {
+                const x = fine[k].cx + fine[k].vx * (half + o), z = fine[k].cz + fine[k].vz * (half + o);
+                cp.push(x, terrain.heightAt(x, z) + lift + y, z);
+              }
+              ci.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2);
+            }
+            i = j;
+          }
+        }
         // Sidewalk slab: flat top behind the kerb, then a short ramp down to the ground.
         const prof: [number, number][] = [[0.1, KERB_H - 0.002], [WALK, KERB_H - 0.002], [WALK + RAMP, -lift + 0.004]];
         const sbase = sp.length / 3;
@@ -105,6 +144,11 @@ export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.M
     }
   });
 
+  // The kerb faces join the collider as drawn (they are already cut exactly).
+  const kb = cp.length / 3;
+  for (const v of kp) cp.push(v);
+  for (const i of ki) ci.push(i + kb);
+
   const kg = new THREE.BufferGeometry();
   kg.setAttribute('position', new THREE.Float32BufferAttribute(kp, 3));
   kg.setAttribute('kuv', new THREE.Float32BufferAttribute(ku, 2));
@@ -119,7 +163,7 @@ export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.M
   sg.computeVertexNormals();
   const slabs = new THREE.Mesh(sg, slabMaterial);
   slabs.receiveShadow = true; slabs.name = 'sidewalks';
-  return { kerbs, slabs };
+  return { kerbs, slabs, collider: { verts: new Float32Array(cp), idx: new Uint32Array(ci) } };
 }
 
 function kerbMaterial(): THREE.MeshStandardMaterial {

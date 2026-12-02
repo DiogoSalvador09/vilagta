@@ -5,12 +5,14 @@ import { loadWorld, type World } from './world/data';
 import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, WATER_LEVEL } from './world/ground';
 import { buildRoads } from './world/roads';
 import { buildBuildings } from './world/buildings';
-import { buildWater, waterUniforms } from './world/water';
+import { buildWater, waterUniforms, limitReflection, updateWaterSun } from './world/water';
 import { SkySystem } from './world/sky';
 import { Physics } from './sim/physics';
 import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
-import { Player } from './sim/player';
+import { Player, FootCam } from './sim/player';
+import { Bike } from './vrsa/bike.js';
+import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
 import { Peds } from './sim/peds';
 import { GameLoop } from './game/loop';
@@ -26,6 +28,7 @@ import { Police } from './game/police';
 import { buildTrees } from './world/trees';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
+import { buildStreetLife, walkSurface } from './world/streetlife';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
@@ -43,7 +46,7 @@ async function boot() {
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMapping = THREE.AgXToneMapping;   // VRSA look: AgX keeps bright skies and whitewash from clipping
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 9000);
@@ -81,15 +84,21 @@ async function boot() {
   farMesh.receiveShadow = false;
   scene.add(farMesh, nearMesh);
   const { groundExtras } = await import('./world/ground/extras');
-  scene.add(...groundExtras(world, terrain, nearMat));
+  const extras = groundExtras(world, terrain, nearMat);
+  scene.add(...extras);
+  // Kerbs and raised sidewalks are solid: wheels ride up onto them on their suspension, feet step up.
+  for (const o of extras) { const c = o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined; if (c) phys.addStaticMesh(c.verts, c.idx); }
   // </ground>
 
   setLoading(0.42, 'A levantar os prédios');
   await tick();
-  scene.add(buildRoads(world, terrain));
+  const roads = buildRoads(world, terrain);
+  scene.add(roads);
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
-  scene.add(buildWater(world));
+  scene.add(built.relief.group);
+  const water = buildWater(world);
+  scene.add(water);
   const clutter = await buildClutter(world, terrain);
   scene.add(clutter);
   const lamps = buildLamps(world, terrain);
@@ -100,6 +109,10 @@ async function boot() {
   await tick();
   const trees = await buildTrees(world, terrain);
   scene.add(trees.group);
+  // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
+  const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
+  const life = await buildStreetLife(world, terrain, walkSurface(terrain, solids), phys, trees.trunks);
+  scene.add(life.group);
 
   setLoading(0.62, 'A pôr o sol sobre o Guadiana');
   await tick();
@@ -133,8 +146,9 @@ async function boot() {
   const peds = new Peds(world, terrain, 60);
   scene.add(peds.group);
   post.skipInAO.push(peds.group, traffic.group);
-  // Reflective surfaces: the river/marina always, wet roads matter most in rain.
-  scene.traverse((o) => { if (o.name === 'water' || o.name === 'roads') post.ssr.selects!.push(o as THREE.Mesh); });
+  // Screen-space reflections on the wet roads. The river and the marina already mirror the town through the
+  // water's own planar reflection (water.ts), full resolution, so they are left out here.
+  scene.traverse((o) => { if (o.name === 'roads') post.ssr.selects!.push(o as THREE.Mesh); });
   const game = new GameLoop(phys, terrain, policeG.scene);
   scene.add(game.group);
   const rain = new Rain();
@@ -151,13 +165,18 @@ async function boot() {
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
   game.addWanted = (level: number) => { if (level > police.wanted) police.crime(level - police.wanted); };
   police.onChange = (n) => { starsEl.textContent = n ? '★'.repeat(n) + '☆'.repeat(5 - n) : ''; if (n) hud.say('Procurado pela polícia'); };
-  const muzzle = new THREE.PointLight(0xffc070, 30, 6);
-  muzzle.visible = false;
+  // Always in the scene, dark until a shot: switching a light on/off by visibility changes the light count and
+  // recompiles every material (a freeze on the first shot).
+  const muzzle = new THREE.PointLight(0xffc070, 0, 6);
   scene.add(muzzle);
   const skids = new Skids();
   car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); };
   scene.add(skids.group);
+  // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group]);
   const cam = new ChaseCam(camera, phys);
+  const footCam = new FootCam(camera, phys);
+  footCam.behind(spawn.heading, player.camTarget());
 
   const input = new Input(canvas);
   const map = new TownMap(world, 1);
@@ -167,12 +186,41 @@ async function boot() {
   const radio = new Radio();
   radio.onChange = (s) => hud.showStation(s);
 
+  // Motorbikes (VRSA): two superbikes parked just behind where you start; F gets on and off.
+  const bikes: Bike[] = [];
+  let riding: Bike | null = null;
+  let rider: Rider | null = null;
+  let bikeSafe: { pos: THREE.Vector3; h: number } | null = null;
+  const leaveBike = (b: Bike, thrown: boolean) => {
+    if (riding !== b) return;
+    riding = null;
+    rider?.dismount();
+    // Step off to the left (thrown clear when it was a crash).
+    const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
+    p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
+    player.spawnAt(p, b.h);
+    footCam.behind(b.h, player.camTarget());
+  };
+  const bikeGame = { phys: phys.world, scene, toast: (m: string) => hud.say(m), onBikeCrash: (b: Bike) => leaveBike(b, true) };
+  void Bike.preload().then(() => {
+    const f = new THREE.Vector3(Math.sin(spawn.heading), 0, Math.cos(spawn.heading));
+    const start = new THREE.Vector3(spawn.pos.x + 2.2, 0, spawn.pos.z);
+    ([0x9b1b1b, 0x1b3f9b] as const).forEach((color, k) => {
+      const p = start.clone().addScaledVector(f, -3.5 - k * 1.7);
+      p.y = terrain.heightAt(p.x, p.z) + 0.3;
+      const b = new Bike(bikeGame, p, spawn.heading + 0.12, color);
+      bikes.push(b);
+    });
+  }).catch((e) => console.warn('bikes failed', e));
+
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
   // Stream-in: compile only the core world before revealing the game; extras compile in the background.
-  const extras = [trees.group, peds.group, traffic.group, lamps.group, landmarks.group, clutter];
-  extras.forEach((g) => (g.visible = false));
+  // (Not the lamps: their group carries the real PointLights of the nearest lamps, and adding lights later changes
+  // the light count every material is compiled for: the whole town recompiled on the first frame, a ~9 s freeze.)
+  const deferred = [trees.group, peds.group, traffic.group, landmarks.group, clutter, life.group];
+  deferred.forEach((g) => (g.visible = false));
   await renderer.compileAsync(scene, camera);
   post.render(0);
   // Warm-up: keep the loading wall up and render frames (sun moving, so shadow/post variants all
@@ -192,7 +240,7 @@ async function boot() {
   setLoading(1, 'Pronto');
   hideLoading();
   void (async () => {
-    for (const g of extras) {
+    for (const g of deferred) {
       // Detach while compiling so the frame loop never draws (and stalls on) an uncompiled group.
       const parent = g.parent;
       parent?.remove(g);
@@ -208,18 +256,21 @@ async function boot() {
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
   const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null } = { cam: null };
+  // Free camera (G): fly over the town to look around; the car and the player wait where they are.
+  const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.3 };
 
   // ---------- loop ----------
   let last = performance.now();
   let wheelDX = 0, wheelDY = 0;
   let lastSafe = { pos: spawn.pos.clone(), heading: spawn.heading };
   let safeTimer = 0, sinkTimer = 0;
+  let jumpLatch = false;
   let radioStarted = false;
   let ssrCheck = 0;
   const fps = { frames: 0, acc: 0, value: 0 };
 
   const frame = (now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
     last = now;
     fps.frames++; fps.acc += dt;
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
@@ -227,8 +278,8 @@ async function boot() {
     if (input.pressed('KeyM') || input.pressed('Escape')) hud.togglePause(car.position.x, car.position.z);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
 
-    // Radio wheel (hold Q).
-    if (input.held('KeyQ')) {
+    // Radio wheel (hold Q). On the motorbike Q leans forward instead.
+    if (input.held('KeyQ') && !riding) {
       if (!hud.wheelOpen) { hud.openWheel(radio.index); wheelDX = wheelDY = 0; }
       wheelDX += input.mouseDX; wheelDY += input.mouseDY;
       const step = (input.pressed('KeyD') || input.pressed('ArrowRight') ? 1 : 0) - (input.pressed('KeyA') || input.pressed('ArrowLeft') ? 1 : 0) + Math.sign(input.wheel);
@@ -243,16 +294,24 @@ async function boot() {
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
     if (input.pressed('KeyR')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
     if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
-    if (input.pressed('KeyV')) cam.nextView();
-    if (input.pressed('KeyB') && !player.active) car.rightUp();
+    if (input.pressed('KeyV')) { if (riding) rider?.nextView(1); else cam.nextView(); }
+    if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
     if (input.pressed('KeyN')) game.startNextMission();
     if (input.pressed('F8')) game.addWanted(Math.min(5, game.stars + 1));
     if (input.pressed('KeyF')) {
-      if (!player.active) {
+      const pp = player.position();
+      let near: Bike | null = null, nd = 3;
+      if (player.active) for (const b of bikes) { const d = b.pos.distanceTo(pp); if (d < nd) { nd = d; near = b; } }
+      if (riding) leaveBike(riding, false);
+      else if (near && nd < pp.distanceTo(car.position) && player.rig) {
+        rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
+        riding = near; player.ride(); rider.resetCam();
+        hud.say('Mota · W acelerar · S travar · A/D inclinar · Shift empinar · Q à frente · Espaço travão traseiro · F sair');
+      } else if (!player.active) {
         const cp = car.position;
         player.spawnAt(new THREE.Vector3(cp.x + 1.8, cp.y, cp.z), car.heading);
+        footCam.behind(car.heading, player.camTarget());
       } else {
-        const pp = player.position();
         if (pp.distanceTo(car.position) < 4.5) {
           player.seatIn(car.root);
         } else {
@@ -267,7 +326,17 @@ async function boot() {
       }
     }
 
-    const drive = (hud.wheelOpen || player.active)
+    if (input.pressed('KeyG')) {
+      fly.on = !fly.on;
+      if (fly.on) {
+        fly.pos.copy(camera.position);
+        const d = camera.getWorldDirection(new THREE.Vector3());
+        fly.yaw = Math.atan2(d.x, d.z); fly.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+      }
+      hud.say(fly.on ? 'Voo livre · WASD · rato · Espaço/C subir/descer · Shift rápido · G sair' : 'Voo livre desligado');
+    }
+
+    const drive = (hud.wheelOpen || player.active || fly.on || riding)
       ? { throttle: 0, brake: 0, steer: 0, handbrake: false, tuck: false }
       : {
           throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0,
@@ -284,7 +353,7 @@ async function boot() {
     if (player.active && input.mouseDown && player.aimingNow) {
       const shot = player.shoot();
       if (shot) {
-        muzzle.position.copy(shot.from); muzzle.visible = true; setTimeout(() => (muzzle.visible = false), 60);
+        muzzle.position.copy(shot.from); muzzle.intensity = 30; setTimeout(() => (muzzle.intensity = 0), 60);
         // Bullet: step along the line; first person within reach goes down; world colliders stop it.
         const hit = phys.world.castRay(new phys.R.Ray(shot.from, shot.dir), 80, true);
         const range = hit ? hit.timeOfImpact : 80;
@@ -301,53 +370,69 @@ async function boot() {
         peds.strike(at, dir.setY(2));
       }, 180);
     }
-    const walk = player.active && !hud.wheelOpen
+    const walk = player.active && !hud.wheelOpen && !fly.on
       ? {
           forward: (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0),
           right: (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0),
           sprint: input.held('ShiftLeft', 'ShiftRight'),
           jump: input.pressed('Space'),
-          camYaw: Math.atan2(
-            camera.position.x - player.mesh.position.x,
-            camera.position.z - player.mesh.position.z,
-          ) + Math.PI,
+          walk: input.held('AltLeft', 'AltRight', 'CapsLock'),
+          camYaw: footCam.lookYaw,
         }
       : null;
+    const bikeIn = riding && !hud.wheelOpen && !fly.on
+      ? {
+          thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'),
+          st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+          back: input.held('ShiftLeft', 'ShiftRight'), frontLean: input.held('KeyQ'), hand: input.held('Space'),
+        }
+      : {};
+    const target = () => riding ? riding.pos : player.active ? player.position() : car.position;
+    // A Space press lasts one frame, but the player only updates on the 60 Hz physics steps: at high frame
+    // rates most frames have no step, so hold the press until a step has used it.
+    if (walk?.jump) jumpLatch = true;
+    if (!walk) jumpLatch = false;
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
-      police.drive(player.active ? player.position() : car.position, h);
-      if (walk) player.step(walk, h);
+      police.drive(target(), h);
+      if (walk) { walk.jump = jumpLatch; player.step(walk, h); jumpLatch = false; }
+      for (const b of bikes) b.update(h, b === riding ? bikeIn : null);
     });
     car.sync(alpha);
+    for (const b of bikes) b.interp(alpha);
+    if (riding && rider) {
+      if (rider.mounted !== riding) rider.mountBike(riding);
+      riding.root.updateMatrixWorld(true);
+      rider.animateRider(riding, dt, bikeIn);
+    }
     skids.update(car, dt, camera);
     player.tickSeated(dt);
-    police.playerOnFoot = player.active;
-    police.update(dt, player.active ? player.position() : car.position);
+    police.playerOnFoot = player.active && !riding;
+    police.update(dt, target());
     rain.update(dt, camera.position);
-    // Reflections only when they show: rain (wet roads) or water in front of the camera.
+    // Road reflections only when they show: in the rain (the water reflects through its own mirror).
     if ((ssrCheck -= dt) <= 0) {
       ssrCheck = 0.5;
-      const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
-      let water = false;
-      for (let d = 10; d <= 70 && !water; d += 10) for (const side of [-0.15, 0, 0.15]) {
-        const x = camera.position.x + (f.x + f.z * side) * d, z = camera.position.z + (f.z - f.x * side) * d;
-        if (terrain.isWater(x, z)) { water = true; break; }
-      }
-      post.ssr.enabled = water || rain.intensity > 0.3;
+      post.ssr.enabled = rain.intensity > 0.3;
     }
     // Overcast while it rains: weaker sun, thicker haze.
     sky.tick(dt);
     sky.sun.intensity *= 1 - rain.intensity * 0.75;
     sky.setOvercast(rain.intensity);
+    // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
+    post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
+    post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom);
     (scene.fog as THREE.FogExp2).density = sky.preset.fogDensity * (1 + rain.intensity * 5);
 
-    const activePos = player.active ? player.position() : car.position;
-    const activeHeading = player.active ? player.mesh.rotation.y : car.heading;
-    const activeKmh = player.active ? 0 : Math.abs(car.speed) * 3.6;
+    const activePos = target();
+    const activeHeading = riding ? riding.h : player.active ? player.mesh.rotation.y : car.heading;
+    const activeKmh = riding ? Math.abs(riding.speed()) * 3.6 : player.active ? 0 : Math.abs(car.speed) * 3.6;
     traffic.update(dt, activePos);
-    { const lv = car.body.linvel(); peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z)); }
+    if (riding) peds.update(dt, activePos, Math.abs(riding.speed()), riding.pos, new THREE.Vector3(riding.vel.x, 0, riding.vel.y));
+    else { const lv = car.body.linvel(); peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z)); }
     game.stars = police.wanted;
     game.update(dt, activePos, activeKmh, () => {
+      if (riding) leaveBike(riding, false);
       car.teleport(spawn.pos, spawn.heading);
       player.seatIn(car.root);
       police.clear();
@@ -358,17 +443,52 @@ async function boot() {
     if (terrain.isWater(p.x, p.z) && p.y < WATER_LEVEL + 0.4) {
       if ((sinkTimer += dt) > 1.6) { car.teleport(lastSafe.pos, lastSafe.heading); sinkTimer = 0; hud.say('Ao Guadiana. Carro de volta à estrada.'); }
     } else sinkTimer = 0;
+    // The motorbike into the river: back to where it last was on a street.
+    if (riding) {
+      const bp = riding.pos;
+      if (terrain.isWater(bp.x, bp.z) && bp.y < WATER_LEVEL + 0.5) {
+        if (bikeSafe) { riding.place(bikeSafe.pos, bikeSafe.h); hud.say('Ao Guadiana. Mota de volta à estrada.'); }
+      } else if (safeTimer + dt > 1.5 && Math.abs(riding.speed()) > 2 && riding.crash <= 0 && streets.nearest(bp.x, bp.z, 4)) bikeSafe = { pos: bp.clone().setY(bp.y + 0.3), h: riding.h };
+    }
     if ((safeTimer += dt) > 1.5) {
       safeTimer = 0;
       if (car.upright && Math.abs(car.speed) > 2 && !terrain.isWater(p.x, p.z) && streets.nearest(p.x, p.z, 4)) lastSafe = { pos: p.clone().setY(p.y + 0.5), heading: car.heading };
     }
 
-    cam.look(input.mouseDX, input.mouseDY);
-    if (debug.cam) { camera.position.fromArray(debug.cam.pos); camera.lookAt(new THREE.Vector3().fromArray(debug.cam.look)); camera.fov = debug.cam.fov ?? 60; camera.updateProjectionMatrix(); }
-    else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'));
-    sky.follow(activePos);
-    waterUniforms.uTime.value = now / 1000;
+    if (fly.on) {
+      fly.yaw -= input.mouseDX * 0.0025;
+      fly.pitch = THREE.MathUtils.clamp(fly.pitch - input.mouseDY * 0.0025, -1.5, 1.5);
+      const f = new THREE.Vector3(Math.sin(fly.yaw) * Math.cos(fly.pitch), Math.sin(fly.pitch), Math.cos(fly.yaw) * Math.cos(fly.pitch));
+      const r = new THREE.Vector3(-Math.cos(fly.yaw), 0, Math.sin(fly.yaw));
+      const sp = (input.held('ShiftLeft', 'ShiftRight') ? 120 : 25) * dt;
+      if (input.held('KeyW', 'ArrowUp')) fly.pos.addScaledVector(f, sp);
+      if (input.held('KeyS', 'ArrowDown')) fly.pos.addScaledVector(f, -sp);
+      if (input.held('KeyD', 'ArrowRight')) fly.pos.addScaledVector(r, sp);
+      if (input.held('KeyA', 'ArrowLeft')) fly.pos.addScaledVector(r, -sp);
+      if (input.held('Space')) fly.pos.y += sp;
+      if (input.held('KeyC')) fly.pos.y -= sp;
+      fly.pos.y = Math.max(fly.pos.y, terrain.heightAt(fly.pos.x, fly.pos.z) + 0.5);
+      camera.position.copy(fly.pos);
+      camera.lookAt(fly.pos.clone().add(f));
+      if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
+    } else if (riding && rider && !debug.cam) {
+      rider.look(hud.wheelOpen ? 0 : input.mouseDX);
+      if (input.wheel && !hud.wheelOpen) rider.nextView(input.wheel);
+      rider.bikeCam(dt, riding, riding.speed());
+    } else if (player.active && !debug.cam) {
+      footCam.look(input.mouseDX, input.mouseDY, hud.wheelOpen ? 0 : input.wheel);
+      footCam.update(player.camTarget(), dt);
+    } else {
+      cam.look(input.mouseDX, input.mouseDY);
+      if (debug.cam) { camera.position.fromArray(debug.cam.pos); camera.lookAt(new THREE.Vector3().fromArray(debug.cam.look)); camera.fov = debug.cam.fov ?? 60; camera.updateProjectionMatrix(); }
+      else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'));
+    }
+    sky.follow(fly.on ? fly.pos : activePos);
+    waterUniforms.uTime.value = now / 1000 * 0.3;   // slow, lazy river
+    updateWaterSun(water, sky.sun);
     trees.update(now / 1000, camera);
+    life.update(camera.position);
+    built.relief.update(camera, renderer.domElement.height);
     lamps.update(camera, sky.preset.night);
     landmarks.update(now / 1000);
     const street = streets.nearest(activePos.x, activePos.z);
@@ -388,11 +508,11 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, traffic, rain, police, input,
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
-    loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, landmarks,
+    loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, landmarks, life,
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
 }

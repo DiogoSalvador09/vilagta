@@ -26,12 +26,14 @@ export const nightUniforms = {
   uLampGain: { value: 0.55 },
   /** 0 dry .. 1 soaked (rain). */
   uWet: { value: 0 },
+  /** World direction towards the light that casts the shadows (the sun, or the moon at night). */
+  uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.45).normalize() },
 };
 
 /** Declarations + function; inject after `#include <common>` in a fragment shader, then bind the uniforms. */
 export const LAMP_GLSL = /* glsl */ `
 uniform float uNight; uniform float uDay; uniform float uWet; uniform sampler2D tLampMap; uniform vec4 uLampBox; uniform float uLampGain;
-uniform sampler2D tLampMapNear; uniform vec4 uLampBoxNear;
+uniform sampler2D tLampMapNear; uniform vec4 uLampBoxNear; uniform vec3 uSunDir;
 vec3 lampLight(vec3 wp) {
   if (uNight < 0.01) return vec3(0.0);
   vec2 uv = (wp.xz - uLampBox.xy) / uLampBox.zw;
