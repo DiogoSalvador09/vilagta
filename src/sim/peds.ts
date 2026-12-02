@@ -2,8 +2,7 @@
 // their own clothes tint, height and pace; they run when a car comes fast. People far away are
 // recycled onto streets near the player so the town always feels busy around you.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { loadHumanAssets, makeHuman, randomOutfit } from './human';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 
@@ -21,7 +20,6 @@ interface Ped {
   pos: THREE.Vector3; heading: number;
 }
 
-const TINTS = ['#ffffff', '#c9d6ff', '#ffd9c4', '#d4f0d0', '#f2e3a0', '#e6c8f0', '#ffc9c9', '#b8c8d8', '#e0e0e0'];
 const RADIUS = 170;
 
 export class Peds {
@@ -43,40 +41,17 @@ export class Peds {
       };
       this.list.push(ped);
     }
-    const files = ['/assets/chars/hoodie.glb', '/assets/chars/ped2.glb', '/assets/chars/ped4.glb'];
-    Promise.all(files.map((f) => new GLTFLoader().loadAsync(f).catch(() => null))).then((models) => {
-      const ok = models.filter((m): m is NonNullable<typeof m> => !!m);
-      this.list.forEach((p, i) => this.dress(p, i, ok[i % ok.length]));
-    });
-  }
-
-  private dress(p: Ped, i: number, g: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }) {
-    {
-      const box = new THREE.Box3().setFromObject(g.scene);
-      const baseScale = 1.74 / Math.max(0.1, box.max.y - box.min.y);
-      const clip = (n: string) => g.animations.find((a) => a.name.endsWith(`|${n}`)) ?? null;
-      const walkClip = clip('Walk'), runClip = clip('Run');
-      {
-        const m = cloneSkinned(g.scene);
-        const tint = new THREE.Color(TINTS[i % TINTS.length]);
-        m.traverse((o) => {
-          const mesh = o as THREE.SkinnedMesh;
-          if (!mesh.isMesh) return;
-          mesh.castShadow = true; mesh.frustumCulled = false;
-          const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
-          if (i % 7 > 2) mat.color.multiply(tint);
-          mesh.material = mat;
-        });
-        m.scale.setScalar(baseScale * (0.92 + ((i * 37) % 13) / 100));
-        p.mesh = m;
-        p.mixer = new THREE.AnimationMixer(m);
-        if (walkClip) { p.walk = p.mixer.clipAction(walkClip); p.walk.play(); p.walk.time = (i * 0.37) % 1; }
-        if (runClip) { p.run = p.mixer.clipAction(runClip); p.run.play(); p.run.setEffectiveWeight(0); }
-        const deathClip = clip('Death');
-        if (deathClip) { p.death = p.mixer.clipAction(deathClip); p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
-        this.group.add(m);
-      }
-    }
+    loadHumanAssets().then((a) => {
+      this.list.forEach((p, i) => {
+        const h = makeHuman(a, randomOutfit(i + 1), 1.62 + ((i * 37) % 23) / 100);
+        p.mesh = h.object;
+        p.mixer = h.mixer;
+        p.walk = h.action('Walk_Loop'); p.walk?.play(); if (p.walk) p.walk.time = (i * 0.37) % 1;
+        p.run = h.action('Jog_Fwd_Loop'); p.run?.play(); p.run?.setEffectiveWeight(0);
+        p.death = h.action('Death01'); if (p.death) { p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
+        this.group.add(h.object);
+      });
+    }).catch((e) => console.warn('peds', e));
   }
 
   private random() { this.rnd = (this.rnd * 16807) % 2147483647; return this.rnd / 2147483647; }
