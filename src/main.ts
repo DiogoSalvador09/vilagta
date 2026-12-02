@@ -19,7 +19,8 @@ import { GameLoop } from './game/loop';
 import { Input } from './core/input';
 import { Radio } from './audio/radio';
 import { Hud, setLoading, hideLoading } from './ui/hud';
-import { TownMap, StreetIndex } from './ui/map';
+import { StreetIndex } from './ui/map';
+import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
@@ -194,7 +195,7 @@ async function boot() {
   footCam.behind(spawn.heading, player.camTarget());
 
   const input = new Input(canvas);
-  const map = new TownMap(world, 1);
+  const map = new GtaMap(world);
   const streets = new StreetIndex(world);
   const hud = new Hud(map);
   game.onToast = (msg) => hud.say(msg);
@@ -290,11 +291,13 @@ async function boot() {
     fps.frames++; fps.acc += dt;
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
 
-    if (input.pressed('KeyM') || input.pressed('Escape')) hud.togglePause(car.position.x, car.position.z);
+    const inVehicle = !player.active || !!riding;
+    if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
+    radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
 
     // Radio wheel (hold Q). On the motorbike Q leans forward instead.
-    if (input.held('KeyQ') && !riding) {
+    if (input.held('KeyQ') && inVehicle) { // radio wheel: in a car or on a bike
       if (!hud.wheelOpen) { hud.openWheel(radio.index); wheelDX = wheelDY = 0; }
       wheelDX += input.mouseDX; wheelDY += input.mouseDY;
       const step = (input.pressed('KeyD') || input.pressed('ArrowRight') ? 1 : 0) - (input.pressed('KeyA') || input.pressed('ArrowLeft') ? 1 : 0) + Math.sign(input.wheel);
@@ -304,7 +307,7 @@ async function boot() {
       if (pick !== radio.index) radio.tune(pick);
       else hud.showStation(radio.station);
     }
-    if (!radioStarted && (input.held('KeyW') || input.held('ArrowUp'))) { radioStarted = true; if (radio.index < 0) radio.tune(0); }
+    if (!radioStarted && inVehicle && (input.held('KeyW') || input.held('ArrowUp'))) { radioStarted = true; if (radio.index < 0) radio.tune(0); }
 
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
     if (input.pressed('KeyR')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');

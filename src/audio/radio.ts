@@ -36,7 +36,7 @@ export class Radio {
     if (i < 0) { this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); }
     else {
       this.audio.src = STATIONS[i].url;
-      this.audio.play().catch(() => { /* blocked until the first user gesture; retried on next tune */ });
+      if (this.inVehicle) this.audio.play().catch(() => { /* blocked until the first user gesture; retried on next tune */ });
     }
     this.onChange?.(this.station);
   }
@@ -47,7 +47,29 @@ export class Radio {
     this.tune(((cur + dir + n) % n) - 1);
   }
 
-  setVolume(v: number) { this.volume = Math.max(0, Math.min(1, v)); this.audio.volume = this.volume; }
+  setVolume(v: number) { this.volume = Math.max(0, Math.min(1, v)); this.apply(); }
   /** Duck when out of the car. */
-  setMuffled(m: boolean) { this.audio.volume = m ? this.volume * 0.25 : this.volume; }
+  setMuffled(m: boolean) { this.duck = m ? 0.25 : 1; this.apply(); }
+
+  // ---- in-vehicle only + map ducking ----
+  private inVehicle = false;
+  private duck = 1;
+  private gain = 1;          // eased toward the target each frame, so changes fade instead of clicking
+  /**
+   * Call every frame. The radio only plays in a car or on a bike (the stream pauses on foot and picks up
+   * live again when you get back in); with the map open it drops to a murmur, as if heard through a door.
+   */
+  update(dt: number, inVehicle: boolean, mapOpen: boolean) {
+    if (inVehicle !== this.inVehicle) {
+      this.inVehicle = inVehicle;
+      if (this.index >= 0) {
+        if (inVehicle) { this.audio.src = STATIONS[this.index].url; this.audio.play().catch(() => {}); }
+        else this.audio.pause();
+      }
+    }
+    const target = (inVehicle ? 1 : 0) * (mapOpen ? 0.12 : 1);
+    this.gain += (target - this.gain) * Math.min(1, dt * 6);
+    this.apply();
+  }
+  private apply() { this.audio.volume = Math.max(0, Math.min(1, this.volume * this.duck * this.gain)); }
 }

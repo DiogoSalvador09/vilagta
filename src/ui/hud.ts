@@ -1,6 +1,6 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, type Station } from '../audio/radio';
-import { MAP_COLOURS, TownMap } from './map';
+import { GtaMap, drawPlayer } from './gtamap';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -24,21 +24,36 @@ export class Hud {
   wheelPick = -1;
   paused = false;
 
-  constructor(private map: TownMap) {
+  /** Waypoint (metres) and the GPS route to it (flat x,z list), shared by the minimap and the pause map. */
+  waypoint: { x: number; z: number } | null = null;
+  route: number[] | null = null;
+  private routeT = 0;
+  private me = { x: 0, z: 0, heading: 0 };
+  private view = { cx: 0, cz: 0, ppm: 0.35 };
+  private miniT = 0;
+
+  constructor(private map: GtaMap) {
     const dpr = Math.min(2, devicePixelRatio || 1);
-    this.mini.width = this.mini.height = Math.round(208 * dpr);
+    this.mini.width = Math.round(280 * dpr); this.mini.height = Math.round(180 * dpr);
+    this.bindPauseMap();
     this.buildWheel();
   }
 
   update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null) {
-    const size = this.mini.width;
-    this.map.drawMini(this.miniG, size, x, z, heading, 170 + Math.min(220, kmh * 1.6));
-    // Player marker: whitewash chevron with an ochre edge, fixed (map rotates under it).
-    const g = this.miniG, cx = size / 2, cy = size * 0.62, k = size / 208;
-    g.save(); g.translate(cx, cy); g.scale(k, k);
-    g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 7); g.lineTo(0, 3.5); g.lineTo(-7, 7); g.closePath();
-    g.fillStyle = '#f4f2ec'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = MAP_COLOURS.main; g.stroke();
-    g.restore();
+    this.me = { x, z, heading };
+    // GPS: re-route every second while a waypoint is set; arriving clears it.
+    if (this.waypoint) {
+      if (Math.hypot(this.waypoint.x - x, this.waypoint.z - z) < 15) { this.waypoint = null; this.route = null; this.say('Chegaste ao destino'); }
+      else if ((this.routeT -= dt) <= 0) { this.routeT = 1; this.route = this.map.router.route(x, z, this.waypoint.x, this.waypoint.z); }
+    }
+    // Minimap (GTA V style): rectangular, rotates with you, player low in the frame, zooms out with speed. ~30 Hz.
+    if ((this.miniT -= dt) <= 0) {
+      this.miniT = 1 / 30;
+      const W = this.mini.width, H = this.mini.height, dpr = W / 280;
+      const ppm = (1.25 - Math.min(0.75, kmh / 160)) * dpr;
+      this.map.draw(this.miniG, W, H, x, z, ppm, Math.PI + heading, { blips: true, route: this.route, waypoint: this.waypoint, dpr: dpr * 0.85, anchorY: 0.66 });
+      drawPlayer(this.miniG, W / 2, H * 0.66, 0, 7 * dpr);
+    }
 
     this.speed.textContent = String(Math.round(kmh));
 
@@ -109,18 +124,55 @@ export class Hud {
     this.paused = !this.paused;
     this.pause.classList.toggle('on', this.paused);
     if (!this.paused) return;
+    document.exitPointerLock?.();
+    this.view = { cx: x, cz: z, ppm: 0.9 };
+    this.drawPause();
+  }
+
+  /** Full-screen map: drag to pan, wheel to zoom (around the cursor), click to set / clear a waypoint. */
+  private bindPauseMap() {
     const cv = this.pauseCanvas;
-    const W = (cv.width = cv.clientWidth * Math.min(2, devicePixelRatio || 1));
-    const H = (cv.height = cv.clientHeight * Math.min(2, devicePixelRatio || 1));
+    let drag: { x: number; y: number; moved: boolean } | null = null;
+    const dpr = () => Math.min(2, devicePixelRatio || 1);
+    cv.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
+    addEventListener('mouseup', (e) => {
+      if (!drag || !this.paused) { drag = null; return; }
+      if (!drag.moved) {
+        const r = cv.getBoundingClientRect();
+        const wx = this.view.cx + (e.clientX - r.left - r.width / 2) / (this.view.ppm), wz = this.view.cz + (e.clientY - r.top - r.height / 2) / (this.view.ppm);
+        if (this.waypoint && Math.hypot(this.waypoint.x - wx, this.waypoint.z - wz) < 12 / this.view.ppm) { this.waypoint = null; this.route = null; }
+        else { this.waypoint = { x: wx, z: wz }; this.routeT = 0; this.route = this.map.router.route(this.me.x, this.me.z, wx, wz); }
+        this.drawPause();
+      }
+      drag = null;
+    });
+    addEventListener('mousemove', (e) => {
+      if (!drag || !this.paused) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      this.view.cx -= dx / this.view.ppm; this.view.cz -= dy / this.view.ppm;
+      drag.x = e.clientX; drag.y = e.clientY;
+      this.drawPause();
+    });
+    cv.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+      const wx = this.view.cx + mx / this.view.ppm, wz = this.view.cz + my / this.view.ppm;
+      this.view.ppm = Math.min(6, Math.max(0.12, this.view.ppm * Math.pow(0.85, Math.sign(e.deltaY))));
+      this.view.cx = wx - mx / this.view.ppm; this.view.cz = wz - my / this.view.ppm;
+      this.drawPause();
+    }, { passive: false });
+    addEventListener('resize', () => { if (this.paused) this.drawPause(); });
+    void dpr;
+  }
+
+  private drawPause() {
+    const cv = this.pauseCanvas, dpr = Math.min(2, devicePixelRatio || 1);
+    const W = (cv.width = Math.round(cv.clientWidth * dpr)), H = (cv.height = Math.round(cv.clientHeight * dpr));
     const g = cv.getContext('2d')!;
-    const src = this.map.canvas;
-    const s = Math.min(W / src.width, H / src.height);
-    const ox = (W - src.width * s) / 2, oy = (H - src.height * s) / 2;
-    g.fillStyle = MAP_COLOURS.land; g.fillRect(0, 0, W, H);
-    g.drawImage(src, ox, oy, src.width * s, src.height * s);
-    const px = ox + (x - this.map.box.minx) * this.map.ppm * s, py = oy + (z - this.map.box.minz) * this.map.ppm * s;
-    g.beginPath(); g.arc(px, py, 7 * (W / cv.clientWidth), 0, Math.PI * 2);
-    g.fillStyle = '#f4f2ec'; g.fill(); g.lineWidth = 3; g.strokeStyle = MAP_COLOURS.main; g.stroke();
+    const toScreen = this.map.draw(g, W, H, this.view.cx, this.view.cz, this.view.ppm * dpr, 0, { labels: true, blips: true, route: this.route, waypoint: this.waypoint, dpr });
+    const [px, py] = toScreen(this.me.x, this.me.z);
+    drawPlayer(g, px, py, -this.me.heading + Math.PI, 11 * dpr);
   }
 }
 
