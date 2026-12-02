@@ -32,7 +32,9 @@ Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
 | Q (hold) | | radio wheel (live Portuguese, Algarve and Huelva stations) |
 | V / C | | camera view / look behind |
 | B | | put the car back on its wheels |
-| T | time of day (7 real-sky presets) | |
+| T | skip ahead in the day (continuous day/night) | |
+| R | rain on/off | |
+| Left click | punch (on foot) | |
 | M / Esc | map | |
 | F9 | toggle ambient occlusion | |
 

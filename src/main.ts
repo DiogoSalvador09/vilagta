@@ -200,7 +200,7 @@ async function boot() {
     if (!radioStarted && (input.held('KeyW') || input.held('ArrowUp'))) { radioStarted = true; if (radio.index < 0) radio.tune(0); }
 
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
-    if (input.pressed('KeyN')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
+    if (input.pressed('KeyR')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
     if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) cam.nextView();
     if (input.pressed('KeyB') && !player.active) car.rightUp();
