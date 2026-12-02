@@ -218,14 +218,18 @@ export class Bike {
     //    it takes ~0.4-0.6 s to lay it in, carries momentum, and swings a touch past upright when released.
     //    Slower to roll at speed (gyroscopic stiffness), quicker at town speeds.
     // 3) the TURN follows the lean (a = g * tan(lean)): the bike only turns once it is leaned over.
-    // Full-input lean by speed: almost upright when crawling, ~3 deg at 10 km/h, ~9 at 20, ~27 at 40, ~37 at 70,
-    // ~45 at 100+ (a held hang-off adds a few degrees).
-    const MAXB = (48 * (1 - Math.exp(-Math.pow(kmh / 55, 1.6))) + 4 * (this.hangOff || 0)) / 57.3;
-    const wLock = av * Math.tan(0.6) / L;                                        // tightest turn the bars allow
-    const leanLock = Math.atan(av * wLock / g);                                  // the lean that tightest turn needs
+    // Turning is set by the tightest circle available, and the lean follows from physics: lean = atan(v^2 / (g R)).
+    //  - Slow: the bars go to full lock (R ~2.7 m, a walking-pace U-turn), so the bike turns SHARPLY but barely
+    //    leans, because v is small (~4 deg at 5 km/h, ~11 at 10 km/h on full lock).
+    //  - Faster: the lean the rider dares to use caps the turn. That cap grows with speed (~12 deg at 10 km/h,
+    //    ~19 at 20, ~32 at 40, ~44 at 70, ~48 at 100+; a held hang-off adds a few degrees), so the circle widens.
+    const R_LOCK = 2.7;
+    const MAXB = (8 + 42 * (1 - Math.exp(-Math.pow(kmh / 45, 1.5))) + 4 * (this.hangOff || 0)) / 57.3;
+    const wLock = Math.min(av / R_LOCK, g * Math.tan(MAXB) / Math.max(av, 0.5));   // tightest yaw rate now
+    const leanLock = Math.atan(av * wLock / g);                                  // the lean that turn needs
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
-      const tgt = this.steer * steerMul * Math.min(MAXB, leanLock);
+      const tgt = this.steer * steerMul * leanLock;
       // The faster you go, the harder the bike is to lay over (gyroscopic stiffness): softer spring and a lower
       // roll-rate cap at speed, so leaning in takes progressively longer.
       const hi = THREE.MathUtils.smoothstep(av, 4, 45);

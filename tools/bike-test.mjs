@@ -15,7 +15,7 @@ await p.evaluate(() => { const v = window.__vila; const bk = v.bikes[0]; const q
 await p.waitForTimeout(400);
 await p.keyboard.press('KeyF');
 await p.waitForTimeout(800);
-const state = () => p.evaluate(() => { const v = window.__vila; const r = v.riding(); if (!r) return null; const rd = v.rider?.rd ?? {}; const fr = window.__vilaFrames = (window.__vilaFrames || 0); return { f: v.fps.frames, val: Math.round(v.fps.value), dbg: !!v.debug.cam, paused: v.hud.paused, kmh: +(Math.abs(r.speed()) * 3.6).toFixed(1), leanDeg: +(r.leanA * 57.3).toFixed(1), rollRate: +((r.rollV || 0) * 57.3).toFixed(0), hang: +(rd.hang || 0).toFixed(2), hold: +(rd.hold || 0).toFixed(2), tuck: +(rd.tuck || 0).toFixed(2) }; });
+const state = () => p.evaluate(() => { const v = window.__vila; const r = v.riding(); if (!r) return null; const rd = v.rider?.rd ?? {}; const fr = window.__vilaFrames = (window.__vilaFrames || 0); return { f: v.fps.frames, val: Math.round(v.fps.value), dbg: !!v.debug.cam, paused: v.hud.paused, kmh: +(Math.abs(r.speed()) * 3.6).toFixed(1), leanDeg: +(r.leanA * 57.3).toFixed(1), rollRate: +((r.rollV || 0) * 57.3).toFixed(0), hang: +(rd.hang || 0).toFixed(2), hold: +(rd.hold || 0).toFixed(2), tuck: +(rd.tuck || 0).toFixed(2), turnR: +(Math.abs(r.speed()) / Math.max(1e-3, Math.abs(r.w || 0))).toFixed(1) }; });
 // reach target speed with throttle taps
 for (let i = 0; i < 200; i++) {
   const s = await state(); if (!s) { console.log('not riding'); break; }
