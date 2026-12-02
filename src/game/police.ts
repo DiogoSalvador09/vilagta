@@ -20,6 +20,10 @@ export class Police {
   private blockCd = 0;
   private blocks: Cop[] = [];
   onChange?: (stars: number) => void;
+  /** Fired when the police catch the player on foot. */
+  onBusted?: () => void;
+  private catchT = 0;
+  playerOnFoot = false;
 
   constructor(world: World, private terrain: Terrain, private phys: Physics, private template: THREE.Object3D) {
     this.roads = world.roads.filter((r) => r.drivable && r.cls !== 'service' && r.cls !== 'track');
@@ -138,6 +142,11 @@ export class Police {
       if (dir.lengthSq() > 0.01) this.roadblock(target, dir.normalize());
     }
     this.lastPos = target.clone();
+    if (this.wanted > 0 && this.playerOnFoot) {
+      const near = this.cops.some((c) => c.car.position.distanceTo(target) < 4 && Math.abs(c.car.speed) < 3);
+      this.catchT = near ? this.catchT + dt : 0;
+      if (this.catchT > 2) { this.catchT = 0; this.clear(); this.onBusted?.(); }
+    } else this.catchT = 0;
     if (this.wanted > 0) {
       const want = Math.min(4, this.wanted + 1);
       if (this.cops.length < want && (this.spawnCd -= dt) <= 0) { this.spawn(target); this.spawnCd = 2.5; }

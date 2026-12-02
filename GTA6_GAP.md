@@ -18,7 +18,7 @@ web scale". Status as of 2 Dec 2026, verified headless on the live build.
 | Car physics | Weight, suspension, drifts | Ray-cast vehicle, body roll/pitch, handbrake drift, skids + smoke | Small |
 | Car damage | Deformation, glass, parts | Body dents, glass shards, bumper/trim pieces fly off and stay on the road | Small: parts are generic, not torn from the mesh |
 | Traffic | Dense, rule-following, reactive | 30 cars, junction routing, one-ways, follow distance, recycling | Medium: no signals/lane changes, no reaction to crashes |
-| Police | Escalating response | Wanted stars, physics police chase, roadblocks from 3 stars, escape cools heat | Small-medium: no arrests on foot, no helicopters |
+| Police | Escalating response | Wanted stars, physics police chase, roadblocks from 3 stars, escape cools heat | Small: no helicopters (on-foot arrests done) |
 | Performance | 30/60 on console | 60 fps (RTX 3070 Ti), ~11 s load live | OK |
 
 ## Biggest gaps, in order of visual impact

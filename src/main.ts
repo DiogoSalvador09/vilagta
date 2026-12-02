@@ -146,6 +146,7 @@ async function boot() {
   starsEl.style.cssText = 'position:fixed;right:34px;top:92px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
   document.body.appendChild(starsEl);
   peds.onHit = () => police.crime(1);
+  police.onBusted = () => { hud.say('Detido pela polícia'); car.teleport(spawn.pos, spawn.heading); player.seatIn(car.root); };
   // One wanted system: the mission loop's stars feed the physics police, and its own police are off.
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
   game.addWanted = (level: number) => { if (level > police.wanted) police.crime(level - police.wanted); };
@@ -320,6 +321,7 @@ async function boot() {
     car.sync(alpha);
     skids.update(car, dt, camera);
     player.tickSeated(dt);
+    police.playerOnFoot = player.active;
     police.update(dt, player.active ? player.position() : car.position);
     rain.update(dt, camera.position);
     // Reflections only when they show: rain (wet roads) or water in front of the camera.
