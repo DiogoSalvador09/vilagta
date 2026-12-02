@@ -25,5 +25,5 @@ web scale". Status as of 2 Dec 2026, verified headless on the live build.
 1. ~~Reflections~~ (done: situational SSR on water and wet roads).
 2. ~~Night neon / glowing shop signs~~ (done: every real shop sign lights up after dark, 4 sign colours).
 3. Crowd behaviours: ~~idle chatting groups~~ (done: pairs talking outside real cafés/shops); still to do: sitting, phones, more people.
-4. Glass breaking / detached parts on crashes.
+4. ~~Glass breaking~~ (done: glass shards burst on hard impacts and settle on the road); detached parts still to do.
 5. Traffic lights and lane changes.

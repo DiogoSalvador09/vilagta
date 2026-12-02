@@ -151,6 +151,7 @@ async function boot() {
   game.addWanted = (level: number) => { if (level > police.wanted) police.crime(level - police.wanted); };
   police.onChange = (n) => { starsEl.textContent = n ? '★'.repeat(n) + '☆'.repeat(5 - n) : ''; if (n) hud.say('Procurado pela polícia'); };
   const skids = new Skids();
+  car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); };
   scene.add(skids.group);
   const cam = new ChaseCam(camera, phys);
 

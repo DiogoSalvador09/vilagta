@@ -16,6 +16,8 @@ export class Skids {
   private puffData: { pos: THREE.Vector3; vel: THREE.Vector3; age: number; life: number; size: number }[] = [];
   private dummy = new THREE.Object3D();
   private markAge = new Float32Array(MAX_MARKS);
+  private shards: THREE.InstancedMesh;
+  private shardData: { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; age: number }[] = [];
 
   constructor() {
     const mg = new THREE.PlaneGeometry(1, 1);
@@ -33,7 +35,13 @@ export class Skids {
     this.puffs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), pm, MAX_PUFFS);
     this.puffs.frustumCulled = false;
     this.puffs.count = 0;
-    this.group.add(this.marks, this.puffs);
+    // Glass shards: tiny glossy triangles that fly, bounce and settle.
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.06, 0, 0.02, 0.02, 0, 0.07], 3));
+    sg.computeVertexNormals();
+    this.shards = new THREE.InstancedMesh(sg, new THREE.MeshStandardMaterial({ color: '#cfe6ee', roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }), 600);
+    this.shards.frustumCulled = false; this.shards.count = 0;
+    this.group.add(this.marks, this.puffs, this.shards);
   }
 
   update(car: Car, dt: number, camera: THREE.Camera) {
@@ -53,6 +61,7 @@ export class Skids {
         if (i >= 2 && Math.random() < Math.min(1, slip * 0.6)) this.addPuff(cur);
       } else this.last[i] = null;
     }
+    this.updateShards(dt, car.position.y - 0.45);
     // smoke
     const q = camera.quaternion;
     let n = 0;
@@ -71,6 +80,32 @@ export class Skids {
     this.puffs.count = n;
     this.puffs.instanceMatrix.needsUpdate = true;
     (this.puffs.material as THREE.MeshBasicMaterial).opacity = 0.35;
+  }
+
+  /** Burst of glass where a car hit something. */
+  shatter(at: THREE.Vector3, strength: number) {
+    const n = Math.min(160, Math.floor(strength * 10));
+    for (let i = 0; i < n && this.shardData.length < 600; i++) {
+      this.shardData.push({
+        pos: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 3)),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 6, 1 + Math.random() * 3, (Math.random() - 0.5) * 6),
+        rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), spin: new THREE.Vector3(Math.random() * 20, Math.random() * 20, 0), age: 0,
+      });
+    }
+  }
+
+  private updateShards(dt: number, groundY: number) {
+    let n = 0;
+    for (const s of this.shardData) {
+      s.age += dt;
+      if (s.pos.y > groundY + 0.02) { s.vel.y -= 9.8 * dt; s.pos.addScaledVector(s.vel, dt); s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt; }
+      if (s.pos.y <= groundY + 0.02) { s.pos.y = groundY + 0.02; s.vel.set(0, 0, 0); s.rot.x = 0; }
+      this.dummy.position.copy(s.pos); this.dummy.rotation.copy(s.rot); this.dummy.scale.setScalar(1); this.dummy.updateMatrix();
+      this.shards.setMatrixAt(n++, this.dummy.matrix);
+    }
+    this.shardData = this.shardData.filter((s) => s.age < 25);
+    this.shards.count = n;
+    this.shards.instanceMatrix.needsUpdate = true;
   }
 
   private addMark(a: THREE.Vector3, b: THREE.Vector3) {

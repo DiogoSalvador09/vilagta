@@ -34,6 +34,8 @@ export class Car {
   private spins: THREE.Object3D[] | null = null;
   private visual: CarVisual | null = null;
   private prevVel = new THREE.Vector3();
+  /** Fired on a hard impact (world position, speed change in m/s). */
+  onCrash?: (at: THREE.Vector3, strength: number) => void;
   private roll = 0;
   private pitch = 0;
   private lastSync = 0;
@@ -218,6 +220,7 @@ export class Car {
       }
       // Crash damage: a sudden speed change dents the body around the impact point.
       const dv = vel.clone().sub(this.prevVel);
+      if (dv.length() > 5.5 && dt < 0.2) this.onCrash?.(this.root.position.clone(), dv.length());
       if (dv.length() > 5.5 && dt < 0.2) this.dent(dv.clone().applyQuaternion(this.root.quaternion.clone().invert()), dv.length());
       this.prevVel.copy(vel);
     }
