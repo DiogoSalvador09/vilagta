@@ -196,7 +196,7 @@ export class GameLoop {
     }
 
     // Wanted & Police update
-    if (this.stars > 0) {
+    if (this.stars > 0 && this.policeTpl) { // police are handled by game/police.ts when this has none
       this.spawnPolice(playerPos);
       let closest = Infinity;
       for (const p of this.police) {
