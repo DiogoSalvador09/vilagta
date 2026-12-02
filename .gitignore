@@ -2,3 +2,7 @@ node_modules
 dist
 data/raw
 data/playtest
+
+# scratch analysis scripts
+data/*.py
+data/__pycache__/
