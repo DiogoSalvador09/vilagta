@@ -29,7 +29,18 @@ const MAP_MIXAMO = {
   mixamorigLeftUpLeg: 'Bip01_L_Thigh', mixamorigLeftLeg: 'Bip01_L_Calf', mixamorigLeftFoot: 'Bip01_L_Foot', mixamorigLeftToeBase: 'Bip01_L_Toe0',
   mixamorigRightUpLeg: 'Bip01_R_Thigh', mixamorigRightLeg: 'Bip01_R_Calf', mixamorigRightFoot: 'Bip01_R_Foot', mixamorigRightToeBase: 'Bip01_R_Toe0',
 };
-const RIG = { mixamo: { map: MAP_MIXAMO, hips: 'mixamorigHips', feet: ['mixamorigLeftFoot', 'mixamorigRightFoot', 'mixamorigLeftToeBase', 'mixamorigRightToeBase'] }, def: { map: MAP, hips: 'DEF-hips', feet: ['DEF-foot.L', 'DEF-foot.R', 'DEF-toe.L', 'DEF-toe.R'] }, ue: { map: MAP_UE, hips: 'pelvis', feet: ['foot_l', 'foot_r', 'ball_l', 'ball_r'] } };
+const RIG = {
+  mixamo: { map: MAP_MIXAMO, hips: 'mixamorigHips', feet: ['mixamorigLeftFoot', 'mixamorigRightFoot', 'mixamorigLeftToeBase', 'mixamorigRightToeBase'], fingers: ['mixamorigLeftHandMiddle1', 'mixamorigRightHandMiddle1'] },
+  def: { map: MAP, hips: 'DEF-hips', feet: ['DEF-foot.L', 'DEF-foot.R', 'DEF-toe.L', 'DEF-toe.R'], fingers: ['DEF-f_middle.01.L', 'DEF-f_middle.01.R'] },
+  ue: { map: MAP_UE, hips: 'pelvis', feet: ['foot_l', 'foot_r', 'ball_l', 'ball_r'], fingers: ['middle_01_l', 'middle_01_r'] },
+};
+// Limb bones of the target and the joint each one points at, parents first (see the rest-pose match below).
+const LIMBS = [
+  ['Bip01_L_UpperArm', 'Bip01_L_Forearm'], ['Bip01_L_Forearm', 'Bip01_L_Hand'], ['Bip01_L_Hand', 'Bip01_L_Finger2'],
+  ['Bip01_R_UpperArm', 'Bip01_R_Forearm'], ['Bip01_R_Forearm', 'Bip01_R_Hand'], ['Bip01_R_Hand', 'Bip01_R_Finger2'],
+  ['Bip01_L_Thigh', 'Bip01_L_Calf'], ['Bip01_L_Calf', 'Bip01_L_Foot'], ['Bip01_L_Foot', 'Bip01_L_Toe0'],
+  ['Bip01_R_Thigh', 'Bip01_R_Calf'], ['Bip01_R_Calf', 'Bip01_R_Foot'], ['Bip01_R_Foot', 'Bip01_R_Toe0'],
+];
 
 const wq = (o) => o.getWorldQuaternion(new THREE.Quaternion());
 const wp = (o) => o.getWorldPosition(new THREE.Vector3());
@@ -39,7 +50,10 @@ function facingYaw(get, L, R, LT, RT) {
 }
 
 // src: gltf.scene (source rig), srcClips: its AnimationClips; tgt: our character model (already scaled)
-// opts.root[name]: 'full' (default) | 'inplace' (no horizontal travel) | 'jump' (no travel, hips may dip but never rise: physics flies the body)
+// opts.root[name]: 'full' (default) | 'inplace' (no horizontal travel) | 'jump' (no travel, hips may dip below
+//   standing height but never rise above it: physics flies the body, and the clip's own lift came on top of it)
+// opts.narrow[name]: 0..1, how much of each leg's sideways spread to keep (the whole leg swings about the hip,
+//   so the knees point forward): UAL's jumps throw the knees out sideways, the "froggy" jump
 export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
   const sGet = (n) => src.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n)), tGet = (n) => tgt.getObjectByName(n);
   const rig = src.getObjectByName('mixamorigHips') ? RIG.mixamo : src.getObjectByName('pelvis') ? RIG.ue : RIG.def, MAPR = rig.map;
@@ -57,22 +71,51 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
   const sYaw = facingYaw(sGet, ...rig.feet);
   const sHip0 = wp(sGet(rig.hips));
   const sFoot0 = Math.min(wp(sGet(rig.feet[0])).y, wp(sGet(rig.feet[1])).y);
+  // Where each source limb points in its rest pose (for the rest-pose match below).
+  const srcOf = Object.fromEntries(Object.entries(MAPR).map(([s, t]) => [t, s]));
+  srcOf.Bip01_L_Finger2 = rig.fingers[0]; srcOf.Bip01_R_Finger2 = rig.fingers[1];
+  const limbDirs = [];
+  for (const [tn, tc] of LIMBS) {
+    if (!srcOf[tn] || !srcOf[tc]) continue;
+    const sb = sGet(srcOf[tn]), sc = sGet(srcOf[tc]), tb = tGet(tn), tcb = tGet(tc);
+    if (sb && sc && tb && tcb) limbDirs.push([tb, tcb, wp(sc).sub(wp(sb)).normalize()]);
+  }
   sMix.stopAllAction();
   // target rest = bind pose (T-pose)
   // (target rest = the model's own default node pose, a T-pose; skeleton.pose() is NOT used: the model was rescaled)
   const saved = []; tgt.traverse((o) => { if (o.isBone) saved.push([o, o.position.clone(), o.quaternion.clone()]); });
   holderT.updateMatrixWorld(true);
-  const tRest = new Map(pairs.map(([, t]) => [t, wq(t)]));
   const tLocalRest = new Map(); tgt.traverse((o) => { if (o.isBone) tLocalRest.set(o, o.quaternion.clone()); });
   const tYaw = facingYaw(tGet, 'Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0');
+  const A = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tYaw - sYaw), Ai = A.clone().invert();
+  // Rest-pose match. The method carries each bone's rotation AWAY FROM THE REST POSE, so both rests must be the
+  // same posture; the UAL rest is a true T-pose, the Rocketbox bind pose an A-pose (upper arms ~44° down, toes
+  // out). Unmatched, every arm came out 44° too low and twisted in: hands clasped at the belly when landing, the
+  // jab's fist across the chest. So swing each limb of the target until it points where the source's limb points
+  // (parents first; the swing is the shortest arc, which is exactly the A-to-T raise of the arms).
+  for (const [tb, tcb, sd] of limbDirs) {
+    holderT.updateMatrixWorld(true);
+    const cur = wp(tcb).sub(wp(tb)).normalize();
+    const swing = new THREE.Quaternion().setFromUnitVectors(cur, sd.clone().applyQuaternion(A));
+    tb.quaternion.copy(wq(tb.parent).invert().multiply(swing.multiply(wq(tb))));
+  }
+  holderT.updateMatrixWorld(true);
+  const tRest = new Map(pairs.map(([, t]) => [t, wq(t)]));
   const tPelvis = tGet('Bip01_Pelvis'), tRoot = tGet('Bip01');
   const tHip0 = wp(tPelvis);
   const tFoot0 = Math.min(wp(tGet('Bip01_L_Foot')).y, wp(tGet('Bip01_R_Foot')).y);
   const hScale = (tHip0.y - tFoot0) / Math.max(1e-3, sHip0.y - sFoot0);
-  const A = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), tYaw - sYaw), Ai = A.clone().invert();
   // root bone's parent frame (to express the hip offset as a Bip01 local position)
   const rootParentInv = new THREE.Matrix4().copy(tRoot.parent.matrixWorld).invert();
   const rootRestPos = tRoot.position.clone();
+  // For opts.narrow: each leg as a chain (source thigh -> calf joints, the target bones that swing together),
+  // and the character's sideways axis.
+  const sOpt = (n) => (n ? sGet(n) : null);
+  const legs = ['Bip01_L_', 'Bip01_R_'].map((p) => ({
+    s0: sOpt(srcOf[p + 'Thigh']), s1: sOpt(srcOf[p + 'Calf']),
+    bones: [p + 'Thigh', p + 'Calf', p + 'Foot', p + 'Toe0'].map(tGet).filter(Boolean),
+  })).filter((l) => l.s0 && l.s1);
+  const side = new THREE.Vector3(Math.cos(tYaw), 0, -Math.sin(tYaw));
 
   const out = {};
   for (const name of names) {
@@ -91,7 +134,16 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
       // hips translation: source hip offset from its rest, rotated + scaled into the target
       const dh = wp(sGet(rig.hips)).sub(sHip0).applyQuaternion(A).multiplyScalar(hScale);
       const mode = opts.root?.[name] || 'full';
-      if (mode !== 'full') { if (k === 0) { this0 = dh.clone(); } dh.x = this0.x; dh.z = this0.z; if (mode === 'jump') dh.y = Math.min(dh.y, this0.y); }
+      if (mode !== 'full') { if (k === 0) { this0 = dh.clone(); } dh.x = this0.x; dh.z = this0.z; if (mode === 'jump') dh.y = Math.min(dh.y, 0); }
+      // Legs pulled in toward the body's forward plane (see opts.narrow): one swing per leg, about the hip.
+      const keep = opts.narrow?.[name];
+      const legSwing = new Map();
+      if (keep !== undefined) for (const l of legs) {
+        const d = wp(l.s1).sub(wp(l.s0)).normalize().applyQuaternion(A);
+        const n = d.clone().addScaledVector(side, -d.dot(side) * (1 - keep)).normalize();
+        const sw = new THREE.Quaternion().setFromUnitVectors(d, n);
+        for (const b of l.bones) legSwing.set(b, sw);
+      }
       const wantHip = tHip0.clone().add(dh);
       holderT.updateMatrixWorld(true);
       const curHip = wp(tPelvis);
@@ -103,6 +155,7 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
         // world target = A * (srcWorld * srcRest^-1) * A^-1 * tgtRest
         const delta = wq(s).multiply(sRest.get(s).clone().invert());
         const want = A.clone().multiply(delta).multiply(Ai).multiply(tRest.get(tb));
+        const sw = legSwing.get(tb); if (sw) want.premultiply(sw);
         const pq = wq(tb.parent);
         tb.quaternion.copy(pq.invert().multiply(want));
         tb.updateMatrixWorld(true);

@@ -400,6 +400,7 @@ async function boot() {
       for (const b of bikes) b.update(h, b === riding ? bikeIn : null);
     });
     car.sync(alpha);
+    player.sync(alpha);
     for (const b of bikes) b.interp(alpha);
     if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding);

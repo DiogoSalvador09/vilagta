@@ -94,7 +94,12 @@ async function loadCharacter() {
   try {
     // Quaternius Universal Animation Library (CC0, already in this repo): jumps and a jab, retargeted.
     const ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
-    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Pistol_Aim_Neutral', 'Pistol_Shoot']);
+    // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
+    // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
+    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Pistol_Aim_Neutral', 'Pistol_Shoot'], 30, {
+      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace' },
+      narrow: { Jump_Start: 0.3, Jump_Loop: 0.3, Jump_Land: 0.45 },
+    });
     pistol.aim = extra.Pistol_Aim_Neutral ?? null; pistol.shoot = extra.Pistol_Shoot ?? null;
     delete extra.Pistol_Aim_Neutral; delete extra.Pistol_Shoot;
     const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch' };
@@ -173,6 +178,20 @@ export class Player {
   private punchT = 0;
   private spr = { z: { x: 0, v: 0 }, x: { x: 0, v: 0 }, cz: { x: 0, v: 0 }, hz: { x: 0, v: 0 } };
   private bones: Record<string, THREE.Object3D | undefined> = {};
+  /**
+   * The clip pose of every bone the code bends on top of the animation (lean, head look, pistol aim), saved right
+   * after the mixer runs and put back before it runs again. three.js only rewrites a bone when its animated value
+   * changes, so on a held pose (a frozen landing frame, say) the last step's bends stayed on the bone and the new
+   * ones went on top, step after step: looking sideways spun the head, and through the chest the arms.
+   */
+  private posed: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  private poseOk = false;
+  /**
+   * The body as drawn at the last two 60 Hz steps (feet position, facing, lean); sync() draws it in between.
+   * Unsmoothed, on a screen faster than 60 Hz the body moved only on frames that had a step while the camera
+   * glided: a stutter that shows most when running across the screen (W+A, W+D) and on quick turns.
+   */
+  private vis = { p0: new THREE.Vector3(), p1: new THREE.Vector3(), f0: 0, f1: 0, x0: 0, x1: 0, z0: 0, z1: 0 };
 
   constructor(private phys: Physics, pos: THREE.Vector3) {
     const R = phys.R, W = phys.world;
@@ -201,6 +220,9 @@ export class Player {
         if (ta) this.aimTracks.push({ bone: o, aim: ta.InterpolantFactoryMethodLinear(), shoot: ts ? ts.InterpolantFactoryMethodLinear() : null });
       });
       this.hand = model.getObjectByName('Bip01_R_Hand') ?? null;
+      const bent = new Set<THREE.Object3D>(this.aimTracks.map((t) => t.bone));
+      for (const b of Object.values(this.bones)) if (b) bent.add(b);
+      this.posed = [...bent].map((bone) => ({ bone, q: bone.quaternion.clone() }));
     }).catch((e) => console.warn('player model failed', e));
   }
 
@@ -211,7 +233,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; }
+  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; }
   tickSeated(_dt: number) { /* nothing to animate while hidden */ }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
@@ -224,6 +246,17 @@ export class Player {
     this.loco?.reset();
     this.mesh.visible = true;
     this.mesh.position.set(pos.x, pos.y, pos.z); this.mesh.rotation.set(0, heading, 0);
+    const V = this.vis;
+    V.p0.copy(this.mesh.position); V.p1.copy(this.mesh.position); V.f0 = V.f1 = heading; V.x0 = V.x1 = V.z0 = V.z1 = 0;
+    this.poseOk = false;
+  }
+
+  /** Draw the body between the last two physics steps (`alpha` = how far this frame is into the next one). */
+  sync(alpha: number) {
+    if (!this.active) return;
+    const V = this.vis, k = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.mesh.position.lerpVectors(V.p0, V.p1, k);
+    this.mesh.rotation.set(V.x0 + (V.x1 - V.x0) * k, V.f0 + wrap(V.f1 - V.f0) * k, V.z0 + (V.z1 - V.z0) * k, 'YXZ');
   }
 
   hide() {
@@ -237,16 +270,19 @@ export class Player {
     const t = this.body.translation();
     return new THREE.Vector3(t.x, t.y - HALF, t.z);
   }
-  /** Where the on-foot camera looks (head height). */
+  /** Where the on-foot camera looks (head height), on the body as drawn, so the camera glides with it. */
   camTarget(): THREE.Vector3 {
-    const t = this.body.translation();
-    return new THREE.Vector3(t.x, t.y + 0.75, t.z);
+    const p = this.mesh.position;
+    return new THREE.Vector3(p.x, p.y + HALF + 0.75, p.z);
   }
   get heading() { return this.facing; }
 
   step(inp: WalkInput, dt: number) {
     if (!this.active) return;
     const R = this.phys.R, loco = this.loco;
+    const V = this.vis;
+    V.p0.copy(V.p1); V.f0 = V.f1; V.x0 = V.x1; V.z0 = V.z1;
+    if (this.poseOk) for (const b of this.posed) b.bone.quaternion.copy(b.q);
     // Input relative to the camera: camYaw is the direction the camera looks.
     const f = new THREE.Vector3(Math.sin(inp.camYaw), 0, Math.cos(inp.camYaw));
     const r = new THREE.Vector3(-f.z, 0, f.x);   // camera's right
@@ -263,10 +299,15 @@ export class Player {
     let move: THREE.Vector3;
     const prevFacing = this.facing;
     if (this.punchT > 0) {
-      // Jab: stand and throw it, then hand back to the locomotion.
+      // Jab: stand and throw it, then hand back to the locomotion. The clip runs on its own clock and stops on
+      // its last frame (with the mixer's clock it looped back into a second jab while fading out).
       this.punchT -= dt;
       this.speed *= Math.exp(-8 * dt);
-      if (loco) { loco.applyWeights(dt); loco.mixer.update(dt); }
+      if (loco) {
+        const a = loco.act.Punch;
+        if (a) a.time = Math.min(a.getClip().duration, a.time + dt);
+        loco.applyWeights(dt); loco.mixer.update(0);
+      }
       if (this.punchT <= 0 && loco) { loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.25); }
       move = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
     } else if (loco && this.aimingNow) {
@@ -286,6 +327,8 @@ export class Player {
       if (has) this.facing = Math.atan2(dir.x, dir.z);
       move = has ? dir.clone().multiplyScalar(3.4) : new THREE.Vector3();
     }
+    for (const b of this.posed) b.q.copy(b.bone.quaternion);
+    this.poseOk = this.posed.length > 0;
     // Turn rate and acceleration for the body lean.
     const turnRate = wrap(this.facing - prevFacing) / Math.max(dt, 1e-4);
     this.turn += (turnRate - this.turn) * Math.min(1, dt * 7);
@@ -336,14 +379,17 @@ export class Player {
       if (sp2) rotW(sp2, fwdV, (chest - leanZ) + leanZ * 0.25);
       if (hd) rotW(hd, fwdV, -leanZ * 0.6 - (headZ - leanZ) * 0.5);
       // Head (and a little of the neck) turns toward where the camera looks.
+      // Fades out as the camera swings round behind the body (a hard cut-off at 1.9 rad flipped the head between
+      // full left, straight and full right when the camera sat near that angle).
       const d = wrap(inp.camYaw - this.facing);
-      const tgt = Math.abs(d) < 1.9 ? THREE.MathUtils.clamp(d, -1.1, 1.1) : 0;
+      const tgt = THREE.MathUtils.clamp(d, -1.1, 1.1) * (1 - THREE.MathUtils.smoothstep(Math.abs(d), 1.5, 2.3));
       this.headYaw += (tgt - this.headYaw) * Math.min(1, dt * 5);
       const up = new THREE.Vector3(0, 1, 0);
       if (nk) rotW(nk, up, this.headYaw * 0.35);
       if (hd) rotW(hd, up, this.headYaw * 0.55);
     }
     this.updateAim(dt);
+    V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z;
   }
 
   // ---- Diogo's pistol: hold right mouse to aim (over-the-shoulder), left click shoots ----
@@ -415,7 +461,7 @@ export class Player {
   punch(): THREE.Vector3 | null {
     if (!this.active || this.punchT > 0 || !this.loco?.act.Punch) return null;
     const a = this.loco.act.Punch;
-    a.time = 0; a.timeScale = 1;
+    a.time = 0; a.timeScale = 0;
     this.loco.setTarget({ Punch: 1 }, 0.1);
     this.punchT = 0.55;
     return this.position().add(new THREE.Vector3(Math.sin(this.facing), 1.2, Math.cos(this.facing)).multiplyScalar(0.9));

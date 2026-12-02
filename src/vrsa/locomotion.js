@@ -170,25 +170,50 @@ export class Locomotion {
     // (27 km/h, the sprint clip at 1.24x). Clips are time-scaled to match, max 1.4x, so the feet never slide.
     const target = !I.dir ? 0 : I.gait === 'walk' ? Math.min(1.4, gv.Walk * 1.4) : I.gait === 'sprint' ? (gv.Sprint || gv.Run) * 1.24 : Math.min(4.6, gv.Run * 1.6);
     // ---- airborne ----
-    if (I.jumpNow && this.act.JumpStart) {
+    // Running (GTA): a leap off the run cycle itself (see startLeap); standing: the hop clips.
+    const leapOK = this.gaits.length > 0 && speed > 2.2 && this.state === 'move';
+    if (I.jumpNow && leapOK) this.startLeap(speed);
+    else if (I.jumpNow && this.act.JumpStart) {
       const js = this.jumpClip = speed < 1.2 && this.act.JumpStand ? 'JumpStand' : 'JumpStart';   // standing hop vs running leap
       this.state = 'air'; this.airPhase = 'start'; this.t = 0; this.act[js].time = (this.meta[js].mixamo ? 0.12 : 0.42) * this.meta[js].dur; this.setTarget({ [js]: 1 }, 0.08);
     }
-    else if (this.state !== 'air' && this.state !== 'getup' && !I.grounded && I.air > 0.3 && this.act.JumpLoop) { this.state = 'air'; this.airPhase = 'loop'; this.t = 0; this.setTarget({ JumpLoop: 1 }, 0.25); }
+    else if (this.state !== 'air' && this.state !== 'getup' && !I.grounded && I.air > 0.3) {
+      if (leapOK) this.startLeap(speed);   // ran off an edge: the same stride, held
+      else if (this.act.JumpLoop) { this.state = 'air'; this.airPhase = 'loop'; this.t = 0; this.setTarget({ JumpLoop: 1 }, 0.25); }
+    }
     if (this.state === 'air') {
       this.t += dt;
+      if (this.airPhase === 'leap') {
+        // Ease the shared gait phase onto the stride (~0.1 s), then let it creep so the legs aren't frozen dead.
+        const d = this.leapPhase - this.phase;
+        this.phase += THREE.MathUtils.clamp(d, -3 * dt, 3 * dt);
+        if (Math.abs(d) < 0.02) this.leapPhase += 0.1 * dt;
+        this.placeGaits();
+        if (this.t > 0.9 && this.act.JumpLoop) { this.airPhase = 'loop'; this.setTarget({ JumpLoop: 1 }, 0.5); }   // a long drop: falling pose
+      }
       if (this.airPhase === 'start') { const js = this.jumpClip || 'JumpStart'; this.act[js].time = Math.min(this.meta[js].dur, this.act[js].time + dt); if (this.t > Math.min(0.55, this.meta[js].dur * 0.6)) { this.airPhase = 'loop'; this.setTarget({ JumpLoop: 1 }, 0.25); } }
       if (this.act.JumpLoop) this.act.JumpLoop.time = (this.act.JumpLoop.time + dt) % this.meta.JumpLoop.dur;
-      if (I.grounded && this.t > 0.1) {
-        this.landClip = I.air > 0.9 && this.act.LandHard ? 'LandHard' : 'JumpLand';   // long drops land heavy
-        this.state = 'land'; this.t = 0; const a = this.act[this.landClip]; if (a) a.time = (this.meta[this.landClip].mixamo ? (speed > 3 ? 0.35 : 0.2) : (speed > 3 ? 0.3 : 0.1)) * this.meta[this.landClip].dur;
-        this.setTarget({ [this.landClip]: 1 }, 0.08);
+      if (I.grounded && this.t > 0.1 && this.airPhase === 'leap') {
+        // Landing in stride: the front foot comes down and the run carries on from there, no stop.
+        this.state = 'move'; this.phase = ((this.phase % 1) + 1) % 1; speed *= 0.94; this.fade = 0.12;
+      } else if (I.grounded && this.t > 0.1) {
+        const heavy = I.air > 0.9;   // a long drop lands deep; a hop lands light
+        this.landClip = heavy && this.act.LandHard ? 'LandHard' : 'JumpLand';
+        this.state = 'land'; this.t = 0; const a = this.act[this.landClip]; if (a) a.time = (this.meta[this.landClip].mixamo ? (speed > 3 ? 0.35 : 0.2) : heavy ? 0.12 : 0.4) * this.meta[this.landClip].dur;
+        // UAL's landing is a full squat with a hand on the ground: after a hop, start past the squat and keep a
+        // third of the standing pose in, so it reads as the knees taking the weight.
+        this.setTarget(heavy || this.landClip !== 'JumpLand' ? { [this.landClip]: 1 } : { JumpLand: 0.65, Idle: 0.35 }, 0.08);
       }
       if (I.dir) facing += THREE.MathUtils.clamp(need, -2 * dt, 2 * dt);
     } else if (this.state === 'land') {
       this.t += dt; const lc = this.landClip || 'JumpLand', a = this.act[lc]; if (a) a.time = Math.min(this.meta[lc].dur, a.time + dt);
       speed *= Math.exp(-(I.dir ? 1 : 6) * dt);
-      if (this.t > (speed > 3 ? 0.2 : this.landClip === 'LandHard' ? 0.7 : 0.4)) this.state = speed > 0.5 ? 'move' : 'idle';
+      if (this.t > (speed > 3 ? 0.2 : this.landClip === 'LandHard' ? 0.7 : 0.3)) {
+        // Hand over with a real blend. Switching the state alone left the landing clip as the only weight: the
+        // body held the last landing frame (crouched, hands together) until the next key press.
+        if (I.dir && speed > 0.5) { this.cur = lc; this.t = a ? a.time : 0; this.toMove(I, speed, 0.2); }
+        else { this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.3); speed = 0; }
+      }
     } else if (this.state === 'rm') {
       // ---- root-motion transition clip ----
       const a = this.act[this.cur], M = this.meta[this.cur];
@@ -245,10 +270,11 @@ export class Locomotion {
       } else {
         const acc = target > speed ? (I.gait === 'sprint' ? 4.6 : 3.8) : 5.5;
         speed += THREE.MathUtils.clamp(target - speed, -acc * dt, acc * dt);
-        // rad/s: wide arcs when sprinting, but a hard reverse plants and swings round quickly
-        let rate = speed > 5 ? 3.6 : speed > 2.5 ? 5.5 : 8;
+        // rad/s: wide arcs when sprinting, but a hard reverse plants and swings round quickly. The turn eases
+        // out as it reaches the new heading (a constant rate stopped dead on it: W then D looked like a snap).
+        let rate = speed > 5 ? 3.4 : speed > 2.5 ? 5.0 : 7.5;
         if (Math.abs(need) > 2.0) { rate = 9; speed = Math.max(0.8, speed - 14 * dt); }
-        facing += THREE.MathUtils.clamp(need, -rate * dt, rate * dt);
+        facing += THREE.MathUtils.clamp(need * Math.min(1, 11 * dt), -rate * dt, rate * dt);
         this.drive(dt, speed);
       }
     } else if (this.state === 'getup') {
@@ -263,6 +289,19 @@ export class Locomotion {
     this.applyWeights(dt);
     this.mixer.update(0);       // times are driven explicitly above
     return { facing: wrap(facing), speed, rm };
+  }
+  // Running jump. A runner's flight is a stride: front leg reaching, back leg trailing, arms swung the other way.
+  // The run clips already hold that pose at their widest stride (phase 0 = left foot forward, 0.5 = right), so
+  // the leap eases the phase-locked gait blend onto the nearer one and holds it through the air.
+  startLeap(speed) {
+    this.state = 'air'; this.airPhase = 'leap'; this.t = 0;
+    const p = ((this.phase % 1) + 1) % 1;
+    this.leapPhase = p < 0.25 ? 0 : p < 0.75 ? 0.5 : 1;
+    this.phase = p;
+    this.setTarget(this.gaitWeights(Math.max(speed, 2.5)), 0.12);
+  }
+  placeGaits() {
+    for (const g of this.gaits) { const M = this.meta[g]; this.act[g].time = ((((this.phase + M.phase0) % 1) + 1) % 1) * M.dur; }
   }
   toMove(I, speed, fade) {
     this.state = 'move';
