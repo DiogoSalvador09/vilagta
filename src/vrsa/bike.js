@@ -194,46 +194,34 @@ export class Bike {
     this.steer += THREE.MathUtils.clamp(want - this.steer, -rate * dt, rate * dt);
     const av = Math.abs(vF);
     const L = WB * SCALE, g = 9.81, LOCK = 0.70;                           // 40 deg bar lock
-    const muG = crashed ? 0.4 : 2.0 + 1.0 * THREE.MathUtils.smoothstep(av, 4, 24) + 0.6 * THREE.MathUtils.smoothstep(av, 24, 50);
-    const ayMax = Math.min(av * av * Math.tan(LOCK) / L, muG * g);          // steering lock limits slow, tyres limit fast
     this.w = this.w || 0; this.vS = this.vS || 0; this.beta = this.beta || 0;
+    this.roll = this.roll || 0; this.rollV = this.rollV || 0;
     const dir = Math.sign(vF || 1);
     const steerMul = this.pitch > 0.12 ? 0.35 : 1;
-    let wT = av > 0.05 ? (this.steer * steerMul * ayMax / Math.max(av, 0.5)) * dir : 0;
-    if (this.air) wT = 0;
-    if (hand && av > 5) wT *= 1 + 0.6 * Math.min(1, Math.abs(this.beta || 0) / 0.3);    // slide = tighter line
-    // HIGH SPEED (the arcade feel, unchanged): the turn comes straight from the input and the lean follows it.
-    // yaw follows the request with a short lag (the bike has to roll in first): ~0.25 s at speed
-    const tau = 0.05 + 0.09 * THREE.MathUtils.smoothstep(av, 3, 30);
-    const wA0 = this.wA ?? this.w;
-    this.wA = wA0 + (wT - wA0) * Math.min(1, dt / tau);                          // arcade yaw, its own state
-    if (this.air) this.wA *= Math.exp(-3 * dt);
-    const MAXB = (40 + 6 * (this.hangOff || 0)) / 57.3;
-    this.roll = this.roll || 0; this.rollV = this.rollV || 0;
-    const ayA = vF * this.wA;
-    const tgtHi = MAXB * Math.tanh(1.6 * Math.abs(ayA) / (Math.max(1.2, muG) * g)) * Math.sign(ayA) * THREE.MathUtils.smoothstep(av, 1.2, 5);
-    // LOW SPEED (real balance): the input asks for a lean and the lean decides the turn, a = g·tan(lean), never
-    // tighter than the bars allow (~34 deg lock). The lean builds like a falling pendulum (~0.3 s), so the bike
-    // rolls in before it turns and can't flick from side to side; at walking pace it steers off the bars (feet down).
+    const kmh = av * 3.6;
+    // ONE physical model at every speed (no arcade blend):
+    // 1) the input asks for a LEAN. Full input = how far a street rider leans for a hard turn at this speed:
+    //    ~12 deg at 10 km/h, ~22 at 20, ~34 at 40, ~43 at 70, ~47 at 100+ (a held hang-off adds a few degrees),
+    //    and never more than the tightest turn the bars allow.
+    // 2) the bike ROLLS toward it like the heavy pendulum it is: an under-damped spring with a rate limit, so
+    //    it takes ~0.4-0.6 s to lay it in, carries momentum, and swings a touch past upright when released.
+    //    Slower to roll at speed (gyroscopic stiffness), quicker at town speeds.
+    // 3) the TURN follows the lean (a = g * tan(lean)): the bike only turns once it is leaned over.
+    const MAXB = (50 * (1 - Math.exp(-kmh / 35)) + 5 * (this.hangOff || 0)) / 57.3;
     const wLock = av * Math.tan(0.6) / L;                                        // tightest turn the bars allow
-    const tgtLo = this.steer * steerMul * Math.min(MAXB, Math.atan(av * wLock / g));   // the lean that turn needs
-    const sHi = THREE.MathUtils.smoothstep(av, 8, 28);                           // 29 -> 100 km/h: physics below, arcade above
-    if (crashed || this.air) { this.w = this.wA; this.rollV = 0; }               // lean holds, as before
+    const leanLock = Math.atan(av * wLock / g);                                  // the lean that tightest turn needs
+    if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
-      const tgt = THREE.MathUtils.lerp(tgtLo, tgtHi, sHi);
-      const om = 9;
-      const rv = THREE.MathUtils.clamp(this.rollV + (om * om * (tgt - this.roll) - 2 * om * this.rollV) * dt, -3.2, 3.2);
-      const rollLo = this.roll + rv * dt;
-      const kHi = Math.abs(tgt) > Math.abs(this.roll) ? 13 : 8;
-      const rollHi = this.roll + THREE.MathUtils.clamp((tgt - this.roll) * Math.min(1, dt * kHi), -4.5 * dt, 4.5 * dt);
-      const rollNew = THREE.MathUtils.lerp(rollLo, rollHi, sHi);
-      this.rollV = (rollNew - this.roll) / Math.max(dt, 1e-4);
-      this.roll = rollNew;
-      const wKin = this.steer * steerMul * wLock * dir;
+      const tgt = this.steer * steerMul * Math.min(MAXB, leanLock);
+      const om = THREE.MathUtils.lerp(6.2, 3.8, THREE.MathUtils.smoothstep(av, 6, 40)), zeta = 0.6;
+      const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
+      this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -2.4, 2.4);       // ~140 deg/s max roll rate
+      this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
+      const wKin = this.steer * steerMul * wLock * dir;                          // walking pace: steer off the bars
       const wBal = THREE.MathUtils.clamp(g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
-      let wLo = THREE.MathUtils.lerp(wKin, wBal, THREE.MathUtils.smoothstep(av, 1.5, 3.5));
-      if (hand && av > 5) wLo *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);
-      this.w = THREE.MathUtils.lerp(wLo, this.wA, sHi);
+      let w = THREE.MathUtils.lerp(wKin, wBal, THREE.MathUtils.smoothstep(av, 1.5, 3.5));
+      if (hand && av > 5) w *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
+      this.w = w; this.wA = w;
     }
     // rear-brake / handbrake slide (Space): the rear steps out, yaw is boosted, the bike carries a slip angle
     let betaT = 0;
