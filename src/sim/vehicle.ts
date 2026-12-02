@@ -33,6 +33,9 @@ export class Car {
   private wheels: THREE.Object3D[] = [];
   private spins: THREE.Object3D[] | null = null;
   private visual: CarVisual | null = null;
+  private prevVel = new THREE.Vector3();
+  private roll = 0;
+  private pitch = 0;
   private lastSync = 0;
   private steer = 0;
   private prevPos = new THREE.Vector3();
@@ -197,6 +200,22 @@ export class Car {
       this.lastSync = now;
       this.visual.setBrake(this.brakeLights > 0);
       this.visual.update?.(dt);
+      // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
+      // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.
+      const v = this.body.linvel();
+      const vel = new THREE.Vector3(v.x, v.y, v.z);
+      if (dt > 0 && dt < 0.2) {
+        const acc = vel.clone().sub(this.prevVel).divideScalar(dt);
+        const inv = this.root.quaternion.clone().invert();
+        acc.applyQuaternion(inv);
+        const targetRoll = THREE.MathUtils.clamp(acc.x * 0.012, -0.09, 0.09);
+        const targetPitch = THREE.MathUtils.clamp(-acc.z * 0.01, -0.06, 0.06);
+        const k = Math.min(1, dt * 6);
+        this.roll += (targetRoll - this.roll) * k;
+        this.pitch += (targetPitch - this.pitch) * k;
+        this.visual.body.rotation.set(this.pitch, 0, this.roll);
+      }
+      this.prevVel.copy(vel);
     }
   }
 
