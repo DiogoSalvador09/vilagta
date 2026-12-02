@@ -241,7 +241,7 @@ export class Bike {
       // The faster you go, the harder the bike is to lay over (gyroscopic stiffness): softer spring and a lower
       // roll-rate cap at speed, so leaning in takes progressively longer.
       const hi = THREE.MathUtils.smoothstep(av, 4, 45);
-      const om = THREE.MathUtils.lerp(4.6, 2.4, hi), zeta = 0.62, rateMax = THREE.MathUtils.lerp(1.6, 0.85, hi);
+      const om = THREE.MathUtils.lerp(6.0, 3.3, hi), zeta = 0.62, rateMax = THREE.MathUtils.lerp(2.1, 1.2, hi);
       const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
       this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~90 deg/s at town speed, ~50 deg/s fast
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
