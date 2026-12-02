@@ -125,6 +125,7 @@ export class Hud {
 }
 
 export function setLoading(fraction: number, label: string) {
+  ((window as unknown as { __bootLog?: string[] }).__bootLog ??= []).push(`${(performance.now() / 1000).toFixed(2)} ${label}`);
   const fill = document.getElementById('barra-fill');
   if (fill) fill.style.transform = `scaleX(${Math.max(0.02, Math.min(1, fraction))})`;
   const l = document.getElementById('load-label');

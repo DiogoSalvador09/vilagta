@@ -158,7 +158,7 @@ async function boot() {
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
-  renderer.compile(scene, camera);
+  await renderer.compileAsync(scene, camera);
   post.render(0);
   setLoading(1, 'Pronto');
   hideLoading();
