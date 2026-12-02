@@ -47,6 +47,16 @@ export class Police {
       const rr = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.22), red); rr.position.x = -0.3;
       bar.add(l, rr); bar.position.set(0, 1.55, -0.2);
       car.root.add(bar);
+      // PSP-style livery: blue bands along both doors and across the bonnet.
+      const band = new THREE.MeshStandardMaterial({ color: '#0d3b8c', roughness: 0.35, metalness: 0.1 });
+      for (const side of [-1, 1]) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 3.2), band);
+        s.position.set(side * 0.905, 0.78, -0.05);
+        car.root.add(s);
+      }
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 0.35), band);
+      hood.position.set(0, 1.02, 1.55);
+      car.root.add(hood);
       this.group.add(car.root);
       this.cops.push({ car, bar, red, blue, stuck: 0 });
       return;
