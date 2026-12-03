@@ -119,6 +119,10 @@ async function loadCharacter() {
     m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material);
   });
   shapeBody(model, anims.map((a) => a.animations[0]).filter(Boolean));
+  // Proportions of a tall leading man: the head 10% smaller (it read big next to the reference: ~15% of the
+  // height against ~12%); the same model and textures, only the head bone scaled (clips carry no scale tracks).
+  model.getObjectByName('Bip01_Head')?.scale.setScalar(0.9);
+  model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   model.scale.multiplyScalar(1.777 / (box.max.y - box.min.y));   // 1.76 m to the scalp (Diogo: 1.80 read too tall next to the crowd); box top is the hair, ~1.7 cm higher
   addProps(model);
@@ -178,7 +182,8 @@ function scaleBlinks(model: THREE.Object3D, clip: THREE.AnimationClip) {
  * Smooth falloffs over the skin weights (thighs included where they meet the hips): no seams.
  */
 function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
-  const CLAV = 1.18;
+  // (a heavier build: a broad back and shoulders, thick arms and neck; same mesh, same textures)
+  const CLAV = 1.23;
   for (const s of ['L', 'R']) model.getObjectByName(`Bip01_${s}_UpperArm`)?.position.multiplyScalar(CLAV);
   for (const c of clips) for (const t of c.tracks) {
     if (/^Bip01_[LR]_UpperArm\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= CLAV;
@@ -205,18 +210,20 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   // Each shoulder: the collarbone (joint, direction, length), the upper arm's axis and which way faces the body.
   const chestC = pel.clone().lerp(neck, 0.75);
   const sides = (['L', 'R'] as const).map((s) => {
-    const c = J(`Bip01_${s}_Clavicle`), a = J(`Bip01_${s}_UpperArm`), f = J(`Bip01_${s}_Forearm`);
-    if (!c || !a || !f) return null;
+    const c = J(`Bip01_${s}_Clavicle`), a = J(`Bip01_${s}_UpperArm`), f = J(`Bip01_${s}_Forearm`), hd = J(`Bip01_${s}_Hand`);
+    if (!c || !a || !f || !hd) return null;
     const cd = a.clone().sub(c), cl = cd.length(); cd.normalize();
     const ad = f.clone().sub(a), al = ad.length(); ad.normalize();
+    const fd = hd.clone().sub(f), fl = fd.length(); fd.normalize();
     const inw = chestC.clone().sub(a); inw.addScaledVector(ad, -inw.dot(ad)).normalize();
-    return { ci: idx(`Bip01_${s}_Clavicle`), ai: idx(`Bip01_${s}_UpperArm`), c, cd, cl, a, ad, al, inw };
+    return { ci: idx(`Bip01_${s}_Clavicle`), ai: idx(`Bip01_${s}_UpperArm`), fi: idx(`Bip01_${s}_Forearm`), c, cd, cl, a, ad, al, f, fd, fl, inw };
   });
+  const ni = idx('Bip01_Neck');
   // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the waist a little
   // narrower and the torso kept at that width straight up (no fanning out under the chest), only the lats standing
   // out a little under the armpits, on the back and the sides (never the front); back to the original toward the
   // neck (the collarbones carry the shoulders from there).
-  const HIP = 0.985, WAIST = 0.975, LATS = 0.055;
+  const HIP = 0.985, WAIST = 0.975, LATS = 0.085;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
@@ -227,14 +234,30 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
       const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
       const back = 0.5 - 0.5 * Math.tanh((z - 0.03 * T) / (0.04 * T));   // 1 on the back and the sides, 0 on the chest
       const sx = 1 + (HIP - 1) * ss(h, -0.5, -0.1) + (WAIST - HIP) * ss(h, -0.1, 0.14) + (1 - WAIST) * ss(h, 0.8, 1.02) + LATS * bell(h, 0.68, 0.1) * back;
-      const sz = 1 - 0.03 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.035 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0);
+      const sz = 1 - 0.03 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.05 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0) + 0.03 * bell(h, 0.7, 0.14) * (z > 0 ? 0 : 1);
       v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w);
       moved = true;
     }
+    // a thick neck: out from its axis, most on the back and the sides (the traps), little on the throat
+    if (ni >= 0) {
+      let wn = 0;
+      for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === ni) wn += sw.getComponent(i, k);
+      if (wn > 0) {
+        d.copy(v).sub(neck); d.addScaledVector(up, -d.dot(up));
+        const front = ss(d.dot(fwd) / Math.max(1e-6, d.length()), 0.2, 0.8);
+        v.addScaledVector(d, (0.12 - 0.08 * front) * wn); moved = true;
+      }
+    }
     for (const S of sides) {
       if (!S) continue;
-      let wc = 0, wa = 0;
-      for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k), ww = sw.getComponent(i, k); if (b === S.ci) wc += ww; else if (b === S.ai) wa += ww; }
+      let wc = 0, wa = 0, wf = 0;
+      for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k), ww = sw.getComponent(i, k); if (b === S.ci) wc += ww; else if (b === S.ai) wa += ww; else if (b === S.fi) wf += ww; }
+      // forearms: fuller below the elbow, back to the original at the wrist
+      if (wf > 0) {
+        d.copy(v).sub(S.f); const t = d.dot(S.fd) / S.fl;
+        r.copy(d).addScaledVector(S.fd, -d.dot(S.fd));
+        v.addScaledVector(r, 0.09 * bell(t, 0.28, 0.3) * wf); moved = true;
+      }
       // the skin over the collarbone stretches out as far along it as the vertex sits (the joint moved CLAV - 1)
       if (wc > 0) { const s = THREE.MathUtils.clamp(d.copy(v).sub(S.c).dot(S.cd), 0, S.cl); v.addScaledVector(S.cd, (CLAV - 1) * s * wc); moved = true; }
       // deltoid cap and upper arm: pushed out from the arm's axis, never on the side facing the body
@@ -244,7 +267,7 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
         const rl = r.length();
         if (rl > 1e-6) {
           const out = ss(-r.dot(S.inw) / rl, -0.35, 0.35);
-          const k = 0.135 * bell(t, 0.12, 0.2) * out + 0.035 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
+          const k = 0.165 * bell(t, 0.12, 0.2) * out + 0.075 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
           v.addScaledVector(r, k * wa); moved = true;
         }
       }
@@ -927,6 +950,8 @@ export class Player {
     const p = this.mesh.position;
     return new THREE.Vector3(p.x, p.y + HALF + 0.75 - CR_CAM * this.crDraw, p.z);
   }
+  /** How far down the crouch is (0 standing .. 1 crouched), as the camera follows it. */
+  get crouchCam() { return this.crDraw; }
 
   // ---- Crouch (Ctrl: a toggle), shooter style: the short combat crouch of PUBG / Fortnite, not a squat. It's the
   // standing animation itself with the hips lowered about a third and a touch back, and the legs bent by two-bone IK so
@@ -2210,18 +2235,37 @@ export class Player {
 
 /** VRSA on-foot camera: mouse orbit (no auto-recentre), wheel zoom, pulls in in front of walls. */
 export class FootCam {
-  // Default framing (the reference): ~2.8 m behind at about eye height, looking a few degrees down, ~56 deg: the
-  // player big and low in the frame, feet near the bottom edge, the street opening up above the head.
-  // The wheel still zooms 1.8..9 m.
-  static readonly PITCH = 0;
-  /** The view aims this far below the pivot (fading out while aiming): ~3.5 deg down at the default distance. */
-  static readonly DROP = 0.18;
+  // Default framing, solved against the reference shot at 1920x1080 (56 deg): ~2.64 m behind, the lens at
+  // ~1.56 m (just under eye height), looking ~3.4 deg down, 0.34 m right of the body: hair at 37% from the top,
+  // soles at 98.6%, the body centred at 43% across, the horizon at 44.6%. The wheel still zooms 1.8..9 m.
+  static PITCH = 0.0211;
+  /**
+   * Where the camera sits for each mode, solved against reference shots (1920x1080, at the default pitch): `d` m
+   * back along the view, `side` m right of the body, `h` m above the body's camera point (~1.62 m standing, lower
+   * crouched), vertical `fov`. walk: the default above. armed (pistol out, not aiming): closer and a little over
+   * the head, the player at ~37% across. aim: ~1.4 m off the head, 0.39 m right, just under the hair line, the
+   * player's back filling the lower left. aimLow / armedLow: the same crouched, closer in and lower. `tilt`
+   * (rad): how far the view looks below the orbit line: the walk's horizon at 44.6%; with a gun out at ~41%, the
+   * same aiming or not, so the crosshair doesn't jump when the aim comes up.
+   */
+  F = {
+    walk: { d: 2.64, side: 0.344, h: -0.056, fov: 56, tilt: 0.0784 },
+    armed: { d: 1.5, side: 0.43, h: -0.04, fov: 56, tilt: 0.1136 },
+    armedLow: { d: 1.1, side: 0.32, h: 0, fov: 56, tilt: 0.1136 },
+    aim: { d: 1.37, side: 0.39, h: 0.07, fov: 53, tilt: 0.1136 },
+    aimLow: { d: 0.95, side: 0.32, h: 0.1, fov: 53, tilt: 0.1136 },
+  };
   yaw = 0;
   pitch = FootCam.PITCH;
-  dist = 2.8;
+  /** The wheel's zoom: the walking distance (the other framings scale with it, aiming excepted). */
+  dist = 2.64;
   /** Set by the game each frame: aiming a gun (over-the-shoulder close-up). `aim` is the eased 0..1 blend. */
   aiming = false;
   aim = 0;
+  /** Set by the game each frame: a gun in hand (eased into `armedE`), and how far down the crouch is (0..1). */
+  armed = false;
+  armedE = 0;
+  low = 0;
   /** Recoil on the view: kicked up (and a little sideways) by a shot, settles back. */
   private kickP = 0;
   private kickY = 0;
@@ -2251,16 +2295,24 @@ export class FootCam {
     if (this.kickP) { const s = this.kickP * Math.min(1, dt * 14); this.pitch = THREE.MathUtils.clamp(this.pitch + s, -0.9, 1.2); this.kickP -= s; }
     if (this.kickY) { const s = this.kickY * Math.min(1, dt * 14); this.yaw += s; this.kickY -= s; }
     const dir = this.dir();
-    // Aiming: a close over-the-shoulder framing: the camera at head height ~0.85 m behind, just right of the
-    // head, the player filling the lower-left (head ~30% from the left), the crosshair past the shoulder.
+    // The framing: walk / armed by the gun, then the aim (standing / crouched) over it.
+    this.armedE += ((this.armed ? 1 : 0) - this.armedE) * Math.min(1, dt * 5);
+    const ae = this.armedE * this.armedE * (3 - 2 * this.armedE), F = this.F, L = THREE.MathUtils.lerp, k = this.dist / F.walk.d;
+    const mode = (key: 'd' | 'side' | 'h' | 'fov' | 'tilt', zoom: boolean) => {
+      const z = zoom ? k : 1, c = this.low;
+      return L(L(F.walk[key] * z, L(F.armed[key], F.armedLow[key], c) * z, ae), L(F.aim[key], F.aimLow[key], c), e);
+    };
+    const d0 = mode('d', true), h0 = mode('h', false);
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const up = new THREE.Vector3(0, 1, 0);
-    let side = 0.3 * e;
-    const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, 0.04 * e);
+    // the orbit's centre: at the default pitch the camera then sits h0 above the body's camera point
+    const lift = h0 + d0 * Math.sin(FootCam.PITCH);
+    let side = mode('side', false);
+    const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, lift);
     if (side > 0.01) {
       // only a wall really at the shoulder pulls the view in toward the head (the camera keeps 12 cm off it)
       const sh = this.phys.world.castRay(new this.phys.R.Ray(target, right), side + 0.12, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.12); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, 0.04 * e); }
+      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.12); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, lift); }
     }
     // The pivot glides after the body (starting, stopping and A-D turns don't jerk the view) but carries the
     // body's own smoothed walking velocity, so a steady strafe has no lag: the player stays where the framing
@@ -2275,7 +2327,7 @@ export class FootCam {
     const kp = 1 - Math.exp(-Math.max(dt, 0) * THREE.MathUtils.lerp(26, 10, e));
     if (!this.pivOk || !(this.piv.distanceToSquared(pivot) < 9)) { this.piv.copy(pivot); this.pivOk = true; this.vS.set(0, 0, 0); }
     else this.piv.addScaledVector(this.vS, Math.max(dt, 0)).lerp(pivot, kp);
-    let d = THREE.MathUtils.lerp(this.dist, 0.85, e);
+    let d = d0;
     const ray = new this.phys.R.Ray(this.piv, dir);
     const hit = this.phys.world.castRay(ray, d, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
     if (hit) d = Math.max(0.45 - 0.2 * e, hit.timeOfImpact - 0.25);
@@ -2283,8 +2335,10 @@ export class FootCam {
     if (!(this.dCur > 0) || d < this.dCur) this.dCur = d;
     else this.dCur += (d - this.dCur) * (1 - Math.exp(-Math.max(dt, 0) * 9));
     this.camera.position.copy(this.piv).addScaledVector(dir, this.dCur);
-    this.camera.lookAt(this.piv.x, this.piv.y - FootCam.DROP * (1 - e), this.piv.z);
-    const fov = 56 - 3 * e;   // ~53° aiming: close to the shoulder, still a wide view round the target
+    // the view: back along the orbit line, tilted down by `tilt` (the crosshair is the view's centre)
+    const el = this.pitch - mode('tilt', false), ce = Math.cos(el);
+    this.camera.lookAt(this.camera.position.x - Math.sin(this.yaw) * ce, this.camera.position.y + Math.sin(el), this.camera.position.z - Math.cos(this.yaw) * ce);
+    const fov = mode('fov', false);
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
   private piv = new THREE.Vector3();

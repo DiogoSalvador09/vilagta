@@ -720,6 +720,8 @@ async function boot() {
     if (armed && input.pressed('KeyR')) player.startReload();
     if (armed && input.pressed('KeyX')) player.toggleSuppressor();
     footCam.aiming = armed && input.aiming && !player.busy;
+    footCam.armed = onFoot && player.weapon === 'pistol';
+    footCam.low = THREE.MathUtils.clamp(player.crouchCam, 0, 1);
     let onPed = false;
     {
       const cd = camera.getWorldDirection(new THREE.Vector3());
