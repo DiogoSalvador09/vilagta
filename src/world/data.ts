@@ -1,6 +1,7 @@
 // Loads public/world/world.json (baked by tools/bake.mjs) and decodes decimetre ints into metres.
 // Axes: x = east, z = south. Origin = Praça Marquês de Pombal.
 import { insideLusitano } from './landmarks/lusitano';
+import { GALP_BUILDINGS } from './landmarks/galp';
 
 export interface Road {
   name: string | null;
@@ -38,6 +39,7 @@ export interface Building {
 const LANDMARK_BUILDINGS = new Set([292210648, 686641189, 473305055]);
 /** Igreja Matriz (src/world/landmarks/church.ts). */
 LANDMARK_BUILDINGS.add(285873597);
+for (const id of GALP_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Galp canopy + Burger Ranch (landmarks/galp.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
 for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
