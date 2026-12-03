@@ -185,7 +185,7 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the belt narrowest,
   // then one steady widening to the lats under the armpits, back to the original toward the neck (the collarbones
   // carry the shoulders from there).
-  const HIP = 0.955, WAIST = 0.93, LAT_F = 1.04, LAT_B = 1.075;
+  const HIP = 0.97, WAIST = 0.955, LAT_F = 1.04, LAT_B = 1.075;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
