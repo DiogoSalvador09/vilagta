@@ -49,11 +49,16 @@ export class Rider {
     Object.assign(this, { player, charModel, loco, scene, camera, phys });
     this.mounted = null; this.riderLocked = false; this.carYawOff = 0; this.bikeView = 1;
   }
-  /** Mouse look while riding (recentres by itself at speed). */
-  look(dx) { this.carYawOff -= dx * 0.0022; }
+  /** Mouse look while riding: free orbit, both axes, like the car; recentres after a pause (bikeCam). */
+  look(dx, dy = 0) {
+    if (!dx && !dy) return;
+    this.carYawOff -= dx * 0.0022;
+    this.camPitchOff = THREE.MathUtils.clamp((this.camPitchOff || 0) + dy * 0.0022, -0.3, 1.05);
+    this.lookIdle = 0;
+  }
   /** Mouse wheel / V: close, standard, far. */
   nextView(dir = 1) { this.bikeView = ((this.bikeView ?? 1) + (dir > 0 ? 1 : 2)) % 3; }
-  resetCam() { this.bikeCamYaw = undefined; this.camTY = undefined; this.carYawOff = 0; }
+  resetCam() { this.bikeCamYaw = undefined; this.camTY = undefined; this.carYawOff = 0; this.camPitchOff = 0; this.lookIdle = 10; this.thrE = 0; }
   /** Sole flat on the peg: after the foot is aimed (ankle -> toe), turn it about its own length so the sole faces the
    *  bike's up. Aiming alone left the roll free and the feet came out twisted on the pegs (Diogo, 3 Dec). The sole's
    *  "up" is read once from the skeleton's bind pose (standing: soles face down). */
@@ -607,33 +612,48 @@ export class Rider {
       }
     }
   }
-  bikeCam(dt, b, speed) {
-    const av = Math.abs(speed);
-    this.carYawOff *= Math.exp(-(av > 3 ? 2.5 : 0.6) * dt);   // mouse look recentres when riding
+  // The default chase framing, solved against the reference shots (sport bike on a straight road, 16:9): the rider
+  // dead centre, head top ~53% down the frame, rear tyre ~84%, horizon ~42.5% = a 56 deg lens 5.5 m behind and
+  // 2.15 m up, looking 4.6 deg down. As an orbit: a pivot 1.2 m over the bike, the camera 5.56 m from it at 9.8 deg
+  // elevation, the view tilted 5.2 deg up from the pivot. The wheel scales the distance (close / standard / far).
+  static CAM = { pivot: 1.2, L: 5.56, elev: 0.1705, tilt: 0.0909, fov: 56, thrFov: 4, views: [0.74, 1, 1.38] };
+  /** thr: the throttle is held (W): the lens opens a few degrees while it is, the sense of the bike pulling. */
+  bikeCam(dt, b, speed, thr = false) {
+    const C = Rider.CAM, av = Math.abs(speed);
+    // free look (both axes) like the car: held where the mouse puts it, recentred after 1.5 s without input
+    this.lookIdle = (this.lookIdle ?? 10) + dt;
+    if (this.lookIdle > 1.5) {
+      const k = 1 - Math.exp(-(av > 3 ? 2.5 : 0.6) * dt);
+      this.carYawOff -= Math.atan2(Math.sin(this.carYawOff), Math.cos(this.carYawOff)) * k;
+      this.camPitchOff = (this.camPitchOff || 0) * (1 - k);
+    }
     if (this.bikeCamYaw === undefined) this.bikeCamYaw = b.h;
     this.bikeCamYaw = lerpAngle(this.bikeCamYaw, b.h, 1 - Math.exp(-(4 + av * 0.12) * dt));
     const h = this.bikeCamYaw + this.carYawOff;
     const back = new THREE.Vector3(-Math.sin(h), 0, -Math.cos(h));
-    const V = [[2.9, 0.4], [3.9, 0.55], [5.6, 0.95]][this.bikeView ?? 1];
-    this.bvD = this.bvD === undefined ? V[0] : this.bvD + (V[0] - this.bvD) * (1 - Math.exp(-6 * dt));
-    this.bvH = this.bvH === undefined ? V[1] : this.bvH + (V[1] - this.bvH) * (1 - Math.exp(-6 * dt));
-    const dist = this.bvD + Math.min(1.6, av * 0.03);
-    const target = b.root.position.clone(); target.y += 1.3;
+    const zv = C.views[this.bikeView ?? 1];
+    this.bvZ = this.bvZ === undefined ? zv : this.bvZ + (zv - this.bvZ) * (1 - Math.exp(-6 * dt));
+    const target = b.root.position.clone(); target.y += C.pivot;
     this.camTY = this.camTY === undefined ? target.y : this.camTY + (target.y - this.camTY) * (1 - Math.exp(-10 * dt));
     target.y = this.camTY;
-    const want = target.clone().addScaledVector(back, dist); want.y += this.bvH;
-    const dir = want.clone().sub(target); const L = dir.length(); dir.normalize();
+    const el = C.elev + (this.camPitchOff || 0), L = C.L * this.bvZ;
+    const dir = back.clone().multiplyScalar(Math.cos(el)); dir.y = Math.sin(el);
+    const want = target.clone().addScaledVector(dir, L);
     const hit = this.phys.castRay(new RAPIER.Ray(target, dir), L + 0.5, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-    if (hit && hit.timeOfImpact < L) want.copy(target).addScaledVector(dir, Math.max(1.2, hit.timeOfImpact - 0.3));
+    if (hit && hit.timeOfImpact < L + 0.3) want.copy(target).addScaledVector(dir, Math.max(1.2, hit.timeOfImpact - 0.3));
     // speed shake
     const sh = Math.min(0.006, Math.max(0, av - 35) * 0.00015);   /* faint high-speed buzz, never a shake */ this._t = (this._t || 0) + dt;
     want.x += Math.sin(this._t * 37) * sh; want.y += Math.sin(this._t * 53 + 1) * sh;
     // gear-change jolt: camera lags back a touch on upshift, nudges forward on downshift
     want.addScaledVector(back, (b.shiftKick || 0) * 0.12);
     this.camera.position.copy(want);
-    const look = target.clone().addScaledVector(back, -2.5); look.y -= 0.15;
-    this.camera.lookAt(look);
+    // look along the orbit toward the pivot, tilted up a touch (the bike sits low in the frame, road ahead above it)
+    const lp = el - C.tilt, cl = Math.cos(lp);
+    this.camera.lookAt(want.x + Math.sin(h) * cl, want.y - Math.sin(lp), want.z + Math.cos(h) * cl);
     this.camera.rotateZ(b.leanA * 0.18);                      // a touch of roll with the lean
-    this.camera.fov += ((60 + Math.min(14, av * 0.2)) - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix();
+    // W: +4 deg, in over ~0.5 s and back out a little slower
+    this.thrE = (this.thrE || 0) + ((thr ? 1 : 0) - (this.thrE || 0)) * (1 - Math.exp(-(thr ? 4 : 2.5) * dt));
+    const fov = C.fov + C.thrFov * this.thrE;
+    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 8); this.camera.updateProjectionMatrix(); }
   }
 }

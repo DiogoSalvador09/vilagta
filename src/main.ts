@@ -918,9 +918,9 @@ async function boot() {
       camera.lookAt(fly.pos.clone().add(f));
       if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
     } else if (riding && rider && !debug.cam) {
-      rider.look(hud.wheelOpen ? 0 : input.mouseDX);
+      if (!hud.wheelOpen) rider.look(input.mouseDX, input.mouseDY);
       if (input.wheel && !hud.wheelOpen) rider.nextView(input.wheel);
-      rider.bikeCam(dt, riding, riding.speed());
+      rider.bikeCam(dt, riding, riding.speed(), !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     } else if (offBike && rider && !debug.cam) {
       footCam.look(input.mouseDX, input.mouseDY, 0);
       footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);

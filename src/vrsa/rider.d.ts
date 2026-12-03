@@ -11,7 +11,7 @@ export class Rider {
   });
   mounted: Bike | null;
   carYawOff: number;
-  look(dx: number): void;
+  look(dx: number, dy?: number): void;
   nextView(dir?: number): void;
   resetCam(): void;
   /** Seat the rider; animate = play the get-on (GTA, ~0.9 s) into the riding pose. */
@@ -22,5 +22,6 @@ export class Rider {
   startDismount(b: Bike, groundY: number, done: (stand: THREE.Vector3) => void): void;
   dismount(): void;
   animateRider(b: Bike, dt: number, input: BikeInput): void;
-  bikeCam(dt: number, b: Bike, speed: number): void;
+  /** thr: throttle held (the lens opens a few degrees). */
+  bikeCam(dt: number, b: Bike, speed: number, thr?: boolean): void;
 }
