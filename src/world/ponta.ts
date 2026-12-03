@@ -480,6 +480,8 @@ export async function loadPonta(world: World, near: Terrain, maxAniso: number): 
 
   const vegAt = (x: number, z: number) => {
     if (!inside(x, z)) return 0;
+    // not in the water (the marsh's pools, the sea off the tip: the photo sees weed and wet sand there as green)
+    if (heightAt(x, z) < WATER_LEVEL + 0.35) return 0;
     if (maskAt(x, z, 2) > 0.05 || walks.clear(x, z) < 1.7) return 0;
     const mo = line.near(x, z);
     if (mo.off > -6.5 && mo.d < 30) return 0;
