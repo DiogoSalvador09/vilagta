@@ -174,6 +174,7 @@ export class Locomotion {
   // out: { facing, speed, rm (world displacement or null) }
   update(dt, I) {
     let facing = I.facing, speed = I.speed, rm = null;
+    this.back = !!I.back;   // aiming and stepping backwards: the walk cycle runs in reverse
     const want = I.dir ? Math.atan2(I.dir.x, I.dir.z) : facing;
     const need = wrap(want - facing);
     const gv = this.speeds;
@@ -255,7 +256,8 @@ export class Locomotion {
       }
     } else if (this.state === 'idle') {
       speed = 0;
-      if (I.dir) {
+      if (I.dir && I.strafe) this.toMove(I, 0.5, 0.2);   // aiming: straight into the walk cycle (no start/turn clips)
+      else if (I.dir) {
         const ang = Math.abs(need), run = I.gait !== 'walk';
         this.rmFacing0 = facing;
         if (!run && ang > 2.2 && this.playRM(need > 0 ? 'TurnL180' : 'TurnR180', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL180' : 'TurnR180']?.totalYaw || Math.PI))) {}
@@ -278,9 +280,9 @@ export class Locomotion {
       if (!I.dir) {
         const stop = speed > (gv.Walk + (gv.Jog || gv.Run)) / 2 ? 'RunStop' : 'WalkStop';
         this.rmFacing0 = facing;
-        if (speed > 0.7 && this.playRM(stop, 1, 0.2)) {}
+        if (!I.strafe && speed > 0.7 && this.playRM(stop, 1, 0.2)) {}
         else { this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.3); speed = 0; }
-      } else if (I.gait === 'walk' && Math.abs(need) > 2.4 && speed > 1.2 && this.act.TurnL180) {
+      } else if (!I.strafe && I.gait === 'walk' && Math.abs(need) > 2.4 && speed > 1.2 && this.act.TurnL180) {
         this.rmFacing0 = facing;                          // planted 180 pivot
         const n = need > 0 ? 'TurnL180' : 'TurnR180';
         this.playRM(n, Math.abs(need) / Math.abs(this.meta[n].totalYaw || Math.PI), 0.15);
@@ -339,7 +341,7 @@ export class Locomotion {
     for (const g of this.gaits) { const k = w[g] || 0; D += this.meta[g].dur * k; V += this.speeds[g] * k; sw += k; }
     if (sw < 1e-3) { D = this.meta[this.gaits[0]].dur; V = this.speeds[this.gaits[0]]; sw = 1; } else { D /= sw; V /= sw; }
     const rate = THREE.MathUtils.clamp(speed / V, 0.5, 1.4) / D;       // cycles per second
-    this.phase = (this.phase + rate * dt) % 1;
+    this.phase = (((this.phase + (this.back ? -rate : rate) * dt) % 1) + 1) % 1;
     for (const g of this.gaits) { const M = this.meta[g]; this.act[g].time = ((this.phase + M.phase0) % 1) * M.dur; }
     const base = this.act.Idle; base.time = (base.time + dt) % this.meta.Idle.dur;
     this.setTarget(w, this.fade);

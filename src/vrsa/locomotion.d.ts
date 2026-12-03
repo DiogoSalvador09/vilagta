@@ -18,6 +18,10 @@ export interface LocoInput {
   grounded: boolean;
   air: number;
   jumpNow: boolean;
+  /** Aiming and stepping backwards: the walk cycle runs in reverse. */
+  back?: boolean;
+  /** Aiming: straight into / out of the walk cycle (no start, stop or turn clips). */
+  strafe?: boolean;
 }
 
 export class Locomotion {

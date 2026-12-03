@@ -5,6 +5,7 @@
 //  * sounds: WebAudio, the shot itself plus casings, impacts, ricochets, reload, dry fire, holster
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { nightUniforms } from '../world/lighting';
 
 export type WeaponId = 'fists' | 'pistol';
 /** The weapon wheel's slots (8 around the ring, 0 at the top, clockwise). */
@@ -189,6 +190,25 @@ const softDot = () => canvasTex(64, 64, (g) => {
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = r; g.fillRect(0, 0, 64, 64);
 });
+/** A soft, uneven puff of smoke: value noise inside a round falloff. */
+const smokePuff = () => canvasTex(64, 64, (g) => {
+  const G = 17, R = Array.from({ length: G * G }, () => Math.random());
+  const vn = (x: number, y: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const at = (i: number, j: number) => R[(j % G) * G + (i % G)];
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const img = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    const dx = (x - 31.5) / 31.5, dy = (y - 31.5) / 31.5, f = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
+    const n = 0.5 * vn(x / 16, y / 16) + 0.3 * vn(x / 8, y / 8) + 0.2 * vn(x / 4, y / 4);
+    const i = (y * 64 + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+    img.data[i + 3] = Math.round(255 * Math.min(1, f * f * (0.3 + 1.1 * n)));
+  }
+  g.putImageData(img, 0, 0);
+});
 /** A bullet hole: dark crater, chipped light rim, soot. */
 const holeTex = () => canvasTex(64, 64, (g) => {
   const soot = g.createRadialGradient(32, 32, 4, 32, 32, 31);
@@ -270,6 +290,7 @@ export class WeaponFx {
   readonly group = new THREE.Group();
   private glow = new Particles(160, softDot(), true);
   private dust = new Particles(220, softDot(), false);
+  private smoke = new Particles(260, smokePuff(), false);
   private flash = new THREE.Group();
   private flashT = 0;
   private star: THREE.Sprite;
@@ -279,12 +300,13 @@ export class WeaponFx {
   private casings: THREE.InstancedMesh;
   private brass: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; floor: number; t: number; rest: boolean; clink: number }[] = [];
   private mags: THREE.InstancedMesh;
-  private dropped: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; floor: number; t: number; rest: boolean; hits: number }[] = [];
+  /** Dropped magazines; hitT: seconds since the first time it hit the ground (-1 still falling). */
+  private dropped: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; floor: number; t: number; rest: boolean; hits: number; hitT: number }[] = [];
   private m4 = new THREE.Matrix4();
   /** Lit on a shot only (the light itself stays in the scene: adding/removing lights recompiles every material). */
   constructor(private light: THREE.PointLight, private sfx: Sfx) {
     this.group.name = 'weapon-fx';
-    this.group.add(this.glow.points, this.dust.points);
+    this.group.add(this.glow.points, this.dust.points, this.smoke.points);
     const starMat = new THREE.SpriteMaterial({ map: flashStar(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
     this.star = new THREE.Sprite(starMat);
     const coneTex = flashCone();
@@ -309,11 +331,18 @@ export class WeaponFx {
     this.group.add(this.mags);
   }
 
-  /** An empty magazine falls out of the grip, clatters on the ground and lies there on its side for a while. */
+  /** Cigar smoke: a thin bluish wisp off the lit end, or a grey cloud blown out of the mouth (dimmer at night). */
+  cigarSmoke(p: THREE.Vector3, v: THREE.Vector3, exhale: boolean) {
+    const l = 0.3 + 0.7 * nightUniforms.uDay.value;
+    if (exhale) this.smoke.emit(p, v, { size: 0.016, grow: 0.13, life: 1.4 + Math.random() * 0.8, color: [0.8 * l, 0.81 * l, 0.84 * l], alpha: 0.36, drag: 2.2, gravity: -0.05 });
+    else this.smoke.emit(p, v, { size: 0.008, grow: 0.06, life: 1.8 + Math.random() * 0.9, color: [0.68 * l, 0.71 * l, 0.77 * l], alpha: 0.2, drag: 0.8, gravity: -0.03 });
+  }
+
+  /** An empty magazine falls out of the grip, clatters on the ground and is gone a second after it first hit it. */
   dropMag(p: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3, floor: number) {
     if (this.dropped.length >= 6) this.dropped.shift();
     const w = new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6, -4 - Math.random() * 4);
-    this.dropped.push({ p: p.clone(), v: v.clone(), q: q.clone(), w, floor, t: 0, rest: false, hits: 0 });
+    this.dropped.push({ p: p.clone(), v: v.clone(), q: q.clone(), w, floor, t: 0, rest: false, hits: 0, hitT: -1 });
   }
 
   /** The shot leaves the muzzle: flash (front star, two side cones), light, a wisp of smoke. Through a suppressor
@@ -385,7 +414,7 @@ export class WeaponFx {
   update(dt: number) {
     if (this.flash.visible && (this.flashT -= dt) <= 0) { this.flash.visible = false; this.light.intensity = 0; }
     else if (this.flash.visible) this.light.intensity *= 0.6;
-    this.glow.update(dt); this.dust.update(dt);
+    this.glow.update(dt); this.dust.update(dt); this.smoke.update(dt);
     // casings: ballistic, spin, bounce on the ground they fell toward, then lie still; gone after 8 s
     let n = 0;
     for (const c of this.brass) {
@@ -412,11 +441,13 @@ export class WeaponFx {
     }
     this.brass = this.brass.filter((c) => c.t <= 8);
     if (n !== this.casings.count || n) { this.casings.count = n; this.casings.instanceMatrix.needsUpdate = true; }
-    // dropped magazines: fall spinning, the first hard hit clatters, a couple of small bounces, then flat on a side
+    // dropped magazines: fall spinning, the first hard hit clatters, a couple of small bounces, then flat on a side;
+    // a second after the first hit they shrink away (cleared off the ground)
     let m = 0;
-    const top = new THREE.Vector3();
+    const top = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3();
     for (const d of this.dropped) {
       d.t += dt;
+      if (d.hitT >= 0) d.hitT += dt;
       if (!d.rest) {
         d.v.y -= 9.81 * dt;
         d.p.addScaledVector(d.v, dt);
@@ -425,6 +456,7 @@ export class WeaponFx {
         const low = Math.min(d.p.y, top.y);
         if (low < d.floor + 0.012) {
           d.p.y += d.floor + 0.012 - low;
+          if (d.hitT < 0) d.hitT = 0;
           if (d.v.y < -0.7 && d.hits < 3) {
             if (d.hits++ === 0) this.sfx.play('mag_drop', { at: d.p, vol: 0.75, rate: 0.95 + Math.random() * 0.1 });
             d.v.y *= -0.25; d.v.x *= 0.5; d.v.z *= 0.5; d.w.multiplyScalar(0.45);
@@ -435,10 +467,11 @@ export class WeaponFx {
           }
         }
       }
-      if (d.t > 40) continue;
-      this.mags.setMatrixAt(m++, this.m4.compose(d.p, d.q, new THREE.Vector3(1, 1, 1)));
+      const gone = d.hitT >= 0 ? THREE.MathUtils.smoothstep(d.hitT, 1, 1.2) : 0;
+      if (gone >= 1 || d.t > 10) continue;
+      this.mags.setMatrixAt(m++, this.m4.compose(d.p, d.q, gone > 0 ? sc.setScalar(1 - gone) : one));
     }
-    this.dropped = this.dropped.filter((d) => d.t <= 40);
+    this.dropped = this.dropped.filter((d) => d.t <= 10 && !(d.hitT >= 1.2));
     if (m !== this.mags.count || m) { this.mags.count = m; this.mags.instanceMatrix.needsUpdate = true; }
   }
 }

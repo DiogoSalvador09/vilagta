@@ -248,6 +248,7 @@ async function boot() {
   const ACT_VOL: Partial<Record<SoundId, number>> = { mag_out: 0.75, mag_in: 0.85, slide_rack: 0.8, can_screw: 0.85 };
   player.onActSound = (s) => sfx.play(s, { vol: ACT_VOL[s] ?? 0.8 });
   player.onMagDrop = (p, q, v, floor) => wfx.dropMag(p, q, v, floor);
+  player.onSmoke = (p, v, exhale) => wfx.cigarSmoke(p, v, exhale);
   player.onCan = (on) => hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado');
   let lastWeapon: WeaponId = 'pistol';   // starts empty-handed, so a quick Tab tap draws the pistol
   let wwDX = 0, wwDY = 0, wwT = 0;

@@ -277,6 +277,14 @@ const CN = { up: 0.3, grip: 0.58, pull: 1.66, off: 1.8, stow: 2.08, end: 2.45 };
 const CO = { up: 0.3, take: 0.26, at: 0.52, on: 0.66, seated: 1.64, away: 1.72, end: 2.35 };
 const ACT_END = { reload: RL.end, canOff: CN.end, canOn: CO.end } as const;
 type ActKind = keyof typeof ACT_END;
+/**
+ * A drag on the cigar (seconds): the free hand comes up to it (at), takes it (grip), he draws on it (the lit end
+ * glows) and takes it away from the lips (away0..away1), blows the smoke out (blow0..blow1), brings it back
+ * (back0..back1), lets go of it in the corner of the mouth (let) and the hand goes back down (end).
+ */
+const PF = { at: 0.55, grip: 0.6, away0: 1.08, away1: 1.42, blow0: 1.38, blow1: 2.35, back0: 2.45, back1: 2.88, let: 2.94, end: 3.62 };
+/** Holding a cigar: index and middle loosely bent round it (it sits between them), ring and little finger in. */
+const C_CIG: Curl = [[0.42, 0.55, 0.3], [0.48, 0.6, 0.32], [1.05, 1.15, 0.6], [1.15, 1.15, 0.6]];
 interface Arms { R: Arm; L: Arm; spine: THREE.Object3D[]; head: THREE.Object3D | null }
 
 function buildArms(model: THREE.Object3D): Arms | null {
@@ -404,6 +412,7 @@ function addProps(model: THREE.Object3D) {
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0088, L, 10), new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.9 }));
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0092, 0.0092, 0.012, 10), new THREE.MeshStandardMaterial({ color: 0x8a1e1e, roughness: 0.5 }));
   const ash = new THREE.Mesh(new THREE.CylinderGeometry(0.0084, 0.0084, 0.008, 10), new THREE.MeshStandardMaterial({ color: 0xff5a1a, emissive: 0xff3a00, emissiveIntensity: 2.5 }));
+  ash.name = 'CigarEmber';
   for (const m of [stick, band, ash]) { m.rotation.x = Math.PI / 2; m.castShadow = true; }
   // Local +z runs from the lips out to the lit end; the inner end sits 1.5 cm inside the lips.
   stick.position.z = L / 2 - 0.015; band.position.z = 0.012; ash.position.z = L - 0.015 + 0.004;
@@ -498,8 +507,22 @@ export class Player {
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);
-      for (const n of ['Bip01_Spine2', 'Bip01_Head', 'Bip01_Neck']) this.bones[n] = model.getObjectByName(n);
+      for (const n of ['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_Head', 'Bip01_Neck']) this.bones[n] = model.getObjectByName(n);
       this.ik = arms;
+      const cig = model.getObjectByName('Cigar'), head = this.bones.Bip01_Head;
+      if (cig && head) {
+        this.mesh.updateMatrixWorld(true);
+        this.cigar = cig;
+        cig.updateMatrix(); this.cigarRest.copy(cig.matrix);
+        this.ember = ((cig.getObjectByName('CigarEmber') as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial) ?? null;
+        // the face's forward in the head bone's own frame (the model is still in its loaded pose, facing the body's +z)
+        const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(this.mesh.getWorldQuaternion(new THREE.Quaternion()));
+        this.faceLocal.copy(fw).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()).invert());
+        const lip = (n: string) => model.getObjectByName(n);
+        const up = lip('Bip01_MUpperLip'), lo = lip('Bip01_MBottomLip');
+        const mouth = up && lo ? up.getWorldPosition(new THREE.Vector3()).add(lo.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5) : cig.getWorldPosition(new THREE.Vector3());
+        this.mouthLocal.copy(head.worldToLocal(mouth));
+      }
       if (gun) {
         // how far back the slide kicks (2.2 cm), in the slide's own parent space
         gun.root.updateMatrixWorld(true);
@@ -531,7 +554,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.endAct(true); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
+  ride() { this.endAct(true); this.endPuff(); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
   tickSeated(_dt: number) { /* nothing to animate while hidden */ }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
@@ -560,6 +583,7 @@ export class Player {
 
   hide() {
     this.endAct(true);
+    this.endPuff();
     this.active = false;
     this.body.setEnabled(false);
     this.mesh.visible = false;
@@ -619,10 +643,18 @@ export class Player {
       }
       move = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
     } else if (loco && this.aimingNow) {
-      // Aiming: the body turns to the aim and walks (legs on the walk cycle), stepping wherever the keys say.
-      this.facing += wrap(this.aimYaw - this.facing) * Math.min(1, dt * 14);
+      // Aiming: the chest stays on the aim, the legs walk the way the keys say. Forward-ish (up to ~115° off the
+      // aim) the legs turn toward the step, at most 70° off the aim, and walk it; backward-ish they face the aim side
+      // and play the walk backwards. The spine twists the rest (see `twist`), so nothing glides sideways.
+      let legYaw = this.aimYaw;
+      if (has) {
+        const rel = wrap(Math.atan2(dir.x, dir.z) - this.aimYaw), ar = Math.abs(rel);
+        if (ar > 2.0) this.aimBack = true; else if (ar < 1.75) this.aimBack = false;
+        legYaw = this.aimYaw + THREE.MathUtils.clamp(this.aimBack ? wrap(rel - Math.PI) : rel, -1.22, 1.22);
+      } else this.aimBack = false;
+      this.facing += wrap(legYaw - this.facing) * Math.min(1, dt * 10);
       const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-      const out = loco.update(dt, { dir: has ? fwd : null, gait: 'walk', facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow });
+      const out = loco.update(dt, { dir: has ? fwd : null, gait: 'walk', facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow, back: has && this.aimBack, strafe: true });
       this.speed = out.speed;
       move = has ? dir.clone().multiplyScalar(Math.min(this.speed, 1.6)) : new THREE.Vector3();
     } else if (loco) {
@@ -687,10 +719,18 @@ export class Player {
       const sp2 = this.bones.Bip01_Spine2, hd = this.bones.Bip01_Head, nk = this.bones.Bip01_Neck;
       if (sp2) rotW(sp2, fwdV, (chest - leanZ) + leanZ * 0.25);
       if (hd) rotW(hd, fwdV, -leanZ * 0.6 - (headZ - leanZ) * 0.5);
+      // Aiming with the legs turned toward the step: the spine twists the chest back onto the aim (eased out when
+      // the aim ends, while the legs take the body round).
+      const twistT = this.aimingNow && this.active ? THREE.MathUtils.clamp(wrap(this.aimYaw - this.facing), -1.4, 1.4) : 0;
+      this.spineTwist += (twistT - this.spineTwist) * Math.min(1, dt * 20);
+      if (Math.abs(this.spineTwist) > 1e-3) {
+        const yUp = new THREE.Vector3(0, 1, 0);
+        for (const n of ['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2']) { const b = this.bones[n]; if (b) rotW(b, yUp, this.spineTwist / 3); }
+      }
       // Head (and a little of the neck) turns toward where the camera looks.
       // Fades out as the camera swings round behind the body (a hard cut-off at 1.9 rad flipped the head between
       // full left, straight and full right when the camera sat near that angle).
-      const d = wrap(inp.camYaw - this.facing);
+      const d = wrap(inp.camYaw - this.facing - this.spineTwist);
       const tgt = THREE.MathUtils.clamp(d, -1.1, 1.1) * (1 - THREE.MathUtils.smoothstep(Math.abs(d), 1.5, 2.3));
       this.headYaw += (tgt - this.headYaw) * Math.min(1, dt * 5);
       const up = new THREE.Vector3(0, 1, 0);
@@ -699,6 +739,7 @@ export class Player {
     }
     this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
+    this.updateCigar(dt);
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z;
   }
 
@@ -773,6 +814,9 @@ export class Player {
   /** The suppressor came off / went on. */
   onCan?: (on: boolean) => void;
   private aimYaw = 0;
+  /** Aiming and walking backward-ish (the walk cycle runs backwards); the spine's twist from the legs to the aim. */
+  private aimBack = false;
+  private spineTwist = 0;
   private aimHeld = false;
   private aimDir = new THREE.Vector3(0, 0, 1);
   private aimPoint = new THREE.Vector3();
@@ -799,7 +843,7 @@ export class Player {
   /** Pick a weapon (from the wheel). */
   setWeapon(w: WeaponId) {
     if (w === this.weapon) return;
-    this.endAct(true);
+    this.endAct(true); this.endPuff();
     this.weapon = w; this.autoReload = 0; this.trigger = 0; this.hipT = 0; this.aimingNow = false;
     if (w === 'pistol' && this.ammo <= 0) this.autoReload = 0.4;
   }
@@ -973,6 +1017,7 @@ export class Player {
   /** Fists: both hands clenched, the thumb across the index and middle fingers (not open flat hands). */
   private fists(ik: Arms) {
     for (const arm of [ik.R, ik.L]) {
+      if (arm === this.puffArm) continue;   // holding the cigar
       curlFingers(arm, 1, C_FIST);
       const hq = arm.hand.getWorldQuaternion(new THREE.Quaternion());
       const F = arm.f.clone().applyQuaternion(hq), U = arm.u.clone().applyQuaternion(hq);
@@ -1136,6 +1181,107 @@ export class Player {
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(n.clone().negate(), f, u.clone().negate()));
     can.position.copy(gm.root.worldToLocal(p));
     can.quaternion.copy(gq.clone().invert().multiply(q));
+  }
+
+  // ---- The cigar. Now and then, standing about, a drag on it with the free hand (the left while the pistol is out,
+  // the right otherwise): up to the lips, a draw (the lit end glows), taken away, the smoke blown out chin up, back in
+  // the corner of the mouth. A thin wisp rises off the lit end all the time. Aiming, a reload or a punch cuts it. ----
+  /** Smoke: a wisp off the lit end, or blown out of the mouth (exhale). The game draws it. */
+  onSmoke?: (p: THREE.Vector3, v: THREE.Vector3, exhale: boolean) => void;
+  private cigar: THREE.Object3D | null = null;
+  private ember: THREE.MeshStandardMaterial | null = null;
+  /** The cigar's place in the corner of the mouth (its matrix on the head bone). */
+  private cigarRest = new THREE.Matrix4();
+  /** The face's forward and the middle of the mouth, in the head bone's frame. */
+  private faceLocal = new THREE.Vector3(0, 0, 1);
+  private mouthLocal = new THREE.Vector3();
+  /** Seconds into a drag (-1: none), and the wait (standing about) until the next one. */
+  private puffT = -1;
+  private puffWait = 6 + Math.random() * 5;
+  private puffArm: Arm | null = null;
+  /** The cigar in the hand (relative to the hand bone), from the moment it's taken. */
+  private cigInHand: THREE.Matrix4 | null = null;
+  private wispAcc = 0;
+  private blowAcc = 0;
+
+  private updateCigar(dt: number) {
+    const cig = this.cigar, ik = this.ik, head = this.bones.Bip01_Head;
+    if (!cig || !ik || !head || !this.model || !this.active) return;
+    const free = !this.act && !this.aimingNow && this.aimW < 0.02 && this.blow === -1;
+    if (this.puffT >= 0 && !free) this.endPuff();
+    if (this.puffT < 0 && free && this.grounded && this.loco?.state === 'idle' && (this.puffWait -= dt) <= 0) {
+      this.puffT = 0; this.cigInHand = null;
+      this.puffArm = this.weapon === 'pistol' ? ik.L : ik.R;
+    }
+    const glow = this.puffT >= 0 ? this.puff(dt, head, cig) : 0;
+    if (this.ember) this.ember.emissiveIntensity = 2.5 + glow * (4.5 + Math.sin(this.puffT * 37) * 0.7);
+    // the wisp off the lit end (thicker while he draws on it)
+    cig.updateMatrixWorld(true);
+    this.wispAcc += dt * (3 + 7 * glow);
+    while (this.wispAcc >= 1) {
+      this.wispAcc -= 1;
+      const v = new THREE.Vector3((Math.random() - 0.5) * 0.04, 0.09 + Math.random() * 0.07, (Math.random() - 0.5) * 0.04);
+      this.onSmoke?.(cig.localToWorld(new THREE.Vector3(0, 0, 0.11)), v, false);
+    }
+  }
+  /** One drag on the cigar, at its time; returns how hard he's drawing on it (the lit end's glow, 0..1). */
+  private puff(dt: number, head: THREE.Object3D, cig: THREE.Object3D): number {
+    const t = (this.puffT += dt), arm = this.puffArm!;
+    if (t >= PF.end) { this.endPuff(); return 0; }
+    const k = (a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+    const mq = this.mesh.getWorldQuaternion(new THREE.Quaternion());
+    const up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(mq);
+    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(mq), out = left.clone().multiplyScalar(-arm.side);   // the hand's own side
+    // chin up a little to blow the smoke out
+    const lift = bump(t, PF.blow0 - 0.15, PF.blow0 + 0.15, PF.blow1);
+    if (lift > 0) rotW(head, left.clone().negate(), 0.12 * lift);
+    // where the cigar sits in the mouth right now
+    const restW = head.matrixWorld.clone().multiply(this.cigarRest);
+    const co = new THREE.Vector3(), cq = new THREE.Quaternion();
+    restW.decompose(co, cq, new THREE.Vector3());
+    const cz = new THREE.Vector3(0, 0, 1).applyQuaternion(cq);   // from the lips out to the lit end
+    // a hand holding the cigar at P between the index and middle fingers, palm toward N, fingers along Fd
+    const pose = (P: THREE.Vector3, N: THREE.Vector3, Fd: THREE.Vector3) => {
+      const F = Fd.clone().addScaledVector(N, -Fd.dot(N)).normalize(), U = F.clone().cross(N).multiplyScalar(arm.side);
+      return { w: P.clone().addScaledVector(F, -0.1).addScaledVector(U, -0.012), q: handQuat(arm, F, U) };
+    };
+    const lips = pose(co.clone().addScaledVector(cz, 0.04), cz.clone().negate(), up.clone().addScaledVector(out, -0.5));
+    // away from the lips: out to the side at chin height, palm toward the face, the lit end pointing out and forward
+    const awayP = co.clone().addScaledVector(out, 0.16).addScaledVector(fwd, 0.13).addScaledVector(up, -0.17 - 0.02 * k(PF.away1, PF.back0));
+    const toFace = co.clone().sub(awayP); toFace.y *= 0.4;
+    const away = pose(awayP, toFace.normalize(), up.clone().addScaledVector(out, 0.2).addScaledVector(fwd, -0.25));
+    const s = k(PF.away0, PF.away1) * (1 - k(PF.back0, PF.back1));
+    const w = k(0, PF.at - 0.08) * (1 - k(PF.let, PF.end - 0.04));
+    const pole = up.clone().negate().addScaledVector(out, 0.7).addScaledVector(fwd, -0.2);
+    reachArm(arm, lips.w.lerp(away.w, s), pole, lips.q.slerp(away.q, s), w);
+    curlFingers(arm, w, lerpCurl(C_REST, C_CIG, k(PF.at - 0.25, PF.grip)));
+    // the cigar: in the mouth until it's taken, then in the hand, back in the mouth when he lets go
+    arm.hand.updateMatrixWorld(true);
+    if (t >= PF.grip && t < PF.let) {
+      if (!this.cigInHand) this.cigInHand = arm.hand.matrixWorld.clone().invert().multiply(restW);
+      head.matrixWorld.clone().invert().multiply(arm.hand.matrixWorld).multiply(this.cigInHand).decompose(cig.position, cig.quaternion, cig.scale);
+    } else this.cigarRest.decompose(cig.position, cig.quaternion, cig.scale);
+    // the smoke blown out: a strong stream that tails off
+    if (t > PF.blow0 && t < PF.blow1) {
+      const e = 1 - (t - PF.blow0) / (PF.blow1 - PF.blow0);
+      this.blowAcc += dt * 46 * e;
+      const face = this.faceLocal.clone().applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+      const mouth = head.localToWorld(this.mouthLocal.clone()).addScaledVector(face, 0.015);
+      while (this.blowAcc >= 1) {
+        this.blowAcc -= 1;
+        const v = face.clone().multiplyScalar(0.6 + 0.5 * e + Math.random() * 0.25).addScaledVector(up, 0.05).add(this.vel)
+          .add(new THREE.Vector3((Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.12));
+        this.onSmoke?.(mouth, v, true);
+      }
+    }
+    return bump(t, PF.at - 0.05, PF.grip + 0.2, PF.away0 + 0.1);
+  }
+  /** The drag is over or cut short: the cigar back in the corner of the mouth, the next one in a while. */
+  private endPuff() {
+    if (this.cigar) this.cigarRest.decompose(this.cigar.position, this.cigar.quaternion, this.cigar.scale);
+    this.puffT = -1; this.puffArm = null; this.cigInHand = null; this.blowAcc = 0;
+    this.puffWait = 9 + Math.random() * 9;
+    if (this.ember) this.ember.emissiveIntensity = 2.5;
   }
 
   /**
