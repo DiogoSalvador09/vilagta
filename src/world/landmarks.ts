@@ -23,6 +23,7 @@ import { buildFood } from './landmarks/food';
 import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
+import { buildReinaldo } from './landmarks/reinaldo';
 
 export interface Landmarks { group: THREE.Group; update(time: number, ctx?: ChurchCtx): void; church: Church | null }
 
@@ -69,6 +70,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (c3) group.add(c3);
   const fd = safe('food', () => buildFood(_world, terrain, phys));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
   if (fd) group.add(fd);
+  const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
+  if (re) group.add(re);
 
   // Screen-size culling: ~650 landmark meshes (each a draw call, twice with the river's mirror) were all drawn from
   // anywhere, even 2.5 km off on the Ponta's beach (40 fps there, 100 without them). A mesh is drawn while it is

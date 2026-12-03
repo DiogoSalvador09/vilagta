@@ -7,6 +7,7 @@ import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
 import { MERCADO_BUILDINGS } from './landmarks/mercado';
 import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
+import { REINALDO_BUILDINGS } from './landmarks/reinaldo';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 
 export interface Road {
@@ -54,6 +55,7 @@ for (const id of RIVERFRONT_BUILDINGS) LANDMARK_BUILDINGS.add(id); // riverfront
 for (const id of MERCADO_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // the old market, Centro Cultural António Aleixo (landmarks/mercado.ts)
 for (const id of CIVIC_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // station, Tribunal, Bombeiros, Hotel Apolo... (landmarks/civic*.ts)
 for (const id of PRACA_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // Câmara + the praça's four sides (landmarks/praca.ts)
+for (const id of REINALDO_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // Rua Reinaldo Manuel dos Santos 15 + 17 (landmarks/reinaldo.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
 for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
