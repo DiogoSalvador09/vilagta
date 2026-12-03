@@ -23,7 +23,7 @@ hairm=np.clip((0.42-lum)/0.12,0,1)*(yy<1400)
 hairm=np.maximum(hairm, np.clip((0.5-lum)/0.2,0,1)*(yy<1400)*((xx<620)|(xx>1430)|(yy<330)))
 hairm=np.clip(hairm,0,1)[...,None]
 g=lum[...,None]
-hair_new=np.clip(0.008+(g**1.7)*0.16,0,1)*np.array([1.0,0.97,0.98])   # near-black scalp under the cards, so gaps read as hair
+hair_new=np.clip(0.018+(g**1.3)*0.28,0,1)*np.array([1.0,0.97,0.98])   # near-black scalp under the cards, so gaps read as hair
 # skin: warm Mediterranean tan (olive-golden, a couple of shades down from the base)
 TAN=np.array([1.00,0.93,0.85])
 skin=(h*0.9+g*0.1)*TAN

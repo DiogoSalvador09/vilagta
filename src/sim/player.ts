@@ -70,8 +70,27 @@ async function loadCharacter() {
     map: tex(`${AVATAR.tex}_${part}_color.jpg`, true), normalMap: tex(`${AVATAR.tex}_${part}_normal.jpg`, false), roughness: 0.72, metalness: 0,
   });
   const body = mk('body'), head = mk('head');
-  // Hair cards + lashes as alpha cut-outs (depth-written): blended cards sort wrongly and show light bands from above.
-  const lash = new THREE.MeshStandardMaterial({ map: tex(`${AVATAR.tex}_opacity_color.png`, true), alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 });
+  // The hair cap is part of the head mesh (head material), so the hair is found by colour: its texels are near
+  // black, skin never is. On those: rough (no wet/plastic look) and almost no sky reflection, which otherwise
+  // tinted the whole cap blue-grey; a soft warm sheen keeps it reading as hair, not a flat black shape.
+  head.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float hairMask = 1.0 - smoothstep(0.10, 0.24, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.82, hairMask);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectSpecular *= 1.0 - 0.95 * hairMask;
+        reflectedLight.directSpecular *= 1.0 - 0.45 * hairMask;
+        reflectedLight.directDiffuse += hairMask * vec3(0.035, 0.026, 0.018) * reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));`);
+  };
+  head.customProgramCacheKey = () => 'hero-head-hair-v2';
+  // Hair: an opaque sculpted volume (head material) carries the shape; this is only the thin layer of strand cards
+  // combed onto it. Alpha-BLENDED so their edges fade: the post-processing targets have no MSAA, so a cut-out or
+  // alpha-to-coverage edge comes out as hard 1-bit jaggies. The opaque volume underneath hides any sort order issues.
+  // Lambert (diffuse only): hundreds of overlapping blended cards each added their own ~4% specular sheen,
+  // which stacked into the blue-grey film; the opaque cap underneath carries the shape and the highlight.
+  const lash = new THREE.MeshLambertMaterial({ map: tex(`${AVATAR.tex}_opacity_color.png`, true), transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, color: 0x2a2420, opacity: 0.7 });   // cards = subtle strand texture over the matte cap: darkened to the cap's black-brown, no sky reflection (they read blue-grey)
   model.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
