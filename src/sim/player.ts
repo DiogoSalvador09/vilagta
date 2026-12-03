@@ -708,6 +708,12 @@ export class Player {
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;
     let jumpNow = false;
+    // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
+    if (this.jumpBuf > 0 && this.grounded && loco && this.blow < 0 && !this.aimingNow) {
+      const tv = this.probeTraversal(has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
+      if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; }
+    }
+    if (this.trav) { this.tickTrav(dt, loco!, gait); return; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
     if (this.comboGrace > 0) this.comboGrace -= dt;
@@ -864,6 +870,106 @@ export class Player {
     this.updateWeapon(dt);
     this.updateCigar(dt);
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z;
+  }
+
+  // ---- Vault / mantle (GTA: jump at a waist-high fence, a bench, a bonnet, a low wall) ----
+  private trav: { kind: 'vault' | 'mantle'; t: number; dur: number; S: THREE.Vector3; E: THREE.Vector3; top: number; edge: THREE.Vector3; F: THREE.Vector3; speed: number; started: boolean } | null = null;
+  /**
+   * What's in front: a waist-height ray finds a face within reach, a ray down finds its top, then headroom over the
+   * top and whether there's ground to stand on just beyond the edge (deep = climb onto it) or a drop (thin = vault
+   * over). Heights from the feet: 0.45-1.2 m thin -> vault; 0.45-2.0 m deep with headroom -> mantle; else null.
+   */
+  private probeTraversal(F: THREE.Vector3): typeof this.trav {
+    const R = this.phys.R, W = this.phys.world;
+    F.setY(0); if (F.lengthSq() < 1e-6) return null; F.normalize();
+    const feet = this.mesh.position.clone();
+    const ok = ((c: { parent(): { isFixed(): boolean } | null; collisionGroups(): number }) => c !== (this.collider as unknown) && (c.collisionGroups() >>> 16) !== 0x0008) as never;
+    const ray = (o: THREE.Vector3, d: THREE.Vector3, len: number) => W.castRay(new R.Ray(o, d), len, true, undefined, undefined, this.collider, undefined, ok);
+    const reach = 1.3 + Math.min(0.8, this.speed * 0.15);
+    let dh = Infinity;
+    for (const hgt of [0.55, 0.85]) { const h = ray(feet.clone().setY(feet.y + hgt), F, reach); if (h) dh = Math.min(dh, h.timeOfImpact); }
+    if (!isFinite(dh) || dh < 0.15) return null;
+    const over = feet.clone().addScaledVector(F, dh + 0.12);
+    const down = new THREE.Vector3(0, -1, 0);
+    const th = ray(over.clone().setY(feet.y + 2.3), down, 2.4);
+    if (!th) return null;
+    const top = feet.y + 2.3 - th.timeOfImpact, h = top - feet.y;
+    if (h < 0.45 || h > 2.0) return null;
+    // headroom above the top, from the edge onward
+    if (ray(feet.clone().setY(top + 1.0), F, dh + 0.9) || ray(feet.clone().setY(top + 0.4), F, dh + 0.5)) return null;
+    const edge = feet.clone().addScaledVector(F, dh).setY(top);
+    const beyond = feet.clone().addScaledVector(F, dh + 0.75);
+    const bh = ray(beyond.clone().setY(top + 0.4), down, 0.7);
+    const deep = !!bh && Math.abs(top + 0.4 - bh.timeOfImpact - top) < 0.25;
+    if (!deep && h <= 1.2) {
+      // vault: land ~0.9 m past the far face, on whatever ground is there (not a long drop)
+      let far = dh + 0.2; for (let k = 1; k <= 8; k++) { const q = feet.clone().addScaledVector(F, dh + 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { far = dh + 0.1 * k; break; } }
+      const E = feet.clone().addScaledVector(F, far + 0.9);
+      const lh = ray(E.clone().setY(top + 0.5), down, 3.5);
+      if (!lh) return null;
+      E.y = top + 0.5 - lh.timeOfImpact;
+      if (E.y < feet.y - 1.6) return null;
+      if (ray(E.clone().setY(E.y + 0.9), F.clone().negate(), 0.01)) return null;
+      return { kind: 'vault', t: 0, dur: THREE.MathUtils.clamp(0.48 + h * 0.12 - this.speed * 0.02, 0.45, 0.68), S: feet, E, top, edge, F, speed: Math.max(this.speed, 2), started: false };
+    }
+    if (deep) {
+      const E = feet.clone().addScaledVector(F, dh + 0.45).setY(top);
+      return { kind: 'mantle', t: 0, dur: 0.5 + h * 0.3, S: feet, E, top, edge, F, speed: 0, started: false };
+    }
+    return null;
+  }
+  /** The vault / mantle itself: the body follows its path kinematically (no capsule collisions), the jump pose
+   *  tucks the legs, a hand (two for a climb) plants on the top edge, then it lands back into the gait. */
+  private tickTrav(dt: number, loco: Locomotion, gait: 'walk' | 'sprint') {
+    const T = this.trav!, V = this.vis;
+    T.t += dt;
+    const p = Math.min(1, T.t / T.dur);
+    const F = T.F;
+    this.facing += wrap(Math.atan2(F.x, F.z) - this.facing) * Math.min(1, dt * 18);
+    let pos: THREE.Vector3;
+    if (T.kind === 'vault') {
+      // horizontal glide S -> E (fast over the top), height: clear the top by ~20 cm at the obstacle, smooth
+      const e = p * p * (3 - 2 * p) * 0.35 + p * 0.65;
+      pos = T.S.clone().lerp(T.E, e);
+      const lift = T.top + 0.18 - Math.max(T.S.y, T.E.y);
+      pos.y = THREE.MathUtils.lerp(T.S.y, T.E.y, p) + Math.max(0, lift) * Math.sin(Math.PI * Math.min(1, p * 1.15));
+      this.vy = p < 0.45 ? 2 : -2;
+    } else {
+      // climb: up to the edge (hands on it) by 60%, then a step forward onto the top
+      const a = Math.min(1, p / 0.6), b = Math.max(0, (p - 0.6) / 0.4);
+      const ea = a * a * (3 - 2 * a), eb = b * b * (3 - 2 * b);
+      pos = T.S.clone().lerp(T.edge.clone().addScaledVector(F, -0.32).setY(T.S.y), Math.min(1, ea * 1.3));
+      pos.y = THREE.MathUtils.lerp(T.S.y, T.top, ea);
+      pos.lerp(T.E, eb);
+      this.vy = a < 1 ? 1.5 : -0.5;
+    }
+    if (this.poseOk) for (const b of this.posed) b.bone.quaternion.copy(b.q);
+    const air = p < 0.92;
+    loco.update(dt, { dir: F, gait, facing: this.facing, speed: T.kind === 'vault' ? T.speed : 0.5, grounded: !air, air: air ? 0.3 : 0, jumpNow: !T.started });
+    T.started = true;
+    for (const b of this.posed) b.q.copy(b.bone.quaternion);
+    this.poseOk = this.posed.length > 0;
+    this.jumpShape(dt);
+    this.mesh.position.copy(pos); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
+    this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
+    // hands on the top edge: one (the leading side) for a vault, both for a climb
+    if (this.ik) {
+      this.mesh.updateMatrixWorld(true);
+      const w = T.kind === 'vault' ? Math.sin(Math.PI * THREE.MathUtils.clamp((p - 0.12) / 0.5, 0, 1)) : Math.sin(Math.PI * THREE.MathUtils.clamp(p / 0.75, 0, 1));
+      const Rt = new THREE.Vector3(-F.z, 0, F.x);
+      const arms = T.kind === 'vault' ? [this.ik.L] : [this.ik.L, this.ik.R];
+      for (const arm of arms) {
+        const at = T.edge.clone().addScaledVector(F, 0.08).addScaledVector(Rt, arm.side * (T.kind === 'vault' ? 0.12 : 0.22)).setY(T.top + 0.04);
+        const pole = at.clone().addScaledVector(F, -0.4).setY(at.y + 0.3).addScaledVector(Rt, arm.side * 0.4);
+        reachArm(arm, at, pole, arm.hand.getWorldQuaternion(new THREE.Quaternion()), w * 0.9);
+      }
+    }
+    this.speed = T.kind === 'vault' ? T.speed * 0.85 : 0;
+    V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = 0; V.z1 = 0;
+    if (p >= 1) {
+      this.trav = null; this.grounded = true; this.vy = 0; this.airT = 0; this.footY = pos.y; this.holdFrames = 1;
+      this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
+    }
   }
 
   // ---- Foot IK: feet on the real surface (kerbs, steps, slopes, calçada) ----

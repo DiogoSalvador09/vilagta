@@ -279,7 +279,7 @@ export class Bike {
     // the bike's own move must not collide with its own tyre spheres: it did, and the body could only creep up to
     // its front wheel each step, so it topped out at ~77 km/h (sport) / ~56 (dirt) while the speedometer kept rising
     // (a downed bike slides on through bodies: its own rider's ragdoll starts overlapping it and used to stop it dead)
-    this.moveFilter = (c) => !this.wheelCols.includes(c) && !(this.downed && ((c.collisionGroups() >>> 16) & 0x0008));
+    this.moveFilter = (c) => !this.wheelCols.includes(c) && !(this.downed && (c.collisionGroups() >>> 16) === 0x0008)   // (exactly the ragdoll membership: default groups have every bit set);
     this.h = heading; this.vel = new THREE.Vector2(0, 0); // world-space horizontal velocity (x,z)
     this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.gripMul = 1; this.spin = 0;
     this.sync();
@@ -512,7 +512,7 @@ export class Bike {
     if (ratio < 0.98 && dH > 0.005) {
       for (let i = 0; i < this.kcc.numComputedCollisions(); i++) {
         const c = this.kcc.computedCollision(i); if (!c) continue;
-        if (c.collider && ((c.collider.collisionGroups() >>> 16) & 0x0008)) continue;   // bodies are pushed, not walls
+        if (c.collider && (c.collider.collisionGroups() >>> 16) === 0x0008) continue;   // bodies are pushed, not walls
         const n = c.normal1; if (Math.abs(n.y) > 0.6) continue;
         const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl;
         const into = this.vel.x * nx + this.vel.y * nz;

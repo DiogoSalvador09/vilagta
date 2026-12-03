@@ -182,6 +182,22 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   1.36x).
 - Perf (A/B, two runs): drive base 10.2/10.5 vs W1+W2 10.7/10.4 ms; idle 9.0 vs 9.2 (noise).
 
+### O3 Vault / mantle (3 Dec) — DONE (v1)
+- `player.ts` `probeTraversal()` + `tickTrav()`: Space with something in front (reach 1.3 m standing, up to 2.1 m
+  running): a waist ray finds the face, a ray down its top, then headroom and depth. 0.45-1.2 m and thin → vault
+  (arc clearing the top by ~18 cm, lands ~0.9 m past the far face on whatever ground is there, keeps ~85% of the
+  run speed); up to 2 m with a top to stand on → mantle (rise to the edge, step onto it); else the normal hop. The
+  body follows the path kinematically (no capsule snagging), legs tucked by the jump pose, hands IK'd onto the top
+  edge (one for a vault, both for a climb). No new control.
+- Bug found on the way (also in my B1 bike code): Rapier's default collision groups have every membership bit
+  set, so `(groups >>> 16) & 0x8` ("is a ragdoll") matched every bench, wall and car. Now `=== 0x0008` (exact
+  ragdoll membership) in the vault probe and in the downed bike's move filter / wall slide (a crashed bike could
+  have slid through walls).
+- QA `node tools/vault-qa.mjs` (side camera, data/vault-bench.png, data/vault-car.png): bench (0.84 m) → vault, lands
+  on the far side at ground level; beside the car → climbs onto the roof (+1.4 m).
+- Looks to improve (A1): the vault is a tucked hop-over (GTA swings the legs sideways with a hand on top); the climb
+  reads as floating up with tucked knees: both need proper keyframed poses (hands-on-edge pull-up, knee onto top).
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)
