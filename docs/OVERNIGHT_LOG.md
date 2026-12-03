@@ -198,6 +198,35 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Looks to improve (A1): the vault is a tucked hop-over (GTA swings the legs sideways with a hand on top); the climb
   reads as floating up with tucked knees: both need proper keyframed poses (hands-on-edge pull-up, knee onto top).
 
+### C2 Flat tyres + engine damage (3 Dec) — DONE
+- Helper agent (f799c96) + my fixes (455ab1c). `car.shootAt()`: a pistol shot within 0.38 m of a wheel (or whose ray
+  passed that close in its last 3 m) bursts the tyre: deflates over 0.4 s to 70% radius (physics + visual), keeps
+  35% grip, extra rolling drag, a steady pull to that side. Engine health 1000: hard hits −dv²·4, shots into the
+  front −25; < 400 weaker, < 300 thin bonnet smoke, < 100 thicker + stalls, 0 dead. teleport()/respawn repair.
+- QA `node tools/tyre-qa.mjs`: 3 s of W with no steering: intact 25.3 m, 0.01 m off line; front-left flat 19.1 m,
+  1.44 m off line to the left, 6.9° heading change, 48 vs 62 km/h.
+- Bugs found and fixed: (1) a teleport of a moving car read as a 60→0 km/h crash (dents, shattered glass, and now
+  a dead engine) — already denting cars on every respawn before this goal; teleport now resets the velocity
+  history. (2) Engine smoke at 22 puffs/s of growing sprites whited out the screen; now 4-8/s, small.
+- To improve: the "thick" smoke can't be darker (shares the tyre-smoke material).
+
+### C3 Panels that bend and come off (3 Dec) — merged, QA pending (tester agent running)
+- Helper agent (0c5ebf8): the generated body is split by region into bonnet, boot, bumpers and 4 doors on hinge
+  pivots (+8 draw calls on the player car only). Hits add damage near the impact: > 0.35 bent (bonnet up 8-15°, door
+  ajar 10-20°, bumper hanging 10-20°), > 0.8 on a hit with dv > 12 the part comes off as a physics body (bumper 6 kg,
+  bonnet 15, door 22). Merge conflict resolved by me: one repair() (engine, tyres, bodywork).
+
+### F2 Pistol weight, carry, draw/holster (3 Dec) — merged, QA pending
+- Helper agent (350ccf0): low-ready carry when not aiming (gun by the thigh, muzzle down, chest +3°, free arm swing
+  −40%), sprint carry close to the chest, 0.3 s draw/holster via the hip, aim sway spring (~0.12 s lag, slight
+  overshoot; shots still go to the aim point).
+
+### NPC danger reactions (3 Dec) — merged, QA pending
+- Helper agent (73ce885): walkers in the path of a vehicle > 25 km/h (time to contact < 1.2 s, within 1.5 m of its
+  path) jump ~1.8 m aside (25% react 0.3 s late and can still be hit), then run; bystanders < 12 m stop and look.
+  Chatting pairs look or run at fights/crashes/shots (always run at gunfire); café customers turn toward trouble
+  and get up and run at gunfire within 25 m; `peds.crash()` from car.onCrash raises an alarm by crash strength.
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)
