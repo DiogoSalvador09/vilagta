@@ -1,11 +1,14 @@
 // Estádio Municipal de Vila Real de Santo António, the heart of the Complexo Desportivo (Centro de Alto
-// Rendimento). Every position and size below was measured on the DGT 2023 30 cm ortho: the 400 m track and the
-// pitch (fitted to the painted lines), both stands' roofs, the four floodlight masts (from their shadows). Shapes
-// follow the user's drone photo, Google 3D tiles views and two Commons photos (Anders Henrikson, CC BY 2.0;
-// Lusitano FC 2016, CC BY-SA 4.0): the main stand's flat white roof hung from a row of masts with zig-zag stays,
-// light seats split by red stairways and two vomitories; the curved south stand (with the Centro Médico in its
-// west end) under a white wing-shaped roof with a blue stripe, glazed to the pitch, white masts leaning over the
-// track. It replaces the generic extrusions of OSM ways 292210648, 686641189 and 473305055 (see data.ts).
+// Rendimento). The 400 m track, the pitch (fitted to the painted lines) and the four floodlight masts (from their
+// shadows) were measured on the DGT 2023 30 cm ortho. Both roofs come from the Google 3D tiles, sampled every
+// 1-1.5 m (heights above the pitch centre): on the ortho their high edges lean 2.5-3.5 m off, while the tiles'
+// track and pitch lines sit on the ortho's. Shapes follow the user's drone photos, Google 3D tiles views and two
+// Commons photos (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0): the main stand's white roof,
+// its cantilever rising to the front edge, hung from a row of masts with zig-zag stays, light seats split by red
+// stairways and two vomitories; the curved south stand, a glazed two-storey building under an arched white roof
+// with a blue stripe along its crest (the Centro Médico in its west end: a taller flat-topped block behind a
+// canopy, joined to the rest by a light-blue glazed bay), white masts leaning over the track. It replaces the
+// generic extrusions of OSM ways 292210648, 686641189 and 473305055 (see data.ts).
 //
 // Stadium frame: origin = track centre; local z runs along the axis toward the south bend (14.3° east of south),
 // local x across toward the east side. The main stand is at x < 0; the curved stand wraps the south bend.
@@ -19,28 +22,61 @@ const HALF = 42.195;                     // half straight: the curve centres are
 const RI = 36.5, LANE = 1.22, RO = RI + 8 * LANE;
 const D2R = Math.PI / 180;
 
-// Main stand (roof outline on the ortho) and its seating section.
-const MS = { z0: -48.4, z1: 58.6, front: -47.2, back: -69.6, roof: 13.4 };
+/** Smooth curve through (x, y) knots with x increasing; monotone between knots (Fritsch-Carlson cubic Hermite). */
+function smoothCurve(k: [number, number][]): (x: number) => number {
+  const n = k.length, d: number[] = [], m: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((k[i + 1][1] - k[i][1]) / (k[i + 1][0] - k[i][0]));
+  m.push(d[0]);
+  for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  m.push(d[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+  }
+  return (x: number) => {
+    if (x <= k[0][0]) return k[0][1];
+    if (x >= k[n - 1][0]) return k[n - 1][1];
+    let i = 0;
+    while (x > k[i + 1][0]) i++;
+    const h = k[i + 1][0] - k[i][0], t = (x - k[i][0]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * k[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * k[i + 1][1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+
+// Main stand: the seating's front wall on the track apron (edge); the roof outline (front, back, z0..z1) and
+// its section from the 3D tiles: a gutter line 13.65 m up 9 m in from the back edge, the cantilever rising to
+// 16.6 m at the front edge, the back edge turned up to 14.5 m. Behind a concourse at the top of the rows, the
+// back of the stand is closed up to the roof (rooms, the blue-glazed press/VIP band in the middle).
+const MS = { z0: -51.0, z1: 56.8, edge: -47.2, front: -50.5, back: -73.0 };
+const msRoofY = smoothCurve([[-73.0, 14.5], [-71.5, 14.15], [-67.5, 13.7], [-63.5, 13.65], [-60.0, 14.1], [-56.5, 14.95], [-53.5, 15.8], [-50.5, 16.6]]);
 const ROWS = 16, TREAD = 0.85, RISE = 0.45, X0 = -48.9, Y1 = 1.5;
 const rowX = (k: number) => X0 - TREAD * k;          // front edge of row k
 const rowY = (k: number) => Y1 + RISE * k;           // top of row k
-const TOP = rowY(ROWS - 1), BACK_IN = MS.back + 0.4; // concourse level, back wall inner face
+const TOP = rowY(ROWS - 1), BLOCK = -67.5;           // concourse level; front wall of the closed back block
 const SECT = 9, AISLE = 1.2, SEAT = 0.5;
 const SEAT0 = MS.z0 + 0.6, SECT_W = (MS.z1 - MS.z0 - 1.2 - (SECT - 1) * AISLE) / SECT;
 const sectStart = (s: number) => SEAT0 + s * (SECT_W + AISLE);
 const VOMS = [3, 5].map((s) => sectStart(s) + SECT_W / 2);   // vomitories mid-section, rows 3..8
 const VOM_W = 3.0, VOM_K0 = 3, VOM_K1 = 8;
 
-// Curved stand, polar about the south curve centre: phi from +z toward +x.
-const CS = { phi0: -57 * D2R, phi1: 59.5 * D2R, boxPhi: 50.5 * D2R, rOut: 83.6 };
-const rIn = (phi: number) => (phi > -15 * D2R ? 55.8 : 55.8 - ((-15 * D2R - phi) / (42 * D2R)) * 4.3);
-const roofFront = (phi: number) => rIn(phi) - 1.3, roofBack = CS.rOut + 0.4;
-const roofY = (t: number) => 8.6 + 1.2 * t - 4.3 * t * t;    // wing section: crest near the front, 5.5 m at the back
-const stripe = (phi: number): [number, number] => {
-  const k = THREE.MathUtils.clamp((phi - -35 * D2R) / (20 * D2R), 0, 1);
-  const r = THREE.MathUtils.lerp(64.5, 71, k);
-  return [r, r + 2];
-};
+// Curved stand, polar about the south curve centre: phi from +z toward +x; radii and heights from the 3D tiles.
+// Central part (phiJ..phi1): the glazed front under an arched wing, 5.75 m at its front edge, cresting at 10.35 m
+// two-thirds back and curling down to 5.35 m over the back wall. West part (phi0..phiJ, the Centro Médico): a 6 m
+// canopy in front of a taller block whose roof is flat at 10.85 m; its last 7.5° (phiA..phiJ) are a light-blue
+// glazed bay. 15 masts, 8.2° apart, their tops 1 m in front of the roof edge and 11.2-11.4 m up.
+const CS = { phi0: -60.7 * D2R, phiA: -31 * D2R, phiJ: -23.5 * D2R, phi1: 61 * D2R };
+const CR = { front: 52.0, glass: 53.4, back: 81.4 };
+const WR = { canopy: 50.6, front: 55.8, back: 79.3 };
+const centralY = smoothCurve([[52.0, 5.75], [54.0, 6.15], [56.0, 6.45], [58.0, 7.0], [60.0, 7.75], [62.0, 8.6], [64.0, 9.35], [66.0, 9.95],
+  [68.0, 10.25], [70.0, 10.35], [72.0, 10.25], [74.0, 9.85], [76.0, 9.1], [78.0, 8.35], [79.3, 7.5], [80.4, 6.4], [81.0, 5.75], [81.4, 5.35]]);
+const westY = smoothCurve([[55.8, 9.5], [57.0, 9.85], [58.5, 10.3], [60.0, 10.7], [62.0, 10.85], [67.0, 10.85], [69.0, 10.65], [71.0, 10.15],
+  [73.0, 9.45], [75.0, 8.8], [76.5, 8.1], [77.8, 7.1], [78.7, 6.1], [79.3, 5.4]]);
+const canopyY = (r: number) => 5.9 + (0.5 * (r - WR.canopy)) / (WR.front - WR.canopy);
+/** Roof top height at (r, phi), whichever part is there. */
+const curveRoofY = (r: number, phi: number) => (phi < CS.phiJ ? (r < WR.front ? canopyY(r) : westY(r)) : centralY(r));
+const STRIPE_C: [number, number] = [69.0, 70.9], STRIPE_W: [number, number] = [64.0, 65.9];
+const TH = 0.32;                         // curved roof sheet thickness
 const cs = (r: number, phi: number) => new THREE.Vector3(r * Math.sin(phi), 0, HALF + r * Math.cos(phi));
 
 /** Floodlight bases (ortho shadows), stadium frame. */
@@ -138,10 +174,10 @@ function floorGeometry(ground: (x: number, z: number) => number): THREE.BufferGe
 /** The stepped section of the main stand (x/y), extruded along z. `vom` cuts rows VOM_K0..VOM_K1 down to a landing. */
 function standSection(vom: boolean): THREE.Shape {
   const s = new THREE.Shape();
-  s.moveTo(MS.front, -0.6);
-  s.lineTo(MS.front, 1.25);
-  s.lineTo(MS.front - 0.3, 1.25);
-  s.lineTo(MS.front - 0.3, 1.05);
+  s.moveTo(MS.edge, -0.6);
+  s.lineTo(MS.edge, 1.25);
+  s.lineTo(MS.edge - 0.3, 1.25);
+  s.lineTo(MS.edge - 0.3, 1.05);
   s.lineTo(X0, 1.05);
   s.lineTo(X0, Y1);
   for (let k = 0; k < ROWS; k++) {
@@ -153,9 +189,8 @@ function standSection(vom: boolean): THREE.Shape {
     s.lineTo(rowX(k + 1), rowY(k));
     if (k < ROWS - 1 && !(vom && k === VOM_K0 - 1)) s.lineTo(rowX(k + 1), rowY(k + 1));
   }
-  s.lineTo(BACK_IN, TOP);
-  s.lineTo(BACK_IN, MS.roof - 0.35);
-  s.lineTo(MS.back, MS.roof - 0.35);
+  s.lineTo(BLOCK, TOP);
+  for (const x of [BLOCK, -69.5, -71.5, MS.back]) s.lineTo(x, msRoofY(x) - 0.35);   // closed up to the roof's underside
   s.lineTo(MS.back, -0.6);
   s.closePath();
   return s;
@@ -229,6 +264,8 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
   const blueStripe = paintMat('#1d4d9c', 0.5, 0.05);
   blueStripe.polygonOffset = true; blueStripe.polygonOffsetFactor = -2; blueStripe.polygonOffsetUnits = -2;
   const blueBand = paintMat('#3f77bf', 0.5, 0.05);
+  const atrium = paintMat('#8db9de', 0.22, 0.35);
+  const cladding = paintMat('#dde3e8', 0.6, 0.05);
   const rail = paintMat('#9fb4c4', 0.4, 0.5);
   const glass = new THREE.MeshStandardMaterial({ color: '#0f1a22', roughness: 0.12, metalness: 0.55, envMapIntensity: 0.45 });
   const dark = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 });
@@ -282,44 +319,64 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
       b.box(red, 0.02, RISE, AISLE, rowX(k) - 0.01, rowY(k) - RISE, z);
       if (k > 0) b.box(red, TREAD / 2, RISE / 2, AISLE, rowX(k) + TREAD / 4, rowY(k - 1), z);
     }
-    b.box(red, X0 - (MS.front - 0.3), 0.02, AISLE, (X0 + MS.front - 0.3) / 2, 1.05, z);
+    b.box(red, X0 - (MS.edge - 0.3), 0.02, AISLE, (X0 + MS.edge - 0.3) / 2, 1.05, z);
   }
   // Front parapet rail; blue panels behind the top rows in the middle (press/VIP band).
-  b.box(rail, 0.06, 0.06, MS.z1 - MS.z0, MS.front - 0.15, 2.22, (MS.z0 + MS.z1) / 2);
-  for (let z = MS.z0 + 1; z < MS.z1; z += 2.5) b.box(rail, 0.05, 0.97, 0.05, MS.front - 0.15, 1.25, z);
-  b.box(blueBand, 0.05, 2.6, 37.4, BACK_IN + 0.03, TOP, 2.3);
-  // Back facade (west): glazed ground floor and a window band between the masts.
+  b.box(rail, 0.06, 0.06, MS.z1 - MS.z0, MS.edge - 0.15, 2.22, (MS.z0 + MS.z1) / 2);
+  for (let z = MS.z0 + 1; z < MS.z1; z += 2.5) b.box(rail, 0.05, 0.97, 0.05, MS.edge - 0.15, 1.25, z);
+  b.box(blueBand, 0.05, 2.6, 37.4, BLOCK + 0.03, TOP, 2.3);
+  // Back facade (west): glazed ground floor and window bands between the masts.
   const NM = 22, mastZ = (i: number) => MS.z0 + 2.4 + (i * (MS.z1 - MS.z0 - 4.8)) / (NM - 1);
   for (let i = 0; i < NM - 1; i++) {
     const za = mastZ(i) + 0.45, zb = mastZ(i + 1) - 0.45, zm = (za + zb) / 2;
     b.box(glass, 0.08, 2.6, zb - za, MS.back - 0.03, 0.4, zm);
     b.box(glass, 0.08, 1.5, zb - za, MS.back - 0.03, 4.4, zm);
     b.box(glass, 0.08, 1.2, zb - za, MS.back - 0.03, 8.4, zm);
+    b.box(glass, 0.08, 1.0, zb - za, MS.back - 0.03, 11.6, zm);
   }
-  // Roof: flat white slab, a deep front fascia, ribs under it at every mast.
-  b.box(roofTop, MS.back - MS.front - 0.2, 0.35, MS.z1 - MS.z0, (MS.front + MS.back) / 2, MS.roof - 0.35, (MS.z0 + MS.z1) / 2);
-  b.box(white, 0.3, 0.95, MS.z1 - MS.z0 + 0.3, MS.front - 0.05, MS.roof - 0.8, (MS.z0 + MS.z1) / 2);
+  // Roof: a white slab following the measured section (seen from below from the pitch), a deep front fascia, a
+  // low upstand along the back edge, ribs under it at every mast. (u runs along z, w from the back to the front:
+  // unflipped faces up.)
+  const msSheet = (dy: number, up: boolean) => sheet((u, w) => {
+    const x = MS.back + (MS.front - MS.back) * w;
+    return new THREE.Vector3(x, msRoofY(x) + dy, MS.z0 + (MS.z1 - MS.z0) * u);
+  }, 1, 18, !up);
+  const msTop = msSheet(0, true);
+  b.add(roofTop, msTop); solid(msTop);
+  b.add(white, msSheet(-0.35, false));
+  for (const [z, flip] of [[MS.z0, false], [MS.z1, true]] as [number, boolean][]) {
+    b.add(white, ribbon(Array.from({ length: 19 }, (_, j) => {
+      const x = MS.back + ((MS.front - MS.back) * j) / 18;
+      return [new THREE.Vector3(x, msRoofY(x) - 0.35, z), new THREE.Vector3(x, msRoofY(x), z)] as [THREE.Vector3, THREE.Vector3];
+    }), flip));
+  }
+  b.box(white, 0.3, 1.0, MS.z1 - MS.z0 + 0.3, MS.front + 0.1, msRoofY(MS.front) - 0.92, (MS.z0 + MS.z1) / 2);
+  b.box(white, 0.25, 0.55, MS.z1 - MS.z0 + 0.3, MS.back + 0.1, msRoofY(MS.back) - 0.4, (MS.z0 + MS.z1) / 2);
+  const ribX = [BLOCK, -63.5, -60, -56.5, -53.5, MS.front + 0.3];
   for (let i = 0; i < NM; i++) {
     const z = mastZ(i);
-    b.add(steel, beam(new THREE.Vector3(BACK_IN, MS.roof - 1.05, z), new THREE.Vector3(MS.front + 0.3, MS.roof - 0.6, z), 0.22, 0.4));
+    for (let k = 0; k < ribX.length - 1; k++) {
+      const xa = ribX[k], xb = ribX[k + 1];
+      b.add(steel, beam(new THREE.Vector3(xa, msRoofY(xa) - 0.55, z), new THREE.Vector3(xb, msRoofY(xb) - 0.55, z), 0.22, 0.4));
+    }
   }
-  // Masts behind the back wall and their zig-zag stays down to the front edge.
-  const mastTop = MS.roof + 6.8;
+  // Masts behind the back wall, their zig-zag stays down to the back edge and a tie to the front edge.
+  const mastTop = 21.0, xM = MS.back - 0.32, xA = MS.back - 4.5;
   for (let i = 0; i < NM; i++) {
-    const z = mastZ(i);
-    b.cyl(steel, 0.16, 0.2, mastTop + 0.6, MS.back - 0.32, -0.6, z, 10);
-    b.cyl(steel, 0.05, 0.16, 0.6, MS.back - 0.32, mastTop, z, 8);
-    const top = new THREE.Vector3(MS.back - 0.32, mastTop - 0.2, z);
+    const z = mastZ(i), gm = ground(xM, z), ga = ground(xA, z);
+    b.cyl(steel, 0.16, 0.2, mastTop + 0.6 - gm, xM, gm - 0.6, z, 10);
+    b.cyl(steel, 0.05, 0.16, 0.6, xM, mastTop, z, 8);
+    const top = new THREE.Vector3(xM, mastTop - 0.2, z);
     const sp = (MS.z1 - MS.z0 - 4.8) / (NM - 1);
     // the zig-zag: each mast top is stayed down to the roof's back edge half a bay either side
     for (const side of [-1, 1]) {
       const zz = THREE.MathUtils.clamp(z + side * sp / 2, MS.z0 + 0.4, MS.z1 - 0.4);
-      b.add(steel, beam(top, new THREE.Vector3(MS.back + 0.9, MS.roof + 0.02, zz), 0.09));
+      b.add(steel, beam(top, new THREE.Vector3(MS.back + 0.9, msRoofY(MS.back + 0.9) + 0.02, zz), 0.09));
     }
     // and a tie from the top to the front edge, carrying the cantilever
-    b.add(cable, beam(top, new THREE.Vector3(MS.front + 0.6, MS.roof + 0.02, z), 0.04));
-    b.add(cable, beam(top, new THREE.Vector3(MS.back - 4.5, -0.2, z), 0.05));   // back stay to its anchor
-    b.box(concrete, 0.8, 0.5, 0.8, MS.back - 4.5, -0.3, z);
+    b.add(cable, beam(top, new THREE.Vector3(MS.front + 0.6, msRoofY(MS.front + 0.6) + 0.02, z), 0.04));
+    b.add(cable, beam(top, new THREE.Vector3(xA, ga + 0.1, z), 0.05));   // back stay to its anchor
+    b.box(concrete, 0.8, 0.5, 0.8, xA, ga - 0.2, z);
   }
 
   // Seats (instanced): light grey, the club's red only on the stairways.
@@ -352,112 +409,127 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
   group.add(seats);
 
   // ---- curved south stand
-  const N = 80, phiAt = (u: number, p0 = CS.phi0, p1 = CS.boxPhi) => p0 + (p1 - p0) * u;
-  const roofPt = (u: number, t: number, dy = 0) => {
-    const phi = phiAt(u), rf = roofFront(phi);
-    const v = cs(rf + (roofBack - rf) * t, phi);
-    v.y = roofY(t) + dy;
-    return v;
-  };
-  // (sheet winding: u along phi, w outward -> unflipped faces down; ribbons unflipped face the pitch)
-  const roofTopGeo = sheet((u, t) => roofPt(u, t), N, 12, true);
-  const roofBotGeo = sheet((u, t) => roofPt(u, t, -0.32), N, 12);
-  b.add(roofTop, roofTopGeo); b.add(white, roofBotGeo);
-  solid(roofTopGeo);
-  // fascia along the front edge and the back edge
-  b.add(white, ribbon(Array.from({ length: N + 1 }, (_, i) => [roofPt(i / N, 0, -0.34), roofPt(i / N, 0, 0.02)] as [THREE.Vector3, THREE.Vector3])));
-  b.add(white, ribbon(Array.from({ length: N + 1 }, (_, i) => [roofPt(i / N, 1, -0.34), roofPt(i / N, 1, 0.02)] as [THREE.Vector3, THREE.Vector3]), true));
-  // the blue stripe on the roof
-  b.add(blueStripe, sheet((u, w) => {
-    const phi = phiAt(u), [r0, r1] = stripe(phi), rf = roofFront(phi);
-    const r = r0 + (r1 - r0) * w, t = (r - rf) / (roofBack - rf);
-    const v = cs(r, phi); v.y = roofY(t) + 0.03;
-    return v;
-  }, N, 1, true));
-  // glazed front (two storeys) on a plinth that follows the ground, slab edge, fascia under the roof
   const gAt = (v: THREE.Vector3) => ground(v.x, v.z);
-  const foot = (phi: number) => gAt(cs(rIn(phi), phi)) + 0.25;
-  const facade = (y0f: (phi: number) => number, y1f: (phi: number) => number, dr = 0) => ribbon(Array.from({ length: N + 1 }, (_, i) => {
-    const phi = phiAt(i / N), a = cs(rIn(phi) - dr, phi), bb = a.clone();
-    a.y = y0f(phi); bb.y = y1f(phi);
-    return [a, bb] as [THREE.Vector3, THREE.Vector3];
-  }));
-  const glassFront = facade(foot, () => 7.7);
-  b.add(glass, glassFront); solid(glassFront);
-  b.add(white, facade(() => 3.55, () => 4.1, 0.08));
-  b.add(white, facade(() => 7.7, () => roofY(0.05) - 0.3, 0.02));
-  b.add(concrete, facade((phi) => foot(phi) - 0.7, foot, 0.05));
-  for (let i = 0; i <= N; i += 2) {
-    const phi = phiAt(i / N), p = cs(rIn(phi) - 0.06, phi), y = foot(phi);
-    b.box(white, 0.12, 7.7 - y, 0.12, p.x, y, p.z, phi);
-  }
-  // back wall (low, white) with a few small windows and doors
-  const backWall = ribbon(Array.from({ length: N + 1 }, (_, i) => {
-    const phi = phiAt(i / N), a = cs(CS.rOut, phi), bb = a.clone();
-    a.y = -0.4; bb.y = roofY(1) - 0.05;
-    return [a, bb] as [THREE.Vector3, THREE.Vector3];
-  }), true);
-  b.add(white, backWall); solid(backWall);
-  for (let i = 3; i < N; i += 6) {
-    const phi = phiAt(i / N), p = cs(CS.rOut + 0.05, phi);
-    b.box(i % 12 === 3 ? dark : glass, 2.2, i % 12 === 3 ? 2.3 : 1.1, 0.1, p.x, i % 12 === 3 ? 0 : 2.2, p.z, phi);
-  }
-  // west end wall
-  {
+  const footAt = (r: number) => (phi: number) => gAt(cs(r, phi)) + 0.25;
+  // (sheet winding: u along phi, w outward -> unflipped faces down; ribbons along phi unflipped face the pitch,
+  // ribbons along r unflipped face increasing phi)
+  // radial samples crowd toward the back edge, where the roofs curl down
+  const warp = (w: number) => 1 - Math.pow(1 - w, 1.5);
+  const roofSheet = (pa: number, pb: number, ra: number, rb: number, Y: (r: number) => number, dy: number, n: number, m: number, up: boolean, wf = (w: number) => w) =>
+    sheet((u, w) => { const r = ra + (rb - ra) * wf(w), v = cs(r, pa + (pb - pa) * u); v.y = Y(r) + dy; return v; }, n, m, up);
+  /** A roof slab over phi pa..pb, r ra..rb: top, white underside, fascias along both edges, both ends capped. */
+  const roofPart = (pa: number, pb: number, ra: number, rb: number, Y: (r: number) => number, n: number, m: number, top: THREE.Material) => {
+    const tg = roofSheet(pa, pb, ra, rb, Y, 0, n, m, true, warp);
+    b.add(top, tg); solid(tg);
+    b.add(white, roofSheet(pa, pb, ra, rb, Y, -TH, n, m, false, warp));
+    for (const [r, flip] of [[ra, false], [rb, true]] as [number, boolean][]) {
+      b.add(white, ribbon(Array.from({ length: n + 1 }, (_, i) => {
+        const lo = cs(r, pa + ((pb - pa) * i) / n), hi = lo.clone();
+        lo.y = Y(r) - TH - 0.02; hi.y = Y(r) + 0.02;
+        return [lo, hi] as [THREE.Vector3, THREE.Vector3];
+      }), flip));
+    }
+    for (const [phi, flip] of [[pa, true], [pb, false]] as [number, boolean][]) {
+      b.add(white, ribbon(Array.from({ length: m + 1 }, (_, j) => {
+        const r = ra + (rb - ra) * warp(j / m), lo = cs(r, phi), hi = lo.clone();
+        lo.y = Y(r) - TH; hi.y = Y(r);
+        return [lo, hi] as [THREE.Vector3, THREE.Vector3];
+      }), flip));
+    }
+  };
+  roofPart(CS.phiJ, CS.phi1, CR.front, CR.back, centralY, 56, 22, roofTop);
+  roofPart(CS.phi0, CS.phiA, WR.front, WR.back, westY, 22, 18, roofTop);
+  roofPart(CS.phiA, CS.phiJ, WR.front, WR.back, westY, 5, 18, atrium);
+  roofPart(CS.phi0, CS.phiJ, WR.canopy, WR.front, canopyY, 28, 1, roofTop);
+  // the blue stripe along the crest (and along the front of the west block's roof)
+  b.add(blueStripe, roofSheet(CS.phiJ + 1 * D2R, 59 * D2R, STRIPE_C[0], STRIPE_C[1], centralY, 0.03, 64, 2, true));
+  b.add(blueStripe, roofSheet(CS.phi0 + 1 * D2R, CS.phiA, STRIPE_W[0], STRIPE_W[1], westY, 0.03, 24, 2, true));
+  // rooftop plant on the west block
+  for (let k = 0; k < 4; k++) { const phi = (-52 + k * 5) * D2R, p = cs(66, phi); b.box(concrete, 1.6, 0.9, 1.1, p.x, westY(66) - 0.05, p.z, phi); }
+
+  /** A vertical band at radius r over phi pa..pb, from y0(phi) to y1(phi); faces the pitch unless `out`. */
+  const band = (r: number, pa: number, pb: number, y0f: (phi: number) => number, y1f: (phi: number) => number, n: number, out = false) =>
+    ribbon(Array.from({ length: n + 1 }, (_, i) => {
+      const phi = pa + ((pb - pa) * i) / n, lo = cs(r, phi), hi = lo.clone();
+      lo.y = y0f(phi); hi.y = y1f(phi);
+      return [lo, hi] as [THREE.Vector3, THREE.Vector3];
+    }), out);
+  /** Glazed front: glass from a plinth up to `top`, white floor-slab bands, mullions every other step. */
+  const front = (r: number, pa: number, pb: number, top: number, n: number, slabs: [number, number][]) => {
+    const foot = footAt(r);
+    const g = band(r, pa, pb, foot, () => top, n);
+    b.add(glass, g); solid(g);
+    for (const [ya, yb] of slabs) b.add(white, band(r - 0.08, pa, pb, () => ya, () => yb, n));
+    b.add(concrete, band(r - 0.05, pa, pb, (p) => foot(p) - 0.7, foot, n));
+    for (let i = 0; i <= n; i += 2) {
+      const phi = pa + ((pb - pa) * i) / n, p = cs(r - 0.06, phi), y = foot(phi);
+      b.box(white, 0.12, top - y, 0.12, p.x, y, p.z, phi);
+    }
+  };
+  front(CR.glass, CS.phiJ, CS.phi1, centralY(CR.glass) - TH, 60, [[2.85, 3.3]]);
+  // the west block: glazed under the canopy, clad in pale panels from the canopy up to its roof (3D tiles views)
+  const yCan = canopyY(WR.front) - TH;
+  front(WR.front, CS.phi0, CS.phiJ, yCan, 36, [[2.85, 3.3]]);
+  const clad = band(WR.front, CS.phi0, CS.phiJ, () => yCan, () => westY(WR.front) - TH, 36);
+  b.add(cladding, clad); solid(clad);
+  // back walls (low, white; the bay's glazed) with a few small windows and doors
+  const backWall = (r: number, pa: number, pb: number, Y: (r: number) => number, n: number, mat: THREE.Material) => {
+    const g = band(r, pa, pb, () => -0.4, () => Y(r) - TH, n, true);
+    b.add(mat, g); solid(g);
+    if (mat !== white) return;
+    for (let i = 2; i < n - 1; i += 5) {
+      const phi = pa + ((pb - pa) * (i + 0.5)) / n, p = cs(r + 0.05, phi), gy = gAt(p), door = i % 10 === 2;
+      b.box(door ? dark : glass, 2.2, door ? 2.3 : 1.1, 0.1, p.x, door ? gy : gy + 2.2, p.z, phi);
+    }
+  };
+  backWall(CR.back - 0.4, CS.phiJ, CS.phi1, centralY, 60, white);
+  backWall(WR.back - 0.4, CS.phi0, CS.phiA, westY, 24, white);
+  backWall(WR.back - 0.4, CS.phiA, CS.phiJ, westY, 6, atrium);
+  /** A wall in the radial plane at phi, from the ground up to the roof's underside over the radii `rs`. */
+  const endWall = (phi: number, rs: number[], Y: (r: number) => number) => {
     const sh = new THREE.Shape();
-    const ri = rIn(CS.phi0), rf = roofFront(CS.phi0);
-    sh.moveTo(ri, -0.4);
-    const n = 10;
-    for (let k = 0; k <= n; k++) { const t = k / n, r = rf + (roofBack - rf) * t; sh.lineTo(Math.max(ri, Math.min(CS.rOut, r)), roofY(t) - 0.33); }
-    sh.lineTo(CS.rOut, -0.4);
+    sh.moveTo(rs[0], -0.4);
+    for (const r of rs) sh.lineTo(r, Y(r) - TH);
+    sh.lineTo(rs[rs.length - 1], -0.4);
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false });
-    // shape x = radius, y = height; place it in the radial plane at phi0
-    g.rotateY(-Math.PI / 2);   // x -> -z? (shape x becomes +z after this, then turn to the radial direction)
-    g.rotateY(CS.phi0);
-    g.translate(0, 0, HALF);
+    g.rotateY(-Math.PI / 2); g.rotateY(phi); g.translate(0, 0, HALF);   // shape x = radius, y = height
     b.add(white, g); solid(g);
-  }
-  // east end: the two-storey glazed block (taller than the roof)
+  };
+  const steps = (ra: number, rb: number, extra: number[] = []) => {
+    const out = [...extra];
+    for (let k = 0; k <= 24; k++) out.push(ra + ((rb - ra) * k) / 24);
+    return [...new Set(out.map((v) => +v.toFixed(3)))].filter((v) => v >= ra && v <= rb).sort((p, q) => p - q);
+  };
+  endWall(CS.phi0, steps(WR.front, WR.back - 0.4), westY);
+  endWall(CS.phi1, steps(CR.glass, CR.back - 0.4), centralY);
+  // the joint between the two parts: one wall under whichever roof is higher
+  endWall(CS.phiJ, steps(CR.glass, CR.back - 0.4, [WR.front - 0.01, WR.front + 0.01, WR.back]),
+    (r) => (r >= WR.front && r <= WR.back ? Math.max(centralY(r), westY(r)) : centralY(r)));
+  // the east end wall is glazed high up (Commons photo)
   {
-    const n = 8, ring: THREE.Vector2[] = [];
-    for (let k = 0; k <= n; k++) { const v = cs(rIn(CS.boxPhi), CS.boxPhi + ((CS.phi1 - CS.boxPhi) * k) / n); ring.push(new THREE.Vector2(v.x, v.z)); }
-    for (let k = n; k >= 0; k--) { const v = cs(CS.rOut, CS.boxPhi + ((CS.phi1 - CS.boxPhi) * k) / n); ring.push(new THREE.Vector2(v.x, v.z)); }
-    const sh = new THREE.Shape(ring.map((p) => new THREE.Vector2(p.x, -p.y)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 10.3, bevelEnabled: false });
-    g.rotateX(-Math.PI / 2); g.translate(0, -0.4, 0);
-    b.add(white, g); solid(g);
-    // window band on its outer and end faces
-    for (let k = 0; k < n; k++) {
-      const phi = CS.boxPhi + ((CS.phi1 - CS.boxPhi) * (k + 0.5)) / n, p = cs(CS.rOut + 0.05, phi);
-      b.box(glass, ((CS.phi1 - CS.boxPhi) / n) * CS.rOut - 0.5, 2.4, 0.1, p.x, 5.6, p.z, phi);
-    }
-    const e0 = cs(rIn(CS.phi1), CS.phi1), e1 = cs(CS.rOut, CS.phi1), em = e0.clone().add(e1).multiplyScalar(0.5);
-    b.box(glass, 0.1, 2.4, e0.distanceTo(e1) - 3, em.x, 5.6, em.z, CS.phi1);
-    const f0 = cs(rIn(CS.boxPhi) - 0.06, (CS.boxPhi + CS.phi1) / 2);
-    b.box(glass, ((CS.phi1 - CS.boxPhi) * rIn(CS.boxPhi)) - 1, 6.2, 0.1, f0.x, 0.6, f0.z, (CS.boxPhi + CS.phi1) / 2);
-    for (let k = 0; k < 4; k++) { const p = cs(78 - k * 4, (CS.boxPhi + CS.phi1) / 2 + 0.01 * k); b.box(concrete, 1.6, 0.9, 1.1, p.x, 9.9, p.z, CS.boxPhi); }
+    const rm = 67.5, t = new THREE.Vector3(Math.cos(CS.phi1), 0, -Math.sin(CS.phi1)), p = cs(rm, CS.phi1).addScaledVector(t, 0.06);
+    b.box(glass, 18, 3.2, 0.1, p.x, 3.4, p.z, CS.phi1 + Math.PI / 2);
   }
-  // masts: narrow A-frames standing in front of the glass and leaning out over the track, stayed back
-  // over the roof (the thin lines on the roof in the photos), the roof's front edge tied to them
-  for (let j = 0; ; j++) {
-    const phi = -52 * D2R + j * 7.5 * D2R;
-    if (phi > CS.boxPhi - 3 * D2R) break;
-    const rb = rIn(phi) - 0.7;
-    const top = cs(rIn(phi) - 6.2, phi); top.y = roofY(0) + 4.4;
-    const baseMid = new THREE.Vector3();
+  // masts: narrow A-frames standing in front of the glass and leaning out over the track, stayed back over the
+  // roof (the thin lines on the roof in the photos), the roof's front edge tied to them
+  for (let k = 0; k < 15; k++) {
+    const phi = (-57 + 8.2 * k) * D2R, west = phi < CS.phiJ;
+    const rf = west ? WR.canopy : CR.front, yf = west ? canopyY(WR.canopy) : centralY(CR.front);
+    const top = cs(rf - 1.0, phi); top.y = west ? 11.2 : 11.4;
+    const rb = rf + 0.45, baseMid = new THREE.Vector3();
     for (const side of [-1, 1]) {
       const base = cs(rb, phi + (side * 1.15) / rb); base.y = gAt(base) - 0.3;
       b.add(steel, beam(base, top, 0.2));
       baseMid.addScaledVector(base, 0.5);
     }
     for (const side of [-1, 1]) {
-      const ph = phi + side * 3.2 * D2R, r = rIn(ph) + 10, t = (r - roofFront(ph)) / (roofBack - roofFront(ph));
-      const at = cs(r, ph); at.y = roofY(t) + 0.02;
+      const ph = phi + side * 3.2 * D2R, r = ph < CS.phiJ ? WR.front + 6 : CR.front + 10;
+      const at = cs(r, ph); at.y = curveRoofY(r, ph) + 0.02;
       b.add(cable, beam(top, at, 0.05));
     }
-    const k = (roofY(0) - 0.25 - baseMid.y) / (top.y - baseMid.y), mid = baseMid.clone().lerp(top, k);
-    const edge = cs(roofFront(phi), phi); edge.y = mid.y;
+    const kk = (yf - 0.25 - baseMid.y) / (top.y - baseMid.y), mid = baseMid.clone().lerp(top, kk);
+    const edge = cs(rf, phi); edge.y = mid.y;
     b.add(steel, beam(mid, edge, 0.12));
   }
 
@@ -545,7 +617,7 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
   built.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
   group.add(built);
 
-  // ---- colliders: the stands' shells as one trimesh, a smooth ramp over the seating rows, the roof slab
+  // ---- colliders: the stands' shells and both roofs as one trimesh, a smooth ramp over the seating rows
   const wv = new THREE.Vector3();
   const verts = new Float32Array(colTris.length);
   for (let i = 0; i < colTris.length; i += 3) {
@@ -560,7 +632,6 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
   };
   const dx = TREAD * ROWS, dy = RISE * (ROWS - 1), len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
   cuboid(len / 2, 0.15, (MS.z1 - MS.z0) / 2, X0 - dx / 2, Y1 + dy / 2 - 0.12, (MS.z0 + MS.z1) / 2, -ang);
-  cuboid((MS.front - MS.back) / 2, 0.2, (MS.z1 - MS.z0) / 2, (MS.front + MS.back) / 2, MS.roof - 0.17, (MS.z0 + MS.z1) / 2);
 
   return { group };
 }
