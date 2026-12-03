@@ -81,6 +81,25 @@ export class Breakables {
     }
   }
 
+  /** Standing (not knocked loose) pieces within r of (x, z), as circles that cover them: for people running
+   *  away (peds/flee.ts) to steer round chairs and tables. Read-only. */
+  nearby(x: number, z: number, r: number, out: { x: number; z: number; r: number }[]): number {
+    let n = 0;
+    const g0x = Math.floor((x - r) / CELL), g1x = Math.floor((x + r) / CELL), g0z = Math.floor((z - r) / CELL), g1z = Math.floor((z + r) / CELL);
+    for (let gx = g0x; gx <= g1x; gx++) for (let gz = g0z; gz <= g1z; gz++) {
+      const cell = this.grid.get(key(gx, gz));
+      if (!cell) continue;
+      for (const i of cell) {
+        if (this.broken[i]) continue;
+        const s = this.spots[i];
+        if (Math.abs(s.x - x) > r + 1 || Math.abs(s.z - z) > r + 1) continue;
+        const o = out[n] ?? (out[n] = { x: 0, z: 0, r: 0 });
+        o.x = s.x; o.z = s.z; o.r = Math.hypot(s.hx, s.hz) * 0.85; n++;
+      }
+    }
+    return n;
+  }
+
   private breakLoose(i: number, vx: number, vy: number, vz: number) {
     const s = this.spots[i], { R, world } = this.phys;
     this.broken[i] = 1;

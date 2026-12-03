@@ -34,7 +34,7 @@ const MOCAP: Record<string, string> = { Walk_Loop: 'm_walk_neutral_01', Jog_Fwd_
 const UAL = ['Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Death01', 'Hit_Head', 'Hit_Chest'];
 /** Retargeted after the game has started, one avatar at a time (only needed once someone is knocked down / fights):
  *  doing them at load added ~0.4 s. */
-const LATE = ['Crouch_Idle_Loop', 'Punch_Jab'];
+const LATE = ['Crouch_Idle_Loop', 'Punch_Jab', 'Sitting_Exit'];
 let ualLate: { scene: THREE.Object3D; animations: THREE.AnimationClip[] } | null = null;
 /** Resolves once every template has the LATE clips. */
 export function retargetLate(ts: CrowdTemplate[]): Promise<void> {
