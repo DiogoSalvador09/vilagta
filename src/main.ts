@@ -229,9 +229,33 @@ async function boot() {
   starsEl.style.cssText = 'position:fixed;right:34px;top:92px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
   document.body.appendChild(starsEl);
   peds.onHit = () => police.crime(1);
+  let hitStop = 0;
   // Punch combo: the player says when and where each blow lands; the jab and cross rock people, the hook drops them.
-  player.onStrike = (at, push, knock) => { peds.strike(at, push, 1.5, knock); };
-  player.meleeTarget = (from, facing) => peds.target(from, facing);
+  // A blow that connects: a short freeze (hit-stop), the camera nudged along the punch, a thud (heavier, lower
+  // and louder for the knockdown); a whiff is silent.
+  player.onStrike = (at, push, knock, stop) => {
+    const r = peds.strike(at, push, 1.5, knock);
+    if (r === 'miss') return;
+    hitStop = Math.max(hitStop, stop);
+    const side = push.x * Math.cos(footCam.yaw) - push.z * Math.sin(footCam.yaw);
+    footCam.kick(r === 'down' ? 0.02 : 0.008, -Math.sign(side) * (r === 'down' ? 0.03 : 0.015));
+    sfx.play('body_hit', { at, vol: r === 'down' ? 1 : 0.85, rate: r === 'down' ? 0.72 : 0.85 + Math.random() * 0.15 });
+    if (r === 'down') sfx.play('impact_1', { at, vol: 0.35, rate: 0.6 });
+  };
+  // A fighter's jab lands on the player: shoved back, the view knocked; three inside ~5 s and you go down.
+  let takenHits = 0, takenT = 0;
+  peds.onPunchPlayer = (dir) => {
+    if (player.downed || !player.active || riding) return;
+    const now = performance.now() / 1000;
+    if (now - takenT > 5) takenHits = 0;
+    takenT = now; takenHits++;
+    hitStop = Math.max(hitStop, 0.06);
+    sfx.play('body_hit', { at: player.position().clone().setY(player.position().y + 1.5), vol: 0.9, rate: 0.9 + Math.random() * 0.15 });
+    footCam.kick(0.012, (Math.random() - 0.5) * 0.04);
+    if (takenHits >= 3) { takenHits = 0; player.knockDown(dir.clone().multiplyScalar(2.6).setY(0.3), false, { kind: 'punch', at: player.position().clone().setY(player.position().y + 1.5) }); }
+    else { player.shove(dir.clone().multiplyScalar(2.4)); player.takeHit(Math.random() < 0.7 ? 'head' : 'body', Math.random() < 0.5 ? -1 : 1); }
+  };
+  player.meleeTarget = (from, facing, reach) => peds.target(from, facing, reach);
   police.onBusted = () => { hud.say('Detido pela polícia'); car.teleport(spawn.pos, spawn.heading); player.seatIn(car.root); };
   // One wanted system: the mission loop's stars feed the physics police, and its own police are off.
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
@@ -422,6 +446,7 @@ async function boot() {
     // 3 frames in a row under 30 ms
     if (smoothResolve) { if (now - (last || now) < 30) { if (++smoothRun >= 3) { smoothResolve(); smoothResolve = null; } } else smoothRun = 0; }
     let dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
+    if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }            // a punch connecting: the world nearly stops for a beat
     last = now;
     fps.frames++; fps.acc += dt;
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
@@ -634,6 +659,7 @@ async function boot() {
     const activeHeading = riding ? riding.h : player.active ? player.mesh.rotation.y : car.heading;
     const activeKmh = riding ? Math.abs(riding.speed()) * 3.6 : player.active ? 0 : Math.abs(car.speed) * 3.6;
     traffic.update(dt, activePos);
+    peds.playerDown = player.downed;
     if (riding) peds.update(dt, activePos, Math.abs(riding.speed()), riding.pos, new THREE.Vector3(riding.vel.x, 0, riding.vel.y));
     else { const lv = car.body.linvel(); peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z)); }
     game.stars = police.wanted;
@@ -765,6 +791,7 @@ async function boot() {
   holdLoop = false;
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
+  setTimeout(() => peds.startLate(), 3000);   // fight / get-up clips, retargeted once the game is running
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
 
   addEventListener('resize', () => {

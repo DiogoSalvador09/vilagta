@@ -30,7 +30,26 @@ export const ROSTER = [
 /** Rocketbox mocap (male set; the skeleton is shared, so it drives the women too). */
 const MOCAP: Record<string, string> = { Walk_Loop: 'm_walk_neutral_01', Jog_Fwd_Loop: 'm_run_slow_01', Idle_Loop: 'm_idle_breathe_01' };
 /** Quaternius UAL clips retargeted onto each avatar. */
-const UAL = ['Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Death01', 'Hit_Head', 'Hit_Chest', 'Crouch_Idle_Loop'];
+const UAL = ['Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Death01', 'Hit_Head', 'Hit_Chest'];
+/** Retargeted after the game has started, one avatar at a time (only needed once someone is knocked down / fights):
+ *  doing them at load added ~0.4 s. */
+const LATE = ['Crouch_Idle_Loop', 'Punch_Jab'];
+let ualLate: { scene: THREE.Object3D; animations: THREE.AnimationClip[] } | null = null;
+/** Resolves once every template has the LATE clips. */
+export function retargetLate(ts: CrowdTemplate[]): Promise<void> {
+  return (async () => {
+    if (!ualLate) return;
+    // one clip on one avatar per slice (~10 ms each), so no frame of play hitches; the crouch is a near-still loop,
+    // 10 samples a second is plenty
+    for (const t of ts) for (const n of LATE) {
+      await new Promise((r) => setTimeout(r, 150));
+      try {
+        const extra = retargetClips(ualLate.scene, ualLate.animations, t.model, [n], n === 'Crouch_Idle_Loop' ? 10 : 30, { root: { [n]: 'inplace' } }) as Record<string, THREE.AnimationClip>;
+        for (const [k, c] of Object.entries(extra)) { c.name = k; t.clips[k] = c; }
+      } catch (e) { console.warn('crowd late retarget', e); }
+    }
+  })();
+}
 
 const FACE = /^Bip01_[LRM]?(Eye|EyeBlink|InnerEyebrow|OuterEyebrow|MiddleEyebrow|Cheek|Mouth|Upperlip|UpperLip|BottomLip|Jaw|Nose|Tongue|Ear)/;
 const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -91,6 +110,7 @@ export function loadCrowd(): Promise<CrowdTemplate[]> {
       ...mocapNames.map((n) => fbx.loadAsync(BASE + 'anim/' + MOCAP[n] + '.fbx')),
     ]);
     const models = await Promise.all(ROSTER.map((r) => fbx.loadAsync(NPC + r.fbx + '.fbx')));
+    ualLate = ual;
     return models.map((model, idx) => {
       const r = ROSTER[idx];
       const stray: THREE.Object3D[] = [];
@@ -130,7 +150,7 @@ export function loadCrowd(): Promise<CrowdTemplate[]> {
       const { clips, meta } = prepareClips(model, raw, { Walk_Loop: 'loop', Jog_Fwd_Loop: 'loop' }) as { clips: Record<string, THREE.AnimationClip>; meta: Record<string, { speed?: number }> };
       try {
         const extra = retargetClips(ual.scene, ual.animations, model, UAL, 30, {
-          root: { Idle_Talking_Loop: 'inplace', Sitting_Idle_Loop: 'inplace', Sitting_Talking_Loop: 'inplace', Hit_Head: 'inplace', Hit_Chest: 'inplace', Crouch_Idle_Loop: 'inplace' },
+          root: { Idle_Talking_Loop: 'inplace', Sitting_Idle_Loop: 'inplace', Sitting_Talking_Loop: 'inplace', Hit_Head: 'inplace', Hit_Chest: 'inplace' },
         }) as Record<string, THREE.AnimationClip>;
         for (const [k, c] of Object.entries(extra)) { c.name = k; clips[k] = c; }
       } catch (e) { console.warn('crowd retarget', r.fbx, e); }

@@ -122,13 +122,14 @@ async function loadCharacter() {
   const arms = buildArms(model);   // measured on the bind pose, before any clip touches the bones
   const { clips, meta } = prepareClips(model, raw, KINDS);
   model.position.set(0, 0, 0); model.rotation.set(0, 0, 0);
+  let ual: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null;
   try {
     // Quaternius Universal Animation Library (CC0, already in this repo): jumps and a jab, retargeted.
-    const ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
+    ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
     // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
     // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
-    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Crouch_Idle_Loop'], 30, {
-      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace', Crouch_Idle_Loop: 'inplace' },
+    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross'], 30, {
+      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace' },
       narrow: { Jump_Start: 0.3, Jump_Loop: 0.3, Jump_Land: 0.45 },
     });
     // The combo's finisher: the cross thrown mirrored, a left power straight with the hips turning back through it
@@ -139,7 +140,7 @@ async function loadCharacter() {
     const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch', Punch_Cross: 'PunchCross' };
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
-  return { model, clips, meta, arms };
+  return { model, clips, meta, arms, ual };
 }
 
 /** The face was refitted to Diogo's reference (tools/hero/build.py): the eyes are hooded, the opening about half as tall
@@ -398,12 +399,16 @@ const GRIP = { f: 0.06, n: 0.03, u: 0.0 };
  * moment it is furthest out). `end`: back to standing when no click follows. `push`: how hard it sends someone
  * back; the third knocks them down, the jab and cross only rock them.
  */
-interface Blow { clip: string; hit: number; chain: number; end: number; push: number; knock: boolean }
+interface Blow { clip: string; hit: number; chain: number; end: number; push: number; knock: boolean; aim: 'head' | 'body'; stop: number }
+// `aim`: where it lands (the jab snaps the head back, the cross digs into the body and doubles them over);
+// `stop`: hit-stop on contact, seconds (heavier blow, longer freeze)
 const COMBO: Blow[] = [
-  { clip: 'Punch', hit: 0.2, chain: 0.32, end: 0.55, push: 3, knock: false },        // left jab
-  { clip: 'PunchCross', hit: 0.27, chain: 0.4, end: 0.68, push: 4, knock: false },  // right cross
-  { clip: 'Power', hit: 0.27, chain: 0.5, end: 0.75, push: 7, knock: true },        // left power straight
+  { clip: 'Punch', hit: 0.2, chain: 0.32, end: 0.55, push: 3, knock: false, aim: 'head', stop: 0.07 },        // left jab
+  { clip: 'PunchCross', hit: 0.27, chain: 0.4, end: 0.68, push: 4, knock: false, aim: 'body', stop: 0.1 },   // right cross
+  { clip: 'Power', hit: 0.27, chain: 0.5, end: 0.75, push: 7, knock: true, aim: 'head', stop: 0.15 },        // left power straight
 ];
+/** Lock-on: a target this far away is stepped in on during the wind-up, to land at about PUNCH_RANGE. */
+const LOCK_RANGE = 3.2, PUNCH_RANGE = 0.95;
 /** After a combo blow ends, a click this soon carries the combo on (later: it starts again with the jab). */
 const COMBO_GRACE = 0.35;
 
@@ -489,9 +494,11 @@ export class Player {
   private comboNext = 0;
   private comboGrace = 0;
   /** Set by the game: a blow landed at `at` (world), shoving whoever is there by `push`; `knock` = the finisher. */
-  onStrike?: (at: THREE.Vector3, push: THREE.Vector3, knock: boolean) => void;
+  onStrike?: (at: THREE.Vector3, push: THREE.Vector3, knock: boolean, stop: number, blow: number) => void;
   /** Set by the game: someone to turn to and punch (in reach, roughly in front), or null. */
-  meleeTarget?: (from: THREE.Vector3, facing: number) => THREE.Vector3 | null;
+  meleeTarget?: (from: THREE.Vector3, facing: number, reach?: number) => THREE.Vector3 | null;
+  /** The person the current blow is aimed at (their live position), for the step-in. */
+  private blowTgt: THREE.Vector3 | null = null;
   private spr = { z: { x: 0, v: 0 }, x: { x: 0, v: 0 }, cz: { x: 0, v: 0 }, hz: { x: 0, v: 0 } };
   private bones: Record<string, THREE.Object3D | undefined> = {};
   /**
@@ -521,7 +528,16 @@ export class Player {
     this.kcc.setApplyImpulsesToDynamicBodies(true);
     this.body.setEnabled(false);
     this.mesh.visible = false;
-    this.ready = Promise.all([loadCharacter(), loadPistol().catch((e) => { console.warn('pistol model failed', e); return null; })]).then(([{ model, clips, meta, arms }, gun]) => {
+    this.ready = Promise.all([loadCharacter(), loadPistol().catch((e) => { console.warn('pistol model failed', e); return null; })]).then(([{ model, clips, meta, arms, ual }, gun]) => {
+      // The get-up's crouch is retargeted after the game has started (it isn't needed until the first knockdown),
+      // so it adds nothing to the load.
+      if (ual) setTimeout(() => {
+        try {
+          const late = retargetClips(ual.scene, ual.animations, model, ['Crouch_Idle_Loop'], 10, { root: { Crouch_Idle_Loop: 'inplace' } }) as Record<string, THREE.AnimationClip>;
+          const c = late.Crouch_Idle_Loop;
+          if (c && this.loco) { c.name = 'Crouch_Idle_Loop'; const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.loco.act.Crouch_Idle_Loop = a; }
+        } catch (e) { console.warn('late crouch', e); }
+      }, 4000);
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);
@@ -607,6 +623,12 @@ export class Player {
     this.mesh.visible = false;
   }
 
+  private shoveV = new THREE.Vector3();
+  private react: { t: number; kind: 'head' | 'body'; side: number } | null = null;
+  /** Hit while standing (a punch taken): the reaction shows on the body for ~0.5 s. */
+  takeHit(kind: 'head' | 'body', side: number) { if (!this.down) this.react = { t: 0, kind, side }; }
+  /** Pushed (a punch taken, a shoulder in a crowd): `v` m/s, bleeds off in ~0.3 s. */
+  shove(v: THREE.Vector3) { if (!this.down) this.shoveV.add(v.clone().setY(0)); }
   /** Knocked down (thrown off the bike, hit by a car...): the body is a ragdoll, then gets up; null on foot. */
   private down: { rag: Ragdoll | null; gu: GetUp | null; t: number } | null = null;
   get downed() { return !!this.down; }
@@ -637,7 +659,7 @@ export class Player {
       const g = pel.y - 0.15;
       this.body.setTranslation({ x: pel.x, y: g + HALF, z: pel.z }, false);
       // the player doesn't writhe for long: up once it has lain still a moment (GTA: ~1.5-2.5 s after landing)
-      if ((d.rag.mode === 'ground' && d.rag.modeT > 1.1 && d.rag.calm > 0.4) || d.t > 9) {
+      if (((d.rag.mode === 'ground' && d.rag.modeT > 1.1 && d.rag.calm > 0.4) || d.t > 9) && loco.act.Crouch_Idle_Loop) {
         // the town's ground only: a bike / car / body under the pelvis is not something to stand up on
         const top = pel.y + 1.5, R = this.phys.R;
         const fixedGround = (x: number, z: number) => { const hit = this.phys.world.castRay(new R.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, undefined, undefined, (c) => { const b = c.parent(); return !b || b.isFixed(); }); return hit ? top - hit.timeOfImpact : g; };
@@ -699,6 +721,16 @@ export class Player {
       const B = COMBO[this.blow];
       this.blowT += dt;
       this.speed *= Math.exp(-8 * dt);
+      // lock-on: step in on the target during the wind-up so the fist lands at punching distance
+      let lunge: THREE.Vector3 | null = null;
+      if (this.blowTgt && this.blowT < B.hit) {
+        const me = this.position(), dx = this.blowTgt.x - me.x, dz = this.blowTgt.z - me.z, d = Math.hypot(dx, dz);
+        if (d > PUNCH_RANGE + 0.05 && d < LOCK_RANGE + 0.5) {
+          this.blowYaw = Math.atan2(dx, dz);
+          const v = Math.min(5.5, (d - PUNCH_RANGE) / Math.max(0.06, B.hit - this.blowT));
+          lunge = new THREE.Vector3(dx / d, 0, dz / d).multiplyScalar(v);
+        }
+      }
       const want = this.blowYaw ?? (has ? Math.atan2(dir.x, dir.z) : null);
       if (want !== null && this.blowT < B.hit) this.facing += THREE.MathUtils.clamp(wrap(want - this.facing), -9 * dt, 9 * dt);
       const a = loco.act[B.clip];
@@ -710,7 +742,7 @@ export class Player {
         this.comboNext = (this.blow + 1) % COMBO.length; this.comboGrace = COMBO_GRACE; this.blow = -1;
         loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.25);
       }
-      move = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
+      move = lunge ?? new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
     } else if (loco && this.aimingNow) {
       // Aiming: the chest stays on the aim, the legs walk the way the keys say. Forward-ish (up to ~115° off the
       // aim) the legs turn toward the step, at most 70° off the aim, and walk it; backward-ish they face the aim side
@@ -739,6 +771,25 @@ export class Player {
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
     this.jumpShape(dt);
+    // a blow taken: the head snaps back and away / the trunk folds, layered on the animation (reset each step)
+    if (this.react) {
+      const r = this.react; r.t += dt;
+      const env = r.t < 0.06 ? r.t / 0.06 : Math.exp(-(r.t - 0.06) * (r.kind === 'head' ? 6 : 3.2));
+      if (r.t > 1.2) this.react = null;
+      else {
+        this.mesh.updateMatrixWorld(true);
+        const F = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)), A = new THREE.Vector3(0, 1, 0).cross(F).normalize(), U = new THREE.Vector3(0, 1, 0);
+        const B = this.bones;
+        if (r.kind === 'head') {
+          if (B.Bip01_Neck) rotW(B.Bip01_Neck, A, -0.22 * env);
+          if (B.Bip01_Head) { rotW(B.Bip01_Head, A, -0.3 * env); rotW(B.Bip01_Head, U, r.side * 0.32 * env); }
+          if (B.Bip01_Spine1) rotW(B.Bip01_Spine1, A, -0.07 * env);
+        } else {
+          if (B.Bip01_Spine) rotW(B.Bip01_Spine, A, 0.28 * env);
+          if (B.Bip01_Spine1) rotW(B.Bip01_Spine1, A, 0.3 * env);
+        }
+      }
+    }
     // Turn rate and acceleration for the body lean.
     const turnRate = wrap(this.facing - prevFacing) / Math.max(dt, 1e-4);
     this.turn += (turnRate - this.turn) * Math.min(1, dt * 7);
@@ -746,6 +797,8 @@ export class Player {
     this.accel += (ds / Math.max(dt, 1e-4) - this.accel) * Math.min(1, dt * 6);
     this.vy = this.grounded && this.vy < 0 ? -1 : this.vy - 9.81 * dt;
 
+    // an outside shove (taking a punch): a short slide back on top of whatever the legs are doing
+    if (this.shoveV.lengthSq() > 1e-4) { move = move.clone().add(this.shoveV); this.shoveV.multiplyScalar(Math.exp(-7 * dt)); }
     const desired = { x: move.x * dt, y: this.vy * dt, z: move.z * dt };
     // Right after a teleport the collider is stale until the physics steps: don't move.
     if (this.holdFrames > 0) { this.holdFrames--; desired.x = desired.y = desired.z = 0; this.vy = 0; }
@@ -1372,14 +1425,15 @@ export class Player {
     a.time = 0; a.timeScale = 0;
     loco.setTarget({ [B.clip]: 1 }, this.blow >= 0 ? 0.08 : 0.1);
     this.blow = i; this.blowT = 0; this.blowQueued = false; this.blowLanded = false;
-    const t = this.meleeTarget?.(this.position(), this.facing);
+    const t = this.meleeTarget?.(this.position(), this.facing, LOCK_RANGE);
+    this.blowTgt = t ?? null;
     this.blowYaw = t ? Math.atan2(t.x - this.mesh.position.x, t.z - this.mesh.position.z) : null;
   }
   /** The fist lands: tell the game where (in front of the chest), how hard, and whether it's the knockdown. */
   private land(B: Blow) {
     const f = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-    const at = this.position().addScaledVector(f, 0.9); at.y += 1.2;
-    this.onStrike?.(at, f.multiplyScalar(B.push).setY(B.knock ? 2.5 : 0.5), B.knock);
+    const at = this.position().addScaledVector(f, 0.9); at.y += B.aim === 'head' ? 1.55 : 1.1;
+    this.onStrike?.(at, f.multiplyScalar(B.push).setY(B.knock ? 2.5 : 0.5), B.knock, B.stop, this.blow);
   }
 }
 

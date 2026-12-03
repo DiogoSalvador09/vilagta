@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadHumanAssets, makeHuman, randomOutfit } from './human';
-import { loadCrowd, makeCrowdPerson } from './crowd';
+import { loadCrowd, makeCrowdPerson, retargetLate } from './crowd';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 import { buildingIndex, type Seat } from '../world/streetlife';
@@ -40,6 +40,17 @@ interface Ped {
   crouch: THREE.AnimationAction | null; idle: THREE.AnimationAction | null;
   /** > 0: off the pavement line (after getting up), running away along `heading` until out of sight. */
   free: number;
+  /** How they take trouble (rolled once): run off, cower (crouch, hands in), or square up and fight back. */
+  temper: 'flee' | 'cower' | 'fight';
+  /** Seconds left: cowering / fighting the player / stopped watching something (`watchAt`). */
+  cower: number; fight: number; watch: number; watchAt: THREE.Vector3;
+  /** Fighting: time into the jab being thrown (-1 none), its landing done, wait before the next. */
+  punchT: number; punchHit: boolean; punchWait: number;
+  punch: THREE.AnimationAction | null;
+  /** A blow's reaction on top of the animation (head snapped back / doubled over) and the stagger it causes. */
+  react: { t: number; kind: 'head' | 'body'; side: number } | null;
+  kickV: THREE.Vector3; kickOff: THREE.Vector3;
+  bones: Record<string, THREE.Object3D | undefined> | null;
 }
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
@@ -72,6 +83,10 @@ export class Peds {
   phys: Physics | null = null;
   private rags: Ragdoll[] = [];
   private bidx: ReturnType<typeof buildingIndex> | null = null;
+  /** The crouch / punch clips arrive after boot (main calls startLate() once the game is running). */
+  private lateLoad: (() => void) | null = null;
+  private lateWanted = false;
+  startLate() { if (this.lateLoad) { const f = this.lateLoad; this.lateLoad = null; f(); } else this.lateWanted = true; }
   /** The muscles of every simulating ragdoll: called by main on each 60 Hz physics step. */
   prePhysics(h: number) { for (const r of this.rags) r.control(h); }
   private urban: Road[];
@@ -122,12 +137,19 @@ export class Peds {
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0, off: 0,
         parts: [], shadow: true, animAcc: 0, animK: i % 4, clipSpeed: 1.3,
         stun: 0, hurt: 0, scared: 0, flinch: [], rag: null, gu: null, crouch: null, idle: null, free: 0,
+        // ~55% run off, ~25% cower, ~20% fight back (GTA-style spread; a hash so it doesn't change per session)
+        temper: (() => { const r = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; return r < 0.55 ? 'flee' : r < 0.8 ? 'cower' : 'fight'; })(),
+        cower: 0, fight: 0, watch: 0, watchAt: new THREE.Vector3(), punchT: -1, punchHit: false, punchWait: 0, punch: null,
+        react: null, kickV: new THREE.Vector3(), kickOff: new THREE.Vector3(), bones: null,
       };
       this.list.push(ped);
     }
     Promise.all([loadHumanAssets(), loadCrowd().catch((e) => { console.warn('crowd', e); return null; })]).then(([a, crowd]) => {
       // The 10 Rocketbox people (crowd.ts), round-robin; the Quaternius placeholders only if they failed to load.
       const person = (k: number, seed: number, height: number) => crowd ? makeCrowdPerson(crowd[k % crowd.length]) : { ...makeHuman(a, randomOutfit(seed), height), walkSpeed: 1.3 };
+      const lateActs: (() => void)[] = [];
+      this.lateLoad = () => { if (crowd) retargetLate(crowd).then(() => { for (const f of lateActs) f(); }); };
+      if (this.lateWanted) this.lateLoad();
       this.list.forEach((p, i) => {
         const h = person(i, i + 1, 1.62 + ((i * 37) % 23) / 100);
         p.clipSpeed = h.walkSpeed;
@@ -140,7 +162,12 @@ export class Peds {
         p.death = h.action('Death01'); if (p.death) { p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
         p.flinch = ['Hit_Head', 'Hit_Chest'].map((n) => h.action(n)).filter((x): x is THREE.AnimationAction => !!x);
         for (const f of p.flinch) { f.setLoop(THREE.LoopOnce, 1); f.clampWhenFinished = true; }
-        p.crouch = h.action('Crouch_Idle_Loop'); p.idle = h.action('Idle_Loop');
+        p.idle = h.action('Idle_Loop');
+        lateActs.push(() => {
+          p.crouch = h.action('Crouch_Idle_Loop');
+          p.punch = h.action('Punch_Jab'); if (p.punch) { p.punch.setLoop(THREE.LoopOnce, 1); p.punch.clampWhenFinished = true; }
+        });
+        p.bones = Object.fromEntries(['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Neck', 'Bip01_Head'].map((n) => [n, h.object.getObjectByName(n)]));
         this.group.add(h.object);
       });
       // People standing and chatting in pairs outside real cafés and shops.
@@ -267,7 +294,8 @@ export class Peds {
     const safe = this.offAt(p.road, p.seg, p.side * p.dir);
     if (!isNaN(safe)) p.off += (safe - p.off) * 0.12;
     const off = p.off * p.side;
-    const wx = x + rx * off, wz = z + rz * off;
+    p.kickOff.multiplyScalar(Math.max(0, 1 - 0.02));       // a stagger drifts back onto the walking line
+    const wx = x + rx * off + p.kickOff.x, wz = z + rz * off + p.kickOff.z;
     p.pos.set(wx, this.terrain.heightAt(wx, wz) + 0.13, wz);
     const want = Math.atan2(dx, dz);
     let dh = want - p.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
@@ -281,15 +309,33 @@ export class Peds {
    * finisher); otherwise rocked: a flinch toward the blow, then they run off, and the third blow in a row knocks
    * them down anyway. Returns true on a hit.
    */
-  strike(at: THREE.Vector3, push: THREE.Vector3, r = 1.5, knock = true): boolean {
+  strike(at: THREE.Vector3, push: THREE.Vector3, r = 1.5, knock = true): 'miss' | 'hit' | 'down' {
+    let best: Ped | null = null, bd = r;
     for (const p of this.list) {
-      if (p.down > 0) continue;
-      if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) {
-        if (knock || p.hurt >= 2 || !p.flinch.length) this.hit(p, push, { kind: 'punch', lethal: false, at }); else this.rock(p, push);
-        return true;
-      }
+      if (p.down > 0 || p.gu || !p.mesh.visible) continue;
+      const q = this.at(p), d = Math.hypot(q.x - at.x, q.z - at.z);
+      if (d < bd) { bd = d; best = p; }
     }
-    return false;
+    if (!best) return 'miss';
+    this.alarm(best.pos, 15, best);
+    if (knock || best.hurt >= 2 || !best.flinch.length) { this.hit(best, push, { kind: 'punch', lethal: false, at }); return 'down'; }
+    this.rock(best, push, at.y - best.pos.y > 1.35 ? 'head' : 'body');
+    return 'hit';
+  }
+  /** Where a person is drawn right now (walkers: on their line + any stagger). */
+  private at(p: Ped) { return p.mesh.position; }
+  /** Set by main each frame: the player is lying down (fighters stop and stand over them). */
+  playerDown = false;
+  /** A fighter's jab lands on the player: direction of the blow (unit, flat). */
+  onPunchPlayer?: (dir: THREE.Vector3) => void;
+  /** Trouble at `at` (a fight, a knockdown): walkers within `r` either stop and watch for a few seconds or run. */
+  alarm(at: THREE.Vector3, r: number, except?: Ped) {
+    for (const p of this.list) {
+      if (p === except || p.down > 0 || p.gu || p.free > 0 || p.fight > 0 || p.cower > 0 || p.scared > 0) continue;
+      if (p.pos.distanceTo(at) > r) continue;
+      if (Math.random() < 0.5) { p.watch = 3 + Math.random() * 4; p.watchAt.copy(at); }
+      else p.scared = Math.max(p.scared, 8);
+    }
   }
 
   /**
@@ -345,7 +391,17 @@ export class Peds {
   }
 
   /** A blow that doesn't drop them: they turn to it and flinch, then run off along the street, away from it. */
-  private rock(p: Ped, push: THREE.Vector3) {
+  private rock(p: Ped, push: THREE.Vector3, where: 'head' | 'body' = 'head') {
+    // the blow's reaction (layered on whatever they're doing) and a stagger back along it
+    const side = Math.random() < 0.5 ? -1 : 1;
+    p.react = { t: 0, kind: where, side };
+    p.kickV.copy(push).setY(0).setLength(where === 'head' ? 1.3 : 1.0);
+    p.watch = 0;
+    if (p.temper === 'fight' || p.fight > 0) {            // squares up (or keeps fighting)
+      p.hurt++; p.fight = Math.max(p.fight, 12); p.punchWait = Math.max(p.punchWait, 0.55); p.punchT = -1; p.cower = 0; p.scared = 0;
+      return;
+    }
+    if (p.temper === 'cower' && p.hurt < 1 && p.crouch) { p.hurt++; p.cower = 5; p.scared = 0; p.stun = 0; return; }
     p.hurt++; p.stun = 0.55; p.scared = 8;
     p.heading = Math.atan2(-push.x, -push.z);
     p.mesh.rotation.y = p.heading;
@@ -358,7 +414,7 @@ export class Peds {
 
   private hit(p: Ped, carVel: THREE.Vector3, opts: HitOpts = {}) {
     if (p.gu) this.endGetUp(p);
-    p.free = 0;
+    p.free = 0; p.fight = 0; p.cower = 0; p.watch = 0; p.react = null; p.punch?.stop();
     p.down = 12; p.stun = 0;
     p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
     p.walk?.stop(); p.run?.stop();
@@ -429,6 +485,110 @@ export class Peds {
     if (p.free <= 0) { if (vis) p.free = 1; else { p.free = 0; this.respawn(p, playerPos); } }
   }
 
+  /** Animation weights for the off-path modes (only the listed actions show). */
+  private setW(p: Ped, w: { walk?: number; run?: number; idle?: number; crouch?: number; punch?: number }) {
+    const all: [THREE.AnimationAction | null, number][] = [[p.walk, w.walk ?? 0], [p.run, w.run ?? 0], [p.idle, w.idle ?? 0], [p.crouch, w.crouch ?? 0], [p.punch, w.punch ?? 0]];
+    for (const [a, k] of all) { if (!a) continue; if (k > 0 && !a.isRunning()) a.play(); a.setEffectiveWeight(k); }
+    for (const f of p.flinch) if (f.isRunning() && p.stun <= 0) f.stop();
+  }
+  private faceTo(p: Ped, to: THREE.Vector3, dt: number, rate = 6) {
+    const want = Math.atan2(to.x - p.mesh.position.x, to.z - p.mesh.position.z);
+    p.heading += THREE.MathUtils.clamp(Math.atan2(Math.sin(want - p.heading), Math.cos(want - p.heading)), -rate * dt, rate * dt);
+    p.mesh.rotation.y = p.heading;
+  }
+  /** The stagger after a blow: slides back along it, quickly bleeding off (~0.3 m). */
+  private stagger(p: Ped, dt: number) {
+    if (p.kickV.lengthSq() < 1e-4) return;
+    p.kickOff.addScaledVector(p.kickV, dt); p.kickV.multiplyScalar(Math.exp(-7 * dt));
+    if (this.bidx?.inside(p.pos.x + p.kickOff.x, p.pos.z + p.kickOff.z)) { p.kickOff.addScaledVector(p.kickV, -dt); p.kickV.set(0, 0, 0); }
+    p.mesh.position.set(p.pos.x + p.kickOff.x, p.mesh.position.y, p.pos.z + p.kickOff.z);
+  }
+  private qa = new THREE.Quaternion(); private qb = new THREE.Quaternion(); private va = new THREE.Vector3();
+  /** Turn one bone by `ang` about a WORLD axis, on top of its animated pose. */
+  private rotW(b: THREE.Object3D | undefined, axis: THREE.Vector3, ang: number) {
+    if (!b || Math.abs(ang) < 1e-4) return;
+    b.updateWorldMatrix(true, false);
+    const wq = b.getWorldQuaternion(this.qa), pq = b.parent!.getWorldQuaternion(this.qb);
+    b.quaternion.copy(pq.invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis, ang).multiply(wq)));
+  }
+  /** Where the blow landed, layered on the animation after the mixer ran: a head shot snaps the head back and
+   *  away (fast, ~0.4 s), a body shot folds the trunk forward (doubled over, held ~0.7 s). */
+  private applyReact(p: Ped, dt: number) {
+    const r = p.react, B = p.bones;
+    if (!r || !B) return;
+    r.t += dt;
+    const env = r.t < 0.06 ? r.t / 0.06 : Math.exp(-(r.t - 0.06) * (r.kind === 'head' ? 6 : 3.2));
+    if (r.t > 1.4) { p.react = null; return; }
+    const F = this.va.set(Math.sin(p.heading), 0, Math.cos(p.heading));
+    const A = new THREE.Vector3(0, 1, 0).cross(F).normalize();       // +angle about A bends forward
+    const U = new THREE.Vector3(0, 1, 0);
+    if (r.kind === 'head') {
+      this.rotW(B.Bip01_Neck, A, -0.25 * env); this.rotW(B.Bip01_Head, A, -0.35 * env);
+      this.rotW(B.Bip01_Head, U, r.side * 0.35 * env); this.rotW(B.Bip01_Spine1, A, -0.08 * env);
+    } else {
+      this.rotW(B.Bip01_Spine, A, 0.3 * env); this.rotW(B.Bip01_Spine1, A, 0.32 * env); this.rotW(B.Bip01_Head, A, 0.12 * env);
+    }
+  }
+  /** Off the pavement line, keeping clear of buildings: move toward / away along `heading` at `sp`. */
+  private stepFree(p: Ped, sp: number, dt: number) {
+    const nx = p.mesh.position.x + Math.sin(p.heading) * sp * dt, nz = p.mesh.position.z + Math.cos(p.heading) * sp * dt;
+    if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.terrain.heightAt(nx, nz) + 0.13, nz);
+  }
+  private leaveLine(p: Ped, from?: THREE.Vector3) {
+    p.pos.copy(p.mesh.position); p.kickOff.set(0, 0, 0);
+    // breaking off: turn their back on the threat before running (they were squared up facing it)
+    if (from) { p.heading = Math.atan2(p.pos.x - from.x, p.pos.z - from.z); p.mesh.rotation.y = p.heading; }
+  }
+  private visible(p: Ped, playerPos: THREE.Vector3) {
+    const vis = p.mesh.position.distanceTo(playerPos) < DRAW_DIST && this.onScreen(p.mesh.position);
+    if (p.mesh.visible !== vis) p.mesh.visible = vis;
+  }
+  /** Squared up: walks in on the player, guard up, throws a jab every ~1 s; stands over them if they're down. */
+  private tickFight(p: Ped, dt: number, playerPos: THREE.Vector3) {
+    p.fight -= dt;
+    this.stagger(p, dt);
+    const me = p.mesh.position, d = Math.hypot(playerPos.x - me.x, playerPos.z - me.z);
+    if (p.fight <= 0 || d > 25) { this.leaveLine(p, playerPos); p.fight = 0; p.punch?.stop(); this.setW(p, { run: 1 }); p.running = true; p.scared = 8; p.free = 6; return; }
+    this.faceTo(p, playerPos, dt, 7);
+    let rate = 1;
+    if (p.punchT >= 0) {
+      p.punchT += dt;
+      if (!p.punchHit && p.punchT >= 0.22) { p.punchHit = true; if (d < 1.35 && !this.playerDown) this.onPunchPlayer?.(new THREE.Vector3(playerPos.x - me.x, 0, playerPos.z - me.z).normalize()); }
+      if (p.punchT > 0.6) { p.punchT = -1; p.punchWait = 0.7 + Math.random() * 0.6; }
+      this.setW(p, { punch: 1 });
+    } else if (d > 1.05 && !this.playerDown) {
+      this.stepFree(p, 1.7, dt); rate = 1.7 / p.clipSpeed;
+      this.setW(p, { walk: 1 });
+    } else {
+      p.punchWait -= dt;
+      if (p.punchWait <= 0 && !this.playerDown && d < 1.4 && p.punch) { p.punchT = 0; p.punchHit = false; p.punch.reset().play(); }
+      this.setW(p, { idle: 1 });
+    }
+    p.mixer?.update(dt * rate);
+    this.applyReact(p, dt);
+    this.visible(p, playerPos);
+  }
+  /** Cowering: crouched, turned to the threat, until they dare run. */
+  private tickCower(p: Ped, dt: number, playerPos: THREE.Vector3) {
+    p.cower -= dt;
+    this.stagger(p, dt);
+    this.faceTo(p, playerPos, dt, 4);
+    if (p.cower <= 0) { this.leaveLine(p, playerPos); this.setW(p, { run: 1 }); p.running = true; p.scared = 8; p.free = 7; return; }
+    this.setW(p, { crouch: 1 });
+    p.mixer?.update(dt);
+    this.applyReact(p, dt);
+    this.visible(p, playerPos);
+  }
+  /** A bystander stopped to watch: faces it, stands, then walks on. */
+  private tickWatch(p: Ped, dt: number, playerPos: THREE.Vector3) {
+    p.watch -= dt;
+    this.faceTo(p, p.watchAt, dt, 5);
+    if (p.watch <= 0) { this.setW(p, { walk: 1 }); p.running = false; p.heading = p.mesh.rotation.y; return; }
+    this.setW(p, { idle: 1 });
+    p.mixer?.update(dt);
+    this.visible(p, playerPos);
+  }
+
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
     this.frame++;
@@ -456,6 +616,9 @@ export class Peds {
     }
     for (const p of this.list) {
       if (p.gu) { this.tickGetUp(p, dt); continue; }
+      if (p.fight > 0 && p.down <= 0) { this.tickFight(p, dt, playerPos); continue; }
+      if (p.cower > 0 && p.down <= 0) { this.tickCower(p, dt, playerPos); continue; }
+      if (p.watch > 0 && p.down <= 0 && p.stun <= 0) { this.tickWatch(p, dt, playerPos); continue; }
       if (p.free > 0) { this.tickFree(p, dt, playerPos); continue; }
       if (p.down > 0 && p.rag) {
         // Ragdoll: physics until it comes to rest, then it lies there until recycled.
@@ -488,9 +651,10 @@ export class Peds {
         continue;
       }
       if (p.stun > 0) {
-        // Rocked by a punch: stands and flinches, then (scared) runs off.
+        // Rocked by a punch: stands and flinches (staggering back a step), then (scared) runs off.
         p.stun -= dt;
         p.mixer?.update(dt);
+        this.stagger(p, dt); this.applyReact(p, dt);
         if (p.stun > 0) continue;
         for (const f of p.flinch) f.stop();
         p.walk?.setEffectiveWeight(p.running ? 0 : 1); p.run?.setEffectiveWeight(p.running ? 1 : 0);

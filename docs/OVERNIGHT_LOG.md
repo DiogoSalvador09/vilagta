@@ -34,6 +34,13 @@ Load: 37.4 s headless from the local python server (the live site loads ~11 s; c
    car (door, sit, close), get on / off the bike, get-up from the ground (front/back), stumble, cower,
    hands up, vault/climb. UAL already has Crouch_Idle_Loop + Crouch_Fwd_Loop (CC0); car/bike entry has no clip:
    build them as IK-driven moves (hand to the door handle, step in, sit) or find CC0/CC-BY clips.
+8. Diogo's systemic-detail list (3 Dec), full write-up with data in `docs/GTA_SYSTEMS.md`. Folded in as:
+   C2 tyre pop + mechanical degradation + per-panel deformation; W2 surface friction (rain/dirt/grass, burnouts);
+   O2 foot IK on stairs/slopes/kerbs; F2 weapon weight, posture, holster, inertia; F3 context cover (key needs
+   approval); O3 mantle/vault; W1 breakable props + every NPC (sitters, chatters) hittable; F1 personality reactions
+   (flee/film/call/fight). Later goals: swimming + buoyancy (before boats), locked cars + hotwire, emergency
+   services, traffic awareness (needs traffic AI back on).
+   Order from here: F1 → O1/O2 → W1 → C2 → W2 → F2 → O3 → F3.
 Then a second pass on each (crash deformation, ped vs car wrap, vault/climb, takedown, etc.).
 
 ## Sources
@@ -117,4 +124,28 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Later (B2): the bike tumbling end over end at high speed, a highside, rider sliding friction tuning, a proper
   pick-up animation (A1).
 
-## Needs approval (new controls etc.)
+### F1 Fighting: lock-on, hits that connect, where they land, people who fight back (3 Dec) — DONE
+- **Lock-on + step-in** (`player.ts`): a target within 3.2 m and ±70° is locked at the blow's start; during the
+  wind-up the player steps in (up to 5.5 m/s) to land at ~0.95 m instead of whiffing at air.
+- **Connect** (`main.ts`): hit-stop (world at 8% speed for 70 ms jab / 100 ms cross / 150 ms finisher), camera
+  nudged along the punch, a thud (`body_hit`, pitched lower and louder for the knockdown, + `impact_1`); whiffs are
+  silent. A dedicated punch sound needs a FREESOUND_API_KEY (not set on this PC): see Needs approval.
+- **Where it lands** (`peds.ts`): the jab aims at the head (snaps back and away ~0.4 s), the cross at the body
+  (doubles over, held ~0.7 s), both layered on the person's animation, plus a stagger back (~0.3 m) that drifts back
+  onto their walking line.
+- **Personality** (rolled per person, stable): ~55% run off, ~25% cower (crouch facing you ~5 s, then turn and run),
+  ~20% fight back (walk in, guard, a jab every ~1.2 s from ~1 m; each one shoves you, snaps your head and nudges the
+  view; three inside 5 s and you go down as a ragdoll and get up). Fighters stand over you while you're down and
+  break off after ~12 s or if you're 25 m away. Bystanders within 15 m either stop and watch (3-7 s) or run.
+- Clips: the NPCs' crouch + jab and the hero's crouch are retargeted AFTER boot, one clip per 150 ms slice (doing
+  them at load cost +0.4 s; in one go they made 36-43 ms frames). Measured: warm load base 14.9/14.2 s vs F1
+  14.5/14.9/14.3 s; first 9 s of play max frame base 29 ms vs F1 32 ms, none over 33.
+- Frame time (A/B, busy PC): idle base 10.9 vs F1 9.8 ms; drive 11.4 vs 11.3 ms.
+- QA `node tools/fight-qa.mjs <flee|cower|fight> <blows>` (side cam sheet data/fight-<temper>.png). Note: headless
+  synthetic mouse clicks don't reach the game's input, so the QA calls `player.punch()` (the click path is unchanged).
+- Later (F1b): a guard stance clip for fighters, dodge + counter, takedown from behind, punching on the run, shoving
+  through crowds, police reacting to fights, filming with phones (needs a phone prop + pose).
+
+## Needs approval
+- A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
+  pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)

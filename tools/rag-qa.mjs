@@ -15,7 +15,7 @@ p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') err
 await p.goto(url);
 await p.waitForFunction(() => window.__vila, null, { timeout: 120000 });
 await p.click('#game').catch(() => {});
-await p.waitForTimeout(6000);
+await p.waitForTimeout(9000);   // (the crouch clip arrives a few seconds after boot)
 for (const c of cases) {
   const dir = `data/ragqa/${c}`;
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
