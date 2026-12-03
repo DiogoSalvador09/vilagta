@@ -31,6 +31,8 @@ export interface Trees {
   pits: Float32Array;
   /** The street rows and their species ("street: species (median height)"), for checking. */
   rows: string[];
+  /** The leaf material (foliage atlas, wind, translucency, lamps) and its shadow twin: the shrubs wear them too. */
+  foliage: { material: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial };
 }
 
 const IMP_COLS = 4;
@@ -232,6 +234,7 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
     trunks: { n: placed.n, x: placed.x, z: placed.z },
     pits: placed.pits,
     rows: placed.rows,
+    foliage: { material: leafMat, depth: leafDepth },
     update(time: number, camera: THREE.Camera) {
       treeUniforms.uTime.value = time;
       treeUniforms.uWind.value.z = 0.85 + 0.25 * Math.sin(time * 0.05) + 0.1 * Math.sin(time * 0.13);

@@ -35,6 +35,7 @@ import { buildTreePits } from './world/trees/pits';
 import { carveGreen, type GreenMap } from './world/vegetation/green';
 import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
+import { buildShrubs } from './world/vegetation/shrubs';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
@@ -169,6 +170,9 @@ async function boot() {
   const vegInteract = new VegInteract(renderer, { terrain: nearMesh, raised: extras.filter((o) => o.name === 'sidewalks' || o.name === 'kerbs') }, nearMat.userData.masks);
   const grass = green ? buildGrass(green, terrain) : null;
   if (grass) scene.add(grass.group);
+  // Shrubs (Poly Haven, CC0): the Mata's understory and the town's garden beds, where the infrared sees them.
+  const shrubs = green ? await buildShrubs(world, terrain, green, trees) : null;
+  if (shrubs) scene.add(shrubs.group);
   // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
   const walkGround = walkSurface(terrain, solids);
@@ -310,7 +314,7 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -805,6 +809,7 @@ async function boot() {
       stamps.sort((a, b) => Math.hypot(a.x - ref.x, a.z - ref.z) - Math.hypot(b.x - ref.x, b.z - ref.z));
       vegInteract.update(dt, camera.position, ref, stamps);
       grass?.update(camera);
+      shrubs?.update(camera);
     }
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
@@ -869,7 +874,7 @@ async function boot() {
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life,
-    green, grass, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
+    green, grass, shrubs, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
 }

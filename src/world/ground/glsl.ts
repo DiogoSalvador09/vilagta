@@ -197,6 +197,7 @@ export const GROUND_SURFACE = /* glsl */ `
 uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tGColour; uniform sampler2D tOrtho;
 uniform sampler2D tGreen;
 uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen; uniform float uDecor;
+uniform vec3 uWildC[2];
 
 // Bare lots read as flat beige in the photo / class paint: give them what they are on the ground. Compacted ochre
 // earth with gravel and rubble specks, clumps of summer-dry weeds and the tyre tracks of people parking on them.
@@ -320,12 +321,27 @@ void surface() {
     bareLot(p, dd, sandy * (1.0 - wg), rel, a, n, r);
 
     // Under tree crowns the photo shows the canopy, not the ground: pine needles and leaf litter on sand there
-    // (green.ts G channel away from lawns = crown cover). Otherwise the Mata floor was a green carpet.
+    // (green.ts G channel away from lawns = crown cover).
     float under = uHasGreen > 0.5 ? smoothstep(0.3, 0.8, gr.g * smoothstep(1.2, 2.2, lawnD)) : 0.0;
-    if (under > 0.001) {
+    // ...except in the pinewoods and scrub (class map: the Mata Nacional das Dunas Litorais and its dunes).
+    // Their floor is green (Commons photos of the Mata, 3D tiles): grasses and low Mediterranean scrub (white
+    // broom, lentisk, rockrose, juniper) with pine needles in patches; bare sand only where the photo sees
+    // it between the crowns (firebreaks, clearings, blowouts) and on the tracks (painted as dirt).
+    float wild = max(1.0 - smoothstep(0.012, 0.04, distance(cls, uWildC[0])), 1.0 - smoothstep(0.012, 0.04, distance(cls, uWildC[1])));
+    if (under > 0.001 || wild > 0.001) {
       Det df = detAT(p, 2.4, L_FOREST);
+      float kU = under * (1.0 - wild);
       vec3 fl = mix(detMean(L_FOREST), detMean(L_SAND) * 0.55, 0.35) * mix(1.0, df.rel, 0.85) * (0.85 + 0.3 * macro);
-      a = mix(a, fl, under); n = mix(n, df.n, under); r = mix(r, df.rough, under);
+      a = mix(a, fl, kU); n = mix(n, df.n, kU); r = mix(r, df.rough, kU);
+      if (wild > 0.001) {
+        float litter = smoothstep(0.55, 0.72, fbm3(p * 0.15 + 7.0)) * 0.7;
+        vec3 cover = mix(vec3(0.026, 0.05, 0.013), vec3(0.058, 0.088, 0.022), fbm3(p * 0.45 + 3.0));
+        // drier, greyer scrub in places
+        cover = mix(cover, vec3(0.07, 0.078, 0.036), smoothstep(0.55, 0.8, fbm3(p * 0.07 + 31.0)) * 0.45);
+        vec3 wf = mix(cover * mix(1.0, dg.rel, 0.85), vec3(0.088, 0.064, 0.038) * mix(1.0, df.rel, 0.85), litter) * (0.85 + 0.3 * macro);
+        float kW = wild * (1.0 - sandy * (1.0 - under));
+        a = mix(a, wf, kW); n = mix(n, mix(dg.n, df.n, litter), kW); r = mix(r, mix(dg.rough, df.rough, litter), kW);
+      }
     }
     alb += a * wO; nrm += n * wO; rough += mix(0.8, 1.0, r) * wO;
   }

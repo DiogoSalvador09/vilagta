@@ -517,6 +517,41 @@ export function washingtonia(P: WashiParams): Archetype {
   return { name: P.name, bark: bark.geometry(), leaves: leaves.geometry(), barkKind: 'washingtonia', height: H + 1 + P.fanR * 2.2, radius: P.fanR * 2.2, extent: P.fanR * 3.0 + bendM };
 }
 
+// ---------------------------------------------------------------- bushes (vegetation/shrubs.ts)
+
+export interface BushParams { seed: number; H: number; R: number; cards: number; cardSize: number; cells: [number, number][]; tint?: RGB }
+
+/** A shrub of the pinewoods' understory: a low, lumpy ellipsoid of leaf cards from the foliage atlas that
+ *  sits on the ground (no wood shows). Leaves only, base at the origin, same attributes as the crowns. */
+export function bush(P: BushParams): THREE.BufferGeometry {
+  const R = rng(P.seed);
+  const G = new Geo();
+  const cr: Crown = { C: V(0, P.H * 0.5, 0), r: V(P.R, P.H * 0.5, P.R * lerp(0.82, 1.0, R())) };
+  const a = R() * Math.PI * 2;
+  const lump: Crown = { C: V(Math.cos(a) * P.R * 0.35, P.H * 0.42, Math.sin(a) * P.R * 0.35), r: V(P.R * 0.7, P.H * 0.42, P.R * 0.7) };
+  const wind: WindFn = (p) => [0.05 * Math.pow(clamp(p.y / P.H, 0, 1), 1.5), 1, 0];
+  const tint = P.tint ?? [1, 1, 1];
+  const per = 4;
+  for (let k = 0; k < P.cards / per; k++) {
+    const d = randUnit(R);
+    if (d.y < -0.75) d.y = -0.75;
+    d.normalize();
+    const cc = cr.C.clone().add(V(d.x * cr.r.x, d.y * cr.r.y, d.z * cr.r.z).multiplyScalar(lerp(0.5, 0.95, Math.sqrt(R()))));
+    const o = ellN(cr, cc);
+    const clumpTint = jitterTint(tint, R, 0.18);
+    const phase = R();
+    for (let j = 0; j < per; j++) {
+      const c = cc.clone().add(randUnit(R).multiplyScalar(P.cardSize * 0.35));
+      c.y = Math.max(c.y, P.cardSize * 0.1);
+      const n = o.clone().multiplyScalar(0.5).add(randUnit(R)).normalize();
+      const up = o.clone().add(V(0, 0.9, 0)).add(randUnit(R).multiplyScalar(0.5));
+      const s = P.cardSize * lerp(0.75, 1.2, R());
+      card(G, c, n, up, s, s, cellRect(pick(P.cells, R)), cr, { sph: 0.7, tint: clumpTint, wind, phase: phase + j * 0.07, aoFloor: 0.3, lump });
+    }
+  }
+  return G.geometry();
+}
+
 // ---------------------------------------------------------------- catalogue
 
 export const Kind = {

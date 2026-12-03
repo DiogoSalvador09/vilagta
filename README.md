@@ -146,6 +146,8 @@ Known issues / next:
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
   - Water normal map: three.js examples (MIT)
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
+- Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
+  understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas
 - Weapons:
   - Pistol: "9mm Pistol" by TORI106, https://sketchfab.com/3d-models/9mm-pistol-43bc09f5aace4346a8a2b6e1580fc03f
     (CC BY 4.0), with a suppressor modelled in code; the weapon wheel's picture of it is a render of that model
