@@ -158,8 +158,11 @@ export class BikeSim extends Bike {
       const front = brk && frontLean ? 0.92 : brk ? (this.pitchB - (this.terrainPitch || 0) > 0.03 ? 0 : 0.85) : 0;   // hard braking: the load is on the front (~85 %)   // front wheel up: rear brake only
       fF = F * front; fR = F * (1 - front);
     }
-    const hold = this.ridden ? ((av < 0.4 && !thr) || (brk && !thr && av < 0.9) ? 1 : 0) : 1;   // braked to a crawl: stop and hold (it crept at 2 km/h)
-    if (av < 0.6 && a < 0) { fF = 0; fR = 0; }
+    // S held at a standstill: the drivetrain paddles backwards (vF2 < 0): the rear wheel walks it back at ~2.5 km/h
+    const reversing = this.ridden && brk && !thr && vF2 < -0.02;
+    const hold = this.ridden ? (!reversing && ((av < 0.4 && !thr) || (brk && !thr && av < 0.9)) ? 1 : 0) : 1;   // braked to a crawl: stop and hold (it crept at 2 km/h)
+    if (av < 0.6 && a < 0 && !reversing) { fF = 0; fR = 0; }
+    if (reversing) { fF = 0; fR = m * THREE.MathUtils.clamp((Math.min(vF2, -0.7) - vF) * 4, -3, 3); }
     // ---- the rider: wanted turn -> steering angle; lean held at the angle that turn needs
     const P = this.P, dir = Math.sign(vF || 1);
     const want = st;
@@ -171,7 +174,7 @@ export class BikeSim extends Bike {
     const wLean = G * Math.tan(MAXB) * 1.15 / Math.max(av, 0.5);
     const slow = P.barTo ? 1 - THREE.MathUtils.smoothstep(kmh, P.barTo[0], P.barTo[1]) : 1;
     let wMax = THREE.MathUtils.lerp(wLean, wBar, slow);
-    wMax = Math.min(wMax, 0.95 * G * this.gripMul / Math.max(av, 0.5));            // within the tyres' grip (~0.95 g, ~43 deg of lean)
+    wMax = Math.min(wMax, 1.1 * G * this.gripMul / Math.max(av, 0.5));             // within the tyres' grip (~1.1 g, ~48 deg of lean: Diogo 'hard to turn')
     const steerMul = this.pitchB - (this.terrainPitch || 0) > 0.12 ? 0.35 : 1;
     const wT = this.steer * steerMul * wMax * dir;
     const LOCK = P.barLock;
@@ -194,7 +197,9 @@ export class BikeSim extends Bike {
     // the lean: fast, the input asks for the lean of the wanted turn (and the steering follows it); slow (bars), the lean
     // of the turn the tyres are actually making, so lean and turn always balance
     let phiT = THREE.MathUtils.lerp(Math.atan(av * wT / G), Math.atan(av * av3.y / G), barsOnly);
-    if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 10, 60)) / 57.3; phiT = THREE.MathUtils.clamp(phiT, -cap, cap); }
+    // MX: the BIKE leans hard under an upright rider (the old bike's 25 deg cap also capped the turn at ~0.47 g: wide
+    // corners on the dirt bike); nearly upright only at walking pace
+    if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], 45, THREE.MathUtils.smoothstep(kmh, 8, 35)) / 57.3; phiT = THREE.MathUtils.clamp(phiT, -cap, cap); }
     phiT *= THREE.MathUtils.lerp(1, 0.6, slow * (1 - THREE.MathUtils.smoothstep(kmh, 5, 25)));
     if (!this.ridden) phiT = 0.14;                                  // parked on its side stand
     else if (av < 1.2) phiT = THREE.MathUtils.lerp(-(this.standLean || 0), phiT, av / 1.2);   // a foot down
