@@ -9,7 +9,7 @@ import { buildObelisk } from './landmarks/obelisk';
 import { buildLighthouse } from './landmarks/lighthouse';
 import { buildMarina } from './landmarks/marina';
 import { buildQuay } from './landmarks/quay';
-import { buildChurch } from './landmarks/church';
+import { buildChurch, type Church, type ChurchCtx, type ChurchGfx } from './landmarks/church';
 import { buildHotel } from './landmarks/hotel';
 import { buildLusitano } from './landmarks/lusitano';
 import { buildGalp } from './landmarks/galp';
@@ -22,10 +22,10 @@ import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
 
-export interface Landmarks { group: THREE.Group; update(time: number): void }
+export interface Landmarks { group: THREE.Group; update(time: number, ctx?: ChurchCtx): void; church: Church | null }
 
 /** `promenadeTop`: the ground's calçada material with the promenade waves, for the quay apron along the marina. */
-export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material): Landmarks {
+export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material, gfx?: ChurchGfx): Landmarks {
   const group = new THREE.Group();
   group.name = 'landmarks';
   const parts: { update(t: number): void }[] = [];
@@ -34,8 +34,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   };
   const ob = safe('obelisk', () => buildObelisk(terrain, phys));
   if (ob) group.add(ob);
-  const ch = safe('church', () => buildChurch(terrain, phys));
-  if (ch) group.add(ch);
+  const ch = safe('church', () => buildChurch(terrain, phys, gfx));
+  if (ch) group.add(ch.group);
   const ho = safe('hotel', () => buildHotel(terrain, phys));
   if (ho) group.add(ho);
   const qu = safe('quay', () => buildQuay(terrain, phys, promenadeTop));
@@ -65,6 +65,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (cv) group.add(cv);
   return {
     group,
-    update(time: number) { for (const p of parts) p.update(time); },
+    church: ch,
+    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time); ch?.update(time, ctx); },
   };
 }

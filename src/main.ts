@@ -157,7 +157,7 @@ async function boot() {
   scene.add(signs.group);
   // The quay apron along the marina promenade is paved with the ground's own calçada (waves included).
   const promenadeTop = makeGroundMaterial(nearMat.userData.masks, nearMat.userData.ortho, true, nearMat.userData.green ?? null, true);
-  const landmarks = buildLandmarks(world, terrain, phys, promenadeTop);
+  const landmarks = buildLandmarks(world, terrain, phys, promenadeTop, { renderer, scene, camera });
   scene.add(landmarks.group);
   // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
   let stadium: THREE.Group | null = null;
@@ -301,6 +301,7 @@ async function boot() {
   sfx.listener = camera;
   const wfx = new WeaponFx(muzzle, sfx);
   scene.add(wfx.group);
+  const churchKeep = [player.mesh, wfx.group];   // still drawn inside the church when it seals the town off
   // The reload's and the suppressor's own sounds, each on its moment of the move; the empty magazine falls for real.
   const ACT_VOL: Partial<Record<SoundId, number>> = { mag_out: 0.75, mag_in: 0.85, slide_rack: 0.8, can_screw: 0.85 };
   player.onActSound = (s) => sfx.play(s, { vol: ACT_VOL[s] ?? 0.8 });
@@ -856,7 +857,7 @@ async function boot() {
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
     lamps.update(camera, sky.preset.night);
-    landmarks.update(now / 1000);
+    landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
     const street = streets.nearest(activePos.x, activePos.z);
     hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null);
 

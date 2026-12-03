@@ -14,6 +14,26 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { LAMP_GLSL, bindNight } from '../lighting';
 import { Batch, beam, lathe, paintMat, plasterMat, stoneMat, tileMat, trs } from './kit';
+import { IN, interiorBoxes, vaultHulls } from './churchPlan';
+import type { ChurchInterior } from './churchInterior';
+
+/** What the interior needs from the game: the renderer (env-map capture, async compile), scene and camera. */
+export interface ChurchGfx { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera }
+/** Per frame: the camera, the player (or vehicle) position, whether the player is on foot, and what must still be
+ *  drawn when the church seals itself off (the player, weapon effects). */
+export interface ChurchCtx { camera: THREE.Camera; pos: THREE.Vector3; onFoot: boolean; keep?: readonly THREE.Object3D[] }
+/** Indoors with the doorway out of the frame the camera drops layer 0 (the town) and draws only the interior
+ *  (layer 3) and what is also put on this layer: the church shell, the player, every light (so no light count
+ *  changes and no shader recompiles). */
+const SEALED = 4;
+export interface Church {
+  group: THREE.Group;
+  update(time: number, ctx?: ChurchCtx): void;
+  /** Debug / screenshots: force the door open (true) or shut (false); null = automatic. */
+  door: boolean | null;
+  readonly state: { loaded: boolean; inside: boolean; open: number; visible: boolean; sealed: boolean };
+  interior: ChurchInterior | null;
+}
 
 /** Local frame: origin = midpoint of the footprint's front edge, +x along it (west->east), +z out to the square. */
 const F = { x: -3.95, z: -28.55, rot: 0.274 };
@@ -93,7 +113,7 @@ function spandrel(w: number, top: number, depth: number): THREE.BufferGeometry {
   return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 12 });
 }
 
-export function buildChurch(terrain: Terrain, phys?: Physics): THREE.Group {
+export function buildChurch(terrain: Terrain, phys?: Physics, gfx?: ChurchGfx): Church {
   const b = new Batch();
   const wall = lit(plasterMat('#f4f2ea'));
   const lime = lit(stoneMat('#e8dec8'));
@@ -123,17 +143,26 @@ export function buildChurch(terrain: Terrain, phys?: Physics): THREE.Group {
   };
 
   // ================= NAVE =================
-  // Facade wall, the two flanks, rear wall with its gable closing under the roof.
-  b.box(wall, HW * 2, EAVE - 0.45 - BOT, 0.9, 0, BOT, FZ - 0.45);
+  // Facade wall pierced by the main door (its leaves swing in), the two flanks, the rear wall opened by the
+  // triumphal arch into the chancel, with its gable closing under the roof.
+  const { hw: DW, y1: DY1 } = IN.DOOR, { hw: AW, spr: AS } = IN.ARCH, ACX = IN.CX;
+  for (const s of [-1, 1]) b.box(wall, HW - DW, EAVE - 0.45 - BOT, 0.9, s * (HW + DW) / 2, BOT, FZ - 0.45);
+  b.box(wall, DW * 2, EAVE - 0.45 - DY1, 0.9, 0, DY1, FZ - 0.45);
+  b.box(lime, DW * 2, IN.FL - BOT, 0.9, 0, BOT, FZ - 0.45); // threshold
   for (const s of [-1, 1]) b.box(wall, 0.9, EAVE - 0.45 - BOT, FZ - NZ, s * (HW - 0.45), BOT, (NZ + FZ) / 2);
-  b.box(wall, HW * 2, EAVE - BOT, 0.9, 0, BOT, NZ + 0.45);
+  b.box(wall, ACX - AW + HW, EAVE - BOT, 0.9, (ACX - AW - HW) / 2, BOT, NZ + 0.45);
+  b.box(wall, HW - ACX - AW, EAVE - BOT, 0.9, (ACX + AW + HW) / 2, BOT, NZ + 0.45);
+  b.add(wall, spandrel(AW * 2, EAVE - AS, 0.9), trs(ACX, AS, NZ));
   const slope = (RIDGE - EAVE - 0.05) / 8.05; // roof rise per metre
   const he = EAVE + 0.05 + (8.05 - HW) * slope - EAVE - 0.06;
   const gable = new THREE.Shape([new THREE.Vector2(-HW, 0), new THREE.Vector2(HW, 0), new THREE.Vector2(HW, he), new THREE.Vector2(0, RIDGE - EAVE - 0.06), new THREE.Vector2(-HW, he)]);
   b.add(wall, new THREE.ExtrudeGeometry(gable, { depth: 0.9, bevelEnabled: false }), trs(0, EAVE, NZ));
 
   // Base course (limestone plinth) across the facade between the pilasters.
-  b.box(lime, (FH - 1.72) * 2 + 0.1, 1.1 - BOT, 0.1, 0, BOT, FZ + 0.04);
+  { // either side of the doorway (it stops behind the door frame's plinth blocks)
+    const xo = FH - 1.72 + 0.05, xi = 1.3;
+    for (const s of [-1, 1]) b.box(lime, xo - xi, 1.1 - BOT, 0.1, s * (xo + xi) / 2, BOT, FZ + 0.04);
+  }
   // Corner pilasters (photos: smooth limestone ashlar 1.7 m wide, a main face and a recessed outer strip):
   // pedestals, shafts, the entablature block breaking forward over them; each wraps round onto the flank.
   const CAP = EAVE - 1.25; // top of the pilaster shafts = architrave line
@@ -226,17 +255,29 @@ export function buildChurch(terrain: Terrain, phys?: Physics): THREE.Group {
   }
 
   // Main door: green leaves with raised panels in the carved limestone frame, segmental pediment + cartouche.
+  // The two leaves are their own meshes, hinged on the jambs, swinging inwards (panelled on both faces).
+  const leaves: THREE.Group[] = [];
   {
-    const z0 = FZ, dy = 0.15, dh = 5.0;
-    b.box(door, 2.5, dh, 0.08, 0, dy, z0 + 0.03);
-    b.box(doorPanel, 0.06, dh, 0.04, 0, dy, z0 + 0.09);
+    const z0 = FZ, dy = 0.15, dh = 5.0, lw = DW - 0.03;
     for (const s of [-1, 1]) {
-      const px = s * 0.62;
-      b.box(doorPanel, 0.84, 3.0, 0.05, px, dy + 0.42, z0 + 0.09);
-      b.box(door, 0.58, 2.5, 0.05, px, dy + 0.67, z0 + 0.12);
-      b.box(doorPanel, 0.84, 0.9, 0.05, px, dy + 3.75, z0 + 0.09);
-      b.box(door, 0.56, 0.62, 0.05, px, dy + 3.89, z0 + 0.12);
-      b.box(doorPanel, 1.16, 0.12, 0.04, px, dy + 3.52, z0 + 0.09);
+      const lb = new Batch(), hx = s * lw, X = (x: number) => x - hx;
+      lb.box(door, lw, DY1 - 0.22, 0.08, X(s * lw / 2), 0.22, 0);
+      if (s > 0) lb.box(doorPanel, 0.06, DY1 - 0.22, 0.04, X(0.03), 0.22, 0.06);
+      for (const f of [1, -1]) {
+        const px = X(s * 0.62);
+        lb.box(doorPanel, 0.84, 3.0, 0.05, px, dy + 0.42, f * 0.06);
+        lb.box(door, 0.58, 2.5, 0.05, px, dy + 0.67, f * 0.09);
+        lb.box(doorPanel, 0.84, 0.9, 0.05, px, dy + 3.75, f * 0.06);
+        lb.box(door, 0.56, 0.62, 0.05, px, dy + 3.89, f * 0.09);
+        lb.box(doorPanel, 1.16, 0.12, 0.04, px, dy + 3.52, f * 0.06);
+      }
+      lb.box(iron, 0.05, 0.3, 0.05, X(s * 0.12), 2.3, 0.1); // ring pull
+      const g = lb.build('church-door');
+      g.position.set(hx, 0, z0 + 0.03);
+      g.userData.side = s;
+      leaves.push(g);
+    }
+    for (const s of [-1, 1]) {
       // jambs: inner architrave band, outer pilaster strip with "ears", plinth blocks
       b.box(lime, 0.3, dh, 0.18, s * 1.4, dy, z0 + 0.09);
       b.box(lime, 0.42, dh + 0.4, 0.24, s * 1.76, dy, z0 + 0.12);
@@ -310,8 +351,11 @@ export function buildChurch(terrain: Terrain, phys?: Physics): THREE.Group {
   }
 
   // ================= CHANCEL =================
-  const cx = (CH.x0 + CH.x1) / 2;
-  b.box(wall, CH.x1 - CH.x0, CH.eave - 0.35 - BOT, NZ + 0.2 - CH.z0, cx, BOT, (NZ + 0.2 + CH.z0) / 2);
+  // Hollow: side walls and the rear wall (0.8 m) round the sanctuary, open to the nave through the arch.
+  const cx = (CH.x0 + CH.x1) / 2, chH = CH.eave - 0.35 - BOT, cxa = IN.CX - IN.CA, cxb = IN.CX + IN.CA;
+  b.box(wall, cxa - CH.x0, chH, NZ - CH.z0, (CH.x0 + cxa) / 2, BOT, (NZ + CH.z0) / 2);
+  b.box(wall, CH.x1 - cxb, chH, NZ - CH.z0, (CH.x1 + cxb) / 2, BOT, (NZ + CH.z0) / 2);
+  b.box(wall, cxb - cxa, chH, IN.CZ1 - CH.z0, IN.CX, BOT, (IN.CZ1 + CH.z0) / 2);
   b.box(lime, 0.3, 0.35, NZ - CH.z0, CH.x0 - 0.15, CH.eave - 0.35, (NZ + CH.z0) / 2);
   b.box(lime, 0.3, 0.35, NZ - CH.z0, CH.x1 + 0.15, CH.eave - 0.35, (NZ + CH.z0) / 2);
   b.box(lime, CH.x1 - CH.x0 + 0.6, 0.35, 0.3, cx, CH.eave - 0.35, CH.z0 - 0.15);
@@ -393,7 +437,12 @@ export function buildChurch(terrain: Terrain, phys?: Physics): THREE.Group {
   grp.position.set(F.x, terrain.heightAt(F.x, F.z), F.z);
   grp.rotation.y = F.rot;
 
-  // ---- colliders: convex hulls of the nave, chancel, tower, annex and the door step
+  for (const l of leaves) grp.add(l);
+
+  // ---- colliders: the hollow shell (walls round the door gap and the arch, roof slabs), the vaults seen from
+  // below (the foot camera stops under them), the furnishings, tower, annex and the door step. A blocker fills
+  // the doorway while the leaves are shut (they only open for someone on foot, so no car drives in).
+  let blocker: { setEnabled(on: boolean): void } | null = null;
   if (phys) {
     grp.updateMatrixWorld(true);
     const M = grp.matrixWorld, w = new THREE.Vector3();
@@ -401,15 +450,121 @@ export function buildChurch(terrain: Terrain, phys?: Physics): THREE.Group {
       const arr = new Float32Array(pts.length * 3);
       pts.forEach(([x, y, z], i) => { w.set(x, y, z).applyMatrix4(M); arr[i * 3] = w.x; arr[i * 3 + 1] = w.y; arr[i * 3 + 2] = w.z; });
       const d = phys.R.ColliderDesc.convexHull(arr);
-      if (d) phys.world.createCollider(d);
+      return d ? phys.world.createCollider(d) : null;
     };
     const box = (xa: number, xb: number, ya: number, yb: number, za: number, zb: number) =>
       [[xa, ya, za], [xb, ya, za], [xa, ya, zb], [xb, ya, zb], [xa, yb, za], [xb, yb, za], [xa, yb, zb], [xb, yb, zb]];
-    hull([...box(-FH, FH, BOT, EAVE, NZ, FZ + 0.3), [0, RIDGE, NZ], [0, RIDGE, FZ - 0.5]]);
-    hull([...box(CH.x0, CH.x1, BOT, CH.eave, CH.z0, NZ + 0.2), [cx, CH.ridge, NZ], [cx, CH.ridge, CH.z0 + 5]]);
+    const slab = (pts: THREE.Vector3[], t = 0.35) => hull(pts.flatMap((p) => [[p.x, p.y, p.z], [p.x, p.y - t, p.z]]));
+    // facade either side of the door and over it, the threshold
+    hull(box(-FH, -DW, BOT, EAVE, IN.Z0, FZ + 0.3));
+    hull(box(DW, FH, BOT, EAVE, IN.Z0, FZ + 0.3));
+    hull(box(-DW, DW, DY1, EAVE, IN.Z0, FZ + 0.3));
+    hull(box(-DW, DW, BOT, IN.FL, IN.Z0, FZ));
+    hull([[-XR, PB, FZ - 0.73], [XR, PB, FZ - 0.73], [0, APX, FZ - 0.73], [-XR, PB, FZ + 0.3], [XR, PB, FZ + 0.3], [0, APX, FZ + 0.3]]);
+    // flanks (to the inner lining), the arch wall either side of the arch and over it in slices
+    hull(box(-FH, -IN.X, BOT, EAVE, NZ, IN.Z0));
+    hull(box(IN.X, FH, BOT, EAVE, NZ, IN.Z0));
+    hull(box(-FH, ACX - AW, BOT, EAVE, NZ, IN.Z1));
+    hull(box(ACX + AW, FH, BOT, EAVE, NZ, IN.Z1));
+    for (let k = 0; k < 6; k++) {
+      const a0 = (Math.PI * k) / 6, a1 = (Math.PI * (k + 1)) / 6, pts: number[][] = [];
+      for (const a of [a0, a1]) for (const z of [NZ, IN.Z1]) pts.push([ACX + Math.cos(a) * AW, AS + Math.sin(a) * AW, z], [ACX + Math.cos(a) * AW, EAVE, z]);
+      hull(pts);
+    }
+    {
+      const ex = 8.05, ey = EAVE + 0.05, z1 = FZ - 0.05, z0 = NZ - 0.25;
+      for (const s of [-1, 1]) slab([V(s * ex, ey, z1), V(s * ex, ey, z0), V(0, RIDGE, z0), V(0, RIDGE, z1)]);
+    }
+    // chancel walls and roof
+    hull(box(CH.x0, cxa, BOT, CH.eave, CH.z0, NZ));
+    hull(box(cxb, CH.x1, BOT, CH.eave, CH.z0, NZ));
+    hull(box(CH.x0, CH.x1, BOT, CH.eave, CH.z0, IN.CZ1));
+    {
+      const o = 0.32, xa = CH.x0 - o, xb = CH.x1 + o, za = CH.z0 - o, zf = NZ + 0.25, ey = CH.eave;
+      const zr = za + (xb - xa) / 2, r0 = V(cx, CH.ridge, zf), r1 = V(cx, CH.ridge, zr);
+      slab([V(xa, ey, zf), V(xa, ey, za), r1, r0]);
+      slab([V(xb, ey, za), V(xb, ey, zf), r0, r1]);
+      slab([V(xa, ey, za), V(xb, ey, za), r1]);
+    }
+    for (const h of vaultHulls()) hull(h);
+    for (const a of interiorBoxes()) hull(box(...a));
     hull([...box(TW.x0, TW.x1, BOT, 17.25, TW.z0, TW.z1), [(TW.x0 + TW.x1) / 2, 19.8, (TW.z0 + TW.z1) / 2]]);
     hull(box(AN.x0, AN.x1, BOT, AN.h + 0.5, AN.z0, AN.z1));
     hull(box(-1.65, 1.65, BOT, 0.15, FZ, FZ + 0.95));
+    blocker = hull(box(-DW, DW, IN.FL, DY1, IN.Z0 + 0.25, FZ - 0.15));
   }
-  return grp;
+
+  // ---- the interior: loaded and built only when the camera comes within ~60 m, drawn only from inside or
+  // from in front of the open door; the door opens for the player on foot; the eye adapts indoors.
+  const church: Church = { group: grp, door: null, interior: null, state: { loaded: false, inside: false, open: 0, visible: false, sealed: false }, update: () => {} };
+  const inv = new THREE.Matrix4(), loc = new THREE.Vector3(), pl = new THREE.Vector3();
+  const doorBox = new THREE.Box3(), fr = new THREE.Frustum(), pm = new THREE.Matrix4();
+  let invReady = false, loading = false, lastT = -1, open = 0, adapt = 1, baseExp = 1, lastExp = -1;
+  let sealed = false, shellMarked = false;
+  const markShell = (o: THREE.Object3D, skip: THREE.Object3D) => { if (o === skip) return; o.layers.enable(SEALED); for (const c of o.children) markShell(c, skip); };
+  church.update = (time, ctx) => {
+    const dt = lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - lastT));
+    lastT = time;
+    if (!ctx || !gfx) return;
+    if (!invReady) {
+      grp.updateMatrixWorld(true); inv.copy(grp.matrixWorld).invert(); invReady = true;
+      // the doorway (through the wall's thickness, a little wider), world-aligned: what must be out of the frame
+      for (const x of [-DW - 0.2, DW + 0.2]) for (const y of [IN.FL - 0.1, DY1 + 0.1]) for (const z of [IN.Z0 - 0.05, FZ + 0.05]) doorBox.expandByPoint(V(x, y, z).applyMatrix4(grp.matrixWorld));
+    }
+    loc.copy(ctx.camera.position).applyMatrix4(inv);
+    const away = Math.hypot(Math.max(0, Math.abs(loc.x) - 8), Math.max(0, loc.z), Math.max(0, -37 - loc.z));
+    if (!loading && away < 60) {
+      loading = true;
+      void import('./churchInterior')
+        .then((m) => m.buildChurchInterior(gfx, grp))
+        .then((i) => { church.interior = i; church.state.loaded = true; })
+        .catch((e) => console.error('church interior failed', e));
+    }
+    const I = church.interior;
+    // the door: open for the player on foot near it (hysteresis), shut otherwise
+    pl.copy(ctx.pos).applyMatrix4(inv);
+    const dd = Math.hypot(pl.x, pl.z - IN.Z0 + 0.5, Math.max(0, Math.abs(pl.y - 1) - 2));
+    const want = church.door ?? (I !== null && ctx.onFoot && (dd < 7 || (open > 0.3 && dd < 10)));
+    open = church.door !== null ? (church.door ? 1 : 0) : THREE.MathUtils.clamp(open + (want ? dt * 0.95 : -dt * 0.6), 0, 1);
+    const e = open * open * (3 - 2 * open);
+    for (const l of leaves) l.rotation.y = -(l.userData.side as number) * e * 1.45;
+    blocker?.setEnabled(open < 0.55);
+    // where the eye is
+    const inNave = Math.abs(loc.x) < IN.XO + 0.1 && loc.z < IN.Z0 + 0.05 && loc.z > IN.ZR && loc.y < 16;
+    const inCh = Math.abs(loc.x - IN.CX) < IN.CA + 0.1 && loc.z <= IN.ZR && loc.z > IN.CZ1 - 0.1 && loc.y < 14;
+    const inside = inNave || inCh;
+    const front = open > 0.01 && loc.z >= IN.Z0 + 0.05 && loc.z < 90 && Math.abs(loc.x) < 70;
+    const vis = I !== null && (inside || front);
+    church.state.inside = inside; church.state.open = open; church.state.visible = vis;
+    if (I) I.update(time, dt, loc, vis, inside);
+    // sealed off: indoors with the door shut or the doorway out of the frame, the town is not drawn at all
+    const cam = ctx.camera;
+    let seal = false;
+    if (inside && I) {
+      if (open < 0.02) seal = true;
+      else {
+        cam.updateMatrixWorld();
+        fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+        seal = !fr.intersectsBox(doorBox);
+      }
+    }
+    if (seal) {
+      if (!sealed) {
+        if (!shellMarked && I) { markShell(grp, I.group); shellMarked = true; }
+        gfx.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(SEALED); });
+      }
+      if (ctx.keep) for (const k of ctx.keep) k.traverse((o) => o.layers.enable(SEALED));
+      cam.layers.enable(SEALED); cam.layers.disable(0);
+    } else if (sealed) { cam.layers.enable(0); cam.layers.disable(SEALED); }
+    sealed = seal;
+    church.state.sealed = seal;
+    // eye adaptation: the sky sets the exposure; scale it while inside (and only then)
+    const r = gfx.renderer;
+    if (r.toneMappingExposure !== lastExp) baseExp = r.toneMappingExposure;
+    const goal = inside && I ? I.exposure : 1;
+    adapt += (goal - adapt) * (1 - Math.exp(-dt * 2.2));
+    if (Math.abs(adapt - 1) < 1e-3 && goal === 1) adapt = 1;
+    lastExp = r.toneMappingExposure = baseExp * adapt;
+  };
+  return church;
 }
