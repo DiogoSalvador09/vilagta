@@ -3,6 +3,7 @@
 //   scenarios: steady  = pop it (Shift+W) to ~20 deg, then hold W alone (steady throttle): must loop or fall, not hold
 //              chop    = pop it, then let go of everything: the front must come down
 //              hold    = pop it, then hold ~30 deg by modulating W / S (bang-bang rider): must be possible
+//              chophand = pop it, then let go and hold Space (rear brake)
 //              over    = keep Shift+W held: loops over (crash)
 //              stoppie = Shift+S at speed (legacy)
 //   env: BIKE=0 sport, 1 dirt; URL; SHOTS=0 to skip frames; OUT=data/wheelie
@@ -44,10 +45,11 @@ while (T() < runS + 3) {
   if (s.crash) { log.push({ t: +t.toFixed(2), ev: 'CRASH' }); break; }
   if (phase === 'pop') {
     await key('ShiftLeft', true); await key('KeyW', true);
-    if (mode !== 'over' && s.pitch >= (mode === "chop" ? 15 : 20)) { phase = mode; }
+    if (mode !== 'over' && s.pitch >= 20) { phase = mode; }
     if (mode !== 'over' && t > 3) { phase = mode; }
   }
   if (phase === 'steady') { await key('ShiftLeft', false); await key('KeyS', false); await key('KeyW', true); }
+  if (phase === 'chophand') { await key('ShiftLeft', false); await key('KeyW', false); await key('Space', true); if (s.pitch <= 0 && log.filter(l => l.ph === 'chophand').length > 3) { log.push({ t: +t.toFixed(2), ev: 'DOWN' }); break; } }
   if (phase === 'chop') { await key('ShiftLeft', false); await key('KeyW', false); await key('KeyS', false); if (s.pitch <= 0 && log.filter(l => l.ph === 'chop').length > 3) { log.push({ t: +t.toFixed(2), ev: 'DOWN' }); break; } }
   if (phase === 'hold') {   // a rider holding ~30 deg: gas when it sags, off when it climbs, rear brake when it gets away
     const e = s.pitch - 30 + s.pv * 57.3 * 0.3;   // rider reads angle + where it is heading (~0.3 s ahead)

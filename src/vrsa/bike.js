@@ -98,7 +98,7 @@ export const PROFILES = {
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [8, 25],   // dirt: the BIKE leans (8 deg slow -> 25 at 60+), the rider stays upright
     gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
-    sag: 0.08, phi: 0.86, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 1.0, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
+    sag: 0.08, phi: 0.86, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -318,9 +318,9 @@ export class Bike {
     }
     else {
       const v0 = vF;
-      vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean);
+      vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean, back);
       // measured forward acceleration (smoothed ~0.1 s): the only thing that can hold a front wheel up
-      this.aLong = (this.aLong || 0) + ((vF - v0) / Math.max(dt, 1e-3) - (this.aLong || 0)) * Math.min(1, dt * 10);
+      this.aLong = (this.aLong || 0) + ((vF - v0) / Math.max(dt, 1e-3) - (this.aLong || 0)) * Math.min(1, dt * 25);   // ~0.04 s: the pitch reacts to a throttle chop at once
     }
     // steering input: quick in, quicker back to centre
     const want = crashed ? 0 : st;
@@ -467,7 +467,7 @@ export class Bike {
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
         this.pv += alpha * dt; this.pv *= Math.exp(-0.5 * dt);   // light damping (tyre/suspension losses): slows divergence, never holds an angle
-         this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 1.3);   // ~75 deg/s up at most
+         this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
@@ -584,7 +584,7 @@ export class Bike {
   }
   // Each gear is defined by its speed at the limiter; drive force scales with the gear (constant power feel).
   static GEARV = [40.3, 48.6, 56.9, 65.3, 73.6, 83.0];      // m/s at the limiter: real Panigale V4 S gearing, 145 / 175 / 205 / 235 / 265 / 299 km/h
-  drivetrain(dt, vF, thr, brk, hand, frontLean) {
+  drivetrain(dt, vF, thr, brk, hand, frontLean, back = 0) {
     const GV = this.P.gearV, NG = GV.length;
     const IDLE = this.P.idle, RED = this.P.red;
     if (!this.gear) { this.gear = 1; this.rpm = IDLE; this.shiftT = 0; }
@@ -609,7 +609,16 @@ export class Bike {
     // power-limited above ~50 m/s; drag balances power at 299 km/h. 0-100 ~2.8 s, 0-200 ~6.5 s.
     const PM = this.P.pm, AG = this.P.ag * Math.min(1, this.gripMul);   // traction limit scales with grip
     let a = 0;
-    if (thr && vF >= -0.5) a += Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1);
+    // twist grip: W opens the throttle over ~0.2 s (a real grip roll-on), snapping shut takes ~0.06 s
+    this.thrS = (this.thrS || 0) + ((thr ? 1 : 0) - (this.thrS || 0)) * Math.min(1, dt / (thr ? 0.2 : 0.06));
+    let aDrv = 0;
+    if (this.thrS > 0.01 && vF >= -0.5) aDrv = Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1) * this.thrS;
+    // WHEELIE CONTROL (W without Shift, front up): the bike's electronics (Ducati DWC / the MX rider's own clutch
+    // and throttle) trim torque to just over what holds the front where it is: a = g cot(th + phi) + 0.45. The
+    // front still CLIMBS (slowly, ~2-3 s from a pop to the balance point) and goes over if you stay on it: it slows
+    // the divergence, it never holds an angle. Shift (lean back + clutch) bypasses it: that's how you loop it fast.
+    if (thr && !back && this.pitch > 0.02) aDrv = Math.min(aDrv, Math.max(0.45, 9.81 / Math.tan(this.pitch + (this.P.phi ?? 0.71)) + 0.45 - 3 * Math.max(0, this.pv)));   // trims harder while the front is rising fast: the climb settles to a ~8 deg/s creep that still goes over
+    a += aDrv;
     // brakes: full bite at once and all the way down to a stop (sport ~1.5 g, dirt ~1.4 g on knobblies)
     // S brakes to a STOP and stays stopped; paddling backwards only after S is released and pressed again at a
     // standstill, or held ~0.6 s at a standstill (it used to roll straight into reverse ~0.25 s after stopping)
@@ -618,10 +627,12 @@ export class Bike {
     if (!brk && still) this._relStill = true;
     this._brkStillT = brk && still ? (this._brkStillT || 0) + dt : 0;
     const revOK = brk && !thr && vF <= 0.3 && (this._relStill || this._brkStillT > 0.6 || vF < -0.05);   // once rolling back, keep going while S is held
-    if (brk) { const bm = this.gripMul; if (this.pitch > 0.03 && vF > 0.5) a -= 4.9 * bm;   // front in the air: rear brake only, ~0.5 g (rear tyre carries all the load, the caliper is the limit)
+    if (brk) { const bm = this.gripMul; if (this.pitch > 0.03 && vF > 0.5) a -= 5.4 * bm;   // front in the air: rear brake only, ~0.55 g (rear tyre carries all the load, the caliper is the limit)
       else if (vF > 0.5) a -= (frontLean ? this.P.brake + 1.5 : this.P.brake) * bm; else if (vF > 0.05) a -= this.P.brake * 0.6 * bm; }
-    if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
-    if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
+    // Space = rear brake. Front in the air: the rear tyre carries everything, a hard rear stop ~0.7 g (Cossalter
+    // ch. 4: rear-only braking 0.5-0.8 g on a dry road). It pitches the nose down about the rear contact.
+    if (hand) a -= this.pitch > 0.03 && vF > 0.5 ? 6.9 * this.gripMul : Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
+    if (!thr && vF > 1) a -= 0.5 + 2.6 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking: ~0.2-0.35 g in 1st/2nd at mid-high revs (big four / 450 single on a shut throttle), ~0.1-0.2 g in top
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
     if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
     if (revOK) vF = Math.max(-0.7, vF - 1.2 * dt);                             // paddling back: ~2.5 km/h, gentle
