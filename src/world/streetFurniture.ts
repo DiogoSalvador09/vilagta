@@ -14,6 +14,7 @@ import type { Building, World } from './data';
 import type { Network } from './ground/network';
 import { buildParkedCars, type ParkSlot } from './parkedCars';
 import { onEsplanada } from './landmarks/esplanadas';
+import { insideComplexo } from './landmarks/complexo';
 
 interface BatchLike { add(x: number, y: number, z: number, yaw: number, tint?: THREE.Color, scale?: number): void; readonly size: number }
 type Kinds = 'bench' | 'bin' | 'planter' | 'eco' | 'bollard' | 'scooter';
@@ -196,8 +197,21 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
       }
     }
   });
-  // Remove kerb slots that ended up next to a new ecoponto.
-  const kerb = slots.filter((s) => !busy.near(s.x, s.z, 4));
+  // Courts and pitches (OSM pitches, plus the Complexo Desportivo's courts and structures, some newer than OSM):
+  // no parked car on one or on its fence. Each car is tested at its corners grown by 0.5 m.
+  const pitches = world.areas.filter((a) => a.kind === 'pitch').map((a) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < a.pts.length; i += 2) { x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i]); z0 = Math.min(z0, a.pts[i + 1]); z1 = Math.max(z1, a.pts[i + 1]); }
+    return { p: a.pts, x0, x1, z0, z1 };
+  });
+  const onCourt = (x: number, z: number) => insideComplexo(x, z) || pitches.some((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && pip(x, z, q.p));
+  const carOnCourt = (s: { x: number; z: number; yaw: number }) => {
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+    for (const [u, v] of [[2.9, 1.5], [2.9, -1.5], [-2.9, 1.5], [-2.9, -1.5], [0, 1.5], [0, -1.5]]) if (onCourt(s.x + fx * u + fz * v, s.z + fz * u - fx * v)) return true;
+    return false;
+  };
+  // Remove kerb slots that ended up next to a new ecoponto or on a court.
+  const kerb = slots.filter((s) => !busy.near(s.x, s.z, 4) && !carOnCourt(s));
 
   // ---- OSM car parks: rows of cars (back to back, 2.6 m bays, 6 m aisles), about two thirds full ----
   let lot = 0;
@@ -227,7 +241,9 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             if (!pip(px, pz, p) || idx.inside(px, pz) || sdf(px, pz) < 0.3) { bad = true; break; }
           }
           if (bad || trees.inBox(x, z, yaw, 1.0, 2.4) || Math.hypot(x - SPAWN[0], z - SPAWN[1]) < 25) continue;
-          kerb.push({ x, y: groundAt(x, z), z, yaw: yaw + (dv ? Math.PI : 0) + (rnd() - 0.5) * 0.08 });
+          const slot = { x, y: groundAt(x, z), z, yaw: yaw + (dv ? Math.PI : 0) + (rnd() - 0.5) * 0.08 };
+          if (carOnCourt(slot)) continue;
+          kerb.push(slot);
           lot++;
         }
       }
