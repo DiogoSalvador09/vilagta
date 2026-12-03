@@ -1,4 +1,4 @@
-// Real 3D relief on the facades, laid out with exactly the facade shader's maths (buildings.ts), so it sits on
+﻿// Real 3D relief on the facades, laid out with exactly the facade shader's maths (buildings.ts), so it sits on
 // the painted bands and surrounds that the far town still shows:
 //  - window, door and shopfront surrounds (dressed stone on the Pombaline fronts, painted bands elsewhere) with
 //    projecting sills, the Pombaline caps and "orelhas", stone door steps: one instanced 9-slice mesh per kind,
@@ -11,7 +11,7 @@
 // shader still paints all of it.
 import * as THREE from 'three';
 import { LAMP_GLSL, bindNight } from './lighting';
-import { storeyGrid, bayGrid, hasBalcony, isShop, NO_SPEC, type WallSpec } from './facadeLayout';
+import { storeyGrid, bayGrid, hasBalcony, isShop, isBlockStyle, winHalf, NO_SPEC, type WallSpec } from './facadeLayout';
 
 const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6 } as const;
 const fract = (x: number) => x - Math.floor(x);
@@ -48,8 +48,8 @@ function layout(runLen: number, height: number, seed: number, style: number, sho
         else if (isDoor) out.push({ u, base, kind: DOOR, hw: 0.55, sill: 0, top: 2.5, fw: 0.17 });
         else out.push({ u, base, kind: WIN, hw: pomb ? 0.6 : 0.55, sill: pomb ? 1.05 : 1.0, top: 2.45, fw: 0.15 });
       } else {
-        const french = hasBalcony(fl, pomb, style, seed, spec[2]);
-        out.push({ u, base, kind: WIN, hw: pomb ? 0.6 : 0.55, sill: french ? 0.12 : 0.95, top: upTop, fw: pomb ? 0.17 : 0.12 });
+        const french = hasBalcony(fl, pomb, style, seed, spec[2], k);
+        out.push({ u, base, kind: WIN, hw: winHalf(pomb, isBlockStyle(style)), sill: french ? 0.12 : 0.95, top: upTop, fw: pomb ? 0.17 : 0.12 });
       }
     }
   }
@@ -308,7 +308,7 @@ export class ReliefBuilder {
     this.counts.walls++;
     const top = ground + height;
     const trimC = [trim.r, trim.g, trim.b];
-    const frameC = pomb ? STONE : fract(seed * 4.3) < 0.5 ? WHITE : trimC;
+    const frameC = pomb ? STONE : isBlockStyle(style) || fract(seed * 4.3) < 0.5 ? WHITE : trimC;
     this.N.set(nx, 0, nz); this.X.set(nz, 0, -nx);   // X = Y x N: a right-handed frame facing out
     const flip = this.X.x * tx + this.X.z * tz < 0;   // X runs b->a
 
@@ -354,7 +354,7 @@ export class ReliefBuilder {
       base(ground + 1.0, 0.05, STONE);                                          // soco
       corners(0.55, ground + 1.0, top - 0.5, 0.05, STONE);                      // cunhais
       const sg = storeyGrid(height, true, isShop(shop, spec[3]), spec[1]);
-      for (let k = 1; k <= sg.nUp; k++) {                                       // cordões between the floors
+      for (let k = 1; k <= sg.nUp; k++) {                                       // cordÃµes between the floors
         const y = sg.gH + (k - 1) * sg.storey - 0.08;
         if (y < height - 0.6) full(ground + y, ground + y + 0.18, 0.06, STONE);
       }

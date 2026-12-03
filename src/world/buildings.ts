@@ -1,4 +1,4 @@
-// Buildings: real OSM footprints, real roof colour and kind from the 2023 aerial photo (roofs.json),
+﻿// Buildings: real OSM footprints, real roof colour and kind from the 2023 aerial photo (roofs.json),
 // optional LiDAR heights (heights.json), facades laid out per straight street front ("run"), party walls
 // left blank, Algarve houses (whitewash + painted barra) and Pombaline blocks (stone surrounds with
 // "ears", string courses, plinth, cornice), windows with an interior-mapped room behind the glass,
@@ -8,8 +8,9 @@ import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
-import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, type WallSpec } from './facadeLayout';
+import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, isBlockStyle, BALC_AUTO, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, type WallSpec } from './facadeLayout';
 const t0col = new THREE.Color();
+const WHITE_C = new THREE.Color('#f2f0ea');
 
 export const facadeUniforms = { uNight: nightUniforms.uNight };
 
@@ -26,7 +27,7 @@ const TRIMS_FOR_WHITE = ['#8f9396', '#8f9396', '#8f9396', '#868b8f', '#9b9a95', 
 const POMBALINE_WALL = ['#f0e6cc', '#ecdcb3', '#f3ebd8', '#e8d29f', '#f1e2c6', '#e9d6c0'];
 
 // Facade styles (fac.w). Roof styles start at 10.
-const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6, RoofFlat: 10, RoofMetal: 12, RoofTile: 20, RoofCap: 21, Soffit: 22 } as const;
+const S = { House: 0, Block: 1, Modern: 2, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6, RoofFlat: 10, RoofMetal: 12, RoofTile: 20, RoofCap: 21, Soffit: 22 } as const;
 
 export interface RoofInfo { c: string; k: 'tile' | 'flat' | 'metal'; t: number; u: number }
 
@@ -72,7 +73,9 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
 
     const seed = hash01(b.id);
     const shop = shopBuildings.has(b.id);
-    const style = styleOf(b, cx, cz);
+    const lidar = heights?.[b.id] ?? b.heights;
+    const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
+    const style = styleOf(b, cx, cz, height);
     pickColours(b, style, seed, col, trim);
     const fc = facades?.[b.id];
     if (fc && fc.conf >= 0.5) {
@@ -98,8 +101,6 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     for (let i = 0; i < n; i++) ground = Math.min(ground, terrain.heightAt(b.pts[i * 2], b.pts[i * 2 + 1]));
     if (ground < -0.5) ground = Math.max(ground, -0.5);
     // LiDAR (eaves / terrace height and ridge) when measured; OSM floor counts otherwise.
-    const lidar = heights?.[b.id] ?? b.heights;
-    const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
     const ridgeRise = lidar ? lidar[1] - lidar[0] : NaN;
     const y0 = ground - 0.4 + b.minHeight;
     const roofY = ground + height;
@@ -110,6 +111,13 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += b.pts[i * 2] * b.pts[j * 2 + 1] - b.pts[j * 2] * b.pts[i * 2 + 1]; }
     const sgn = a2 > 0 ? 1 : -1;
     const runs = computeRuns(b.pts);
+    // 1950s-80s blocks: solid-parapet balconies on every upper floor (up to the 5th) of most of them, on all bays or a
+    // per-building pattern of bays (balcBay); modern blocks have them on all bays. Some blocks have none.
+    let autoBalc = BALC_EXPLICIT;
+    if (isBlockStyle(style)) {
+      const nUp = storeyGrid(height, false, shop, spec && sure ? spec.floors ?? 0 : 0).nUp;
+      if (style === S.Modern || hash01(b.id * 13 + 5) < 0.72) { autoBalc |= BALC_PARAPET | BALC_AUTO; for (let f = 1; f <= Math.min(nUp, 5); f++) autoBalc |= 1 << f; }
+    }
 
     const party: boolean[] = [];
     for (let i = 0; i < n; i++) {
@@ -131,7 +139,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       const st = style === S.Canopy ? S.Canopy : party[i] ? S.Party : style;
       const ya = style === S.Canopy ? roofY - 0.6 : y0;
       const main = !!(spec && sure && spec.edges?.includes(i));
-      const ws = wallSpec(spec && sure ? spec : null, main);
+      let ws = wallSpec(spec && sure ? spec : null, main);
+      if (isBlockStyle(st) && !(ws[2] & BALC_EXPLICIT)) ws = [ws[0], ws[1], autoBalc, ws[3]];
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
       // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
@@ -144,7 +153,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
         const yS = ground + Math.min(3.15, height - 0.6);
         signQueue.push({ x: ax + (bx - ax) * tt + nx * 0.09, y: yS, z: az + (bz - az) * tt + nz * 0.09, ry: Math.atan2(nx, nz), w, h: THREE.MathUtils.clamp(w / 7.3, 0.32, 0.6), text: sg.text, bg, fg });
       }
-      // shop / bank / café name read off the photos: a lettered fascia over the ground floor of the main wall
+      // shop / bank / cafÃ© name read off the photos: a lettered fascia over the ground floor of the main wall
       if (main && spec?.sign?.text && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
         signed.add(b.id);
         const w = Math.min(len * 0.72, Math.max(2.2, spec.sign.text.length * 0.32));
@@ -226,22 +235,44 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material, relief: rel };
 }
 
-function styleOf(b: Building, cx: number, cz: number): number {
+function styleOf(b: Building, cx: number, cz: number, height: number): number {
   const t = b.type;
   if (t === 'roof' || t === 'carport') return S.Canopy;
   if (t === 'tomb' || t === 'storage_tank' || t === 'wall') return S.Party; // plain walls: no windows, doors or shopfronts
   if (['industrial', 'warehouse', 'hangar', 'service', 'garage', 'garages', 'shed', 'hut', 'stadium', 'sports_hall', 'grandstand', 'transportation'].includes(t)) return S.Industrial;
-  // The Pombaline grid (1774): the planned town around the praça.
+  // The Pombaline grid (1774): the planned town around the praÃ§a.
   if (Math.hypot(cx * 0.9, cz) < 470 && b.levels >= 1 && t !== 'detached') return S.Pombaline;
-  if (t === 'house' || t === 'detached' || t === 'semidetached_house' || t === 'terrace' || (b.levels <= 2 && t === 'yes')) return S.House;
+  // Outside the grid, the measured height decides the type before the OSM tag does: a 3+ storey building
+  // (LiDAR eaves >= 8.5 m) is a "prÃ©dio" whatever OSM calls it, a low one a cottage / casa tÃ©rrea.
+  const h = height;
+  if (h >= 8.5 || b.levels >= 3) {
+    // Modern (2000s+) condos and hotels: the marina / riverfront north and the hotel tags.
+    if (t === 'hotel' || (cx > 120 && cz < -120 && h >= 9)) return S.Modern;
+    return S.Block;
+  }
+  if (t === 'house' || t === 'detached' || t === 'semidetached_house' || t === 'terrace' || t === 'yes' || t === 'residential' || b.levels <= 2) return S.House;
   return S.Block;
+}
+
+/** 1950s-80s blocks: cream, off-white and pale yellow render (Buildings folder of the VRSA archive). */
+const BLOCK_WALLS: [string, number][] = [
+  ['#f4f1e8', 30], ['#efe6cf', 18], ['#f1e0a8', 14], ['#ece3c4', 10], ['#f3ede0', 10], ['#e9cfae', 6], ['#e4e6e0', 6], ['#ecd9a0', 6],
+];
+const MODERN_WALLS: [string, number][] = [['#f6f5f1', 60], ['#ecebe6', 25], ['#e6dfd2', 15]];
+function pickW(pal: [string, number][], r: number, col: THREE.Color) {
+  let total = 0; for (const [, w] of pal) total += w;
+  let pick = r * total;
+  for (const [c, w] of pal) { if ((pick -= w) <= 0) { col.set(c); return; } }
+  col.set(pal[0][0]);
 }
 
 function pickColours(b: Building, style: number, seed: number, col: THREE.Color, trim: THREE.Color) {
   const r2 = hash01(b.id * 7 + 3);
   if (b.colour) { try { col.setStyle(/^[0-9a-f]{6}$/i.test(b.colour) ? `#${b.colour}` : b.colour); } catch { col.set(WALLS[0][0]); } }
   else if (style === S.Pombaline) col.set(r2 < 0.55 ? '#f3efe6' : POMBALINE_WALL[Math.floor(seed * POMBALINE_WALL.length)]);
-  else if (style === S.Industrial) col.set(['#cfc9bd', '#b9b5ab', '#d8d2c4', '#a9aca6'][Math.floor(seed * 4)]);
+  else if (style === S.Industrial) col.set(['#e6dcc4', '#d9cfb6', '#efe9dc', '#d8c39a', '#c9c6bd'][Math.floor(seed * 5)]);   // faded ochre and white (canneries)
+  else if (style === S.Block) pickW(BLOCK_WALLS, seed, col);
+  else if (style === S.Modern) pickW(MODERN_WALLS, seed, col);
   else {
     let total = 0; for (const [, w] of WALLS) total += w;
     let pick = seed * total;
@@ -249,6 +280,9 @@ function pickColours(b: Building, style: number, seed: number, col: THREE.Color,
   }
   const hsl = col.getHSL({ h: 0, s: 0, l: 0 });
   if (style === S.Pombaline) trim.set('#c9c0ad');
+  // blocks: trim = the ground-floor cladding (stone, grey granite, brown or ochre tile, or a darker render)
+  else if (style === S.Block) trim.set(['#c8bfae', '#9c9a94', '#8a6a52', '#b9925c', '#d9cdb2', '#a8a29a'][Math.floor(r2 * 6)]);
+  else if (style === S.Modern) trim.set(r2 < 0.5 ? '#8a8d8f' : '#9a7656');   // grey or timber cladding
   else if (hsl.l > 0.86 && hsl.s < 0.45) trim.set(TRIMS_FOR_WHITE[Math.floor(r2 * TRIMS_FOR_WHITE.length)]);
   else trim.set(r2 < 0.7 ? '#f4f1ea' : '#c9c0ad');
 }
@@ -261,7 +295,7 @@ function setRoofColour(c: THREE.Color, hex: string, kind: RoofInfo['k']) {
   else c.setHSL(hsl.h, hsl.s * 0.6, THREE.MathUtils.clamp(hsl.l * 1.08, 0.3, 0.9));
 }
 
-/** Straight street fronts: consecutive edges within 12° become one run with continuous u. */
+/** Straight street fronts: consecutive edges within 12Â° become one run with continuous u. */
 function computeRuns(p: Float32Array): { u0: number[]; len: number[] } {
   const n = p.length / 2;
   const ang: number[] = [], lens: number[] = [];
@@ -368,7 +402,7 @@ function inset(p: Float32Array, sgn: number, d: number): number[] | null {
     // inward normal = -(outward) = -(ez, -ex)*sgn
     const n1x = -e1z * sgn, n1z = e1x * sgn, n2x = -e2z * sgn, n2z = e2x * sgn;
     const k = 1 + n1x * n2x + n1z * n2z;
-    if (k < 0.25) return null; // spike sharper than ~120°: give up
+    if (k < 0.25) return null; // spike sharper than ~120Â°: give up
     const ox = ((n1x + n2x) / k) * d, oz = ((n1z + n2z) / k) * d;
     if (Math.hypot(ox, oz) > Math.abs(d) * 2.6) return null; // sharp corner: offset would shoot away
     out.push(p[i * 2] + ox, p[i * 2 + 1] + oz);
@@ -438,7 +472,7 @@ function tileRoofPitch(p: Float32Array, ridgeRise: number): number {
 
 /**
  * Dormers ("trapeiras"): the row of small roof windows every Pombaline front in VRSA has on its tiled roof
- * (riverfront, praça, the grid). Placed on the facade's own bay grid, every other bay, centred on the front;
+ * (riverfront, praÃ§a, the grid). Placed on the facade's own bay grid, every other bay, centred on the front;
  * each one set back from the eave, its body running into the slope until it meets the tiles. Shallow roofs and
  * fronts too short for two bays get none (real low-pitch roofs don't have them).
  */
@@ -592,12 +626,12 @@ class Acc {
         if (uc < u0 || uc >= u0 + len) continue;
         const f = (uc - u0) / len;
         for (let fl = 1; fl <= nUp; fl++) {
-          if (!hasBalcony(fl, pomb, style, seed, spec[2])) continue;
+          if (!hasBalcony(fl, pomb, style, seed, spec[2], k)) continue;
           tmp.position.set(ax + (bx - ax) * f, ground + gH + (fl - 1) * storey, az + (bz - az) * f);
           tmp.rotation.set(0, Math.atan2(nx, nz), 0);
           tmp.scale.set(Math.max(1.2, sp - 0.35), 1, 1);
           tmp.updateMatrix();
-          parapets.push({ m: tmp.matrix.clone(), c: t0col.copy(t).clone() });
+          parapets.push({ m: tmp.matrix.clone(), c: (spec[2] & BALC_AUTO ? t0col.copy(c).lerp(WHITE_C, 0.35) : t0col.copy(t)).clone() });
         }
       }
     }
@@ -675,7 +709,7 @@ class Acc {
     // Pitch from the LiDAR ridge when we have it: rise over half the footprint's width.
     let nA = 0, nP = 0; const nn = p.length / 2;
     for (let i = 0; i < nn; i++) { const j = (i + 1) % nn; nA += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; nP += Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); }
-    const halfW = Math.abs(nA) / nP; // ≈ half the narrow width for long shapes
+    const halfW = Math.abs(nA) / nP; // â‰ˆ half the narrow width for long shapes
     const pitch = Number.isFinite(ridgeRise) && ridgeRise > 0.3 ? THREE.MathUtils.clamp(ridgeRise / Math.max(1.5, halfW * 1.6), 0.25, 0.7) : PITCH;
     this.pitch = pitch;
     const eaveRing = inset(p, sgn, -EAVE);
@@ -739,7 +773,7 @@ class Acc {
     this.slope(V(D, y), V(A, y), V(R1, yr), V(R1, yr), seed, c, uneven, cv, ci);
   }
 
-  /** Stair housing ("casota") on flat terraces, the kind every Algarve açoteia has. */
+  /** Stair housing ("casota") on flat terraces, the kind every Algarve aÃ§oteia has. */
   roofHousing(p: Float32Array, roofY: number, seed: number, wallCol: THREE.Color) {
     let area = 0; const n = p.length / 2;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
@@ -887,6 +921,9 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     bool industrial = style > 2.5 && style < 3.5;
     bool canopy = style > 3.5 && style < 4.5;
     bool pomb = style > 4.5 && style < 5.5;
+    bool blk = style > 0.5 && style < 2.5;        // 1950s-80s "prédio" (1) or modern block (2)
+    bool modern = style > 1.5 && style < 2.5;
+    bool shed = industrial && (height < 6.5 || len < 12.0);   // sheet-metal shed; else a cannery hall
     bool shop = vSpec.w > 1.5 ? false : vSpec.w > 0.5 ? true : vW2.z > 0.5;
     bool eave = vW2.w > 0.5;
     vec3 sg = storeyGrid(height, pomb, shop, vSpec.y);
@@ -913,8 +950,31 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     vec3 col = wall;
     vec3 stone = vec3(0.79, 0.76, 0.69) * (0.9 + 0.1 * bn(vec2(u, v) * 4.0));
     float frameMask = 0.0;
-    if (party || canopy) {
+    if (canopy) {
       col *= 0.9 + 0.1 * bn(vec2(u, v) * 0.6 + seed * 9.0);
+    } else if (party) {
+      // A blank gable / party wall ("empena"): plain whitewash like the rest of the house, the painted barra
+      // at the foot and a coping band at the top, as on VRSA's real side walls (not bare grey concrete).
+      col *= 1.04 + 0.06 * bn(vec2(u, v) * 0.6 + seed * 9.0);
+      col = mix(col, pomb ? vec3(0.4, 0.41, 0.4) : vTrim, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 0.85), dF));
+      col = mix(col, vec3(0.9, 0.89, 0.85), aab(vec2(0.5, v), vec2(0.0, height - 0.12), vec2(1.0, height + 1.0), dF));
+      col *= 1.0 - 0.25 * aab(vec2(0.5, v), vec2(0.0, height - 0.2), vec2(1.0, height - 0.12), dF);
+    } else if (shed) {
+      // Sheet-metal shed: corrugated fibre-cement / steel panels over a block plinth, one roller door per front.
+      float rib = abs(fract(u * 5.0) - 0.5);
+      vec3 sheet = mix(diffuseColor.rgb, vec3(0.74, 0.76, 0.76), 0.55) * (0.9 + 0.1 * bn(vec2(u * 0.3, v * 0.2) + seed * 7.0));
+      sheet *= 0.86 + 0.14 * smoothstep(0.1, 0.3, rib);
+      sheet *= 1.0 - 0.18 * smoothstep(0.6, 0.95, bn(vec2(u * 0.7 + seed * 3.0, v * 0.08)));   // rust / dirt runs
+      col = mix(sheet, col * 0.85, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.1), dF));
+      gHeight = step(1.1, v) * rib * 0.02;
+      gWallNs = 0.25;
+      if (len > 7.0) {
+        float dw = min(4.0, len * 0.3) * 0.5, dh = min(4.2, height - 0.9);
+        float door = aab(vec2(u, v), vec2(len * 0.5 - dw, 0.0), vec2(len * 0.5 + dw, dh), dF);
+        vec3 dc = vec3(0.58, 0.6, 0.6) * (0.88 + 0.12 * step(0.5, fract(v * 7.0)));
+        col = mix(col, dc, door);
+        col *= 1.0 - 0.4 * aab(vec2(u, v), vec2(len * 0.5 - dw - 0.08, 0.0), vec2(len * 0.5 + dw + 0.08, dh + 0.1), dF) * (1.0 - door);
+      }
     } else {
       // ---- bands: plinth, corners, string courses, cornice/coping ----
       float top = height;
@@ -928,6 +988,33 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         col = mix(col, stone, sc);                                                                 // string courses
         col = mix(col, stone * 1.03, aab(vec2(0.5, v), vec2(0.0, top - 0.5), vec2(1.0, top + 1.0), dF));   // cornice
         col *= 1.0 - 0.35 * aab(vec2(0.5, v), vec2(0.0, top - 0.62), vec2(1.0, top - 0.5), dF);         // its shadow line
+      } else if (blk) {
+        // Apartment block: a clad ground floor (stone, granite, glazed tile or a darker render), the concrete
+        // floor slabs showing as pale bands, a plain white coping. No stone frames, no pilasters.
+        if (sg.z > 0.5) {
+          float clad = aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, sg.x - 0.05), dF);
+          float kind = fract(seed * 5.3);
+          vec2 tq = vec2(u, v) / (kind < 0.4 ? vec2(0.3, 0.15) : vec2(0.6, 0.4));
+          vec2 tg = abs(fract(tq) - 0.5);
+          float grout = kind < 0.75 ? 1.0 - 0.14 * smoothstep(0.44, 0.49, max(tg.x, tg.y)) : 1.0;
+          vec3 cl = vTrim * grout * (0.94 + 0.08 * bh(floor(tq) + seed * 17.0));
+          col = mix(col, cl, clad);
+          col = mix(col, vec3(0.93, 0.92, 0.88), aab(vec2(0.5, v), vec2(0.0, sg.x - 0.05), vec2(1.0, sg.x + 0.22), dF));
+          if (modern || fract(seed * 6.1) < 0.45) {
+            float kS = clamp(floor((v - sg.x + 0.1) / sg.y + 0.5), 1.0, sg.z);
+            float yS = sg.x + kS * sg.y - 0.1;
+            float slab = yS < top - 0.4 ? aab(vec2(0.5, v), vec2(0.0, yS), vec2(1.0, yS + 0.22), dF) : 0.0;
+            col = mix(col, modern ? vTrim : vec3(0.94, 0.93, 0.9), slab);
+          }
+        } else {
+          col = mix(col, vTrim, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 0.85), dF));
+        }
+        col = mix(col, vec3(0.94, 0.93, 0.9), aab(vec2(0.5, v), vec2(0.0, top - 0.05), vec2(1.0, top + 0.12), dF));
+      } else if (industrial) {
+        // Cannery hall: faded ochre barra and a white cornice band.
+        col = mix(col, vec3(0.78, 0.6, 0.36), aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.0), dF));
+        col = mix(col, vec3(0.93, 0.91, 0.86), aab(vec2(0.5, v), vec2(0.0, top - 0.45), vec2(1.0, top + 1.0), dF));
+        col *= 1.0 - 0.3 * aab(vec2(0.5, v), vec2(0.0, top - 0.55), vec2(1.0, top - 0.45), dF);
       } else if (!industrial) {
         col = mix(col, vTrim, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 0.85), dF));          // painted barra
         float corner = 1.0 - smoothstep(0.32 - dF.x, 0.32 + dF.x, min(u, len - u));
@@ -957,8 +1044,13 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       vec4 opR = vec4(0.0); float opD = 0.0, opK = 0.0; vec4 drR = vec4(0.0); bool french = false;
       if (inRange && below) {
         if (industrial) {
-          hw = 2.0; sill = height - 1.5 - floorBase; wtop = sill + 0.9;
-          opR = vec4(cxw - 2.0, sill, cxw + 2.0, wtop); opD = 0.12; opK = 1.0;
+          // cannery rhythm: one tall window per 6 m bay, from 1.4 m up to under the cornice (absolute heights,
+          // so one opening spans the hall's notional floors), with a round head painted in below
+          hw = 1.05; sill = 1.4 - floorBase; wtop = min(height - 0.9, 7.5) - floorBase;
+          if (!shed && wtop - sill > 1.5) {
+            opR = vec4(cxw - hw, sill, cxw + hw, wtop); opD = 0.22; opK = 1.0;
+            frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.14, sill - 0.12), vec2(cxw + hw + 0.14, wtop + 0.14), dF);
+          }
         } else if (fl < 0.5) {
           float isDoor = step(fract(seed * 91.3 + colI * 0.37), shop ? 0.4 : pomb ? 0.3 : 0.22);
           if (pomb && sg.z < 0.5 && !shop) isDoor = 1.0 - step(0.5, mod(colI, 2.0));   // single-storey plots: door + window
@@ -977,11 +1069,25 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.15, sill - 0.12), vec2(cxw + hw + 0.15, wtop + 0.15), dF);
           }
         } else {
-          french = hasBalcony(fl, pomb, style, seed, vSpec.z);
-          hw = pomb ? 0.6 : 0.55; sill = french ? 0.12 : 0.95; wtop = min(pomb ? 2.55 : 2.4, storey - 0.4);
+          french = hasBalcony(fl, pomb, style, seed, vSpec.z, colI);
+          hw = pomb ? 0.6 : blk ? 0.72 : 0.55; sill = french ? 0.12 : 0.95; wtop = min(pomb ? 2.55 : 2.4, storey - 0.4);
+          if (modern) { hw = min(cxw - 0.3, 1.3); sill = 0.12; }
           opR = vec4(cxw - hw, sill, cxw + hw, wtop); opD = pomb ? 0.24 : 0.16; opK = 1.0;
           float fw = pomb ? 0.17 : 0.12;
           frame = aab(vec2(fu, fv), vec2(cxw - hw - fw, sill - fw), vec2(cxw + hw + fw, wtop + fw), dF);
+          if (blk) {
+            // apartment windows: a projecting concrete sill only, and the roller-shutter box ("caixa de estore")
+            // across the head; a glazed balcony ("marquise") on some balcony bays: aluminium frames across the bay
+            frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.1, sill - 0.08), vec2(cxw + hw + 0.1, sill), dF) * step(0.5, sill);
+            if (!modern) {
+              float box = aab(vec2(fu, fv), vec2(cxw - hw - 0.04, wtop), vec2(cxw + hw + 0.04, wtop + 0.24), dF);
+              col = mix(col, mix(col, vec3(0.95, 0.94, 0.91), 0.6) * (1.0 - 0.25 * aab(vec2(fu, fv), vec2(cxw - hw, wtop), vec2(cxw + hw, wtop + 0.03), dF)), box);
+            }
+            float marqR = fract(sin(colI * 3.3 + fl * 7.9 + seed * 51.0) * 2711.7);
+            if (french && !modern && marqR < 0.4 + 0.3 * fract(seed * 8.3)) {
+              opR = vec4(0.22, 1.0, sp - 0.22, storey - 0.3); opD = 0.9; opK = 4.0; hw = cxw - 0.22;
+            }
+          }
           // "orelhas": the Pombaline surround's ears at the top corners, and a projecting cap
           if (pomb) frame = max(frame, aab(vec2(fu, fv), vec2(cxw - hw - fw - 0.1, wtop - 0.05), vec2(cxw + hw + fw + 0.1, wtop + fw + 0.08), dF));
           if (french && !(vSpec.z > 127.5 && mod(vSpec.z, 2.0) > 0.5)) {
@@ -995,9 +1101,22 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       }
       float opM = opK > 0.5 ? aab(vec2(fu, fv), opR.xy, opR.zw, dF) : 0.0;
       if (drR.z > drR.x) opM = max(opM, aab(vec2(fu, fv), drR.xy, drR.zw, dF));
+      if (industrial && opK > 0.5) { vec2 ac = vec2(cxw, opR.w - hw); float outA = step(ac.y, fv) * smoothstep(hw - 0.02, hw + 0.02, length(vec2(fu, fv) - ac)); opM *= 1.0 - outA; frame *= 1.0 - step(ac.y, fv) * smoothstep(hw + 0.12, hw + 0.16, length(vec2(fu, fv) - ac)); }
       frameMask = clamp(frame - opM, 0.0, 1.0);
-      vec3 frameCol = pomb ? stone : industrial ? vec3(0.5) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
+      vec3 frameCol = pomb ? stone : industrial ? vec3(0.93, 0.91, 0.86) : blk ? vec3(0.9, 0.89, 0.85) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
       col = mix(col, frameCol, frameMask);
+      // Odds and ends on apartment fronts: an AC unit under some windows (white box, dark grille).
+      if (blk && !modern && inRange && below && fl > 0.5 && !french) {
+        float acR = fract(sin(colI * 5.7 + fl * 3.1 + seed * 77.0) * 913.1);
+        if (acR < 0.14) {
+          vec2 ac0 = vec2(cxw - 0.4 + (acR - 0.07) * 4.0, sill - 0.78), ac1 = ac0 + vec2(0.8, 0.55);
+          float acM = aab(vec2(fu, fv), ac0, ac1, dF);
+          float gr = step(0.5, fract((fu - ac0.x) * 14.0)) * aab(vec2(fu, fv), ac0 + vec2(0.4, 0.08), ac1 - vec2(0.05, 0.08), dF);
+          col = mix(col, vec3(0.88, 0.88, 0.86) * (1.0 - 0.45 * gr), acM);
+          col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(ac0.x, ac0.y - 0.12), vec2(ac1.x, ac0.y), dF);   // its shadow
+          frameMask = max(frameMask, acM);
+        }
+      }
       gWallNs = 1.0 - 0.5 * frameMask;                                         // dressed surrounds are smoother
       // Dirt washed down from the sills: streaks under upper-floor windows.
       if (inRange && below && !industrial && fl > 0.5) {
@@ -1075,11 +1194,21 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         } else {
           // glass in its sash, glazing bars (many small panes on the Pombaline sashes), a blind, a room behind
           vec2 q = H.xy;
-          bool shopFloor = K > 2.5;
+          bool shopFloor = K > 2.5 && K < 3.5;
+          bool marq = K > 3.5;
           float sw = shopFloor ? 0.05 : 0.065;
           float gl = aab(q, R.xy + sw, R.zw - sw, vec2(0.003));
           float bars = 0.0;
-          if (!shopFloor && !industrial) {
+          if ((marq || (industrial && !shed))) {
+            // aluminium marquise panels / the cannery's small iron panes
+            vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
+            vec2 cr = marq ? vec2(max(2.0, floor(sz.x / 0.75)), 1.0) : vec2(3.0, floor(sz.y / 0.6));
+            vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
+            bars = (1.0 - smoothstep(0.02, 0.035, g2.x)) + (cr.y > 1.5 ? 1.0 - smoothstep(0.012, 0.022, g2.y) : 0.0);
+            if (marq) bars += 1.0 - smoothstep(0.02, 0.035, abs(q.y - (R.y + 0.45)));
+            // round head on the cannery windows: wall above the arch
+            bars = clamp(bars, 0.0, 1.0);
+          } else if (!shopFloor && !industrial) {
             vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
             vec2 cr = pomb ? vec2(4.0, french ? 5.0 : 4.0) : vec2(2.0, 1.0);
             vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
@@ -1088,11 +1217,11 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             bars = clamp(bars, 0.0, 1.0);
           }
           vec3 sashCol = shopFloor ? vec3(0.22, 0.22, 0.23) : pomb ? mix(vec3(0.93, 0.92, 0.88), vec3(0.11, 0.19, 0.13), step(0.2, fract(seed * 5.1)))
-            : industrial ? vec3(0.45) : mix(vec3(0.92), vec3(0.36, 0.27, 0.2), step(0.6, fract(seed * 2.7)));
+            : industrial ? vec3(0.2, 0.24, 0.22) : modern ? vec3(0.22, 0.23, 0.24) : mix(vec3(0.92), vec3(0.36, 0.27, 0.2), step(0.6, fract(seed * 2.7)));
           float blind = 0.0;   // roller blinds ("persianas") on the modern ones
           if (!pomb && !shopFloor && !industrial) {
             float drop = fract(sin(colI * 12.9898 + fl * 78.233 + seed * 437.0) * 43758.5);
-            blind = step(R.w - drop * drop * (R.w - R.y), q.y) * step(0.35, fract(seed * 3.3 + 0.2));
+            blind = step(R.w - drop * drop * (R.w - R.y), q.y) * (modern ? 0.0 : blk ? 1.0 : step(0.35, fract(seed * 3.3 + 0.2)));
           }
           vec3 blindCol = mix(vec3(0.8, 0.76, 0.68), vec3(0.56, 0.46, 0.36), step(0.6, fract(seed * 5.7)));
           vec3 rcol = room(vec2(q.x - cxw, q.y), d, max(hw + 0.4, 1.2), rs);

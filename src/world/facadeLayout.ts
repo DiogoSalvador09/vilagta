@@ -1,4 +1,4 @@
-// The facade's floor and bay grid, shared by everything that has to line up with it: the facade shader
+﻿// The facade's floor and bay grid, shared by everything that has to line up with it: the facade shader
 // (buildings.ts, mirrored in GLSL there as `storeyGrid` / `bayGrid`), the stone relief (facadeRelief.ts), the
 // balconies and the dormers. Change one, change the GLSL copy too.
 //
@@ -18,6 +18,19 @@ export const BALC_EXPLICIT = 128;
 /** Bit 0 (with BALC_EXPLICIT): the balconies are solid-parapet ones (apartment blocks), not iron French ones. */
 export const BALC_PARAPET = 1;
 export const isParapet = (mask: number) => (mask & BALC_EXPLICIT) !== 0 && (mask & BALC_PARAPET) !== 0;
+/** Bit 6 (with BALC_EXPLICIT): an apartment block's generated balconies, only on some bays (balcBay); floors 1-5. */
+export const BALC_AUTO = 64;
+/** Facade types (fac.w) the layout cares about: 1 = 1950s-80s block ("prédio"), 2 = modern (2000s+) block. */
+export const isBlockStyle = (style: number) => style > 0.5 && style < 2.5;
+/** Upper-floor window half width: Pombaline sashes, wide block windows, the rest. */
+export const winHalf = (pomb: boolean, blk: boolean) => (pomb ? 0.6 : blk ? 0.72 : 0.55);
+
+/** Which bays of an apartment block carry the generated balconies: all, every other one, or two of every three. */
+export function balcBay(bay: number, seed: number, mask: number): boolean {
+  if ((mask & BALC_EXPLICIT) === 0 || (mask & BALC_AUTO) === 0) return true;
+  const p = Math.floor((seed * 3.7 - Math.floor(seed * 3.7)) * 3);
+  return p === 0 ? true : p === 1 ? bay % 2 === 0 : bay % 3 !== 1;
+}
 /** Ground: 0 = procedural, 1 = shopfronts, 2 = a house (windows and doors). */
 export const GROUND_SHOP = 1, GROUND_HOUSE = 2;
 
@@ -52,8 +65,11 @@ export function bayGrid(len: number, pomb: boolean, industrial: boolean, seed: n
 }
 
 /** Does floor `fl` (1 = first floor) of this wall have French balconies? */
-export function hasBalcony(fl: number, pomb: boolean, style: number, seed: number, mask: number): boolean {
-  if (mask & BALC_EXPLICIT) return ((mask >> fl) & 1) === 1;
+export function hasBalcony(fl: number, pomb: boolean, style: number, seed: number, mask: number, bay = -1): boolean {
+  if (mask & BALC_EXPLICIT) {
+    if ((mask & BALC_AUTO) && (fl > 5 || (bay >= 0 && !balcBay(bay, seed, mask)))) return false;
+    return ((mask >> fl) & 1) === 1;
+  }
   const r = (seed * 7.1) - Math.floor(seed * 7.1);
   return pomb ? fl < 2 || r > 0.6 : style > 0.5 && r > 0.55;
 }
@@ -88,8 +104,16 @@ vec3 bayGrid(float len, bool pomb, bool industrial, float seed, float bays) {
   if (count < 0.5 && !industrial && len >= 2.4) { count = 1.0; sp = min(len - 0.6, 3.2); }
   return vec3(sp, count, (len - count * sp) * 0.5);
 }
-bool hasBalcony(float fl, bool pomb, float style, float seed, float mask) {
-  if (mask >= 127.5) return mod(floor(mask / exp2(fl)), 2.0) > 0.5;
+// (branch-free on purpose: an early-return version of balcBay inside hasBalcony crashed ANGLE's D3D11 backend)
+bool hasBalcony(float fl, bool pomb, float style, float seed, float mask, float bay) {
+  if (mask >= 127.5) {
+    float on = step(0.5, mod(floor(mask / exp2(fl)), 2.0));
+    float autoF = step(0.5, mod(floor(mask / 64.0), 2.0));
+    float p = floor(fract(seed * 3.7) * 3.0);
+    float okBay = mix(mix(1.0, step(mod(bay, 2.0), 0.5), step(0.5, p)), step(0.5, abs(mod(bay, 3.0) - 1.0)), step(1.5, p));
+    okBay = mix(okBay, 1.0, step(bay, -0.5)) * step(fl, 5.5);
+    return on * mix(1.0, okBay, autoF) > 0.5;
+  }
   return pomb ? (fl < 1.5 || fract(seed * 7.1) > 0.6) : (style > 0.5 && fract(seed * 7.1) > 0.55);
 }
 `;
