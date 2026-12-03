@@ -699,7 +699,7 @@ async function boot() {
   requestAnimationFrame(frame);
   {
     const tw = performance.now();
-    while (warmFrames < 60 && performance.now() - tw < 15000) await new Promise((r) => setTimeout(r, 50));
+    while (warmFrames < 20 && performance.now() - tw < 5000) await new Promise((r) => setTimeout(r, 50));   // shaders compile in the first few frames; 60 frames cost ~15 s
     bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
   }
   // Every download finished (on a slow connection some textures / sounds arrived after the reveal and were

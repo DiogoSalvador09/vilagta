@@ -21,11 +21,14 @@ const end = () => { if (--pending <= 0) { pending = 0; idle.splice(0).forEach((f
 /** Resolves when no game asset download is in flight. */
 export function assetsIdle(): Promise<void> { return pending === 0 ? Promise.resolve() : new Promise((r) => idle.push(r)); }
 export function assetsPending() { return pending; }
+/** URLs still downloading (diagnostics). */
+export const inFlight = new Set<string>();
+(window as unknown as { __inFlight: Set<string> }).__inFlight = inFlight;
 
 /** fetch with a per-attempt deadline (headers AND body) and retries on network errors, timeouts and 5xx. */
 async function fetchRetry(url: string, init?: RequestInit): Promise<Response> {
-  begin();
-  try { return await fetchRetryInner(url, init); } finally { end(); }
+  begin(); inFlight.add(url);
+  try { return await fetchRetryInner(url, init); } finally { inFlight.delete(url); end(); }
 }
 async function fetchRetryInner(url: string, init?: RequestInit): Promise<Response> {
   let lastErr: unknown;

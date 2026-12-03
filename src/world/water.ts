@@ -47,15 +47,30 @@ export function buildWater(world: World): Water {
 export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Object3D[]) {
   const render = water.onBeforeRender;
   let frames = 0, lastT = -1;
+  // Flying / high up: the mirror sees almost the whole town, and the building shells alone are ~1.7M
+  // triangles (they are named 'balconies' in buildings.ts), redrawn every other frame: 50-120 ms bursts.
+  // From up there the river reflects sky, so the heavy town meshes are left out, and the mirror is refreshed
+  // every 3rd frame while the camera moves fast. At street level nothing changes.
+  const heavy: THREE.Object3D[] = [];
+  const findHeavy = () => { heavy.length = 0; for (const c of scene.children) if (c.name === 'balconies' || c.name === 'landmarks' || c.name === 'stadium' || c.name === 'streetlife' || c.name === 'clutter' || c.name === 'facade-relief') heavy.push(c); };
+  const lastCam = new THREE.Vector3(1e9, 0, 0);
+  let speed = 0, lastTime = 0;
   water.onBeforeRender = function (...a: Parameters<THREE.Object3D['onBeforeRender']>) {
     const sc = a[1] as THREE.Scene;
     if (sc.overrideMaterial) return;
     const t = waterUniforms.uTime.value;
     if (t === lastT) return;          // already refreshed (or skipped) this frame
     lastT = t;
-    if ((frames++ & 1) === 1) return;
+    const cam = a[2] as THREE.Camera;
+    const now = performance.now();
+    if (lastTime) speed = speed * 0.8 + 0.2 * (cam.position.distanceTo(lastCam) / Math.max(1e-3, (now - lastTime) / 1000));
+    lastCam.copy(cam.position); lastTime = now;
+    const high = cam.position.y > 35, fast = speed > 40;
+    if ((frames++ % (fast || high ? 3 : 2)) !== 0) return;
+    if (!heavy.length) findHeavy();
     const hidden: THREE.Object3D[] = [];
     for (const o of hide) if (o.visible && o.parent === scene) { o.visible = false; hidden.push(o); }
+    if (high) for (const o of heavy) if (o.visible) { o.visible = false; hidden.push(o); }
     render.apply(this, a);
     for (const o of hidden) o.visible = true;
   };

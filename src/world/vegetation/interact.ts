@@ -186,7 +186,10 @@ void main() {
     r.setClearColor(0x000000, 0);
 
     // surface height: re-centre (on a 4 m grid) once the camera has moved 10 m
-    if (Math.abs(view.x - this.hCentre.x) > 10 || Math.abs(view.z - this.hCentre.y) > 10) {
+    // (skipped while the camera is high above the player, e.g. flying: grass is only drawn within ~34 m of the
+    // camera, and each re-centre redraws every sidewalk/kerb mesh in town: 12x a second at fly speed)
+    const camHigh = view.y - centre.y > 45;
+    if (!camHigh && (Math.abs(view.x - this.hCentre.x) > 10 || Math.abs(view.z - this.hCentre.y) > 10)) {
       this.hCentre.set(Math.round(view.x / 4) * 4, Math.round(view.z / 4) * 4);
       this.hCam.position.set(this.hCentre.x, 600, this.hCentre.y);
       this.hCam.lookAt(this.hCentre.x, 0, this.hCentre.y);
