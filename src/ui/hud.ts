@@ -1,7 +1,8 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, stationLogo, type Station } from '../audio/radio';
 import { GtaMap, drawPlayer } from './gtamap';
-import { WEAPONS, PISTOL, type WeaponId } from '../sim/weapons';
+import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { loadUiFonts } from './moneyHud';
 import { loadingProgress, loadingReady } from './loading';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -130,52 +131,50 @@ export class Hud {
   weaponWheelOpen = false;
   private wPick: WeaponId = 'pistol';
   private wInfo = { ammo: 0, reloading: false, suppressed: true };
-  private wGunImg: SVGElement | null = null;
+  private wGunImg: HTMLImageElement | null = null;
+  private wCurrent: WeaponId = 'pistol';
   private wBuilt = false;
   private ammoT = 0;
   private buildWeapons() {
-    // The ring: eight wedges round a light hub; each weapon drawn side-on with its rounds under it; the
-    // picked wedge lights up blue with an accent arc on its rim. Name and details sit in the hub.
-    const svg = $('ww-svg'), NS = 'http://www.w3.org/2000/svg', R0 = 60, R1 = 96;
-    const pt = (r: number, a: number) => `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
-    const el = (tag: string, attrs: Record<string, string>) => {
-      const e = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-      svg.appendChild(e);
-      return e;
-    };
-    el('circle', { r: String(R0 - 1.2), class: 'hub' });
-    for (let s = 0; s < 8; s++) {
-      const a0 = (s - 0.5) * (Math.PI / 4) + 0.01, a1 = (s + 0.5) * (Math.PI / 4) - 0.01;
-      const w = WEAPONS.find((x) => x.slot === s);
-      const seg = el('path', { d: `M ${pt(R0, a0)} L ${pt(R1, a0)} A ${R1} ${R1} 0 0 1 ${pt(R1, a1)} L ${pt(R0, a1)} A ${R0} ${R0} 0 0 0 ${pt(R0, a0)} Z`, class: `seg${w ? '' : ' empty'}` });
-      seg.dataset.slot = String(s);
-      const rim = el('path', { d: `M ${pt(R1 + 2.4, a0 + 0.03)} A ${R1 + 2.4} ${R1 + 2.4} 0 0 1 ${pt(R1 + 2.4, a1 - 0.03)}`, class: 'rim' });
-      rim.dataset.slot = String(s);
-      if (!w) continue;
-      const am = s * (Math.PI / 4), rm = (R0 + R1) / 2, cx = Math.sin(am) * rm, cy = -Math.cos(am) * rm - 3;
-      const big = w.wheelIcon !== undefined, iw = big ? 18.7 * (w.wheelAspect?.[1] ?? 2.57) : 21, ih = big ? 18.7 : 21;   // the suppressed pistol, 360x140
-      const img = el('image', { href: import.meta.env.BASE_URL + (w.wheelIconSup ?? w.wheelIcon ?? w.icon), width: String(iw), height: String(ih), x: (cx - iw / 2).toFixed(2), y: (cy - ih / 2).toFixed(2), class: big ? 'gun' : 'glyph' });
-      img.dataset.slot = String(s);
-      if (big) { img.dataset.cx = String(cx); this.wGunImg = img; }
-      if (w.id === 'pistol') {
-        const t = el('text', { x: cx.toFixed(2), y: (cy + ih / 2 + 7.5).toFixed(2), class: 'amm' });
-        t.textContent = `∞ / ${PISTOL.clip}`;
+    // Eight frosted cards on a thin ring, clockwise from the top (slot 0); offsets in vh from the middle (the
+    // diagonals sit a little flatter than 45 degrees, as on the reference).
+    loadUiFonts();
+    const ring = $('ww-ring');
+    const OFF: [number, number][] = [[0, -24.9], [21.1, -14.8], [26.6, 0], [21.1, 14.8], [0, 24.9], [-21.1, 14.8], [-26.6, 0], [-21.1, -14.8]];
+    OFF.forEach(([x, y], s) => {
+      const c = document.createElement('div');
+      c.className = 'card'; c.dataset.slot = String(s);
+      c.style.left = `${x}vh`; c.style.top = `${y}vh`;
+      const w = WEAPONS.find((q) => q.slot === s);
+      if (!w) c.innerHTML = '<i class="plus"></i>';
+      else {
+        const img = document.createElement('img');
+        img.alt = '';
+        if (w.id === 'pistol') {
+          c.classList.add('has-strip');
+          c.innerHTML = '<i class="glow teal"></i><div class="strip"><span class="clip"></span><span class="res">∞</span></div>';
+          img.src = import.meta.env.BASE_URL + (w.wheelIconSup ?? w.wheelIcon ?? w.icon);
+          this.wGunImg = img;
+        } else {
+          c.innerHTML = '<i class="glow pink"></i>';
+          img.src = import.meta.env.BASE_URL + w.icon; img.className = 'glyph';
+        }
+        c.appendChild(img);
+        c.insertAdjacentHTML('beforeend', '<i class="tick"></i>');
       }
-    }
+      ring.appendChild(c);
+    });
     $<HTMLImageElement>('xhair').src = import.meta.env.BASE_URL + 'assets/ui/crosshair_dot.png';
     this.wBuilt = true;
   }
   openWeapons(current: WeaponId, ammo: number, reloading: boolean, suppressed = true) {
     if (!this.wBuilt) this.buildWeapons();
-    this.weaponWheelOpen = true; this.wPick = current; this.wInfo = { ammo, reloading, suppressed };
-    // the pistol's picture with or without its suppressor (same scale: the bare gun is just shorter)
-    const w = WEAPONS.find((x) => x.id === 'pistol'), img = this.wGunImg;
-    if (w?.wheelIcon && img) {
-      const iw = 18.7 * (w.wheelAspect?.[suppressed ? 1 : 0] ?? 2.57);
-      img.setAttribute('href', import.meta.env.BASE_URL + (suppressed && w.wheelIconSup ? w.wheelIconSup : w.wheelIcon));
-      img.setAttribute('width', iw.toFixed(2)); img.setAttribute('x', (Number(img.dataset.cx) - iw / 2).toFixed(2));
-    }
+    this.weaponWheelOpen = true; this.wPick = current; this.wCurrent = current; this.wInfo = { ammo, reloading, suppressed };
+    // the pistol's picture with or without its suppressor; its rounds on the strip
+    const w = WEAPONS.find((x) => x.id === 'pistol');
+    if (w?.wheelIcon && this.wGunImg) this.wGunImg.src = import.meta.env.BASE_URL + (suppressed && w.wheelIconSup ? w.wheelIconSup : w.wheelIcon);
+    const clip = $('ww-ring').querySelector('.clip');
+    if (clip) clip.textContent = reloading ? '—' : String(ammo);
     $('wwheel').classList.add('on'); this.markWeapons();
   }
   /** dx,dy: accumulated mouse movement since the wheel opened; the wedge it points at is picked (empty ones keep the last). */
@@ -187,11 +186,16 @@ export class Hud {
     if (w && w.id !== this.wPick) { this.wPick = w.id; this.markWeapons(); }
   }
   private markWeapons() {
-    const slot = WEAPONS.find((x) => x.id === this.wPick)!.slot;
-    $('ww-svg').querySelectorAll<SVGElement>('[data-slot]').forEach((e) => e.classList.toggle('sel', e.dataset.slot === String(slot)));
-    const w = WEAPONS.find((x) => x.id === this.wPick)!;
-    const detail = w.id !== 'pistol' ? 'Corpo a corpo' : this.wInfo.reloading ? 'A recarregar' : `${this.wInfo.ammo} / ${PISTOL.clip} no carregador`;
-    $('ww-centre').innerHTML = `<b>${w.name}</b><span class="nav"><i>‹</i>1 / 1<i>›</i></span><small>${detail}</small><small>${w.id === 'pistol' && this.wInfo.suppressed ? 'Silenciador' : 'Sem acessórios'}</small>`;
+    const slot = WEAPONS.find((x) => x.id === this.wPick)!.slot, eq = WEAPONS.find((x) => x.id === this.wCurrent)?.slot;
+    $('ww-ring').querySelectorAll<HTMLElement>('.card').forEach((e) => {
+      e.classList.toggle('sel', e.dataset.slot === String(slot));
+      e.classList.toggle('eq', e.dataset.slot === String(eq));
+    });
+    // the name and the kind of weapon (pt-PT), as on the reference: big, then small under it
+    const [name, kind] = this.wPick === 'pistol'
+      ? [this.wInfo.suppressed ? 'Pistola 9 mm · silenciador' : 'Pistola 9 mm', this.wInfo.reloading ? 'A recarregar' : 'Arma de porte']
+      : ['Desarmado', 'Corpo a corpo'];
+    $('ww-centre').innerHTML = `<b>${name}</b><small>${kind}</small>`;
   }
   closeWeapons(): WeaponId { this.weaponWheelOpen = false; $('wwheel').classList.remove('on'); return this.wPick; }
   /** Each frame on foot: the aim dot (red over a person) and the rounds counter (stays a few seconds after use). */

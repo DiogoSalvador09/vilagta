@@ -259,11 +259,9 @@ async function boot() {
     occluders: [nearMesh, ...extras, roads, ...built.meshes, built.relief.group, clutter, landmarks.group, life.group, ...(stadium ? [stadium] : [])] });
   const police = new Police(world, terrain, phys, gltf.scene);
   scene.add(police.group);
-  const starsEl = document.createElement('div');
-  starsEl.id = 'stars';
-  starsEl.style.cssText = 'position:fixed;right:34px;top:98px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
-  document.body.appendChild(starsEl);
-  const moneyHud = new MoneyHud();
+  // top right (index.html #tr): the stars, the money, the weapon line
+  const starsEl = document.getElementById('stars')!;
+  const moneyHud = new MoneyHud(document.getElementById('tr')!, document.getElementById('ammo'));
   moneyHud.set(game.money);
   game.onMoney = (m) => moneyHud.set(m);
   peds.onHit = () => police.crime(1);

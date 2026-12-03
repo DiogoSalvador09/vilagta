@@ -166,7 +166,8 @@ Known issues / next:
   - Bike engines (src/audio/bikeEngine.ts, loops cut from Freesound recordings): the Panigale from "Ducati
     Panigale V4 sample 2" by rsn267 (CC0); the dirt bike's idle from "motorcycle dirt bike motocross start idle,
     rev, stop, kick" by kyles (CC0) and its on-the-gas sound from "YZ450F-Jumping" by madmini (CC BY)
-- HUD money font: "Passion One" by Fontstage (SIL Open Font License 1.1, `public/assets/fonts/PassionOne-OFL.txt`)
+- HUD font (money, weapon wheel): "Barlow Condensed" by The Barlow Project Authors (SIL Open Font License 1.1,
+  `public/assets/fonts/BarlowCondensed-OFL.txt`); the cash icon is drawn in code
 - Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):
   "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s) and "Hard Rain on
   Car Roof" by eRobb4
