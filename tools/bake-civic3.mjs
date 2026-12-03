@@ -34,7 +34,9 @@ const SITES = [
     blocks: { 705781925: 'school80y' } },
   { key: 'caldeira', name: 'Escola Básica Prof. Caldeira Alexandre', sign: null, kind: 'school', grounds: null,   // the main block, wall and gate are in civic.ts
     blocks: { 537742472: 'caldeira', 537765517: 'caldeira' } },
-  { key: 'pavilhao', name: 'Pavilhão', sign: null, kind: 'hall', grounds: null, blocks: { 263080950: 'hall' } },
+  // OSM's unnamed school 263080951 by the Bairro do Lazareto is the EB1/JI António Aleixo (official school list: Bairro do
+  // Lazareto; the Mapillary frames show the two-storey school with its playground there)
+  { key: 'aleixo', name: 'Escola Básica António Aleixo', sign: 'ESCOLA BÁSICA ANTÓNIO ALEIXO', kind: 'school', named: true, grounds: 263080951, blocks: { 263080950: 'aleixo' } },
   { key: 'saude', name: 'Centro de Saúde de Vila Real de Santo António', sign: 'CENTRO DE SAÚDE', kind: 'health', named: true, grounds: 472976826,
     blocks: { 1348059361: 'health', 1348059362: 'health', 1348059363: 'health' } },
   { key: 'santacasa', name: 'Santa Casa da Misericórdia', sign: null, kind: 'care', grounds: null, blocks: { 17732017: 'care' } },

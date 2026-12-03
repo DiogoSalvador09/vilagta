@@ -35,6 +35,8 @@ const STYLES: Record<string, Style> = {
   domjose: { wall: '#f3f2ee', base: '#c9c7c0', baseH: 0.5, band: '#5d8a63', trim: '#e9e8e3', win: 'ribbon', frame: '#4f7d58' },
   school80y: { wall: '#f2f0ea', base: '#d9a21d', baseH: 0.9, band: '#d9a21d', trim: '#e4dfd2', win: 'ribbon', frame: '#2f5d8a' },
   caldeira: { wall: '#f2f0ea', base: '#2457b5', baseH: 0.8, trim: '#e3d7b8', win: 'punched', frame: '#f4f4f1', screen: true },
+  // EB1/JI António Aleixo (Mapillary): two storeys, white, ochre-yellow trim round the central door, tiled hip roof
+  aleixo: { wall: '#f4f3ef', base: '#d7a52f', baseH: 0.55, band: '#d7a52f', trim: '#e9e4d6', win: 'punched', frame: '#f4f4f1' },
   hall: { wall: '#f2f1ee', base: '#c6c3bc', baseH: 0.5, trim: '#e6e4df', win: 'high', frame: '#4b5156' },
   // single storey under salmon pitched roofs (the ARS / Câmara renderings of the 2026 extension)
   health: { wall: '#f5f5f3', base: '#1d5ea8', baseH: 0.6, band: '#1d5ea8', trim: '#e0e3e6', win: 'ribbon', frame: '#cfd4d9', pitched: '#c98a6e' },
@@ -48,23 +50,6 @@ const inPoly = ([x, y]: P, poly: P[]) => { let c = false; for (let i = 0, j = po
 function wallFrame(a: P, b: P, poly: P[]): Fr {
   const f = Fr.on(a, b), m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   return inPoly([m[0] + f.nx * 0.3, m[1] + f.nz * 0.3], poly) ? Fr.on(b, a) : f;
-}
-
-/** The pierced breeze-block screen of the 1950s-60s Algarve public buildings (Caldeira Alexandre, Hotelaria). */
-let screenTex: THREE.CanvasTexture | null = null;
-function screen(): THREE.CanvasTexture {
-  if (screenTex) return screenTex;
-  screenTex = textTex(256, 256, (x) => {
-    x.fillStyle = '#f1efe9'; x.fillRect(0, 0, 256, 256);
-    x.fillStyle = '#5b5f62';
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-      const cx = i * 64 + 32, cy = j * 64 + 32;
-      x.beginPath(); x.ellipse(cx, cy, 20, 20, 0, 0, Math.PI * 2); x.fill();
-      x.fillStyle = '#f1efe9'; x.beginPath(); x.ellipse(cx, cy, 9, 9, 0, 0, Math.PI * 2); x.fill(); x.fillStyle = '#5b5f62';
-    }
-  });
-  screenTex.wrapS = screenTex.wrapT = THREE.RepeatWrapping;
-  return screenTex;
 }
 
 export function buildCivic3(terrain: Terrain, phys: Physics): THREE.Group {
@@ -86,8 +71,12 @@ function site(cb: CB, s: Civic3Site) {
   const area = (p: P[]) => Math.abs(p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
   let main = 0;
   blocks.forEach((b, i) => { if (area(b.pts) > area(blocks[main].pts)) main = i; });
-  // with grounds, the entrance faces the gate
+  // with grounds, the entrance faces the gate: on the block nearest it
   const gateAt = gatePoint(s);
+  if (gateAt) {
+    const dist = (p: P[]) => Math.min(...p.map((q) => Math.hypot(q[0] - gateAt[0], q[1] - gateAt[1])));
+    blocks.forEach((b, i) => { if (dist(b.pts) < dist(blocks[main].pts)) main = i; });
+  }
   blocks.forEach((b, i) => block(cb, s, b, s.named && i === main, gateAt));
   if (s.grounds && s.gate) grounds(cb, s, blocks.map((b) => b.pts));
 }
@@ -130,15 +119,19 @@ function block(cb: CB, s: Civic3Site, b: { pts: P[]; h: number; ridge: number; r
     if (L < 2.8) continue;
     const isDoor = i === doorEdge && L >= 4;
     const doorS = L / 2, doorW = isMain ? 2.6 : 1.6;
+    // the canopy (main door) is as wide as its name needs; no windows behind its posts or the health plaque
+    const label = s.sign ?? s.name.toUpperCase();
+    const cw = isMain ? Math.min(Math.max(doorW + 3, label.length * 0.36 + 1), L - 1.5) : 0;
+    const clear = isMain ? cw / 2 + (s.kind === 'health' ? 1.6 : 0.3) : doorW / 2 + 0.4;
     for (let k = 0; k < floors; k++) {
       const y0 = g + 0.25 + k * fh;
-      const skip = (s0: number, s1: number) => isDoor && k === 0 && s1 > doorS - doorW / 2 - 0.4 && s0 < doorS + doorW / 2 + 0.4;
+      const skip = (s0: number, s1: number) => isDoor && k === 0 && s1 > doorS - clear && s0 < doorS + clear;
       if (st.win === 'ribbon') {
         // classroom / office ribbon windows: runs of up to 12 m between solid piers
         const runs = Math.max(1, Math.ceil((L - 1.6) / 12)), rl = (L - 1.6) / runs;
         for (let r = 0; r < runs; r++) {
           let s0 = 0.8 + r * rl + 0.3, s1 = 0.8 + (r + 1) * rl - 0.3;
-          if (skip(s0, s1)) { const d0 = doorS - doorW / 2 - 0.5, d1 = doorS + doorW / 2 + 0.5;
+          if (skip(s0, s1)) { const d0 = doorS - clear - 0.1, d1 = doorS + clear + 0.1;
             if (d0 - s0 > 1.5) cb.win(F, (s0 + d0) / 2, y0 + 0.95, d0 - s0, Math.min(1.45, fh - 1.5), { frame, glass, cols: Math.max(1, Math.round((d0 - s0) / 1.4)), rows: 1 });
             if (s1 - d1 > 1.5) cb.win(F, (d1 + s1) / 2, y0 + 0.95, s1 - d1, Math.min(1.45, fh - 1.5), { frame, glass, cols: Math.max(1, Math.round((s1 - d1) / 1.4)), rows: 1 });
             continue; }
@@ -162,19 +155,13 @@ function block(cb: CB, s: Civic3Site, b: { pts: P[]; h: number; ridge: number; r
         }
       }
     }
-    if (isDoor) entrance(cb, s, F, doorS, doorW, g, isMain, st, floors > 1 ? g + 0.25 + fh : top);
-    // the pierced screen beside the door (Caldeira Alexandre / Hotelaria)
-    if (isDoor && st.screen && L > 9) {
-      const sm = new THREE.MeshStandardMaterial({ map: screen(), roughness: 0.85 });
-      screen().repeat.set(3, 3);
-      cb.plane(sm, F, doorS + doorW / 2 + 2.2, 0.06, g + 1.7, 3, 3);
-    }
+    if (isDoor) entrance(cb, s, F, doorS, doorW, cw, g, isMain, st, floors > 1 ? g + 0.25 + fh : top);
   }
   roof(cb, b, pts, g, top, st);
   void dark;
 }
 
-function entrance(cb: CB, s: Civic3Site, F: Fr, sc: number, w: number, g: number, isMain: boolean, st: Style, upper: number) {
+function entrance(cb: CB, s: Civic3Site, F: Fr, sc: number, w: number, cw: number, g: number, isMain: boolean, st: Style, upper: number) {
   const frame = paintMat(st.frame, 0.5, 0.15), glass = glassMat('#1f2a31');
   // glazed double door in a dark reveal
   cb.box(paintMat('#1c1f22', 0.7, 0.1), F, sc - w / 2, sc + w / 2, -0.02, 0.01, g, g + 2.55);
@@ -183,18 +170,24 @@ function entrance(cb: CB, s: Civic3Site, F: Fr, sc: number, w: number, g: number
   cb.box(stoneMat('#cfc8b8', true), F, sc - w / 2 - 0.6, sc + w / 2 + 0.6, 0, 1.2, g - 0.3, g + 0.12);
   if (!isMain) return;
   // canopy slab on two posts
-  const cw = w + 3, cd = 2.4, cy = Math.min(g + 3.1, upper - 0.2);
-  cb.box(plasterMat(st.trim), F, sc - cw / 2, sc + cw / 2, 0, cd, cy, cy + 0.22);
-  cb.box(paintMat(st.base, 0.8, 0.02), F, sc - cw / 2, sc + cw / 2, cd - 0.02, cd + 0.02, cy - 0.02, cy + 0.24);
+  // canopy slab with a deep fascia (0.6 m) that carries the name, kept under the eaves
+  const cd = 2.4, fh = 0.6, cy = Math.min(g + 2.9, upper - fh - 0.15);
+  cb.box(plasterMat('#f2f2ef'), F, sc - cw / 2, sc + cw / 2, 0, cd, cy, cy + 0.22);
+  // fascia in the building's strong colour (band, else base), darkened if it's too light for white letters
+  const fc = new THREE.Color(st.band ?? st.base);
+  { const lum = fc.r * 0.2126 + fc.g * 0.7152 + fc.b * 0.0722; if (lum > 0.07) fc.multiplyScalar(0.07 / lum); }   // linear luminance 0.07 (~sRGB 30%): white letters read on it
+  cb.box(paintMat('#' + fc.getHexString(), 0.8, 0.02), F, sc - cw / 2, sc + cw / 2, cd - 0.06, cd + 0.02, cy - 0.05, cy + fh);
+  cb.solid(F, sc - cw / 2, sc + cw / 2, 0, cd + 0.02, cy - 0.05, cy + fh);
   for (const sx of [sc - cw / 2 + 0.25, sc + cw / 2 - 0.25]) { cb.cyl(paintMat('#e9e9e6', 0.5, 0.1), F, sx, cd - 0.3, 0.1, 0.1, g, cy, 10); cb.solid(F, sx - 0.12, sx + 0.12, cd - 0.42, cd - 0.18, g, cy); }
-  // the name: on the canopy front, and big on the wall above it
+  // the name in white on the fascia's front, sized to the fascia (the canvas keeps the same 10:1 shape: no stretch, no crop)
   const label = s.sign ?? s.name.toUpperCase();
-  const tex = letters(label, { color: s.kind === 'health' ? '#1d5ea8' : '#2b2f33', font: 'bold {px}px Bahnschrift, "Arial Narrow", Arial', w: 1536, h: 160 });
-  cb.plane(tex, F, sc, 0.07, cy + 0.85, Math.min(14, label.length * 0.42), 0.9, { transparent: true });
+  const th = Math.min(0.46, (cw - 0.4) / 10), tw = th * 10;
+  const tex = letters(label, { color: '#ffffff', font: 'bold {px}px Bahnschrift, "Arial Narrow", Arial', w: 1600, h: 160 });
+  cb.plane(tex, F, sc, cd + 0.035, cy + (fh - 0.05) / 2, tw, th, { transparent: true });
   if (s.kind === 'health') {
     // SNS plaque by the door, and the ambulance bay on the ground in front
     const sns = textTex(256, 256, (x) => { x.fillStyle = '#1d5ea8'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#fff'; x.font = 'bold 104px Bahnschrift, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SNS', 128, 120); x.font = '26px Arial'; x.fillText('Serviço Nacional de Saúde', 128, 200); });
-    cb.plane(sns, F, sc + w / 2 + 1.2, 0.05, g + 1.9, 0.9, 0.9);
+    cb.plane(sns, F, sc + cw / 2 + 0.9, 0.05, g + 1.7, 0.9, 0.9);
     const yel = paintMat('#e3b51c', 0.8, 0);
     const bx0 = sc + cw / 2 + 1, bx1 = bx0 + 3.2, o0 = 3.5, o1 = 10;
     const yy = cb.ground(F.W((bx0 + bx1) / 2, (o0 + o1) / 2)) + 0.012;
