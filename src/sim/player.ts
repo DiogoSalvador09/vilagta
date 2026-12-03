@@ -416,6 +416,16 @@ const GRIP_A = 0.3;
 /** Draw / holster time (s) and the point of it where the hand is on the holster (the gun shows / hides). */
 const DRAW_TIME = 0.3, DRAW_SHOW = 0.4;
 const GRIP = { f: 0.06, n: 0.03, u: 0.0 };
+/** The aimed gun (raiseArms): its grip above the shoulders' midpoint (m, up and to the right, across the aim) and the
+ *  gun arm's reach (share of its length: soft elbow). */
+const HOLD = { up: 0.12, right: 0.06, reach: 0.95 };
+/** The support hand on the grip (m, gun frame: to its left, down, forward), its long axis (forward, down, across to
+ *  the right), the thumb side's lean forward, and the palm-to-wrist distance. */
+const SUPPORT = { left: 0.045, down: -0.03, fwd: -0.01, fG: 0.5, fY: 0.62, fX: 0.35, uG: 0.6, wrist: 0.075 };
+/** The support thumb's two aim points on the gun (gun frame: x its left, y up, z the muzzle). */
+const SUPPORT_THUMB = [0.03, -0.006, 0.0, 0.03, -0.002, 0.045];
+/** The support hand's fingers: wrapped over the gun hand's fingers. */
+const C_SUPPORT: Curl = [[0.3, 0.2, 0.1], [1.05, 1.15, 0.5], [1.1, 1.2, 0.55], [1.15, 1.15, 0.55]];
 /**
  * The punch combo. Each click throws the next blow; a click while one is still out is kept and thrown as soon as the
  * fist is back far enough (`chain`, seconds into the clip). `hit`: when the fist lands (measured on the clips: the
@@ -477,6 +487,53 @@ function spring(s: { x: number; v: number }, target: number, dt: number, w: numb
   return s.x;
 }
 /** Rotate a bone about a WORLD axis, respecting its rotated parents. */
+/** A clip's pose at time t for the bones it turns whose names match `filter`: local quaternions by bone. */
+function clipPose(model: THREE.Object3D, clip: THREE.AnimationClip, t: number, filter: RegExp) {
+  const out: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  for (const tr of clip.tracks) {
+    if (!tr.name.endsWith('.quaternion')) continue;
+    const name = tr.name.slice(0, -11);
+    if (!filter.test(name)) continue;
+    const bone = model.getObjectByName(name);
+    if (!bone) continue;
+    const v = new THREE.QuaternionLinearInterpolant(tr.times, tr.values, 4, new Float32Array(4)).evaluate(Math.min(t, clip.duration));
+    out.push({ bone, q: new THREE.Quaternion(v[0], v[1], v[2], v[3]).normalize() });
+  }
+  return out;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+/** The aim stance's bones: the clip's spine, neck, head and shoulders (the arms are put on the gun by IK). */
+const STANCE_BONES = ['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_Neck', 'Bip01_Head', 'Bip01_L_Clavicle', 'Bip01_R_Clavicle'];
+/** One aim clip, measured: the stance bones' local turns, the chest's turn and the shoulders' places on the body
+ *  (the model's frame, metres from its origin, no scale), and the pitch the hands point at. */
+interface StanceKey { q: Map<THREE.Object3D, THREE.Quaternion>; chest: THREE.Quaternion; SR: THREE.Vector3; SL: THREE.Vector3; pitch: number }
+function measureStance(model: THREE.Object3D, clip: THREE.AnimationClip): StanceKey | null {
+  const saved: [THREE.Object3D, THREE.Vector3, THREE.Quaternion][] = [];
+  model.traverse((o) => saved.push([o, o.position.clone(), o.quaternion.clone()]));
+  try {
+    for (const tr of clip.tracks) {
+      const dot = tr.name.lastIndexOf('.'), bone = model.getObjectByName(tr.name.slice(0, dot)), prop = tr.name.slice(dot + 1);
+      if (!bone) continue;
+      if (prop === 'quaternion') { const v = new THREE.QuaternionLinearInterpolant(tr.times, tr.values, 4, new Float32Array(4)).evaluate(0); bone.quaternion.set(v[0], v[1], v[2], v[3]).normalize(); }
+      else if (prop === 'position') bone.position.fromArray(tr.values, 0);
+    }
+    model.updateMatrixWorld(true);
+    const B = (n: string) => model.getObjectByName(n);
+    const o = model.getWorldPosition(new THREE.Vector3()), mqi = model.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const rel = (n: string) => B(n)!.getWorldPosition(new THREE.Vector3()).sub(o).applyQuaternion(mqi);
+    if (STANCE_BONES.some((n) => !B(n)) || !B('Bip01_R_UpperArm') || !B('Bip01_L_UpperArm')) return null;
+    const SR = rel('Bip01_R_UpperArm'), SL = rel('Bip01_L_UpperArm');
+    const d = rel('Bip01_R_Hand').add(rel('Bip01_L_Hand')).multiplyScalar(0.5).sub(SR.clone().add(SL).multiplyScalar(0.5));
+    const q = new Map<THREE.Object3D, THREE.Quaternion>();
+    for (const n of STANCE_BONES) q.set(B(n)!, B(n)!.quaternion.clone());
+    return { q, chest: mqi.clone().multiply(B('Bip01_Spine2')!.getWorldQuaternion(new THREE.Quaternion())), SR, SL, pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) };
+  } finally {
+    for (const [b, p, q] of saved) { b.position.copy(p); b.quaternion.copy(q); }
+    model.updateMatrixWorld(true);
+  }
+}
+
 function rotW(o: THREE.Object3D, axis: THREE.Vector3, ang: number) {
   const pq = new THREE.Quaternion(); o.parent!.getWorldQuaternion(pq);
   const dq = new THREE.Quaternion().setFromAxisAngle(axis, ang);
@@ -644,6 +701,17 @@ export class Player {
           if (c && this.loco) { c.name = 'Crouch_Fwd_Loop'; const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.loco.act.Crouch_Fwd_Loop = a; }
         } catch (e) { console.warn('late crouch walk', e); }
       }, 5500);
+      // the pistol aim (Quaternius UAL, CC0): straight ahead, up and down, blended by the aim's pitch (raiseArms)
+      if (ual) setTimeout(() => {
+        try {
+          const names = ['Pistol_Aim_Neutral', 'Pistol_Aim_Up', 'Pistol_Aim_Down'];
+          const late = retargetClips(ual.scene, ual.animations, model, names, 10, { root: Object.fromEntries(names.map((n) => [n, 'inplace'])) });
+          for (const n of names) if (late[n]) this.aimClips[n] = late[n];
+          const [N, U, D] = names.map((n) => (late[n] ? measureStance(model, late[n]) : null));
+          if (N && U && D && U.pitch > N.pitch + 0.2 && D.pitch < N.pitch - 0.2) this.stance = { N, U, D };
+          else console.warn('pistol aim stance: unexpected clips', N?.pitch, U?.pitch, D?.pitch);
+        } catch (e) { console.warn('late pistol aim', e); }
+      }, 7000);
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);
@@ -1334,6 +1402,11 @@ export class Player {
         const yUp = new THREE.Vector3(0, 1, 0);
         for (const n of ['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2']) { const b = this.bones[n]; if (b) rotW(b, yUp, this.spineTwist / 3); }
       }
+      // aiming: the stance takes the upper body over (chest locked to the aim; the head down the sights) on every
+      // drawn frame, after the camera (aimFrame); here the head stops following the camera on its own. While a
+      // reload or the silencer blends the aim out, the stance goes on here.
+      const stW = this.stance && this.weapon === 'pistol' && this.active ? this.aimW : 0;
+      if (stW > 0.005 && this.act) this.aimStance(stW);
       // Head (and a little of the neck) turns toward where the camera looks.
       // Fades out as the camera swings round behind the body (a hard cut-off at 1.9 rad flipped the head between
       // full left, straight and full right when the camera sat near that angle).
@@ -1341,14 +1414,25 @@ export class Player {
       const tgt = THREE.MathUtils.clamp(d, -1.1, 1.1) * (1 - THREE.MathUtils.smoothstep(Math.abs(d), 1.5, 2.3));
       this.headYaw += (tgt - this.headYaw) * Math.min(1, dt * 5);
       const up = new THREE.Vector3(0, 1, 0);
-      if (nk) rotW(nk, up, this.headYaw * 0.35);
-      if (hd) rotW(hd, up, this.headYaw * 0.55);
+      if (nk) rotW(nk, up, this.headYaw * 0.35 * (1 - stW));
+      if (hd) rotW(hd, up, this.headYaw * 0.55 * (1 - stW));
     }
     this.footIK(dt);
     this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
     this.updateCigar(dt);
     this.applyPoseBlend(dt);
+    if (this.debugPose && this.model && this.aimClips[this.debugPose]) {
+      for (const { bone, q } of clipPose(this.model, this.aimClips[this.debugPose], 0, UPPER_BODY)) bone.quaternion.copy(q);
+      this.model.updateMatrixWorld(true);
+    }
+    // the pose the aim goes on top of, each drawn frame
+    this.aimReady = false;
+    if (this.stance && this.aimW > 0.005 && this.weapon === 'pistol' && this.active && !this.act && !this.down && this.gunM && this.ik) {
+      if (!this.aimSnap.length) this.aimSnap = this.aimBones().map((b) => ({ b, q: new THREE.Quaternion() }));
+      for (const s of this.aimSnap) s.q.copy(s.b.quaternion);
+      this.aimReady = true;
+    }
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z; V.c1 = this.crW;
   }
 
@@ -1983,6 +2067,80 @@ export class Player {
   private carryBase = new THREE.Vector3();
   private carryBaseOk = false;
   private aimDt = 1 / 60;
+  /** The UAL pistol aim clips, retargeted a few seconds after load (empty until then). */
+  private aimClips: Record<string, THREE.AnimationClip> = {};
+  /** Tests: show a clip's upper-body pose as it comes (no IK on top), e.g. 'Pistol_Aim_Neutral'. */
+  debugPose: string | null = null;
+  /** The measured aim stance (straight, up, down), once the clips are in. */
+  private stance: { N: StanceKey; U: StanceKey; D: StanceKey } | null = null;
+  /** The step's pose under the aim (the bones the aim moves), and whether this step left one to aim from. */
+  private aimSnap: { b: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  private aimReady = false;
+  private aimBones() {
+    const ik = this.ik!, out = new Set<THREE.Object3D>();
+    for (const b of this.stance!.N.q.keys()) out.add(b);
+    for (const a of [ik.R, ik.L]) { out.add(a.up); out.add(a.fore); out.add(a.hand); for (const f of a.fingers) out.add(f.bone); for (const t of a.thumb) out.add(t); }
+    return [...out];
+  }
+  /**
+   * The aim, on every drawn frame after the camera has moved (main.ts): from the step's pose, the stance and the
+   * chest lock, both arms on the gun, the gun in the hand, the thumbs; turned to where the view looks now. Run in the
+   * 60 Hz physics step it trailed the view by a frame or two, so a flick swung the gun about on screen.
+   * `view`: the camera's direction and position (null: keep the step's aim, e.g. a test's fixed aim point).
+   */
+  aimFrame(view: { dir: THREE.Vector3; pos: THREE.Vector3 } | null) {
+    if (!this.aimReady || !this.ik || !this.gunM || !this.model) return;
+    for (const s of this.aimSnap) s.b.quaternion.copy(s.q);
+    if (view) {
+      const dist = Math.max(2, this.aimPoint.distanceTo(view.pos));
+      this.aimDir.copy(view.dir).normalize();
+      this.aimYaw = Math.atan2(this.aimDir.x, this.aimDir.z);
+      this.aimPoint.copy(view.pos).addScaledVector(this.aimDir, dist);
+    }
+    this.mesh.updateMatrixWorld(true);
+    const w = this.aimW, ik = this.ik, gm = this.gunM;
+    this.aimStance(w);
+    this.raiseArms(ik, w);
+    curlFingers(ik.R, 1, C_GRIP);
+    this.placeGun(gm, ik);
+    this.gripThumb(ik, gm);
+    this.supportThumb(ik, gm);
+  }
+  /** Aimed two-handed: the support thumb forward along the frame, under the gun hand's. */
+  private supportThumb(ik: Arms, gm: GunModel) {
+    if (this.aimW <= 0.02 || this.act || this.puffArm === ik.L) return;
+    const r = gm.root, T = SUPPORT_THUMB;
+    aimThumb(ik.L, this.aimW, r.localToWorld(new THREE.Vector3(T[0], T[1], T[2])), r.localToWorld(new THREE.Vector3(T[3], T[4], T[5])));
+  }
+  /** The aim's pitch as the stance blends it: the two keys and how far between them. */
+  private stanceKeys() {
+    const s = this.stance!, p = Math.asin(THREE.MathUtils.clamp(this.aimDir.y, -0.99, 0.99));
+    return p >= s.N.pitch ? { a: s.N, b: s.U, t: THREE.MathUtils.clamp((p - s.N.pitch) / (s.U.pitch - s.N.pitch), 0, 1) }
+      : { a: s.N, b: s.D, t: THREE.MathUtils.clamp((s.N.pitch - p) / (s.N.pitch - s.D.pitch), 0, 1) };
+  }
+  /**
+   * The aim stance on the upper body (after the walk, the leans and the twist): the clip's spine, neck, head and
+   * shoulders, blended for the aim's pitch, then the chest turned to face exactly where the aim faces (its yaw,
+   * with the clip's own lean for that pitch), the turn spread over the three spine bones. So the chest is locked to
+   * the camera: a flick turns it with the view in the same frame, and the walk's hip sway and bob stay in the hips.
+   */
+  private aimStance(w: number) {
+    const k = this.stanceKeys(), bones = [...k.a.q.keys()], keep = bones.map((b) => b.quaternion.clone());
+    for (const b of bones) b.quaternion.copy(k.a.q.get(b)!).slerp(k.b.q.get(b)!, k.t);
+    const sp = this.bones.Bip01_Spine, sp1 = this.bones.Bip01_Spine1, sp2 = this.bones.Bip01_Spine2;
+    if (sp && sp1 && sp2) {
+      const D = new THREE.Quaternion().setFromAxisAngle(UP, this.aimYaw).multiply(k.a.chest.clone().slerp(k.b.chest, k.t));
+      const c = D.multiply(sp2.getWorldQuaternion(new THREE.Quaternion()).invert());
+      if (c.w < 0) c.set(-c.x, -c.y, -c.z, -c.w);
+      const s = Math.sqrt(Math.max(0, 1 - c.w * c.w)), ang = 2 * Math.acos(Math.min(1, c.w));
+      if (s > 1e-6 && ang > 1e-5) {
+        const axis = new THREE.Vector3(c.x / s, c.y / s, c.z / s);
+        rotW(sp, axis, ang * 0.4); rotW(sp1, axis, ang * 0.3); rotW(sp2, axis, ang * 0.3);
+      }
+    }
+    if (w < 0.999) bones.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, w)));
+    this.model!.updateMatrixWorld(true);
+  }
   private hipT = 0;
   private trigger = 0;
   private cool = 0;
@@ -2127,12 +2285,15 @@ export class Player {
     if (!armed || !gm) return;
     this.tickAct(dt);
     if (!this.act && this.aimW < 0.995) this.carryArms(ik, 1 - this.aimW);
-    if (this.aimW > 0.005) this.raiseArms(ik, this.aimW);
+    // the aim itself: on each drawn frame once the stance is in (aimFrame); here until then, and while a reload or
+    // the silencer takes the hands off it (the aim blending out)
+    if (this.aimW > 0.005 && (!this.stance || this.act)) this.raiseArms(ik, this.aimW);
     const left = this.act ? this.workArms(ik, gm) : null;
     curlFingers(ik.R, 1, C_GRIP);
     if (left && left.w > 0.005) curlFingers(ik.L, left.w, left.curl);
     this.placeGun(gm, ik);
     this.gripThumb(ik, gm);
+    if (!this.stance) this.supportThumb(ik, gm);
     if (this.act) {
       this.actProps(gm, ik);
       if (this.act.t >= ACT_END[this.act.kind]) this.endAct();
@@ -2144,38 +2305,56 @@ export class Player {
    * Recoil flips the muzzle up and brings the hand back.
    */
   private raiseArms(ik: Arms, w: number) {
-    const up = new THREE.Vector3(0, 1, 0);
-    const fwd = this.aimDir.clone();
-    const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize(), right = new THREE.Vector3(-flat.z, 0, flat.x);
-    const pitch = Math.asin(THREE.MathUtils.clamp(fwd.y, -0.95, 0.95));
-    for (const b of ik.spine) rotW(b, right, pitch * 0.2 * w);
-    if (ik.head) rotW(ik.head, right, pitch * 0.25 * w);
-    // Steady hold: the gun hangs off the shoulder's place in the body's own frame, low-passed, so the walk's bob and
-    // sway don't reach it; the arm (reaching a little short of straight) takes up each step at the elbow.
-    const SRnow = ik.R.up.getWorldPosition(new THREE.Vector3());
-    const loc = this.mesh.worldToLocal(SRnow.clone());
-    if (!this.aimBaseOk) { this.aimBase.copy(loc); this.aimBaseOk = true; }
-    this.aimBase.lerp(loc, 1 - Math.exp(-this.aimDt * 2.5));
-    const SR = this.mesh.localToWorld(this.aimBase.clone());
-    // one hand: the right arm all but straight out from the shoulder, the gun a little in toward the middle at chin
-    // height (a bent, cocked-out elbow read as a snake from behind); the left arm stays down
-    const base = SR.clone().addScaledVector(up, 0.08).addScaledVector(right, -0.07);
-    const reach = 0.96 * (ik.R.a + ik.R.b);
+    const up = UP, fwd = this.aimDir.clone();
+    const right = new THREE.Vector3().crossVectors(fwd, up).normalize(), upA = right.clone().cross(fwd).normalize();
+    // The shoulders where the stance puts them, turned with the aim (not where the bones are this frame): the
+    // stance clip's shoulder places on the model's origin, turned to the aim's yaw. The body's own height (crouch,
+    // a step up) comes in through their offset from the real shoulders, low-passed in the aim's yaw frame: a flick
+    // doesn't move it, the walk's bob is filtered out of it. So the gun sits still on the view; the arms take up the rest.
+    const yawQ = new THREE.Quaternion().setFromAxisAngle(up, this.aimYaw);
+    const SRa = ik.R.up.getWorldPosition(new THREE.Vector3()), SLa = ik.L.up.getWorldPosition(new THREE.Vector3());
+    let SR = SRa.clone(), SL = SLa.clone();
+    if (this.stance) {
+      const k = this.stanceKeys(), o = this.model!.getWorldPosition(new THREE.Vector3());
+      SR = o.clone().add(k.a.SR.clone().lerp(k.b.SR, k.t).applyQuaternion(yawQ));
+      SL = o.clone().add(k.a.SL.clone().lerp(k.b.SL, k.t).applyQuaternion(yawQ));
+      const off = SRa.clone().add(SLa).sub(SR).sub(SL).multiplyScalar(0.5).applyQuaternion(yawQ.clone().invert());
+      if (!this.aimBaseOk) { this.aimBase.copy(off); this.aimBaseOk = true; }
+      this.aimBase.lerp(off, 1 - Math.exp(-this.aimDt * 4));
+      const offW = this.aimBase.clone().applyQuaternion(yawQ);
+      SR.add(offW); SL.add(offW);
+    }
+    // Two hands, a triangle: the gun on the middle line just under the eyes, the arms all but straight (soft
+    // elbows), the bore on the aim point.
+    const SC = SR.clone().add(SL).multiplyScalar(0.5);
+    const base = SC.addScaledVector(upA, HOLD.up).addScaledVector(right, HOLD.right);
+    // (the wrist sits ~GRIP.f behind the grip point: reach that much further so the arm is as straight as asked)
+    const reach = HOLD.reach * (ik.R.a + ik.R.b) + GRIP.f;
     const D = base.clone().sub(SR), dd = D.dot(fwd);
     const r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
-    const G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
+    const P = base.clone().addScaledVector(fwd, r);
+    const G = this.aimPoint.clone().sub(P);
     if (G.lengthSq() < 1) G.copy(fwd);
     G.normalize();
-    const P = base.clone().addScaledVector(fwd, r);
-    const lag = new THREE.Quaternion().setFromUnitVectors(this.aimDir, this.swayDir);
-    G.applyQuaternion(lag); P.sub(SR).applyQuaternion(lag).add(SR);
+    // recoil: the muzzle flips up, the hands come back a little, and it settles (this.recoil decays fast)
     const rc = this.recoil;
-    G.addScaledVector(up, 0.3 * rc).normalize();
-    P.addScaledVector(up, 0.022 * rc).addScaledVector(G, -0.04 * rc);
+    G.addScaledVector(upA, 0.22 * rc).normalize();
+    P.addScaledVector(upA, 0.018 * rc).addScaledVector(fwd, -0.035 * rc);
     const Yg = up.clone().addScaledVector(G, -up.dot(G)).normalize();
     const h = this.rightHandFor(P, G, Yg);
-    const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
+    const poleR = right.clone().multiplyScalar(0.55).addScaledVector(up, -1).addScaledVector(fwd, -0.25);
     reachArm(ik.R, h.wrist, poleR, handQuat(ik.R, h.F, h.U), w);
+    // The support hand: the left palm against the grip's open left side, heel to heel with the right hand, its
+    // fingers wrapped over the front of the right hand's (pointing down and across), the wrist canted down; thumbs
+    // forward along the frame (gripThumbs). Not while it holds the cigar.
+    if (this.puffArm === ik.L) return;
+    const gl = Yg.clone().cross(G).normalize();   // the gun's left
+    const palm = P.clone().addScaledVector(gl, SUPPORT.left).addScaledVector(Yg, SUPPORT.down).addScaledVector(G, SUPPORT.fwd);
+    const FL = G.clone().multiplyScalar(SUPPORT.fG).addScaledVector(Yg, -SUPPORT.fY).addScaledVector(gl, -SUPPORT.fX).normalize();
+    const UL = Yg.clone().addScaledVector(G, SUPPORT.uG); UL.addScaledVector(FL, -UL.dot(FL)).normalize();
+    const poleL = right.clone().multiplyScalar(-0.55).addScaledVector(up, -1).addScaledVector(fwd, -0.25);
+    reachArm(ik.L, palm.addScaledVector(FL, -SUPPORT.wrist), poleL, handQuat(ik.L, FL, UL), w);
+    curlFingers(ik.L, w, C_SUPPORT);
   }
   /**
    * The pistol out but not aimed: low ready, the gun hand by the right thigh, elbow a little bent, muzzle at the ground
@@ -2843,16 +3022,11 @@ export class FootCam {
     // the orbit's centre: at the default pitch the camera then sits h0 above the body's camera point
     const lift = h0 + d0 * Math.sin(FootCam.PITCH);
     let side = mode('side', false);
-    const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, lift);
-    if (side > 0.01) {
-      // only a wall really at the shoulder pulls the view in toward the head (the camera keeps 12 cm off it)
-      const sh = this.phys.world.castRay(new this.phys.R.Ray(target, right), side + 0.12, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.12); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, lift); }
-    }
-    // The pivot glides after the body (starting, stopping and A-D turns don't jerk the view) but carries the
+    // The body point glides after the body (starting, stopping and A-D turns don't jerk the view) but carries the
     // body's own smoothed walking velocity, so a steady strafe has no lag: the player stays where the framing
-    // puts him (left of the crosshair) whichever way he walks. The view direction always stays exactly the
-    // mouse's, so the crosshair never drifts. Snaps on teleports.
+    // puts him (left of the crosshair) whichever way he walks. Snaps on teleports. The shoulder offset then goes
+    // on rigidly, turned with the view: a flick swings the camera round the body, the body (and the gun) stay put
+    // on the screen. The view direction always stays exactly the mouse's, so the crosshair never drifts.
     if (dt > 0 && this.pivOk) {
       const vx = (target.x - this.tPrev.x) / dt, vz = (target.z - this.tPrev.z) / dt;
       if (vx * vx + vz * vz < 900) { const a = 1 - Math.exp(-dt * 14); this.vS.x += (vx - this.vS.x) * a; this.vS.z += (vz - this.vS.z) * a; }
@@ -2860,8 +3034,14 @@ export class FootCam {
     }
     this.tPrev.copy(target);
     const kp = 1 - Math.exp(-Math.max(dt, 0) * THREE.MathUtils.lerp(26, 10, e));
-    if (!this.pivOk || !(this.piv.distanceToSquared(pivot) < 9)) { this.piv.copy(pivot); this.pivOk = true; this.vS.set(0, 0, 0); }
-    else this.piv.addScaledVector(this.vS, Math.max(dt, 0)).lerp(pivot, kp);
+    if (!this.pivOk || !(this.body.distanceToSquared(target) < 9)) { this.body.copy(target); this.pivOk = true; this.vS.set(0, 0, 0); }
+    else this.body.addScaledVector(this.vS, Math.max(dt, 0)).lerp(target, kp);
+    if (side > 0.01) {
+      // only a wall really at the shoulder pulls the view in toward the head (the camera keeps 12 cm off it)
+      const sh = this.phys.world.castRay(new this.phys.R.Ray(this.body, right), side + 0.12, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+      if (sh) side = Math.max(0, sh.timeOfImpact - 0.12);
+    }
+    this.piv.copy(this.body).addScaledVector(right, side).addScaledVector(up, lift);
     let d = d0;
     const ray = new this.phys.R.Ray(this.piv, dir);
     const hit = this.phys.world.castRay(ray, d, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
@@ -2877,6 +3057,7 @@ export class FootCam {
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
   private piv = new THREE.Vector3();
+  private body = new THREE.Vector3();
   private pivOk = false;
   private dCur = 0;
   private tPrev = new THREE.Vector3();
