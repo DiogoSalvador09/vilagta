@@ -15,7 +15,7 @@ import { Bike } from './vrsa/bike.js';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
 import { Peds } from './sim/peds';
-import { Sfx, WeaponFx, type HitInfo, type WeaponId } from './sim/weapons';
+import { Sfx, WeaponFx, type HitInfo, type SoundId, type WeaponId } from './sim/weapons';
 import { GameLoop } from './game/loop';
 import { Input } from './core/input';
 import { Radio } from './audio/radio';
@@ -233,8 +233,11 @@ async function boot() {
   sfx.listener = camera;
   const wfx = new WeaponFx(muzzle, sfx);
   scene.add(wfx.group);
-  player.onReload = () => sfx.play('reload', { vol: 0.75 });
-  player.onCan = (on) => { sfx.play('can_screw', { vol: 0.85 }); hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado'); };
+  // The reload's and the suppressor's own sounds, each on its moment of the move; the empty magazine falls for real.
+  const ACT_VOL: Partial<Record<SoundId, number>> = { mag_out: 0.75, mag_in: 0.85, slide_rack: 0.8, can_screw: 0.85 };
+  player.onActSound = (s) => sfx.play(s, { vol: ACT_VOL[s] ?? 0.8 });
+  player.onMagDrop = (p, q, v, floor) => wfx.dropMag(p, q, v, floor);
+  player.onCan = (on) => hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado');
   let lastWeapon: WeaponId = 'fists';
   let wwDX = 0, wwDY = 0, wwT = 0;
   /** Along a ray: the first person (capsule) or solid (with its surface normal) within `max`, the player excluded. */
@@ -507,7 +510,10 @@ async function boot() {
     // Weapons. Pistol: right mouse aims over the shoulder (the dot in the middle of the screen is where the bullet
     // goes), left mouse fires (from the hip when not aiming). Fists: left mouse punches.
     const armed = onFoot && player.weapon === 'pistol' && !hud.weaponWheelOpen;
-    footCam.aiming = armed && input.aiming;
+    // R reloads and X screws the suppressor off / back on: whole moves that take the aim down until they're done
+    if (armed && input.pressed('KeyR')) player.startReload();
+    if (armed && input.pressed('KeyX')) player.toggleSuppressor();
+    footCam.aiming = armed && input.aiming && !player.busy;
     let onPed = false;
     {
       const cd = camera.getWorldDirection(new THREE.Vector3());
@@ -521,9 +527,6 @@ async function boot() {
         player.aim(armed && input.aiming, at.clone().sub(from).normalize(), at);
       } else player.aim(armed && input.aiming, cd, h ? h.point : o.addScaledVector(cd, 300));
     }
-    // R reloads (aiming or not), X screws the suppressor off / back on
-    if (armed && input.pressed('KeyR')) player.startReload();
-    if (armed && input.pressed('KeyX')) player.toggleSuppressor();
     if (armed && input.mouseDown) player.pull();
     else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
       player.punch();   // the hit itself comes back through player.onStrike when the fist lands

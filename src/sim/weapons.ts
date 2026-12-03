@@ -14,8 +14,9 @@ export const WEAPONS: { id: WeaponId; name: string; icon: string; wheelIcon?: st
   { id: 'fists', name: 'Punhos', icon: 'assets/ui/icon_fist.png', slot: 0 },
   { id: 'pistol', name: 'Pistola', icon: 'assets/ui/icon_pistol.png', wheelIcon: 'assets/ui/wheel_pistol.png', wheelIconSup: 'assets/ui/wheel_pistol_sup.png', wheelAspect: [207 / 140, 360 / 140], slot: 1 },
 ];
-/** Magazine, seconds between shots (semi-automatic: one per click), reload time, suppressor on/off time. */
-export const PISTOL = { clip: 12, interval: 0.16, reload: 1.6, can: 2.2 };
+/** Magazine, seconds between shots (semi-automatic: one per click). The reload and the suppressor moves are timed
+ *  in player.ts (RL, CN, CO). */
+export const PISTOL = { clip: 12, interval: 0.16 };
 
 export interface GunModel {
   root: THREE.Group;
@@ -115,7 +116,7 @@ export function magazine(loaded: boolean): THREE.Group {
   return g;
 }
 /** The magazine body with its wider base plate, one geometry (the dropped ones are instanced). */
-function magBodyGeometry() {
+export function magBodyGeometry() {
   const body = new THREE.BoxGeometry(0.022, 0.112, 0.031).translate(0, 0.064, 0);
   const plate = new THREE.BoxGeometry(0.027, 0.009, 0.036).translate(0, 0.0045, 0.001);
   const pos: number[] = [], nor: number[] = [], idx: number[] = [];
@@ -277,6 +278,8 @@ export class WeaponFx {
   private holeN = 0;
   private casings: THREE.InstancedMesh;
   private brass: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; floor: number; t: number; rest: boolean; clink: number }[] = [];
+  private mags: THREE.InstancedMesh;
+  private dropped: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; w: THREE.Vector3; floor: number; t: number; rest: boolean; hits: number }[] = [];
   private m4 = new THREE.Matrix4();
   /** Lit on a shot only (the light itself stays in the scene: adding/removing lights recompiles every material). */
   constructor(private light: THREE.PointLight, private sfx: Sfx) {
@@ -301,6 +304,16 @@ export class WeaponFx {
     this.casings = new THREE.InstancedMesh(caseGeo, new THREE.MeshStandardMaterial({ color: '#c79a45', metalness: 1, roughness: 0.32 }), 24);
     this.casings.count = 0; this.casings.castShadow = true; this.casings.frustumCulled = false;
     this.group.add(this.casings);
+    this.mags = new THREE.InstancedMesh(magBodyGeometry(), new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.5, metalness: 0.55 }), 6);
+    this.mags.count = 0; this.mags.castShadow = true; this.mags.frustumCulled = false;
+    this.group.add(this.mags);
+  }
+
+  /** An empty magazine falls out of the grip, clatters on the ground and lies there on its side for a while. */
+  dropMag(p: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3, floor: number) {
+    if (this.dropped.length >= 6) this.dropped.shift();
+    const w = new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6, -4 - Math.random() * 4);
+    this.dropped.push({ p: p.clone(), v: v.clone(), q: q.clone(), w, floor, t: 0, rest: false, hits: 0 });
   }
 
   /** The shot leaves the muzzle: flash (front star, two side cones), light, a wisp of smoke. Through a suppressor
@@ -399,11 +412,39 @@ export class WeaponFx {
     }
     this.brass = this.brass.filter((c) => c.t <= 8);
     if (n !== this.casings.count || n) { this.casings.count = n; this.casings.instanceMatrix.needsUpdate = true; }
+    // dropped magazines: fall spinning, the first hard hit clatters, a couple of small bounces, then flat on a side
+    let m = 0;
+    const top = new THREE.Vector3();
+    for (const d of this.dropped) {
+      d.t += dt;
+      if (!d.rest) {
+        d.v.y -= 9.81 * dt;
+        d.p.addScaledVector(d.v, dt);
+        d.q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(d.w.x * dt, d.w.y * dt, d.w.z * dt)));
+        top.set(0, 0.118, 0).applyQuaternion(d.q).add(d.p);
+        const low = Math.min(d.p.y, top.y);
+        if (low < d.floor + 0.012) {
+          d.p.y += d.floor + 0.012 - low;
+          if (d.v.y < -0.7 && d.hits < 3) {
+            if (d.hits++ === 0) this.sfx.play('mag_drop', { at: d.p, vol: 0.75, rate: 0.95 + Math.random() * 0.1 });
+            d.v.y *= -0.25; d.v.x *= 0.5; d.v.z *= 0.5; d.w.multiplyScalar(0.45);
+          } else {
+            d.rest = true;
+            d.q.setFromEuler(new THREE.Euler(0, Math.atan2(top.z - d.p.z, -(top.x - d.p.x)), Math.PI / 2, 'YXZ'));
+            d.p.y = d.floor + 0.0135;
+          }
+        }
+      }
+      if (d.t > 40) continue;
+      this.mags.setMatrixAt(m++, this.m4.compose(d.p, d.q, new THREE.Vector3(1, 1, 1)));
+    }
+    this.dropped = this.dropped.filter((d) => d.t <= 40);
+    if (m !== this.mags.count || m) { this.mags.count = m; this.mags.instanceMatrix.needsUpdate = true; }
   }
 }
 
 // ---------------------------------------------------------------- sounds
-const SOUNDS = ['pistol_shot', 'pistol_shot_suppressed', 'can_screw', 'casing_1', 'casing_2', 'ricochet', 'impact_1', 'impact_2', 'reload', 'dry_fire', 'holster', 'body_hit'] as const;
+const SOUNDS = ['pistol_shot', 'pistol_shot_suppressed', 'can_screw', 'casing_1', 'casing_2', 'ricochet', 'impact_1', 'impact_2', 'mag_out', 'mag_in', 'slide_rack', 'mag_drop', 'dry_fire', 'holster', 'body_hit'] as const;
 export type SoundId = (typeof SOUNDS)[number];
 
 /**

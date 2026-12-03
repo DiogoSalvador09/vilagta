@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Physics } from './physics';
 import { Locomotion, prepareClips } from '../vrsa/locomotion.js';
 import { retargetClips } from '../vrsa/retarget.js';
-import { loadPistol, PISTOL, type GunModel, type WeaponId } from './weapons';
+import { loadPistol, magazine, PISTOL, type GunModel, type SoundId, type WeaponId } from './weapons';
 
 export interface WalkInput {
   forward: number;
@@ -182,10 +182,11 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
     const inw = chestC.clone().sub(a); inw.addScaledVector(ad, -inw.dot(ad)).normalize();
     return { ci: idx(`Bip01_${s}_Clavicle`), ai: idx(`Bip01_${s}_UpperArm`), c, cd, cl, a, ad, al, inw };
   });
-  // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the belt narrowest,
-  // then one steady widening to the lats under the armpits, back to the original toward the neck (the collarbones
-  // carry the shoulders from there).
-  const HIP = 0.97, WAIST = 0.955, LAT_F = 1.04, LAT_B = 1.075;
+  // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the waist a little
+  // narrower and the torso kept at that width straight up (no fanning out under the chest), only the lats standing
+  // out a little under the armpits, on the back and the sides (never the front); back to the original toward the
+  // neck (the collarbones carry the shoulders from there).
+  const HIP = 0.985, WAIST = 0.975, LATS = 0.055;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
@@ -194,8 +195,8 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
     if (w > 0) {
       d.copy(v).sub(pel);
       const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
-      const lats = LAT_F + (LAT_B - LAT_F) * (0.5 - 0.5 * Math.tanh(z / (0.07 * T)));
-      const sx = 1 + (HIP - 1) * ss(h, -0.5, -0.1) + (WAIST - HIP) * ss(h, -0.1, 0.14) + (lats - WAIST) * ss(h, 0.14, 0.72) + (1 - lats) * ss(h, 0.82, 1.02);
+      const back = 0.5 - 0.5 * Math.tanh((z - 0.03 * T) / (0.04 * T));   // 1 on the back and the sides, 0 on the chest
+      const sx = 1 + (HIP - 1) * ss(h, -0.5, -0.1) + (WAIST - HIP) * ss(h, -0.1, 0.14) + (1 - WAIST) * ss(h, 0.8, 1.02) + LATS * bell(h, 0.68, 0.1) * back;
       const sz = 1 - 0.03 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.035 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0);
       v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w);
       moved = true;
@@ -229,25 +230,59 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
 /**
  * An arm for the pistol IK: the bones, their lengths, the hand's own frame in the hand bone's space (f: wrist to
  * the middle knuckle, u: pinky knuckle to index knuckle, so the palm is u x f on the right hand and f x u on the
- * left) and each finger joint's bind rotation (straight) with how far it bends round a grip.
+ * left), each finger joint's bind rotation (straight) with which finger (0 index .. 3 little) and joint (0 base ..
+ * 2 tip) it is, and the thumb's bones (base to tip).
  */
 interface Arm {
   up: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; a: number; b: number;
   f: THREE.Vector3; u: THREE.Vector3; side: 1 | -1;
-  fingers: { bone: THREE.Object3D; q: THREE.Quaternion; k: number }[];
+  fingers: { bone: THREE.Object3D; q: THREE.Quaternion; d: number; j: number }[];
+  thumb: THREE.Object3D[];
 }
+/** Finger curls: radians at the base, middle and tip joint of the index, middle, ring and little finger. */
+type Curl = number[][];
+/** The pistol grip: the index along the frame to the trigger, the other three wrapped right round the grip. */
+const C_GRIP: Curl = [[0.3, 0.7, 0.4], [1.45, 1.6, 0.65], [1.5, 1.6, 0.65], [1.55, 1.55, 0.65]];
+/** A clenched fist. */
+const C_FIST: Curl = [[1.5, 1.75, 1.0], [1.55, 1.75, 1.0], [1.6, 1.7, 1.0], [1.65, 1.65, 1.0]];
+/** The left hand round a magazine, the suppressor or the slide. */
+const C_HOLD: Curl = [[1.05, 1.15, 0.5], [1.15, 1.25, 0.55], [1.2, 1.25, 0.55], [1.25, 1.2, 0.55]];
+/** A relaxed hand. */
+const C_REST: Curl = [[0.22, 0.32, 0.18], [0.32, 0.42, 0.22], [0.42, 0.48, 0.24], [0.52, 0.52, 0.28]];
+/** Open, fingers straight (the flick off the slide). */
+const C_OPEN: Curl = [[0.05, 0.08, 0.05], [0.06, 0.08, 0.05], [0.08, 0.1, 0.06], [0.1, 0.12, 0.08]];
+const lerpCurl = (a: Curl, b: Curl, k: number): Curl => (k <= 0 ? a : k >= 1 ? b : a.map((r, i) => r.map((v, j) => v + (b[i][j] - v) * k)));
+/** Smooth keyframes: the value at t from [time, value] pairs in order, eased between neighbours. */
+function kf(t: number, keys: number[][]): number {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) { const [t0, v0] = keys[i - 1], [t1, v1] = keys[i]; return v0 + (v1 - v0) * THREE.MathUtils.smoothstep(t, t0, t1); }
+  }
+  return keys[keys.length - 1][1];
+}
+/** 0 -> 1 -> 0: up over [a, b], down over [b, c]. */
+const bump = (t: number, a: number, b: number, c: number) => THREE.MathUtils.smoothstep(t, a, b) * (1 - THREE.MathUtils.smoothstep(t, b, c));
+/**
+ * The reload (seconds from R): the gun comes up in front of the chest, muzzle up, canted toward the left hand; the
+ * empty magazine is flicked out of the grip (release); the left hand takes a fresh one off the belt (grab), brings
+ * it up under the grip and slaps it home (seat); goes over the top, racks the slide back hard and lets it fly
+ * (slam); the gun turns flat on its side for a beat (flat) and goes back down.
+ */
+const RL = { up: 0.24, release: 0.3, grab: 0.5, under: 0.84, seat: 1.0, over: 1.14, pull: 1.26, slam: 1.4, flat: 1.58, end: 2.1 };
+/** The suppressor's three turns, on the recording's three twists (it starts with the move). */
+const TURNS = [0.78, 1.18, 1.6];
+/** Suppressor off: gun up, the left hand on the can, three turns, pulled off the barrel, put away at the belt. */
+const CN = { up: 0.3, grip: 0.58, pull: 1.66, off: 1.8, stow: 2.08, end: 2.45 };
+/** Suppressor on: taken off the belt, brought to the muzzle, slid on, three turns (seated), hand away. */
+const CO = { up: 0.3, take: 0.26, at: 0.52, on: 0.66, seated: 1.64, away: 1.72, end: 2.35 };
+const ACT_END = { reload: RL.end, canOff: CN.end, canOn: CO.end } as const;
+type ActKind = keyof typeof ACT_END;
 interface Arms { R: Arm; L: Arm; spine: THREE.Object3D[]; head: THREE.Object3D | null }
 
 function buildArms(model: THREE.Object3D): Arms | null {
   model.updateMatrixWorld(true);
   const B = (n: string) => model.getObjectByName(n);
   const wp = (n: string) => B(n)!.getWorldPosition(new THREE.Vector3());
-  // How far each joint (base, middle, tip) bends: the right hand holds the grip with the index on the trigger,
-  // the left wraps the right hand's fingers.
-  const CURL: Record<'R' | 'L', number[][]> = {
-    R: [[0.25, 0.75, 0.4], [1.15, 1.25, 0.7], [1.2, 1.25, 0.7], [1.25, 1.2, 0.7]],
-    L: [[0.9, 0.9, 0.45], [0.95, 0.95, 0.5], [1.0, 1.0, 0.5], [1.05, 1.0, 0.5]],
-  };
   const arm = (s: 'R' | 'L'): Arm | null => {
     const up = B(`Bip01_${s}_UpperArm`), fore = B(`Bip01_${s}_Forearm`), hand = B(`Bip01_${s}_Hand`);
     if (!up || !fore || !hand || !B(`Bip01_${s}_Finger2`) || !B(`Bip01_${s}_Finger1`) || !B(`Bip01_${s}_Finger4`)) return null;
@@ -259,11 +294,12 @@ function buildArms(model: THREE.Object3D): Arms | null {
     const fingers: Arm['fingers'] = [];
     for (let k = 1; k <= 4; k++) ['', '1', '2'].forEach((j, n) => {
       const b = B(`Bip01_${s}_Finger${k}${j}`);
-      if (b) fingers.push({ bone: b, q: b.quaternion.clone(), k: CURL[s][k - 1][n] });
+      if (b) fingers.push({ bone: b, q: b.quaternion.clone(), d: k - 1, j: n });
     });
+    const thumb = ['', '1', '2'].map((j) => B(`Bip01_${s}_Finger0${j}`)).filter((b): b is THREE.Object3D => !!b);
     return {
       up, fore, hand, a: wp(`Bip01_${s}_UpperArm`).distanceTo(wp(`Bip01_${s}_Forearm`)), b: wp(`Bip01_${s}_Forearm`).distanceTo(h),
-      f: f.applyQuaternion(qi), u: u.applyQuaternion(qi), side: s === 'R' ? 1 : -1, fingers,
+      f: f.applyQuaternion(qi), u: u.applyQuaternion(qi), side: s === 'R' ? 1 : -1, fingers, thumb,
     };
   };
   const R = arm('R'), L = arm('L');
@@ -299,15 +335,33 @@ function solveArm(arm: Arm, wrist: THREE.Vector3, pole: THREE.Vector3, handQ: TH
   const pq = arm.hand.parent!.getWorldQuaternion(new THREE.Quaternion());
   arm.hand.quaternion.copy(pq.invert().multiply(handQ)); arm.hand.updateMatrixWorld(true);
 }
-/** Close the fingers round a grip: from straight, each joint bends toward the palm about the knuckle line. */
-function curlFingers(arm: Arm, w: number) {
+/** Close the fingers (`c`): from straight, each joint bends toward the palm about the knuckle line; w blends it
+ *  over the animated pose. */
+function curlFingers(arm: Arm, w: number, c: Curl) {
   const U = arm.u.clone().applyQuaternion(arm.hand.getWorldQuaternion(new THREE.Quaternion()));
   for (const f of arm.fingers) {
     const keep = f.bone.quaternion.clone();
     f.bone.quaternion.copy(f.q);
-    rotW(f.bone, U, f.k * arm.side);
+    rotW(f.bone, U, c[f.d][f.j] * arm.side);
     if (w < 0.999) { f.bone.quaternion.copy(keep.slerp(f.bone.quaternion, w)); f.bone.updateMatrixWorld(true); }
   }
+}
+/** Lay the thumb along two points (world): its base bone toward the first, the next one toward the second. */
+function aimThumb(arm: Arm, w: number, p1: THREE.Vector3, p2: THREE.Vector3) {
+  const [t0, t1, t2] = arm.thumb;
+  if (!t0 || !t1 || w <= 0.005) return;
+  const keep = arm.thumb.map((b) => b.quaternion.clone());
+  const P = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+  aimBone(t0, P(t1).sub(P(t0)), p1.clone().sub(P(t0)));
+  if (t2) aimBone(t1, P(t2).sub(P(t1)), p2.clone().sub(P(t1)));
+  if (w < 0.999) arm.thumb.forEach((b, i) => { b.quaternion.copy(keep[i].slerp(b.quaternion, w)); b.updateMatrixWorld(true); });
+}
+/** The arm to a wrist position and hand turn (world), blended over the animated pose by w. */
+function reachArm(arm: Arm, wrist: THREE.Vector3, pole: THREE.Vector3, q: THREE.Quaternion, w: number) {
+  if (w <= 0.001) return;
+  const bones = [arm.up, arm.fore, arm.hand], keep = bones.map((b) => b.quaternion.clone());
+  solveArm(arm, wrist, pole, q);
+  if (w < 0.999) { bones.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, w))); arm.up.updateMatrixWorld(true); }
 }
 /** The pistol in the right hand: bore tilted GRIP_A above the hand's long axis, grip GRIP (m) into the palm. */
 const GRIP_A = 0.3;
@@ -454,6 +508,9 @@ export class Player {
         gun.root.visible = false;
         this.gunM = gun;
         this.mesh.add(gun.root);   // placed in the right hand every step
+        this.magHand = magazine(true);   // the fresh magazine, in the left hand during a reload
+        this.magHand.visible = false;
+        this.mesh.add(this.magHand);
       }
       // Every upper-body bone the code bends (lean, head look, the aim, the fingers) gets its clip pose back
       // before the next step's animation.
@@ -474,7 +531,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
+  ride() { this.endAct(true); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
   tickSeated(_dt: number) { /* nothing to animate while hidden */ }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
@@ -502,6 +559,7 @@ export class Player {
   }
 
   hide() {
+    this.endAct(true);
     this.active = false;
     this.body.setEnabled(false);
     this.mesh.visible = false;
@@ -639,6 +697,7 @@ export class Player {
       if (nk) rotW(nk, up, this.headYaw * 0.35);
       if (hd) rotW(hd, up, this.headYaw * 0.55);
     }
+    this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z;
   }
@@ -698,16 +757,20 @@ export class Player {
   }
 
   // ---- Weapons (Tab wheel). The pistol (suppressed): hold right mouse to aim over the shoulder (one-handed, IK on
-  // the right arm), left mouse fires (from the hip the arm comes up first); otherwise it's carried in the right hand. ----
+  // the right arm), left mouse fires (from the hip the arm comes up first); otherwise it's carried in the right hand.
+  // R (reload) and X (suppressor off / on) are whole two-handed moves played over whatever the legs are doing
+  // (standing, walking, jogging, sprinting): they take the aim down, and the aim only comes back once they're done. ----
   weapon: WeaponId = 'pistol';
   /** Rounds in the magazine. */
   ammo = PISTOL.clip;
   aimingNow = false;
   /** The suppressor is on: a quiet shot and a small flash, only people close by hear it. X screws it off / on. */
   suppressed = true;
-  /** A reload started (the game plays its sound). */
-  onReload?: () => void;
-  /** The suppressor went on / came off. */
+  /** A sound moment of a reload / suppressor move (the game plays it). */
+  onActSound?: (s: SoundId) => void;
+  /** The empty magazine leaves the grip: where, turned how, how fast, and the ground under the feet. */
+  onMagDrop?: (p: THREE.Vector3, q: THREE.Quaternion, v: THREE.Vector3, floor: number) => void;
+  /** The suppressor came off / went on. */
   onCan?: (on: boolean) => void;
   private aimYaw = 0;
   private aimHeld = false;
@@ -717,24 +780,32 @@ export class Player {
   private hipT = 0;
   private trigger = 0;
   private cool = 0;
-  private reloadT = 0;
   private autoReload = 0;
   private recoil = 0;
   private slideT = 0;
   private ik: Arms | null = null;
   private gunM: GunModel | null = null;
   private slideKick = new THREE.Vector3();
+  /** The move under way: which, seconds into it, which of its moments already happened. */
+  private act: { kind: ActKind; t: number; did: Set<string> } | null = null;
+  /** The fresh magazine in the left hand during a reload. */
+  private magHand: THREE.Group | null = null;
+  /** How fast the body is going (for the dropped magazine). */
+  private vel = new THREE.Vector3();
 
-  get reloading() { return this.reloadT > 0; }
+  get reloading() { return this.act?.kind === 'reload'; }
+  /** A reload or the suppressor going on / off: no aiming or shooting until it's done. */
+  get busy() { return !!this.act; }
   /** Pick a weapon (from the wheel). */
   setWeapon(w: WeaponId) {
     if (w === this.weapon) return;
-    this.weapon = w; this.reloadT = 0; this.autoReload = 0; this.trigger = 0; this.hipT = 0; this.aimingNow = false;
+    this.endAct(true);
+    this.weapon = w; this.autoReload = 0; this.trigger = 0; this.hipT = 0; this.aimingNow = false;
     if (w === 'pistol' && this.ammo <= 0) this.autoReload = 0.4;
   }
   /** Every frame: right mouse held, the camera's direction and the point under the aim dot. */
   aim(held: boolean, dir: THREE.Vector3, point: THREE.Vector3) {
-    const armed = this.active && this.weapon === 'pistol' && !!this.gunM && !!this.ik;
+    const armed = this.active && this.weapon === 'pistol' && !!this.gunM && !!this.ik && !this.act;
     this.aimHeld = armed && held;
     this.aimingNow = this.aimHeld || (armed && this.hipT > 0);
     this.aimDir.copy(dir).normalize(); this.aimPoint.copy(point);
@@ -742,13 +813,13 @@ export class Player {
   }
   /** Left click with the pistol: fires as soon as the arms are up (from the hip they come up first). */
   pull() {
-    if (!this.active || this.weapon !== 'pistol' || !this.gunM || !this.ik) return;
+    if (!this.active || this.weapon !== 'pistol' || !this.gunM || !this.ik || this.act) return;
     this.trigger = 0.35;
     if (!this.aimHeld) { this.hipT = 1.1; this.aimingNow = true; }
   }
   /** Called each frame after the body moved: the shot when one is due ('dry': empty, a reload starts). */
   takeShot(): { from: THREE.Vector3; dir: THREE.Vector3 } | 'dry' | null {
-    if (this.trigger <= 0 || !this.gunM || this.reloadT > 0 || this.cool > 0 || this.aimW < 0.75) return null;
+    if (this.trigger <= 0 || !this.gunM || this.act || this.cool > 0 || this.aimW < 0.75) return null;
     this.trigger = 0;
     if (this.ammo <= 0) { this.startReload(); return 'dry'; }
     this.ammo--; this.cool = PISTOL.interval; this.recoil = 1; this.slideT = 0.08;
@@ -769,44 +840,81 @@ export class Player {
     const q = gm.root.getWorldQuaternion(new THREE.Quaternion());
     return { right: new THREE.Vector3(-1, 0, 0).applyQuaternion(q), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(q), port: gm.root.localToWorld(gm.port.clone()) };
   }
+  /** R: a full reload (also on its own when the magazine runs dry). */
   startReload() {
-    if (this.reloadT > 0 || this.ammo >= PISTOL.clip || this.weapon !== 'pistol') return;
-    this.reloadT = PISTOL.reload; this.autoReload = 0; this.onReload?.();
+    if (this.act || this.ammo >= PISTOL.clip || !this.canAct()) return;
+    this.startAct('reload');
   }
-  /** X: the suppressor off / back on. */
+  /** X: the suppressor off / back on, screwed by hand. */
   toggleSuppressor() {
-    if (!this.active || this.weapon !== 'pistol' || !this.gunM || this.reloadT > 0) return;
-    this.suppressed = !this.suppressed;
-    this.gunM.can.visible = this.suppressed;
-    this.onCan?.(this.suppressed);
+    if (this.act || !this.canAct()) return;
+    this.startAct(this.suppressed ? 'canOff' : 'canOn');
   }
-  /** Timers, then the arms (aim pose blended in), the fingers round the grip, the gun in the right hand. */
+  private canAct() { return this.active && this.weapon === 'pistol' && !!this.gunM && !!this.ik && !!this.bones.Bip01_Spine2 && !!this.bones.Bip01_Neck; }
+  private startAct(kind: ActKind) {
+    this.act = { kind, t: 0, did: new Set() };
+    this.autoReload = 0; this.trigger = 0; this.hipT = 0; this.aimHeld = false; this.aimingNow = false;
+  }
+  /** The move is over, or cut short (a weapon change, getting on a bike): everything back in its place. A reload cut
+   *  after the empty magazine fell and before the new one went in leaves the gun empty. */
+  private endAct(cut = false) {
+    const A = this.act;
+    this.act = null;
+    if (!A) return;
+    if (cut && A.kind === 'reload' && A.did.has('drop') && !A.did.has('seat')) this.ammo = 0;
+    const gm = this.gunM;
+    if (gm) { gm.can.position.copy(gm.canBase); gm.can.quaternion.identity(); gm.can.visible = this.suppressed; }
+    if (this.magHand) this.magHand.visible = false;
+  }
+  /** The move's clock and its sound moments (the magazine's fall is placed with the gun, in actProps). */
+  private tickAct(dt: number) {
+    const A = this.act;
+    if (!A) return;
+    A.t += dt;
+    const once = (id: string, at: number) => { if (A.t < at || A.did.has(id)) return false; A.did.add(id); return true; };
+    if (A.kind === 'reload') {
+      if (once('out', RL.release - 0.04)) this.onActSound?.('mag_out');
+      if (once('in', RL.seat - 0.25)) this.onActSound?.('mag_in');
+      if (once('seat', RL.seat)) this.ammo = PISTOL.clip;
+      if (once('rack', RL.slam - 0.38)) this.onActSound?.('slide_rack');
+    } else {
+      if (once('snd', 0)) this.onActSound?.('can_screw');
+      const off = A.kind === 'canOff';
+      if (once('flip', off ? CN.off : CO.seated)) { this.suppressed = !off; this.onCan?.(this.suppressed); }
+    }
+  }
+  /** Timers, then the arms (the aim, or a two-handed move), the fingers, the gun in the right hand. */
   private updateWeapon(dt: number) {
     if (this.cool > 0) this.cool -= dt;
     if (this.trigger > 0) this.trigger -= dt;
     if (this.hipT > 0) this.hipT -= dt;
     if (this.autoReload > 0 && (this.autoReload -= dt) <= 0) this.startReload();
-    if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) { this.reloadT = 0; this.ammo = PISTOL.clip; }
     this.recoil *= Math.exp(-dt * 13);
     if (this.slideT > 0) this.slideT -= dt;
     const gm = this.gunM, ik = this.ik, armed = this.active && this.weapon === 'pistol';
+    if (this.act && (!armed || !gm || !ik)) this.endAct(true);
     if (gm) gm.root.visible = armed && !!ik;
-    this.aimW += ((this.aimingNow && armed ? 1 : 0) - this.aimW) * Math.min(1, dt * 15);
-    if (!armed || !gm || !ik || !this.model) return;
+    this.aimW += ((this.aimingNow && armed && !this.act ? 1 : 0) - this.aimW) * Math.min(1, dt * 15);
+    if (!ik || !this.model || !this.active) return;
     this.mesh.updateMatrixWorld(true);
-    this.leftW = 0;
+    if (this.weapon === 'fists') { this.fists(ik); return; }
+    if (!armed || !gm) return;
+    this.tickAct(dt);
     if (this.aimW > 0.005) this.raiseArms(ik, this.aimW);
-    curlFingers(ik.R, 1);
-    if (this.leftW > 0.005) curlFingers(ik.L, this.leftW);
+    const left = this.act ? this.workArms(ik, gm) : null;
+    curlFingers(ik.R, 1, C_GRIP);
+    if (left && left.w > 0.005) curlFingers(ik.L, left.w, left.curl);
     this.placeGun(gm, ik);
+    this.gripThumb(ik, gm);
+    if (this.act) {
+      this.actProps(gm, ik);
+      if (this.act.t >= ACT_END[this.act.kind]) this.endAct();
+    }
   }
-  /** How far the left hand is up at the gun this frame (only to change the magazine). */
-  private leftW = 0;
   /**
    * The one-handed aim: chest and head take part of the pitch; the right arm reaches straight out from the shoulder,
    * the gun at chin height a little in toward the middle, the bore on the aim point; the left arm stays down.
-   * Recoil flips the muzzle up and brings the hand back; a reload pulls the gun in, muzzle up, and only then the left
-   * hand comes up to the magazine well and goes back down.
+   * Recoil flips the muzzle up and brings the hand back.
    */
   private raiseArms(ik: Arms, w: number) {
     const up = new THREE.Vector3(0, 1, 0);
@@ -819,58 +927,215 @@ export class Player {
     const base = SR.clone().addScaledVector(up, 0.1).addScaledVector(right, -0.05);
     const reach = 0.95 * (ik.R.a + ik.R.b) + 0.07;
     const D = base.clone().sub(SR), dd = D.dot(fwd);
-    let r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
-    let G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
+    const r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
+    const G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
     if (G.lengthSq() < 1) G.copy(fwd);
     G.normalize();
-    const rel = this.reloadT > 0 ? 1 - this.reloadT / PISTOL.reload : -1;
-    let ld = 0;
-    if (rel >= 0) {
-      ld = Math.sin(Math.min(1, rel / 0.18, (1 - rel) / 0.15) * Math.PI / 2);
-      r = THREE.MathUtils.lerp(r, 0.3, ld);
-      G = G.multiplyScalar(1 - ld * 0.5).addScaledVector(up, ld * 0.75).addScaledVector(right, -ld * 0.35).normalize();
-    }
-    const P = base.clone().addScaledVector(fwd, r).addScaledVector(up, -0.06 * ld);
+    const P = base.clone().addScaledVector(fwd, r);
     const rc = this.recoil;
     G.addScaledVector(up, 0.3 * rc).normalize();
     P.addScaledVector(up, 0.022 * rc).addScaledVector(G, -0.04 * rc);
-    const Yg = up.clone().addScaledVector(G, -up.dot(G)).normalize(), Rg = G.clone().cross(Yg);
-    // right hand from the gun
+    const Yg = up.clone().addScaledVector(G, -up.dot(G)).normalize();
+    const h = this.rightHandFor(P, G, Yg);
+    const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
+    reachArm(ik.R, h.wrist, poleR, handQuat(ik.R, h.F, h.U), w);
+  }
+  /** Where the right wrist goes, and the hand's frame, to hold the gun at P (grip) with the muzzle along G, top Yg. */
+  private rightHandFor(P: THREE.Vector3, G: THREE.Vector3, Yg: THREE.Vector3) {
     const F = G.clone().multiplyScalar(Math.cos(GRIP_A)).addScaledVector(Yg, -Math.sin(GRIP_A));
     const U = G.clone().multiplyScalar(Math.sin(GRIP_A)).addScaledVector(Yg, Math.cos(GRIP_A));
     const N = U.clone().cross(F);
-    const wristR = P.clone().addScaledVector(F, -GRIP.f).addScaledVector(N, -GRIP.n).addScaledVector(U, -GRIP.u);
-    const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
-    const legs: [Arm, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, number][] = [[ik.R, wristR, poleR, F, U, w]];
-    // left hand, reload only: palm under the grip at the magazine well, then back down to the side
-    const kL = ld > 0 ? Math.sin(Math.max(0, Math.min(1, (rel - 0.15) / 0.25, (0.85 - rel) / 0.2)) * Math.PI / 2) : 0;
-    if (kL > 0.001) {
-      const UL = Yg.clone().multiplyScalar(0.85).addScaledVector(G, -0.5).normalize();
-      const NL = Rg.clone().multiplyScalar(0.95).addScaledVector(Yg, 0.15);
-      NL.addScaledVector(UL, -NL.dot(UL)).normalize();
-      const FL = UL.clone().cross(NL);
-      const well = P.clone().addScaledVector(Yg, -0.13).addScaledVector(Rg, -0.02).addScaledVector(FL, -0.055);
-      const poleL = right.clone().multiplyScalar(-0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
-      this.leftW = w * kL;
-      legs.push([ik.L, well, poleL, FL, UL, this.leftW]);
-    }
-    for (const [arm, wrist, pole, f, u, ww] of legs) {
-      const bones = [arm.up, arm.fore, arm.hand], keep = bones.map((b) => b.quaternion.clone());
-      solveArm(arm, wrist, pole, handQuat(arm, f, u));
-      if (ww < 0.999) { bones.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, ww))); arm.up.updateMatrixWorld(true); }
-    }
+    return { wrist: P.clone().addScaledVector(F, -GRIP.f).addScaledVector(N, -GRIP.n).addScaledVector(U, -GRIP.u), F, U };
   }
-  /** The gun follows the right hand (aiming or carried at the side); the slide kicks back on a shot. */
-  private placeGun(gm: GunModel, ik: Arms) {
+  /** The gun's frame in the world as the right hand holds it: grip origin, its left, up, muzzle, rotation. */
+  private gunFrame(ik: Arms) {
     const hq = ik.R.hand.getWorldQuaternion(new THREE.Quaternion());
     const F = ik.R.f.clone().applyQuaternion(hq), U = ik.R.u.clone().applyQuaternion(hq), N = U.clone().cross(F);
-    const G = F.clone().multiplyScalar(Math.cos(GRIP_A)).addScaledVector(U, Math.sin(GRIP_A));
-    const Yg = F.clone().multiplyScalar(-Math.sin(GRIP_A)).addScaledVector(U, Math.cos(GRIP_A));
-    const P = ik.R.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(F, GRIP.f).addScaledVector(N, GRIP.n).addScaledVector(U, GRIP.u);
-    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Yg.clone().cross(G), Yg, G));
-    gm.root.position.copy(this.mesh.worldToLocal(P));
-    gm.root.quaternion.copy(this.mesh.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+    const z = F.clone().multiplyScalar(Math.cos(GRIP_A)).addScaledVector(U, Math.sin(GRIP_A));
+    const y = F.clone().multiplyScalar(-Math.sin(GRIP_A)).addScaledVector(U, Math.cos(GRIP_A));
+    const o = ik.R.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(F, GRIP.f).addScaledVector(N, GRIP.n).addScaledVector(U, GRIP.u);
+    const x = y.clone().cross(z);
+    return { o, x, y, z, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)) };
+  }
+  /** The gun follows the right hand (aiming, carried, or in a move); the slide kicks back on a shot. */
+  private placeGun(gm: GunModel, ik: Arms) {
+    const g = this.gunFrame(ik);
+    gm.root.position.copy(this.mesh.worldToLocal(g.o.clone()));
+    gm.root.quaternion.copy(this.mesh.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(g.q));
+    gm.root.updateMatrixWorld(true);
     if (gm.slide) gm.slide.position.copy(gm.slideRest).addScaledVector(this.slideKick, Math.max(0, this.slideT / 0.08));
+  }
+  /** The right thumb along the gun's left side under the slide (a real firing grip, not a fist beside the gun). */
+  private gripThumb(ik: Arms, gm: GunModel) {
+    const r = gm.root;
+    aimThumb(ik.R, 1, r.localToWorld(new THREE.Vector3(0.024, 0.016, -0.004)), r.localToWorld(new THREE.Vector3(0.022, 0.02, 0.036)));
+  }
+  /** Fists: both hands clenched, the thumb across the index and middle fingers (not open flat hands). */
+  private fists(ik: Arms) {
+    for (const arm of [ik.R, ik.L]) {
+      curlFingers(arm, 1, C_FIST);
+      const hq = arm.hand.getWorldQuaternion(new THREE.Quaternion());
+      const F = arm.f.clone().applyQuaternion(hq), U = arm.u.clone().applyQuaternion(hq);
+      const N = U.clone().cross(F).multiplyScalar(arm.side);   // palm side
+      const mid = (d: number) => arm.fingers.find((f) => f.d === d && f.j === 1)?.bone.getWorldPosition(new THREE.Vector3());
+      const a = mid(0), b = mid(1);
+      if (a && b) aimThumb(arm, 1, a.addScaledVector(N, 0.012).addScaledVector(F, -0.01), b.addScaledVector(N, 0.012).addScaledVector(F, -0.014));
+    }
+  }
+  /** The chest's frame for the two-handed moves: Spine2, up along the spine to the neck (so it leans with the torso
+   *  at a run), forward the way the body faces; x is his left. */
+  private chestFrame() {
+    const o = this.bones.Bip01_Spine2!.getWorldPosition(new THREE.Vector3());
+    const y = this.bones.Bip01_Neck!.getWorldPosition(new THREE.Vector3()).sub(o).normalize();
+    const z = new THREE.Vector3(0, 0, 1).applyQuaternion(this.mesh.getWorldQuaternion(new THREE.Quaternion()));
+    z.addScaledVector(y, -z.dot(y)).normalize();
+    const x = y.clone().cross(z);
+    return { o, x, y, z, q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)) };
+  }
+  /** The suppressor turns at t: the hand's angle round the bore (each turn, then the regrip back; the last one held),
+   *  how far the can itself has turned, and how loose the grip is (regripping). Unscrewing turns it anticlockwise
+   *  seen from the muzzle. */
+  private twist(t: number, off: boolean) {
+    let hand = 0, can = 0, loose = 0;
+    TURNS.forEach((Te, i) => {
+      const last = i === TURNS.length - 1;
+      const turn = THREE.MathUtils.smoothstep(t, Te - 0.16, Te + 0.02);
+      hand += turn - (last ? 0 : THREE.MathUtils.smoothstep(t, Te + 0.06, Te + 0.2));
+      can += turn;
+      if (!last) loose += bump(t, Te + 0.03, Te + 0.1, Te + 0.22);
+    });
+    const s = off ? 1.1 : -1.1;
+    return { hand: hand * s, can: can * s, loose };
+  }
+  /**
+   * A two-handed move on top of whatever the legs are doing. The gun is held in front of the chest (in the chest's
+   * frame, so it works at a walk, a jog and a sprint) and the right arm reaches it; then the left hand works on the
+   * gun where the right hand really holds it (magazine well, slide, suppressor) or at the belt. Returns the left
+   * hand's fingers and how much of them (the right hand stays round the grip).
+   */
+  private workArms(ik: Arms, gm: GunModel): { curl: Curl; w: number } {
+    const A = this.act!, t = A.t, k = (a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+    const B = this.chestFrame();
+    const at = (x: number, y: number, z: number) => B.o.clone().addScaledVector(B.x, x).addScaledVector(B.y, y).addScaledVector(B.z, z);
+    // the gun: [left, up, forward] from the chest, then yaw (muzzle to his left), pitch (up), roll (top to his right)
+    let g: number[], wR: number;
+    if (A.kind === 'reload') {
+      const flick = bump(t, RL.release - 0.03, RL.release + 0.03, RL.release + 0.2);
+      const jolt = bump(t, RL.seat - 0.02, RL.seat + 0.01, RL.seat + 0.12);
+      const push = bump(t, RL.over, RL.slam - 0.03, RL.slam + 0.12);
+      const kick = bump(t, RL.slam - 0.01, RL.slam + 0.02, RL.slam + 0.14);
+      const flat = bump(t, RL.flat - 0.12, RL.flat + 0.04, RL.flat + 0.3);
+      g = [-0.04 - 0.025 * flick, 0.04 - 0.035 * flick + 0.02 * jolt + 0.03 * flat, 0.3 + 0.035 * push + 0.06 * flat,
+        0.3 - 0.2 * flat, 0.55 + 0.12 * jolt + 0.12 * kick - 0.5 * flat, 0.3 + 0.4 * flick - 1.75 * flat];
+      wR = k(0, RL.up) * (1 - k(RL.flat + 0.14, RL.end));
+    } else {
+      const E = A.kind === 'canOff' ? CN : CO;
+      g = [-0.02, 0.0, 0.22, 0.9, 0.1, -0.08 * Math.abs(this.twist(t, true).hand)];
+      wR = k(0, E.up) * (1 - k(E.end - 0.42, E.end));
+    }
+    const gq = B.q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-g[4], g[3], g[5], 'YXZ')));
+    const rh = this.rightHandFor(at(g[0], g[1], g[2]), new THREE.Vector3(0, 0, 1).applyQuaternion(gq), new THREE.Vector3(0, 1, 0).applyQuaternion(gq));
+    const poleR = B.x.clone().multiplyScalar(-0.8).addScaledVector(B.y, -1).addScaledVector(B.z, -0.3);
+    reachArm(ik.R, rh.wrist, poleR, handQuat(ik.R, rh.F, rh.U), wR);
+    // the left hand, on the gun as the right hand really holds it now
+    const gf = this.gunFrame(ik), L = ik.L;
+    const toW = (v: THREE.Vector3) => gf.o.clone().addScaledVector(gf.x, v.x).addScaledVector(gf.y, v.y).addScaledVector(gf.z, v.z);
+    type Pose = { w: THREE.Vector3; q: THREE.Quaternion };
+    const pose = (wrist: THREE.Vector3, F: THREE.Vector3, U: THREE.Vector3): Pose => ({ w: wrist, q: handQuat(L, F, U) });
+    const mix = (a: Pose, b: Pose, s: number): Pose => (s <= 0 ? a : s >= 1 ? b : { w: a.w.clone().lerp(b.w, s), q: a.q.clone().slerp(b.q, s) });
+    // at the belt, palm in, fingers down
+    const hip = pose(at(0.19, -0.2, 0.06), B.y.clone().negate(), B.z);
+    // round a magazine whose base is s below the seated position: palm on its left side, fingers round its front
+    const Mu = gm.gripUp.clone().applyQuaternion(gf.q), Mf = gf.z.clone().addScaledVector(Mu, -gf.z.dot(Mu)).normalize();
+    const Nm = Mf.clone().cross(Mu), well = toW(gm.well);
+    const magAt = (s: number) => pose(well.clone().addScaledVector(Mu, 0.035 - s).addScaledVector(Nm, -0.03).addScaledVector(Mf, -0.045), Mf, Mu);
+    // over the top of the slide at its rear serrations, palm down, fingers down its right side, pulled back by `pull`
+    const rack = toW(gm.rack);
+    const slideAt = (pull: number) => pose(rack.clone().addScaledVector(gf.y, 0.018).addScaledVector(gf.x, 0.045).addScaledVector(gf.z, -pull), gf.x.clone().negate(), gf.z.clone().negate());
+    // round the suppressor from its left, fingers over the top, `dz` forward along the bore, turned `phi` round it
+    const canAt = (dz: number, phi: number) => {
+      const ax = toW(new THREE.Vector3(0, gm.canBase.y, gm.canBase.z + 0.07 + dz));
+      const off = gf.x.clone().multiplyScalar(0.0315).addScaledVector(gf.y, -0.045).applyAxisAngle(gf.z, phi);
+      return pose(ax.add(off), gf.y.clone().applyAxisAngle(gf.z, phi), gf.z.clone().negate());
+    };
+    let tgt: Pose, wL: number, curl: Curl;
+    if (A.kind === 'reload') {
+      wL = k(0.12, 0.36) * (1 - k(RL.slam + 0.12, RL.end - 0.12));
+      tgt = mix(hip, magAt(0.15), k(RL.grab + 0.02, RL.under));
+      const s = kf(t, [[RL.under, 0.15], [RL.seat - 0.07, 0.045], [RL.seat - 0.045, 0.052], [RL.seat, 0], [RL.seat + 0.09, 0.03]]);
+      if (t > RL.under) tgt = magAt(s);
+      if (t > RL.seat + 0.04) tgt = mix(magAt(s), slideAt(0), k(RL.seat + 0.04, RL.over));
+      if (t > RL.over) {
+        const sl = slideAt(kf(t, [[RL.pull, 0], [RL.slam - 0.02, 0.062]])), f = k(RL.slam, RL.slam + 0.14);
+        tgt = { w: sl.w.addScaledVector(gf.x, 0.09 * f).addScaledVector(gf.y, 0.035 * f).addScaledVector(gf.z, -0.04 * f), q: sl.q };
+      }
+      curl = lerpCurl(C_REST, C_HOLD, k(RL.grab - 0.07, RL.grab));
+      curl = lerpCurl(curl, C_REST, k(RL.seat - 0.05, RL.seat - 0.01));
+      curl = lerpCurl(curl, C_HOLD, k(RL.over - 0.06, RL.over));
+      curl = lerpCurl(curl, C_OPEN, k(RL.slam, RL.slam + 0.06));
+    } else if (A.kind === 'canOff') {
+      const tw = this.twist(t, true);
+      wL = k(0.12, CN.grip) * (1 - k(CN.stow, CN.end - 0.05));
+      tgt = canAt(0.075 * k(CN.pull, CN.off), tw.hand);
+      if (t > CN.off) tgt = mix(tgt, hip, k(CN.off, CN.stow));
+      curl = lerpCurl(C_REST, C_HOLD, k(CN.grip - 0.1, CN.grip));
+      curl = lerpCurl(curl, C_REST, Math.max(tw.loose, k(CN.stow - 0.03, CN.stow + 0.1)));
+    } else {
+      const tw = this.twist(t, false);
+      wL = k(0, 0.2) * (1 - k(CO.away, CO.end - 0.1));
+      tgt = mix(hip, canAt(0.075 * (1 - k(CO.at, CO.on)), tw.hand), k(CO.take, CO.at));
+      curl = lerpCurl(C_REST, C_HOLD, k(CO.take - 0.08, CO.take));
+      curl = lerpCurl(curl, C_REST, Math.max(tw.loose, k(CO.seated, CO.away)));
+    }
+    const poleL = B.x.clone().multiplyScalar(0.8).addScaledVector(B.y, -1).addScaledVector(B.z, -0.3);
+    reachArm(L, tgt.w, poleL, tgt.q, wL);
+    return { curl, w: wL };
+  }
+  /** Put an object (a child of the body) at a world position / rotation. */
+  private setLocal(o: THREE.Object3D, p: THREE.Vector3, q: THREE.Quaternion) {
+    o.position.copy(this.mesh.worldToLocal(p.clone()));
+    o.quaternion.copy(this.mesh.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+  }
+  /** The magazines and the suppressor through a move: in the left hand, on the gun, falling, or put away. */
+  private actProps(gm: GunModel, ik: Arms) {
+    const A = this.act!, t = A.t;
+    const hq = ik.L.hand.getWorldQuaternion(new THREE.Quaternion()), hp = ik.L.hand.getWorldPosition(new THREE.Vector3());
+    const f = ik.L.f.clone().applyQuaternion(hq), u = ik.L.u.clone().applyQuaternion(hq), n = f.clone().cross(u);
+    const gq = gm.root.getWorldQuaternion(new THREE.Quaternion());
+    const Mu = gm.gripUp.clone().applyQuaternion(gq), G = new THREE.Vector3(0, 0, 1).applyQuaternion(gq);
+    const Mf = G.clone().addScaledVector(Mu, -G.dot(Mu)).normalize();
+    const magQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Mu.clone().cross(Mf), Mu, Mf));
+    if (A.kind === 'reload') {
+      // the empty one: out of the grip, flicked down and away
+      if (t >= RL.release && !A.did.has('drop')) {
+        A.did.add('drop');
+        const v = this.vel.clone().addScaledVector(Mu, -1.4).addScaledVector(new THREE.Vector3(-1, 0, 0).applyQuaternion(gq), 0.35);
+        this.onMagDrop?.(gm.root.localToWorld(gm.well.clone()), magQ.clone(), v, this.footY ?? this.position().y);
+      }
+      // the fresh one: in the fist (base in the palm, sticking up past the index), then lined up with the grip, going in
+      const mag = this.magHand;
+      if (mag) {
+        mag.visible = t > RL.grab - 0.04 && t < RL.seat;
+        if (mag.visible) {
+          const inHandP = hp.clone().addScaledVector(u, -0.035).addScaledVector(n, 0.03).addScaledVector(f, 0.045);
+          const inHandQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u.clone().cross(f), u, f));
+          const s = kf(t, [[RL.under, 0.15], [RL.seat - 0.07, 0.045], [RL.seat - 0.045, 0.052], [RL.seat, 0]]);
+          const atGun = gm.root.localToWorld(gm.well.clone()).addScaledVector(Mu, -s);
+          const b = THREE.MathUtils.smoothstep(t, RL.under - 0.1, RL.under);
+          this.setLocal(mag, inHandP.lerp(atGun, b), inHandQ.slerp(magQ, b));
+        }
+      }
+      return;
+    }
+    // the suppressor: threaded on the barrel (turning with the hand), or carried in the left hand
+    const can = gm.can, off = A.kind === 'canOff', tw = this.twist(t, off);
+    const onGun = off ? t < CN.pull : t >= CO.on;
+    can.visible = off ? t < CN.stow : t > CO.take - 0.02;
+    if (onGun) { can.position.copy(gm.canBase); can.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), tw.can); return; }
+    const p = hp.clone().addScaledVector(n, 0.0315).addScaledVector(f, 0.045).addScaledVector(u, 0.07);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(n.clone().negate(), f, u.clone().negate()));
+    can.position.copy(gm.root.worldToLocal(p));
+    can.quaternion.copy(gq.clone().invert().multiply(q));
   }
 
   /**

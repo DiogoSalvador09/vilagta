@@ -36,8 +36,8 @@ Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
 | Y | rain on/off | |
 | Left click | punch (on foot); shoot while aiming | |
 | Right mouse (hold) | aim pistol | |
-| R | reload the pistol | |
-| X | screw the pistol's suppressor off / back on | |
+| R | reload the pistol: a full two-handed move, standing or on the run; it takes the aim down until it's done | |
+| X | screw the pistol's suppressor off / back on (same: a full move, no aiming until it's done) | |
 | M / Esc | map | |
 | F9 | toggle ambient occlusion | |
 
@@ -150,10 +150,12 @@ Known issues / next:
   - Icons: "Fist" by Lorc and "Pistol gun" by John Colburn, https://game-icons.net (CC BY 3.0)
   - Sounds from Freesound (full list with links in `public/assets/sfx/credits.json`): "Pistol Shot (Close)
     (Mixed)" by EvanBoyerman, "Bullet Casing On Concrete 1/2" by CodyGudmundsen, "Bullet Impact 21/14"
-    by OGsoundFX and the suppressor screwing on/off, "Drinkbottle, metalic, steel, unscrew, screw" by
-    MattRuthSound (CC BY); the suppressed shot "Springfield Armory 1911 Operator (Suppressed)" by areniporgen,
-    ricochet by morganpurkis, reload and holster by nioczkus, dry fire by serøutōnin--deprivəd, body hit by
-    magnuswaker (CC0)
+    by OGsoundFX, the suppressor screwing on/off, "Drinkbottle, metalic, steel, unscrew, screw" by
+    MattRuthSound, the reload's magazine release "Gun-Mag Release 2" by MGA95, and its magazine going in
+    ("Pistol Inserting Loaded Magazine") and slide rack ("Pistol Charging 1") by DrinkingWindGames (CC BY); the
+    suppressed shot "Springfield Armory 1911 Operator (Suppressed)" by areniporgen, ricochet by morganpurkis,
+    holster by nioczkus, the empty magazine hitting the ground "Magazine Hitting Surface" by MootMcnoodles, dry
+    fire by serøutōnin--deprivəd, body hit by magnuswaker (CC0)
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM

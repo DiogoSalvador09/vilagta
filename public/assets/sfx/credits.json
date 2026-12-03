@@ -63,13 +63,37 @@
     "url": "https://freesound.org/people/OGsoundFX/sounds/423107/",
     "seconds": 0.75
   },
-  "reload": {
-    "id": 396331,
-    "name": "1911 Reload",
-    "author": "nioczkus",
+  "mag_out": {
+    "id": 555753,
+    "name": "Gun-Mag Release 2.wav",
+    "author": "MGA95",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/MGA95/sounds/555753/",
+    "seconds": 0.49
+  },
+  "mag_in": {
+    "id": 844900,
+    "name": "Pistol Inserting Loaded Magazine",
+    "author": "DrinkingWindGames",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/DrinkingWindGames/sounds/844900/",
+    "seconds": 0.4
+  },
+  "slide_rack": {
+    "id": 844893,
+    "name": "Pistol Charging 1",
+    "author": "DrinkingWindGames",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/DrinkingWindGames/sounds/844893/",
+    "seconds": 0.58
+  },
+  "mag_drop": {
+    "id": 444402,
+    "name": "Magazine Hitting Surface.wav",
+    "author": "MootMcnoodles",
     "license": "CC0",
-    "url": "https://freesound.org/people/nioczkus/sounds/396331/",
-    "seconds": 1.01
+    "url": "https://freesound.org/people/MootMcnoodles/sounds/444402/",
+    "seconds": 0.33
   },
   "dry_fire": {
     "id": 674568,
