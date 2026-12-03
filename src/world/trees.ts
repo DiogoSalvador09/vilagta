@@ -67,6 +67,11 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
     const s = await fetch('/world/street-trees.json');
     if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push([t[0], t[1], t[2], 0, EXTRA]);
   } catch { /* optional */ }
+  // The Mata's pines south of the near box, from the photo (tools/bake-ponta.mjs; optional file): trees.json's format.
+  try {
+    const s = await fetch('/world/ponta-trees.json');
+    if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push(t);
+  } catch { /* optional */ }
   // Not trees: crowns the photo review found to be structures built as landmarks (findings_outer fixes[1]:
   // the old railway water tower at Rotunda Norte, landmarks/waterTower.ts).
   raw.trees = raw.trees.filter((t) => !(t[0] === -9343 && t[1] === -3277));

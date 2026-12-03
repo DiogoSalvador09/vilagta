@@ -53,6 +53,12 @@ trees round the praça, young trees in sidewalk pits): compact infrared blobs on
 sidewalks, pedestrian streets), never where trees.json already has a crown. No LiDAR height: the game sizes
 them by species. Street rows (one species per street) and tree pits: `src/world/trees/streets.ts`, `pits.ts`.
 
+### Ponta da Areia (`tools/fetch-ponta.mjs` → `tools/bake-ponta.mjs`)
+South of the near box (x -1831..1177, z 1713..3001): `ponta.json/bin/webp`, `ponta-mask.png` (ground from the 2023
+photo), `ponta-trees.json` (the Mata's pine crowns there, trees.json's format). It also moves `coast.json`'s line
+and beaches over that stretch out to the photo's waterline (OSM's is the high-water line); OSM's are kept as
+`osmLine` / `osmBeaches`, so re-run it after `bake-coast.mjs`.
+
 ### `ortho.jpg`
 The 2023 aerial photo resampled to 1 m/px over the near box (`play` ± 200 m); row 0 = minz.
 

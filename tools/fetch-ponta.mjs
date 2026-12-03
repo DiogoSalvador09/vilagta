@@ -1,7 +1,7 @@
 // Downloads what tools/bake-ponta.mjs needs for Ponta da Areia (the spit between the Mata, the Guadiana's
 // breakwater and the sea, south of the near box):
 //  - DGT OrtoSat 2023 (30 cm, CC BY 4.0) true colour + false colour (infrared) tiles of 600 m on the game grid,
-//    x -320..2080, z 1400..3800 -> data/raw/ortho-ponta/{rgb,irg}_<col>_<row>.png + index.json
+//    x -2120..2080, z 1400..3800 -> data/raw/ortho-ponta/{rgb,irg}_<col>_<row>.png + index.json
 //  - OpenStreetMap (ODbL) roads, paths, boardwalks, breakwater, water, buildings there (Overpass)
 //    -> data/raw/ponta-osm.json
 // node tools/fetch-ponta.mjs
@@ -13,7 +13,7 @@ const UA = { 'User-Agent': 'vila-game-bake/0.1' };
 const O = { lat: 37.19463, lon: -7.41563 }, phi = (O.lat * Math.PI) / 180;
 const M_LAT = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi);
 const M_LON = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
-export const PONTA_ORTHO = { x0: -320, z0: 1400, tile: 600, px: 2000, cols: 4, rows: 4 };
+export const PONTA_ORTHO = { x0: -2120, z0: 1400, tile: 600, px: 2000, cols: 7, rows: 4 };
 const { x0: X0, z0: Z0, tile: S, px: TILE, cols, rows } = PONTA_ORTHO;
 
 mkdirSync(OUT, { recursive: true });
