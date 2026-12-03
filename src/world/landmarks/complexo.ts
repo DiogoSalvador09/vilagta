@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, beam, paintMat, trs } from './kit';
+import { BALL_SPOTS, GOALS, HOOPS } from '../sport';
 
 const D2R = Math.PI / 180;
 
@@ -465,6 +466,16 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
       g.computeVertexNormals();
       b.add(netWhite, g);
     }
+    // the frame is solid to a ball (posts and bar; the net is the balls' own: it catches them), and it counts
+    const n = new THREE.Vector3(f.ux * dir, 0, f.uz * dir), t = new THREE.Vector3(-f.uz, 0, f.ux);
+    const pole = (p0: THREE.Vector3, p1: THREE.Vector3) => {
+      const ax = p1.clone().sub(p0), len = ax.length(), qq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax.normalize());
+      const m = p0.clone().add(p1).multiplyScalar(0.5);
+      phys.world.createCollider(phys.R.ColliderDesc.capsule(len / 2, r).setTranslation(m.x, m.y, m.z).setRotation({ x: qq.x, y: qq.y, z: qq.z, w: qq.w }).setRestitution(0.5));
+    };
+    for (const s of [-1, 1]) pole(P(0, s * w / 2, 0), P(0, s * w / 2, gh + r));
+    pole(P(0, -w / 2 - r, gh + r), P(0, w / 2 + r, gh + r));
+    GOALS.push({ c: P(0, 0, 0), n, t, w: w - 2 * r, h: gh, d });
   };
 
   // ---- handball / futsal courts
@@ -511,6 +522,75 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     const f = H2.f, a = H2.L / 2, w = H2.W / 2;
     fence([toW(f, -a, -w), toW(f, a, -w), toW(f, a, w), toW(f, -a, w), toW(f, -a, -w)], 3.5, 0);
   }
+  // H2 is two basketball courts across it as well: a hoop on each long side at a = +-10 (two per side), each cross
+  // court 20 m baseline to baseline (the handball side lines), FIBA markings in yellow over the handball lines: the
+  // key (4.9 x 5.8 m), the free-throw circle, the 3-point line (6.75 m round the rim, 6.6 m in the corners) and the
+  // no-charge arc. The hoop: a post just outside the baseline, an arm out to a 1.8 x 1.05 m board 1.2 m into the
+  // court, the rim (3.05 m, 0.45 m across) 0.375 m in front of the board, its net.
+  {
+    const f = H2.f, Y = '#e9c43c', BW = 0.06, RIM = 8.425, AR = Math.asin(1.415 / 6.75);
+    for (const ac of [-10, 10]) {
+      lines.seg(f, ac - 10, 0, ac + 10, 0, BW, Y);
+      lines.arc(f, ac, 0, 1.8, 0, Math.PI * 2, BW, Y);
+      for (const s of [-1, 1]) {
+        lines.seg(f, ac - 2.45, s * 10, ac - 2.45, s * 4.2, BW, Y);
+        lines.seg(f, ac + 2.45, s * 10, ac + 2.45, s * 4.2, BW, Y);
+        lines.seg(f, ac - 2.45, s * 4.2, ac + 2.45, s * 4.2, BW, Y);
+        lines.arc(f, ac, s * 4.2, 1.8, 0, Math.PI * 2, BW, Y);
+        lines.seg(f, ac - 6.6, s * 10, ac - 6.6, s * 7.01, BW, Y);
+        lines.seg(f, ac + 6.6, s * 10, ac + 6.6, s * 7.01, BW, Y);
+        // round the rim on the court's side (-s in b)
+        lines.arc(f, ac, s * RIM, 6.75, s > 0 ? -Math.PI + AR : AR, s > 0 ? -AR : Math.PI - AR, BW, Y);
+        lines.arc(f, ac, s * RIM, 1.25, s > 0 ? -Math.PI : 0, s > 0 ? 0 : Math.PI, BW, Y);
+      }
+    }
+    const post = paintMat('#2c3238', 0.45, 0.55), board = paintMat('#f3f3f1', 0.3, 0.0), mark = paintMat('#1b1d1f', 0.5, 0.0);
+    const rimMat = paintMat('#d4501c', 0.4, 0.55);
+    const ringGeo = new THREE.TorusGeometry(0.2286 + 0.009, 0.009, 6, 28).rotateX(Math.PI / 2);
+    const netGeo = new THREE.CylinderGeometry(0.15, 0.235, 0.42, 14, 1, true);
+    const rot = (yaw: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const fq = rot(-f.deg * D2R);
+    const cuboid = (hx: number, hy: number, hz: number, p: THREE.Vector3, q: THREE.Quaternion, e = 0.5) =>
+      phys.world.createCollider(phys.R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(p.x, p.y, p.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setRestitution(e));
+    for (const ac of [-10, 10]) for (const s of [-1, 1]) {
+      const gy = H(...toW(f, ac, s * RIM));
+      const M = frameM(f, gy);
+      const at = (aa: number, bb: number, y: number) => new THREE.Vector3(aa, y, bb).applyMatrix4(M);
+      // post (square tube), arm with its brace, the board and its markings (on the court face), rim and net
+      b.add(post, new THREE.BoxGeometry(0.14, 3.75, 0.14), M.clone().multiply(trs(ac, 3.45 / 2 - 0.15, s * 11.05)));
+      b.add(post, beam(at(ac, s * 11.05, 3.3), at(ac, s * 8.84, 3.3), 0.09));
+      b.add(post, beam(at(ac, s * 11.05, 2.5), at(ac, s * 9.5, 3.3), 0.06));
+      b.add(board, new THREE.BoxGeometry(1.8, 1.05, 0.03), M.clone().multiply(trs(ac, 2.9 + 0.525, s * 8.815)));
+      const face = s * 8.797;
+      const line = (a0: number, a1: number, y0: number, y1: number) => b.add(mark, new THREE.BoxGeometry(a1 - a0, y1 - y0, 0.006), M.clone().multiply(trs((a0 + a1) / 2, (y0 + y1) / 2, face)));
+      line(ac - 0.9, ac + 0.9, 3.9, 3.95); line(ac - 0.9, ac + 0.9, 2.9, 2.95); line(ac - 0.9, ac - 0.85, 2.9, 3.95); line(ac + 0.85, ac + 0.9, 2.9, 3.95);
+      line(ac - 0.295, ac + 0.295, 3.5, 3.55); line(ac - 0.295, ac + 0.295, 3.05, 3.1); line(ac - 0.295, ac - 0.245, 3.05, 3.55); line(ac + 0.245, ac + 0.295, 3.05, 3.55);
+      b.add(rimMat, ringGeo, M.clone().multiply(trs(ac, 3.05, s * RIM)));
+      b.add(rimMat, new THREE.BoxGeometry(0.14, 0.03, 0.15), M.clone().multiply(trs(ac, 3.035, s * (8.8 - 0.075))));
+      b.add(netWhite, netGeo, M.clone().multiply(trs(ac, 3.05 - 0.21, s * RIM)));
+      // solid to a ball: post, board, the rim as a ring of small spheres
+      cuboid(0.07, 1.8, 0.07, at(ac, s * 11.05, 1.75), fq);
+      cuboid(0.9, 0.525, 0.015, at(ac, s * 8.815, 3.425), fq, 0.55);
+      const rc = at(ac, s * RIM, 3.05);
+      for (let k = 0; k < 18; k++) {
+        const t = (k / 18) * Math.PI * 2, rr = 0.2286 + 0.009;
+        phys.world.createCollider(phys.R.ColliderDesc.ball(0.011).setTranslation(rc.x + Math.cos(t) * rr, rc.y, rc.z + Math.sin(t) * rr).setRestitution(0.55));
+      }
+      const nIn = new THREE.Vector3(f.uz * s, 0, -f.ux * s);   // -s along b: into the court
+      HOOPS.push({
+        rim: rc, n: nIn, r: 0.2286,
+        three: (x, z) => {
+          const dx = x - f.cx, dz = z - f.cz, la = dx * f.ux + dz * f.uz, lb = -dx * f.uz + dz * f.ux;
+          if (lb * s > 7.01) return Math.abs(la - ac) > 6.6;
+          return Math.hypot(la - ac, lb - s * RIM) > 6.75;
+        },
+      });
+    }
+    // three balls on the court
+    for (const [aa, bb] of [[10, -3.2], [-10, 2.8], [-8.2, -6.0]]) { const [x, z] = toW(f, aa, bb); BALL_SPOTS.push({ kind: 'basket', x, z }); }
+  }
+  // a football on each court and pitch here (the stadium puts its own)
+  for (const c of [H1.f, H2.f, ...TRAIN.map((t) => t.f)]) BALL_SPOTS.push({ kind: 'foot', x: c.cx, z: c.cz });
 
   // ---- tennis
   const tennis = (f: Frame) => {

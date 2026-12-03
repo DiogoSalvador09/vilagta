@@ -17,6 +17,7 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import type { Box } from '../data';
 import { Batch, beam, paintMat } from './kit';
+import { BALL_SPOTS, GOALS } from '../sport';
 import { bindNight, nightUniforms } from '../lighting';
 
 export const STADIUM = { x: -286.1, z: 670.9, rot: (14.3 * Math.PI) / 180 };
@@ -659,6 +660,48 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
     }
   }
   for (const [mx, mz] of [[19.6, -60.5], [0.8, 71.2]]) b.box(matBlue, 5.0, 0.7, 3.2, mx, ground(mx, mz), mz, mz < 0 ? 0.35 : 0);
+
+  // ---- the goals (Google 3D tiles: a full-size white goal with its net on each goal line), and the match ball
+  {
+    const W = 7.32, GH = 2.44, D = 2.0, R = 0.06;
+    const goalWhite = paintMat('#f2f2ef', 0.45, 0.1);
+    const net = new THREE.MeshStandardMaterial({ color: '#f0f0ee', map: netTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 });
+    b.setUV(net, 0.4);
+    const toWorld = (v: THREE.Vector3) => v.clone().applyMatrix4(M);
+    for (const sz of [-1, 1]) {
+      const z0 = sz * 52.5;
+      const P = (x: number, dz: number, y: number) => new THREE.Vector3(x, ground(x, z0 + sz * dz) + y, z0 + sz * dz);
+      const hw = W / 2 + R;
+      for (const sx of [-1, 1]) {
+        b.add(goalWhite, beam(P(sx * hw, 0, -0.1), P(sx * hw, 0, GH + R), R * 2));
+        b.add(goalWhite, beam(P(sx * hw, 0, GH), P(sx * hw, D * 0.6, GH - 0.2), R * 1.1));
+        b.add(goalWhite, beam(P(sx * hw, D * 0.6, GH - 0.2), P(sx * hw, D, 0.02), R * 1.1));
+        b.add(goalWhite, beam(P(sx * hw, 0, 0.02), P(sx * hw, D, 0.02), R * 1.1));
+      }
+      b.add(goalWhite, beam(P(-hw - R, 0, GH + R), P(hw + R, 0, GH + R), R * 2));
+      b.add(goalWhite, beam(P(-hw, D, 0.02), P(hw, D, 0.02), R * 1.1));
+      const quad = (v: THREE.Vector3[]) => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([v[0], v[1], v[2], v[0], v[2], v[3]].flatMap((p) => [p.x, p.y, p.z]), 3));
+        g.computeVertexNormals();
+        b.add(net, g);
+      };
+      quad([P(-hw, 0, GH), P(hw, 0, GH), P(hw, D * 0.6, GH - 0.2), P(-hw, D * 0.6, GH - 0.2)]);
+      quad([P(-hw, D * 0.6, GH - 0.2), P(hw, D * 0.6, GH - 0.2), P(hw, D, 0.02), P(-hw, D, 0.02)]);
+      for (const sx of [-1, 1]) quad([P(sx * hw, 0, GH), P(sx * hw, D * 0.6, GH - 0.2), P(sx * hw, D, 0.02), P(sx * hw, 0, 0.02)]);
+      // posts and bar solid to a ball (world colliders); the net is the balls' own
+      const pole = (a: THREE.Vector3, c: THREE.Vector3) => {
+        const p0 = toWorld(a), p1 = toWorld(c), ax = p1.clone().sub(p0), len = ax.length();
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax.normalize()), m = p0.add(p1).multiplyScalar(0.5);
+        phys.world.createCollider(phys.R.ColliderDesc.capsule(len / 2, R).setTranslation(m.x, m.y, m.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setRestitution(0.5));
+      };
+      for (const sx of [-1, 1]) pole(P(sx * hw, 0, 0), P(sx * hw, 0, GH + R));
+      pole(P(-hw - R, 0, GH + R), P(hw + R, 0, GH + R));
+      const c0 = toWorld(P(0, 0, 0)), n = toWorld(P(0, 1, 0)).sub(c0).setY(0).normalize(), t = toWorld(P(1, 0, 0)).sub(c0).setY(0).normalize();
+      GOALS.push({ c: c0, n, t, w: W, h: GH, d: D });
+    }
+    BALL_SPOTS.push({ kind: 'foot', x: STADIUM.x, z: STADIUM.z });
+  }
 
   const built = b.build('stadium-structure');
   built.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });

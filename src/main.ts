@@ -53,6 +53,7 @@ import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmark
 import { buildEsplanadas } from './world/landmarks/esplanadas';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 import { Breakables } from './world/breakables';
+import { Balls } from './sim/balls';
 import { BikeEngine } from './audio/bikeEngine';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -240,6 +241,14 @@ async function boot() {
   breakables.onBreak = (kind, x, z, vx, vz) => { if (kind === 'chair') peds.chairGone(x, z, new THREE.Vector3(vx, 0, vz)); };
   const player = new Player(phys, spawn.pos);
   scene.add(player.mesh);
+  // Balls: the complexo and the stadium registered their pitches, goals and hoops; the other football pitches
+  // (OSM sport=soccer: the schools' and the parks') get one on their centre too.
+  const balls = new Balls(phys, (x, z) => terrain.heightAt(x, z), [[-542.9, 456.3], [-337.2, 288.1], [-872.2, 124.4], [-919.8, 147.4], [-1027.7, 13.5]].map(([x, z]) => ({ kind: 'foot' as const, x, z })));
+  scene.add(balls.group);
+  const ballMe = () => {
+    const free = player.active && !player.downed && !player.busy && player.weapon === 'fists' && !player.inCarSeq;
+    return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free };
+  };
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);
   // Traffic paused for testing (Diogo, 2 Dec): set back to 30 to bring the cars back.
@@ -371,6 +380,7 @@ async function boot() {
   const streets = new StreetIndex(world);
   const hud = new Hud(map);
   game.onToast = (msg) => hud.say(msg);
+  balls.onSay = (msg) => hud.say(msg);
   // SULDRIVE sells cars (src/game/dealership): E at its corner door opens the list; a car bought is the player's car,
   // resprayed and left at the kerb in front of the stand's big door.
   const dealer = suldrive ? new Dealership(suldrive.site, game, (c, at) => { car.teleport(at.pos.clone(), at.heading); car.repaint(new THREE.Color(c.colour)); }) : null;
@@ -760,7 +770,9 @@ async function boot() {
     }
     if (armed && input.mouseDown) player.pull();
     else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
-      player.punch();   // the hit itself comes back through player.onStrike when the fist lands
+      // a ball at the feet or in the hands takes the click (kick / shot); otherwise a punch, the hit coming back
+      // through player.onStrike when the fist lands
+      if (!balls.click(ballMe(), camera.getWorldDirection(new THREE.Vector3()))) player.punch();
     }
     // Space in a fist fight (a fighter squared up within 2.5 m, or mid-combo): dodge instead of jumping
     let space = input.pressed('Space');
@@ -805,6 +817,7 @@ async function boot() {
     // rates most frames have no step, so hold the press until a step has used it.
     if (walk?.jump) jumpLatch = true;
     if (!walk) jumpLatch = false;
+    player.handsFull = !!balls.hands;
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
       police.drive(target(), h);
@@ -812,6 +825,7 @@ async function boot() {
       for (const b of bikes) b.update(h, b === riding ? bikeIn : null);
       peds.prePhysics(h);
       breakables.step(h);
+      balls.step(h, ballMe());
     });
     breakables.update();
     car.sync(alpha);
@@ -963,6 +977,9 @@ async function boot() {
       camera.updateMatrixWorld();
       player.aimFrame(debug.aimAt || debug.cam ? null : { dir: camera.getWorldDirection(new THREE.Vector3()), pos: camera.position });
     }
+    // the balls where their bodies are; a held one in the hands (from the drawn body: position and heading)
+    balls.update({ pos: player.mesh.position, yaw: player.mesh.rotation.y, active: player.active, free: true });
+    player.ballHands(balls.hands);
     sky.follow(fly.on ? fly.pos : activePos);
     waterUniforms.uTime.value = now / 1000 * 0.3;   // slow, lazy river
     shore?.update(now / 1000);
@@ -1068,7 +1085,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer,
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

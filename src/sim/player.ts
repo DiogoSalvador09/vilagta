@@ -595,8 +595,11 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The body's movement ignores ragdolls (stepping in for a counter launched the fresh ragdoll into a backflip: the
  *  controller pushes dynamic bodies it walks into; bodies on the ground are stepped over via foot IK). As interaction
  *  groups, tested natively by Rapier: a JS predicate here was called for every nearby collider on every step. Ragdoll
- *  membership is exactly 0x0008; everything else (default groups: all bits) still passes the filter. */
-const NOT_RAGDOLL = (0xffff << 16) | (0xffff & ~0x0008);
+ *  membership is exactly 0x0008; everything else (default groups: all bits) still passes the filter. The balls too
+ *  (membership exactly 0x0010, src/sim/balls.ts): he walks through them, their touches are scripted. */
+const NOT_RAGDOLL = (0xffff << 16) | (0xffff & ~0x0018);
+/** Not a ragdoll's or a ball's collider (for the vault / cover / wall probes). */
+const notProp = (g: number) => { const m = g >>> 16; return m !== 0x0008 && m !== 0x0010; };
 
 const locoMeta = (l: Locomotion) => (l as unknown as { meta: Record<string, { dur: number; speed?: number }> }).meta;
 /** What the get-in / get-out needs from the car (main.ts wires it to Car). Car-root frame: +x = the car's left. */
@@ -670,7 +673,8 @@ export class Player {
   constructor(private phys: Physics, pos: THREE.Vector3) {
     const R = phys.R, W = phys.world;
     this.body = W.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + HALF, pos.z));
-    this.collider = W.createCollider(R.ColliderDesc.capsule(0.55, 0.32), this.body);
+    // (the balls pass through the capsule: their touches are scripted in src/sim/balls.ts)
+    this.collider = W.createCollider(R.ColliderDesc.capsule(0.55, 0.32).setCollisionGroups((0xffff << 16) | (0xffff & ~0x0010)), this.body);
     this.kcc = W.createCharacterController(0.02);
     this.kcc.setSlideEnabled(true);
     this.kcc.enableAutostep(0.35, 0.2, true);
@@ -1497,7 +1501,7 @@ export class Player {
     const R = this.phys.R, W = this.phys.world;
     F.setY(0); if (F.lengthSq() < 1e-6) return null; F.normalize();
     const feet = this.mesh.position.clone();
-    const ok = ((c: { parent(): { isFixed(): boolean } | null; collisionGroups(): number }) => c !== (this.collider as unknown) && (c.collisionGroups() >>> 16) !== 0x0008) as never;
+    const ok = ((c: { parent(): { isFixed(): boolean } | null; collisionGroups(): number }) => c !== (this.collider as unknown) && notProp(c.collisionGroups())) as never;
     const ray = (o: THREE.Vector3, d: THREE.Vector3, len: number) => W.castRay(new R.Ray(o, d), len, true, undefined, undefined, this.collider, undefined, ok);
     const reach = 1.3 + Math.min(0.8, this.speed * 0.15);
     let dh = Infinity;
@@ -1815,7 +1819,7 @@ export class Player {
     const loco = this.loco;
     if (!loco || !this.active || this.down || this.trav || !this.grounded || this.blow >= 0 || !loco.act.Crouch_Idle_Loop) return;
     const R = this.phys.R, W = this.phys.world, feet = this.mesh.position.clone();
-    const ok = ((c: { collisionGroups(): number }) => (c.collisionGroups() >>> 16) !== 0x0008) as never;
+    const ok = ((c: { collisionGroups(): number }) => notProp(c.collisionGroups())) as never;
     let best: { d: number; p: THREE.Vector3; n: THREE.Vector3 } | null = null;
     for (const yaw of [camYaw, this.facing, camYaw + 0.4, camYaw - 0.4, this.facing + 0.6, this.facing - 0.6]) {
       const d = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -1854,7 +1858,7 @@ export class Player {
     const ENTER = 0.3;
     const T = new THREE.Vector3(0, 1, 0).cross(c.n);      // along the wall
     let pos: THREE.Vector3, moving = 0;
-    const ok = ((cc: { collisionGroups(): number }) => (cc.collisionGroups() >>> 16) !== 0x0008) as never;
+    const ok = ((cc: { collisionGroups(): number }) => notProp(cc.collisionGroups())) as never;
     if (c.t < ENTER) {
       const e = c.t / ENTER; pos = c.from.clone().lerp(c.to, e * e * (3 - 2 * e));
     } else {
@@ -2105,6 +2109,44 @@ export class Player {
     this.placeGun(gm, ik);
     this.gripThumb(ik, gm);
     this.supportThumb(ik, gm);
+  }
+  /**
+   * The hands on a held ball (src/sim/balls.ts), each drawn frame after the step's pose: dribbling, the right palm
+   * over the ball (it waits at hip height while the ball is down); holding, both palms on its sides in front of the
+   * chest; shooting, the right hand behind it and the left on its side, over the head (w fades the follow-through).
+   */
+  ballHands(h: { ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot'; w: number } | null) {
+    if (!h || !this.ik || !this.model || !this.active || this.act || this.down || this.weapon !== 'fists') return;
+    const ik = this.ik, up = UP, yaw = this.mesh.rotation.y;
+    const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-f.z, 0, f.x);
+    const r = h.r, w = h.w;
+    const side = (arm: Arm, s: number, F: THREE.Vector3, U: THREE.Vector3, palm: THREE.Vector3, pole: THREE.Vector3) => {
+      if (this.puffArm === arm) return;
+      // the wrist: back from the palm's middle along the fingers, and off the palm's face into the hand
+      const wrist = palm.clone().addScaledVector(F, -0.075).addScaledVector(right, s * 0.025);
+      reachArm(arm, wrist, pole, handQuat(arm, F, U), w);
+      curlFingers(arm, w, C_REST);
+    };
+    const Fs = f.clone().multiplyScalar(0.45).addScaledVector(up, 0.9).normalize(), Us = up.clone().multiplyScalar(0.45).addScaledVector(f, -0.9).normalize();
+    if (h.mode === 'dribble') {
+      if (this.puffArm === ik.R) return;
+      const palm = h.ball.clone().addScaledVector(up, r + 0.015);
+      palm.y = Math.max(palm.y, this.mesh.position.y + 0.94);
+      const wrist = palm.clone().addScaledVector(f, -0.075).addScaledVector(up, 0.025);
+      reachArm(ik.R, wrist, right.clone().multiplyScalar(0.7).addScaledVector(up, -0.6).addScaledVector(f, -0.5), handQuat(ik.R, f, right.clone().negate()), w);
+      curlFingers(ik.R, w, C_REST);
+    } else if (h.mode === 'hold') {
+      side(ik.R, 1, Fs, Us, h.ball.clone().addScaledVector(right, r + 0.012), right.clone().multiplyScalar(0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
+      side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
+    } else {
+      if (this.puffArm !== ik.R) {
+        const palm = h.ball.clone().addScaledVector(f, -r - 0.012);
+        const wrist = palm.clone().addScaledVector(up, -0.075).addScaledVector(f, -0.025);
+        reachArm(ik.R, wrist, f.clone().addScaledVector(up, -0.2).addScaledVector(right, 0.35), handQuat(ik.R, up, right.clone().negate()), w);
+        curlFingers(ik.R, w, C_REST);
+      }
+      side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), f.clone().multiplyScalar(0.5).addScaledVector(right, -0.8).addScaledVector(up, -0.3));
+    }
   }
   /** Aimed two-handed: the support thumb forward along the frame, under the gun hand's. */
   private supportThumb(ik: Arms, gm: GunModel) {
@@ -2625,10 +2667,12 @@ export class Player {
   /** Thrown-away cigars: falling, then on the ground still smoking, gone a second after they land (as the mags). */
   private cigDrops: { obj: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; s0: THREE.Vector3; floor: number; t: number; hitT: number; hits: number; rest: boolean; wisp: number }[] = [];
 
+  /** Set by the game: a ball in the hands (src/sim/balls.ts); no drag on the cigar meanwhile. */
+  handsFull = false;
   /** The items page's cigar: throw the one he's smoking away, or light a new one. False if he can't right now. */
   useCigar(): boolean {
     const ik = this.ik;
-    if (!this.cigar || !ik || !this.active || this.cigAct || this.act || this.aimingNow || this.blow !== -1 || this.down) return false;
+    if (!this.cigar || !ik || !this.active || this.cigAct || this.act || this.aimingNow || this.blow !== -1 || this.down || this.handsFull) return false;
     this.endPuff();
     this.cigAct = { kind: this.smokingOn ? 'drop' : 'light', t: 0, prev: null, v: new THREE.Vector3() };
     this.cigInHand = null;
@@ -2640,10 +2684,10 @@ export class Player {
     const cig = this.cigar, ik = this.ik, head = this.bones.Bip01_Head;
     this.tickCigDrops(dt);
     if (!cig || !ik || !head || !this.model || !this.active) return;
-    const free = !this.act && !this.aimingNow && this.aimW < 0.02 && this.blow === -1 && !this.crouched && this.crW < 0.02;
+    const free = !this.act && !this.aimingNow && this.aimW < 0.02 && this.blow === -1 && !this.crouched && this.crW < 0.02 && !this.handsFull;
     if (this.cigAct) {
-      // a cigar move goes on walking, crouched or with the gun out; aiming, a reload or a punch cuts it
-      if (this.act || this.aimingNow || this.blow !== -1) this.endCigMove();
+      // a cigar move goes on walking, crouched or with the gun out; aiming, a reload, a punch or a ball cuts it
+      if (this.act || this.aimingNow || this.blow !== -1 || this.handsFull) this.endCigMove();
       else { const glow = this.cigMove(dt, head, cig); if (this.ember) this.ember.emissiveIntensity = 2.5 + glow * (4.5 + Math.sin(this.cigAct ? this.cigAct.t * 37 : 0) * 0.7); }
     }
     cig.visible = this.smokingOn || !!this.cigAct && this.cigAct.kind === 'light' && this.cigAct.t >= CL.take;
