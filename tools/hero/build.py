@@ -38,7 +38,7 @@ for v in me.data.vertices:
         t=math.sin(math.pi*(p.z-1.60)/0.08); d+=V((-p.x*0.035*t,0,0))
     if front:
         q=V((ax,p.y,p.z))
-        w=ge(q,(0.060,-0.045,1.585),(0.018,0.03,0.02)); d+=V((sx*0.005,0,-0.002))*w          # wide square jaw angle
+        w=ge(q,(0.060,-0.045,1.585),(0.018,0.03,0.02)); d+=V((sx*0.0012,0,-0.0015))*w        # jaw angle: defined, not flared
         w=ge(q,(0.016,-0.12,1.575),(0.012,0.02,0.015)); d+=V((sx*0.002,0,0))*w              # broader chin
         w=ge(q,(0.056,-0.092,1.672),(0.016,0.02,0.012)); d+=V((sx*0.0015,-0.001,0.0015))*w  # cheekbones higher
         w=ge(q,(0.0,-0.135,1.603),(0.022,0.012,0.006)); d+=V((0,-0.0016,-0.0008))*w         # fuller bottom lip
@@ -47,7 +47,11 @@ for v in me.data.vertices:
         w=ge(q,(0.033,-0.112,1.692),(0.016,0.012,0.004)); d+=V((0,0.0004,-0.0016))*w        # upper lid lower: almond, hooded
         w=ge(q,(0.034,-0.111,1.678),(0.014,0.012,0.003)); d+=V((0,0,0.0007))*w              # lower lid up
         w=ge(q,(0.035,-0.115,1.700),(0.024,0.014,0.004)); d+=V((0,0,-0.0018))*w             # brows lower, straighter
-        w=ge(q,(0.017,-0.128,1.645),(0.007,0.012,0.007)); d+=V((-0.0016,0,0))*w             # slimmer nostrils
+        w=ge(q,(0.017,-0.128,1.645),(0.007,0.012,0.007)); d+=V((-0.0030,0.0004,0))*w        # slimmer nostril wings
+        w=ge(q,(0.011,-0.135,1.668),(0.006,0.012,0.022)); d+=V((-0.0012,0,0))*w            # narrower, straighter bridge
+        w=ge(q,(0.008,-0.142,1.652),(0.006,0.008,0.006)); d+=V((-0.0010,0,0))*w            # finer tip
+        w=ge(q,(0.047,-0.103,1.687),(0.007,0.012,0.006)); d+=V((0,0,0.0013))*w             # positive canthal tilt: outer corner up
+        w=ge(q,(0.019,-0.113,1.685),(0.005,0.010,0.005)); d+=V((0,0,-0.0004))*w            # inner corner a touch down
         if p.x>0:
             w=ge(p,(0.028,-0.12,1.611),(0.009,0.012,0.008)); d+=V((0.0008,0,0.0018))*w      # half smirk
     if d.length>0: v.co=mwi@(p+d)
@@ -99,6 +103,11 @@ for i in hv:
     if hit[0] is not None and q.y>hit[0].y-0.005: q.y=hit[0].y-0.005
     v.co=mwi@q; moved+=1
 print("FRINGE moved",moved)
+exec(open(D+'hair.py').read())
+groom(me, arm)
+me=[o for o in bpy.data.objects if o.type=='MESH'][0]
+hv_=[ (me.matrix_world@v.co).z for v in me.data.vertices]
+print("TOPS hair",max(hv_))
 def mat(name,col,nrm,alpha=False):
     m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree; b=nt.nodes["Principled BSDF"]
     t=nt.nodes.new("ShaderNodeTexImage"); t.image=bpy.data.images.load(O+col); nt.links.new(t.outputs[0],b.inputs["Base Color"])
@@ -119,7 +128,7 @@ if 'export' in args:
     bpy.ops.export_scene.fbx(filepath=O+"Hero_Vila.fbx", use_selection=False, add_leaf_bones=False, bake_anim=False,
         path_mode='STRIP', apply_unit_scale=True, primary_bone_axis='Y', secondary_bone_axis='X', object_types={'ARMATURE','MESH'})
 # ---------- renders ----------
-sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.samples=48; sc.cycles.device='CPU'
+sc=bpy.context.scene; sc.render.engine='BLENDER_EEVEE'; sc.eevee.taa_render_samples=16
 sc.render.resolution_x=sc.render.resolution_y=700; sc.view_settings.view_transform='AgX'
 w=bpy.data.worlds.new("w"); sc.world=w; w.use_nodes=True; w.node_tree.nodes["Background"].inputs[0].default_value=(0.06,0.06,0.07,1); w.node_tree.nodes["Background"].inputs[1].default_value=1
 def light(n,t,e,rot,size=0.5):
@@ -137,5 +146,6 @@ def shot(name,yaw,dist=0.62,lens=85,tgt=H,zoff=0.0):
     cam.rotation_euler=(tgt-pos).to_track_quat('-Z','Y').to_euler()
     sc.render.filepath=D+f"r_{TAG}_{name}.png"; bpy.ops.render.render(write_still=True)
 shot("front",0); shot("q",35); shot("side",88)
-shot("full",25,dist=4.2,lens=50,tgt=V((0,0,0.95)))
-shot("torso",0,dist=2.2,lens=50,tgt=V((0,0,1.25)))
+shot("back",160)
+shot("top",200,dist=0.45,zoff=0.5)
+shot("backlow",180,dist=0.7,zoff=-0.1)

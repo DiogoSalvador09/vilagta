@@ -82,7 +82,7 @@ async function loadCharacter() {
     m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material);
   });
   const box = new THREE.Box3().setFromObject(model);
-  model.scale.multiplyScalar(1.84 / (box.max.y - box.min.y));   // 1.84 m tall
+  model.scale.multiplyScalar(1.817 / (box.max.y - box.min.y));   // 1.80 m to the scalp (the box top is the hair, ~1.7 cm higher)
   addProps(model);
   const raw: Record<string, THREE.AnimationClip> = {};
   anims.forEach((a, i) => {

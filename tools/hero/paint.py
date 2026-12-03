@@ -25,7 +25,7 @@ hairm=np.clip(hairm,0,1)[...,None]
 g=lum[...,None]
 hair_new=np.clip(0.008+(g**1.7)*0.16,0,1)*np.array([1.0,0.97,0.98])   # near-black scalp under the cards, so gaps read as hair
 # skin: warm Mediterranean tan (olive-golden, a couple of shades down from the base)
-TAN=np.array([0.86,0.74,0.60])
+TAN=np.array([1.00,0.93,0.85])
 skin=(h*0.9+g*0.1)*TAN
 skin=np.clip(skin,0,1)
 out=skin*(1-hairm)+hair_new*hairm
@@ -51,20 +51,38 @@ for k,sx in (('browR',-1),('browL',1)):
     cx,cy=px(k); br+=blob(cx+sx*30,cy,130,26,sx*-0.12)
 br=np.clip(br*1.3,0,1)*np.clip((0.75-lum)/0.35,0,1)  # only darken where the brow hair already is
 out=out*(1-0.72*br[...,None])
-# eyes: brown iris -> pale grey-blue
+# eyes: dark blue iris with a darker limbal ring
 ex,ey=px('eyeR'); r=np.hypot(xx-ex,yy-ey)
 irisR=36
 im=np.clip((irisR-r)/6,0,1)*(r>9)   # leave the pupil
 il=out@[0.299,0.587,0.114]
-iris=np.stack([il*0.45+0.24,il*0.50+0.29,il*0.55+0.33],-1); iris=np.clip(iris,0,1)
+iris=np.stack([il*0.18+0.05,il*0.22+0.09,il*0.30+0.18],-1); iris=np.clip(iris,0,1)
 ring=np.clip(1-np.abs(r-irisR+4)/6,0,1)[...,None]*0.7
 iris=iris*(1-ring)
 out=out*(1-im[...,None])+iris*im[...,None]
 Image.fromarray((out*255).astype(np.uint8)).save(O+'hero_head_color.jpg',quality=92)
-# ---------- hair cards (opacity atlas) ----------
-o=np.asarray(Image.open(T+'m003_opacity_color.tga').convert('RGBA')).astype(np.float32)/255
-ol=(o[...,:3]@[0.299,0.587,0.114])[...,None]
-o[...,:3]=np.clip(0.008+(ol**1.7)*0.16,0,1)*np.array([1,0.97,0.98])
+# ---------- hair cards: 8-column strand atlas (root at top v=1, tips at the bottom) ----------
+from PIL import ImageDraw
+A=Image.new('RGBA',(2048,2048),(0,0,0,0)); dr=ImageDraw.Draw(A)
+hr=np.random.default_rng(3)
+for col in range(8):
+    x0=col*256
+    for k in range(150):
+        cx=x0+128+hr.normal(0,46); cx=min(max(cx,x0+10),x0+246)
+        tip=2048*hr.uniform(0.70,1.0)                       # strand length (tips ragged)
+        amp=hr.uniform(2,9); ph=hr.uniform(0,6.3); fq=hr.uniform(0.004,0.009)
+        c=hr.uniform(0.02,0.085); w=int(hr.integers(2,5))
+        pts=[(cx+amp*np.sin(ph+y*fq)+ (y/2048)*hr.uniform(-12,12), y) for y in np.linspace(0,tip,40)]
+        a=int(255*hr.uniform(0.75,1.0))
+        rgb=tuple(int(255*v) for v in (c,c*0.97,c*1.02))
+        dr.line(pts,fill=rgb+(a,),width=w)
+o=np.asarray(A).astype(np.float32)/255
+# fill: dark under-colour wherever strands are dense, so cards never look see-through grey
+from PIL import ImageFilter
+al=np.asarray(A.split()[3].filter(ImageFilter.GaussianBlur(3))).astype(np.float32)/255
+rgb=o[...,:3]; rgb=np.where(o[...,3:]>0.05,rgb,0.025)
+o=np.dstack([rgb,np.clip(np.maximum(o[...,3],al*1.1),0,1)])
+o=np.flipud(o)   # Blender UV v=1 is the top row: roots at v=1
 Image.fromarray((o*255).astype(np.uint8)).save(O+'hero_opacity_color.png')
 # ---------- body ----------
 b=np.asarray(Image.open(T+'m003_body_color.tga').convert('RGB')).astype(np.float32)/255
