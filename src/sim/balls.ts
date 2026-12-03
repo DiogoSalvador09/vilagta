@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
-import { BALL_SPOTS, GOALS, HOOPS, type Hoop } from '../world/sport';
+import { BALL_SPOTS, GOALS, HOOPS, liftAt, type Hoop } from '../world/sport';
 
 /** The balls' collision membership: the player's movement and capsule leave it out. */
 export const BALL_BIT = 0x0010;
@@ -342,7 +342,7 @@ export class Balls {
     const b = this.held!, f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), r = new THREE.Vector3(-f.z, 0, f.x);
     const hold = new THREE.Vector3(me.pos.x, me.pos.y + 1.2, me.pos.z).addScaledVector(f, 0.36);
     const bounce = Math.abs(Math.cos(this.phase));
-    const drib = new THREE.Vector3(me.pos.x, me.pos.y + b.r + (DRIB_H - b.r) * bounce, me.pos.z).addScaledVector(f, 0.42).addScaledVector(r, 0.24);
+    const drib = new THREE.Vector3(me.pos.x, me.pos.y + liftAt(me.pos.x, me.pos.z) + b.r + (DRIB_H - b.r) * bounce, me.pos.z).addScaledVector(f, 0.42).addScaledVector(r, 0.24);
     const p = hold.lerp(drib, this.dribW);
     if (up > 0) p.lerp(new THREE.Vector3(me.pos.x, me.pos.y + 2.05, me.pos.z).addScaledVector(f, 0.22), up);
     return p;
@@ -353,7 +353,7 @@ export class Balls {
     for (const b of this.balls) {
       if (b === this.held) continue;
       const t = b.body.translation(), q = b.body.rotation();
-      b.mesh.position.set(t.x, t.y, t.z);
+      b.mesh.position.set(t.x, t.y + liftAt(t.x, t.z), t.z);
       b.mesh.quaternion.set(q.x, q.y, q.z, q.w);
     }
     const b = this.held;

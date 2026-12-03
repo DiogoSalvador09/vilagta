@@ -14,3 +14,12 @@ export const HOOPS: Hoop[] = [];
 
 /** Where the balls start: a football on every pitch's centre spot, basketballs on the court with the hoops. */
 export const BALL_SPOTS: { kind: 'foot' | 'basket'; x: number; z: number }[] = [];
+
+/** Raised playing surfaces (a court's paint, the stadium's floor): how far their top stands over the terrain at
+ *  (x, z), 0 off them. The balls roll on the terrain's collider and are drawn this much higher. */
+export const LIFTS: ((x: number, z: number) => number)[] = [];
+export function liftAt(x: number, z: number): number {
+  let m = 0;
+  for (const f of LIFTS) m = Math.max(m, f(x, z));
+  return m;
+}

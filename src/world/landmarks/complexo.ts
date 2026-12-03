@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, beam, paintMat, trs } from './kit';
-import { BALL_SPOTS, GOALS, HOOPS } from '../sport';
+import { BALL_SPOTS, GOALS, HOOPS, LIFTS } from '../sport';
 
 const D2R = Math.PI / 180;
 
@@ -520,7 +520,27 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
   handball(H2.f, true);
   {
     const f = H2.f, a = H2.L / 2, w = H2.W / 2;
-    fence([toW(f, -a, -w), toW(f, a, -w), toW(f, a, w), toW(f, -a, w), toW(f, -a, -w)], 3.5, 0);
+    // the way in: a double gate in the north fence at the passage between the two cabins (a = -2.0 .. 2.2), standing
+    // open into the court's green surround
+    const g0 = -1.2, g1 = 1.4, GH = 2.3;
+    fence([toW(f, g1, -w), toW(f, a, -w), toW(f, a, w), toW(f, -a, w), toW(f, -a, -w), toW(f, g0, -w)], 3.5, 0);
+    const Pw = (aa: number, bb: number, y: number) => { const [x, z] = toW(f, aa, bb); return new THREE.Vector3(x, H(x, z) + y, z); };
+    b.add(green, beam(Pw(g0, -w, 3.5), Pw(g1, -w, 3.5), 0.045));
+    for (const [ga, s, ang] of [[g0, 1, 1.62], [g1, -1, 1.5]] as const) {
+      // a leaf: a tube frame round chain-link, hung on the gate post, swung ~90 degrees in
+      const L = (g1 - g0) / 2 - 0.04, ca = Math.cos(ang), sa = Math.sin(ang);
+      const tip = (t: number, y: number) => Pw(ga + s * 0.04 + s * L * t * ca, -w + 0.06 + L * t * sa, y);
+      for (const y of [0.08, 1.15, GH]) b.add(green, beam(tip(0, y), tip(1, y), 0.035));
+      b.add(green, beam(tip(1, 0.06), tip(1, GH + 0.02), 0.035));
+      b.add(green, beam(tip(0, 0.06), tip(0, GH + 0.02), 0.035));
+      const pa = tip(0, 0.1), pb = tip(1, 0.1), pc = tip(1, GH), pd = tip(0, GH);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([pa, pb, pd, pb, pc, pd].flatMap((v) => [v.x, v.y, v.z]), 3));
+      g.computeVertexNormals();
+      b.add(chain, g);
+      const t0 = tip(0, 0), t1 = tip(1, 0);
+      wallCollider(t0.x, t0.z, t1.x, t1.z, GH);
+    }
   }
   // H2 is two basketball courts across it as well: a hoop on each long side at a = +-10 (two per side), each cross
   // court 20 m baseline to baseline (the handball side lines), FIBA markings in yellow over the handball lines: the
@@ -589,8 +609,15 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     // three balls on the court
     for (const [aa, bb] of [[10, -3.2], [-10, 2.8], [-8.2, -6.0]]) { const [x, z] = toW(f, aa, bb); BALL_SPOTS.push({ kind: 'basket', x, z }); }
   }
-  // a football on each court and pitch here (the stadium puts its own)
-  for (const c of [H1.f, H2.f, ...TRAIN.map((t) => t.f)]) BALL_SPOTS.push({ kind: 'foot', x: c.cx, z: c.cz });
+  // a football on each court and pitch here (the stadium puts its own): the courts' centre spots; on the training
+  // pitches off the lines and clear of the portable goals
+  for (const c of [H1.f, H2.f]) BALL_SPOTS.push({ kind: 'foot', x: c.cx, z: c.cz });
+  for (const t of TRAIN) for (const [aa, bb] of [[9, 4], [-20, -6]]) { const [x, z] = toW(t.f, aa, bb); BALL_SPOTS.push({ kind: 'foot', x, z }); }
+  // the courts' paint stands 2.5-3.5 cm over the terrain: the balls are drawn on it
+  for (const c of [H1, H2]) LIFTS.push((x, z) => {
+    const dx = x - c.f.cx, dz = z - c.f.cz, la = dx * c.f.ux + dz * c.f.uz, lb = -dx * c.f.uz + dz * c.f.ux;
+    return Math.abs(la) < c.L / 2 && Math.abs(lb) < c.W / 2 ? 0.033 : 0;
+  });
 
   // ---- tennis
   const tennis = (f: Frame) => {
