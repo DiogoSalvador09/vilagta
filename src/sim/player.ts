@@ -13,6 +13,8 @@ import type { Physics } from './physics';
 import { Locomotion, prepareClips } from '../vrsa/locomotion.js';
 import { retargetClips } from '../vrsa/retarget.js';
 import { loadPistol, magazine, PISTOL, type GunModel, type SoundId, type WeaponId } from './weapons';
+import { Ragdoll, type HitOpts } from './ragdoll';
+import { GetUp } from './getup';
 
 export interface WalkInput {
   forward: number;
@@ -125,8 +127,8 @@ async function loadCharacter() {
     const ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
     // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
     // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
-    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross'], 30, {
-      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace' },
+    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Crouch_Idle_Loop'], 30, {
+      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace', Crouch_Idle_Loop: 'inplace' },
       narrow: { Jump_Start: 0.3, Jump_Loop: 0.3, Jump_Land: 0.45 },
     });
     // The combo's finisher: the cross thrown mirrored, a left power straight with the hips turning back through it
@@ -591,7 +593,7 @@ export class Player {
 
   /** Draw the body between the last two physics steps (`alpha` = how far this frame is into the next one). */
   sync(alpha: number) {
-    if (!this.active) return;
+    if (!this.active || this.down) return;
     const V = this.vis, k = THREE.MathUtils.clamp(alpha, 0, 1);
     this.mesh.position.lerpVectors(V.p0, V.p1, k);
     this.mesh.rotation.set(V.x0 + (V.x1 - V.x0) * k, V.f0 + wrap(V.f1 - V.f0) * k, V.z0 + (V.z1 - V.z0) * k, 'YXZ');
@@ -605,6 +607,54 @@ export class Player {
     this.mesh.visible = false;
   }
 
+  /** Knocked down (thrown off the bike, hit by a car...): the body is a ragdoll, then gets up; null on foot. */
+  private down: { rag: Ragdoll | null; gu: GetUp | null; t: number } | null = null;
+  get downed() { return !!this.down; }
+  /** Fired once back on the feet (control returns). */
+  onGotUp?: () => void;
+  /**
+   * Knock the player down: the character becomes an active ragdoll from its current pose (riding, walking...),
+   * thrown with `vel`, and gets up through a crouch once it has come to rest; control returns when standing.
+   */
+  knockDown(vel: THREE.Vector3, hard: boolean, opts: HitOpts = {}): boolean {
+    if (!this.model || !this.loco || this.down) return false;
+    this.endAct(true); this.endPuff();
+    this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimHeld = false; this.aimW = 0; this.trigger = 0;
+    if (this.gunM) this.gunM.root.visible = false;
+    this.active = true; this.mesh.visible = true;
+    this.body.setEnabled(false);
+    this.mesh.updateMatrixWorld(true);
+    try { this.down = { rag: new Ragdoll(this.phys, this.mesh, vel, hard, { ...opts, lethal: false }), gu: null, t: 0 }; }
+    catch (e) { console.warn('player ragdoll', e); this.down = null; this.body.setEnabled(true); return false; }
+    return true;
+  }
+  private tickDown(h: number) {
+    const d = this.down!, loco = this.loco!;
+    d.t += h;
+    if (d.rag) {
+      d.rag.control(h); d.rag.update(h);
+      const pel = d.rag.partPos('pelvis');
+      const g = pel.y - 0.15;
+      this.body.setTranslation({ x: pel.x, y: g + HALF, z: pel.z }, false);
+      // the player doesn't writhe for long: up once it has lain still a moment (GTA: ~1.5-2.5 s after landing)
+      if ((d.rag.mode === 'ground' && d.rag.modeT > 1.1 && d.rag.calm > 0.4) || d.t > 9) {
+        // the town's ground only: a bike / car / body under the pelvis is not something to stand up on
+        const top = pel.y + 1.5, R = this.phys.R;
+        const fixedGround = (x: number, z: number) => { const hit = this.phys.world.castRay(new R.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, undefined, undefined, (c) => { const b = c.parent(); return !b || b.isFixed(); }); return hit ? top - hit.timeOfImpact : g; };
+        d.gu = new GetUp(this.mesh, d.rag, loco.act.Crouch_Idle_Loop, loco.act.Idle, fixedGround, 0, Object.values(loco.act));
+        d.rag = null;
+      }
+    } else if (d.gu) {
+      if (d.gu.tick(h, loco.mixer)) {
+        d.gu.end();
+        const pos = this.mesh.position.clone(), hd = d.gu.heading;
+        this.down = null;
+        this.spawnAt(pos, hd);
+        this.onGotUp?.();
+      }
+    } else this.down = null;
+  }
+
   /** Feet position. */
   position(): THREE.Vector3 {
     const t = this.body.translation();
@@ -612,6 +662,8 @@ export class Player {
   }
   /** Where the on-foot camera looks (head height), on the body as drawn, so the camera glides with it. */
   camTarget(): THREE.Vector3 {
+    if (this.down?.rag) return this.down.rag.partPos('pelvis').add(new THREE.Vector3(0, 0.55, 0));
+    if (this.down) { const pb = this.model?.getObjectByName('Bip01_Pelvis'); if (pb) return pb.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.55, 0)); }
     const p = this.mesh.position;
     return new THREE.Vector3(p.x, p.y + HALF + 0.75, p.z);
   }
@@ -619,6 +671,7 @@ export class Player {
 
   step(inp: WalkInput, dt: number) {
     if (!this.active) return;
+    if (this.down) { this.tickDown(dt); return; }
     const R = this.phys.R, loco = this.loco;
     const V = this.vis;
     V.p0.copy(V.p1); V.f0 = V.f1; V.x0 = V.x1; V.z0 = V.z1;
@@ -865,7 +918,7 @@ export class Player {
   }
   /** Every frame: right mouse held, the camera's direction and the point under the aim dot. */
   aim(held: boolean, dir: THREE.Vector3, point: THREE.Vector3) {
-    const armed = this.active && this.weapon === 'pistol' && !!this.gunM && !!this.ik && !this.act;
+    const armed = this.active && !this.down && this.weapon === 'pistol' && !!this.gunM && !!this.ik && !this.act;
     this.aimHeld = armed && held;
     this.aimingNow = this.aimHeld || (armed && this.hipT > 0);
     this.aimDir.copy(dir).normalize(); this.aimPoint.copy(point);
@@ -879,7 +932,7 @@ export class Player {
   }
   /** Called each frame after the body moved: the shot when one is due ('dry': empty, a reload starts). */
   takeShot(): { from: THREE.Vector3; dir: THREE.Vector3 } | 'dry' | null {
-    if (this.trigger <= 0 || !this.gunM || this.act || this.cool > 0 || this.aimW < 0.75) return null;
+    if (this.trigger <= 0 || !this.gunM || this.act || this.cool > 0 || this.aimW < 0.75 || this.down) return null;
     this.trigger = 0;
     if (this.ammo <= 0) { this.startReload(); return 'dry'; }
     this.ammo--; this.cool = PISTOL.interval; this.recoil = 1; this.slideT = 0.08;
@@ -1306,7 +1359,7 @@ export class Player {
    */
   punch(): boolean {
     const loco = this.loco;
-    if (!this.active || !loco?.act.Punch || this.aimingNow || this.weapon !== 'fists') return false;
+    if (!this.active || this.down || !loco?.act.Punch || this.aimingNow || this.weapon !== 'fists') return false;
     if (this.blow >= 0) { this.blowQueued = true; return true; }
     if (!this.grounded || loco.state === 'air') return false;
     this.startBlow(this.comboGrace > 0 ? this.comboNext : 0);

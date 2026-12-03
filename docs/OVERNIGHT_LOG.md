@@ -98,4 +98,23 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Next for cars (C2): per-class handling (mass/power/grip for the traffic fleet), crash deformation where hit +
   panels coming loose, ejection through the windscreen, pedestrian onto the bonnet.
 
+### B1 Bike crash: rider thrown as ragdoll, bike slides on, pick it up (3 Dec) — DONE
+- **Player ragdoll** (`player.ts` `knockDown()`): the hero becomes the same active ragdoll as NPCs, from the pose
+  he's in (riding, walking). The camera follows the pelvis; weapons, punches and F are blocked while down; he gets
+  up ~1.1 s after coming to rest (`src/sim/getup.ts`, now shared with NPCs: lying -> crouch -> standing, feet
+  planted) and control returns.
+- **Crash** (`main.ts` leaveBike): thrown along the bike's path (90% of its velocity, +1.3 m/s up) and off to the
+  right, away from the side the bike goes down on.
+- **The bike** (`bike.js`): slides on its side with Coulomb friction, drag factor 0.5 (accident-reconstruction tests
+  of motorcycles sliding on asphalt: 0.3-0.7, ~0.45 typical; the old exp(-2.5 t) decay meant ~4 g and a 4 m slide).
+  It stays down until someone presses F at it, then it is lifted upright over ~1 s (was: stood itself up after 2 s).
+  While down, its upright collision capsule and tyre spheres touch nothing (the capsule was an invisible post
+  the rider got up standing on, arms out balancing); its movement ignores ragdolls (its own rider's body stopped it dead).
+- QA `node tools/bike-crash-qa.mjs <url> 1400` (sheet data/bikecrash.png): 56 km/h crash -> rider flails, tumbles,
+  slides face down, gets up via crouch; bike slides 22 m over ~3.2 s; F lifts it. Measured: 56->47->37->27->18->8->0 km/h.
+- Perf (A/B, busy PC): idle base 11.2 vs B1 9.4 ms; drive 12.0 vs 11.0; load 41.2 vs 41.4 s (hero crouch clip
+  retarget, within noise).
+- Later (B2): the bike tumbling end over end at high speed, a highside, rider sliding friction tuning, a proper
+  pick-up animation (A1).
+
 ## Needs approval (new controls etc.)

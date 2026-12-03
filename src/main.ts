@@ -289,7 +289,11 @@ async function boot() {
     riding = null;
     b.audio?.setRunning(false);
     rider?.dismount();
-    // Step off to the left (thrown clear when it was a crash).
+    // A crash: the rider is thrown off along the bike's path as a ragdoll (a little lift, most of the speed),
+    // tumbles, and gets up; the bike slides on alone and stays on its side.
+    // (the bike goes down on its left: the rider goes off to the right, clear of it)
+    if (thrown && player.knockDown(new THREE.Vector3(b.vel.x * 0.9 + Math.cos(b.h) * 1.8, 1.3, b.vel.y * 0.9 - Math.sin(b.h) * 1.8), true, { kind: 'car' })) { footCam.behind(b.h, player.camTarget()); return; }
+    // Step off to the left.
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
     p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
     player.spawnAt(p, b.h);
@@ -476,7 +480,7 @@ async function boot() {
     if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
     if (input.pressed('KeyN')) game.startNextMission();
     if (input.pressed('F8')) game.addWanted(Math.min(5, game.stars + 1));
-    if (input.pressed('KeyF')) {
+    if (input.pressed('KeyF') && !player.downed) {
       const pp = player.position();
       let near: Bike | null = null, nd = 3;
       if (player.active) for (const b of bikes) { const d = b.pos.distanceTo(pp); if (d < nd) { nd = d; near = b; } }

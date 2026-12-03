@@ -9,6 +9,7 @@ import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 import { buildingIndex, type Seat } from '../world/streetlife';
 import { Ragdoll, type HitOpts } from './ragdoll';
+import { GetUp } from './getup';
 import type { Physics } from './physics';
 
 interface Ped {
@@ -35,7 +36,7 @@ interface Ped {
   /** Physics ragdoll while knocked down (null: the old Death01 fall). */
   rag: Ragdoll | null;
   /** Getting up from a non-fatal knockdown: the lying pose (bone locals) blended into crouch, then standing. */
-  gu: { t: number; snap: { b: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[]; dur: number; feet: THREE.Object3D[]; base: number } | null;
+  gu: GetUp | null;
   crouch: THREE.AnimationAction | null; idle: THREE.AnimationAction | null;
   /** > 0: off the pavement line (after getting up), running away along `heading` until out of sight. */
   free: number;
@@ -76,7 +77,6 @@ export class Peds {
   private urban: Road[];
   private rnd = 1;
   private tmp = new THREE.Vector3();
-  private tq = new THREE.Quaternion();
   /** Per road segment and physical side (+normal, -normal): how far from the centreline people can walk
    *  without touching a building (NaN = no pavement room there: they turn back instead of walking through). */
   private safe = new Map<Road, Float32Array>();
@@ -388,60 +388,22 @@ export class Peds {
   /** From the lying ragdoll to the crouch: freeze the bodies, stand the root up at the pelvis facing the feet
    *  (on the back: they sit up toward them) or the head (face down: they push up), keep the pose exactly, then
    *  blend it into the crouch, and the crouch into standing. */
-  private startGetUp(p: Ped, playerPos: THREE.Vector3) {
+  private startGetUp(p: Ped, _playerPos: THREE.Vector3) {
     const rag = p.rag!;
-    const up = rag.faceUp(), pel = rag.partPos('pelvis');
-    const to = up ? rag.partPos('calf_l').add(rag.partPos('calf_r')).multiplyScalar(0.5) : rag.partPos('head');
-    let hd = Math.atan2(to.x - pel.x, to.z - pel.z);
-    if (!isFinite(hd)) hd = p.heading;
-    rag.freeze();
     this.rags = this.rags.filter((r) => r !== rag);
-    // re-root without moving anything: keep every bone's world transform
-    const pb = rag.pelvis; pb.updateWorldMatrix(true, false);
-    const mw = pb.matrixWorld.clone();
-    p.pos.set(pel.x, this.terrain.heightAt(pel.x, pel.z) + 0.13, pel.z);
-    p.mesh.position.copy(p.pos); p.mesh.rotation.set(0, hd, 0); p.heading = hd;
-    p.mesh.updateMatrixWorld(true);
-    pb.parent!.updateWorldMatrix(true, false);
-    const loc = new THREE.Matrix4().copy(pb.parent!.matrixWorld).invert().multiply(mw);
-    loc.decompose(pb.position, pb.quaternion, new THREE.Vector3());
-    const snap: { b: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
-    p.mesh.traverse((o) => { if ((o as THREE.Bone).isBone) snap.push({ b: o, q: o.quaternion.clone(), p: o.position.clone() }); });
+    p.mixer!.stopAllAction();
+    p.gu = new GetUp(p.mesh, rag, p.crouch!, p.idle!, (x, z) => this.terrain.heightAt(x, z), 0.13);
+    p.heading = p.gu.heading; p.pos.copy(p.mesh.position);
     for (const m of p.parts) m.frustumCulled = true;
     p.rag = null;
-    p.mixer!.stopAllAction();
-    for (const a of [p.crouch!, p.idle!]) { a.reset().play(); }
-    p.crouch!.setEffectiveWeight(1); p.idle!.setEffectiveWeight(0);
-    const feet = ['Bip01_L_Foot', 'Bip01_R_Foot'].map((n) => p.mesh.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o);
-    p.gu = { t: 0, snap, dur: up ? 1.25 : 1.05, feet, base: p.pos.y };
     p.down = 0;
-    void playerPos;
   }
   private tickGetUp(p: Ped, dt: number) {
-    const g = p.gu!;
-    g.t += dt;
-    const D2 = 0.75;                                     // crouch -> standing
-    const e = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
-    const a = e((g.t - g.dur * 0.85) / D2);            // standing weight (starts just before the crouch is reached)
-    p.crouch!.setEffectiveWeight(1 - a); p.idle!.setEffectiveWeight(a);
-    p.mixer!.update(dt);
-    const w = e(g.t / g.dur);                          // lying pose -> animation
-    // feet planted: the retargeted crouch carries the hips lower than these avatars' legs, so lift the root until
-    // the lower foot (ankle ~8 cm up) rests on the ground; blended in with the animation's weight
-    p.mesh.position.y = g.base; p.mesh.updateMatrixWorld(true);
-    if (g.feet.length) {
-      let lo = Infinity; for (const f of g.feet) lo = Math.min(lo, f.getWorldPosition(this.tmp).y);
-      p.mesh.position.y = g.base + (g.base - 0.13 + 0.08 - lo) * w;
-    }
-    if (w < 1) for (const s of g.snap) {
-      this.tq.copy(s.b.quaternion); s.b.quaternion.copy(s.q).slerp(this.tq, w);   // (slerpQuaternions into its own operand would alias)
-      if (s.b === g.snap[0].b || /Pelvis|Bip01$/.test(s.b.name)) s.b.position.lerpVectors(s.p, s.b.position, w);
-    }
-    if (g.t > g.dur * 0.85 + D2) this.endGetUp(p);
+    if (p.gu!.tick(dt, p.mixer!)) this.endGetUp(p);
   }
   private endGetUp(p: Ped) {
-    p.gu = null;
-    p.crouch?.stop(); p.idle?.stop();
+    p.gu?.end(); p.gu = null;
+    p.pos.y = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.13;
     p.walk?.reset().play(); p.run?.reset().play();
     p.walk?.setEffectiveWeight(0); p.run?.setEffectiveWeight(1);
     p.running = true; p.scared = 10; p.hurt = 0;

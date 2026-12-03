@@ -277,7 +277,8 @@ export class Bike {
     });
     // the bike's own move must not collide with its own tyre spheres: it did, and the body could only creep up to
     // its front wheel each step, so it topped out at ~77 km/h (sport) / ~56 (dirt) while the speedometer kept rising
-    this.moveFilter = (c) => !this.wheelCols.includes(c);
+    // (a downed bike slides on through bodies: its own rider's ragdoll starts overlapping it and used to stop it dead)
+    this.moveFilter = (c) => !this.wheelCols.includes(c) && !(this.downed && ((c.collisionGroups() >>> 16) & 0x0008));
     this.h = heading; this.vel = new THREE.Vector2(0, 0); // world-space horizontal velocity (x,z)
     this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.spin = 0;
     this.sync();
@@ -299,8 +300,17 @@ export class Bike {
     const f = this.fwd(), r = new THREE.Vector2(f.y, -f.x);
     let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
-    const crashed = this.crash > 0;
-    if (crashed) { this.crash -= dt; vF *= Math.exp(-2.5 * dt); vS *= Math.exp(-3 * dt); }
+    // A crashed bike stays on its side until someone gets on: then it is lifted upright (~1 s) before it rides.
+    if (this.downed && input) { this.downed = false; this.raise = 1.0; this.roll = 0; this.rollV = 0; this.ragdollContact(true); }
+    if (this.raise > 0) this.raise -= dt;
+    const crashed = this.crash > 0 || this.downed || this.raise > 0;
+    if (crashed) {
+      this.crash = Math.max(0, this.crash - dt);
+      // sliding on its side: Coulomb friction, drag factor ~0.5 (accident-reconstruction tests of motorcycles
+      // sliding on asphalt: 0.3-0.7, ~0.45 typical), so 56 km/h slides ~25 m over ~3 s; being lifted: held still
+      const mu = this.raise > 0 ? 3 : 0.5, sp = Math.hypot(vF, vS), dv = mu * 9.81 * dt;
+      const k = sp > dv ? (sp - dv) / sp : 0; vF *= k; vS *= k;
+    }
     else {
       const v0 = vF;
       vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean);
@@ -498,6 +508,7 @@ export class Bike {
     if (ratio < 0.98 && dH > 0.005) {
       for (let i = 0; i < this.kcc.numComputedCollisions(); i++) {
         const c = this.kcc.computedCollision(i); if (!c) continue;
+        if (c.collider && ((c.collider.collisionGroups() >>> 16) & 0x0008)) continue;   // bodies are pushed, not walls
         const n = c.normal1; if (Math.abs(n.y) > 0.6) continue;
         const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl;
         const into = this.vel.x * nx + this.vel.y * nz;
@@ -513,7 +524,8 @@ export class Bike {
     if (np.y < -5) np.y = 0.1;
     this.body.setNextKinematicTranslation(np);
     // visual lean
-    if (crashed) this.leanA += (1.35 - this.leanA) * Math.min(1, dt * 3);
+    if (this.raise > 0) this.leanA += (0 - this.leanA) * Math.min(1, dt * 4);
+    else if (crashed) this.leanA += (1.35 - this.leanA) * Math.min(1, dt * 3);
     else this.leanA = -this.roll;                     // visual lean IS the physical lean
     // suspension: dive under braking, squat under power; gear-change jolt
     this.shiftKick = (this.shiftKick || 0) * Math.exp(-9 * dt);
@@ -630,9 +642,16 @@ export class Bike {
     if (d < 0) this.rpm = Math.min(this.P.red - 100, this.rpm * this.P.gearV[this.gear] / this.P.gearV[this.gear - 1]);                          // auto-blip on downshift
     this.audio?.shift(d);
   }
+  /** The bike's body capsule and tyre spheres collide (on), or nothing touches them (off: while it lies on its
+   *  side the upright capsule would be an invisible post at 0.8-1.4 m that the thrown rider lands and stands on). */
+  ragdollContact(on) {
+    this.col.setCollisionGroups(on ? (0x0004 << 16) | 0xfffd : 0);
+    for (const c of this.wheelCols) c.setCollisionGroups((0x0004 << 16) | (on ? 0x0008 : 0));
+  }
   fall() {
-    if (this.crash > 0) return;
+    if (this.crash > 0 || this.downed) return;
     this.crash = 2.0; this.pitch = 0; this.pv = 0;
+    this.downed = true; this.ragdollContact(false);
     this.game.onBikeCrash?.(this);
     this.game.toast?.('Caíste!');
   }
