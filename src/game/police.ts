@@ -19,6 +19,8 @@ export class Police {
   private t = 0;
   private blockCd = 0;
   private blocks: Cop[] = [];
+  /** Every police car in the world right now (chasing or in a roadblock): e.g. to knock the player over. */
+  get cars() { return [...this.cops, ...this.blocks].map((c) => c.car); }
   onChange?: (stars: number) => void;
   /** Fired when the police catch the player on foot. */
   onBusted?: () => void;

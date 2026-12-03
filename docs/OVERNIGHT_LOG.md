@@ -335,6 +335,26 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   north 4.8 → 3.06, west 16.8 → 14.9, river 7.5 → 5.5; phys-bench idle 7.3, ragdolls 7.6, drive 8.4 ms; warm load
   13.7/13.8 vs 13.9/14.0 s. The goal's "never slower than today" is met with room to spare.
 
+### Merge with macaconhanha's 15 commits (3 Dec, 8b6fff3)
+- He built his own crouch on Ctrl in parallel (shooter-style combat crouch, leg IK, works aiming; then 'hold Ctrl
+  instead of a toggle'). Kept HIS crouch (co-owner, already live); from my F4 helper kept only the dodge / counter /
+  takedown, the crouch-walk clip root fix (cover uses it) and the reset calls. Note for Diogo: crouch is now HOLD
+  Ctrl (his change), not the toggle approved earlier.
+- He also turned kerbside parked cars off "until the streets have real parking lanes and bays" (car parks stay) and
+  fixed post-processing (it had silently fallen back to direct rendering on every load), which makes frames heavier
+  on purpose. Fair baseline is therefore his main: my batch on top of it is ~2-2.5 ms FASTER at every street view
+  (grid 8.0 → 5.6, praça 8.75 → 6.5, north 5.0 → 3.1, west 19.1 → 16.6, river 7.7 → 5.7 ms), from the hidden-people fix.
+
+### O5 Falls and cars knock the player down (3 Dec)
+- `player.ts`: after ~4 m of free fall (vy < −8.8 m/s) the body goes ragdoll mid-air (the thrown mode: arms and legs
+  flail), lands, and stays down longer the higher the drop (+0.3 s per metre still to fall, ≤ 3 s), then gets up.
+- `main.ts`: a police car (`police.cars`, new getter) or his own rolling car moving > 15 km/h toward the player on foot
+  knocks him down (thrown with 80% of its velocity). The test is the car's box + the player's radius: the player's
+  kinematic capsule is a wall to the car, so it stopped dead just short of an exact box test. His own car is ignored
+  for 1.5 s after getting out.
+- QA `node tools/fallhit-qa.mjs`: 12 m drop → goes limp at ~4 m, lands, down, gets up; car at 47 km/h → thrown, car
+  carries on.
+
 ## Approved by Diogo (3 Dec)
 - Q on foot = take cover (Q stays the radio in vehicles).
 - Left Ctrl = crouch / crouch-walk on foot.

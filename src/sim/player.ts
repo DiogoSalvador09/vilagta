@@ -824,7 +824,7 @@ export class Player {
   /** Pushed (a punch taken, a shoulder in a crowd): `v` m/s, bleeds off in ~0.3 s. */
   shove(v: THREE.Vector3) { if (!this.down) this.shoveV.add(v.clone().setY(0)); }
   /** Knocked down (thrown off the bike, hit by a car...): the body is a ragdoll, then gets up; null on foot. */
-  private down: { rag: Ragdoll | null; gu: GetUp | null; t: number } | null = null;
+  private down: { rag: Ragdoll | null; gu: GetUp | null; t: number; hold?: number } | null = null;
   get downed() { return !!this.down; }
   /** Fired once back on the feet (control returns). */
   onGotUp?: () => void;
@@ -853,7 +853,7 @@ export class Player {
       const g = pel.y - 0.15;
       this.body.setTranslation({ x: pel.x, y: g + HALF, z: pel.z }, false);
       // the player doesn't writhe for long: up once it has lain still a moment (GTA: ~1.5-2.5 s after landing)
-      if (((d.rag.mode === 'ground' && d.rag.modeT > 1.1 && d.rag.calm > 0.4) || d.t > 9) && loco.act.Crouch_Idle_Loop) {
+      if (((d.rag.mode === 'ground' && d.rag.modeT > 1.1 + (d.hold ?? 0) && d.rag.calm > 0.4) || d.t > 9 + (d.hold ?? 0)) && loco.act.Crouch_Idle_Loop) {
         // the town's ground only: a bike / car / body under the pelvis is not something to stand up on
         const top = pel.y + 1.5, R = this.phys.R;
         const fixedGround = (x: number, z: number) => { const hit = this.phys.world.castRay(new R.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, undefined, undefined, (c) => { const b = c.parent(); return !b || b.isFixed(); }); return hit ? top - hit.timeOfImpact : g; };
@@ -1123,6 +1123,15 @@ export class Player {
     const ds = this.speed - this.prevSpeed; this.prevSpeed = this.speed;
     this.accel += (ds / Math.max(dt, 1e-4) - this.accel) * Math.min(1, dt * 6);
     this.vy = this.grounded && this.vy < 0 ? -1 : this.vy - 9.81 * dt;
+    // A long fall (GTA: off a roof, a wall, the quay): past ~4 m of free fall the body goes limp-ish and flails
+    // (the ragdoll's thrown mode), lands, and stays down longer the harder it hit.
+    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down) {
+      const v = this.vel.clone().setY(this.vy);
+      // how far is still left to fall (ground under the body): a 6 m drop stays down ~0.6 s longer, 14 m+ ~3 s
+      const me = this.mesh.position, g = this.phys.groundY(me.x, me.z, me.y + 0.5);
+      const left = g === null ? 0 : Math.max(0, me.y - g);
+      if (this.knockDown(v, true, { kind: 'car' })) { this.down!.hold = Math.min(3, left * 0.3); return; }
+    }
 
     // an outside shove (taking a punch): a short slide back on top of whatever the legs are doing
     if (this.shoveV.lengthSq() > 1e-4) { move = move.clone().add(this.shoveV); this.shoveV.multiplyScalar(Math.exp(-7 * dt)); }

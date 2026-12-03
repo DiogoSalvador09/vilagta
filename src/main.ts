@@ -505,6 +505,7 @@ async function boot() {
   let lastSafe = { pos: spawn.pos.clone(), heading: spawn.heading };
   let safeTimer = 0, sinkTimer = 0;
   let jumpLatch = false;
+  let wasOnFoot = false, onFootT = 0;
   let radioStarted = false;
   let ssrCheck = 0;
   const fps = { frames: 0, acc: 0, value: 0 };
@@ -763,6 +764,25 @@ async function boot() {
     const activeHeading = riding ? riding.h : player.active ? player.mesh.rotation.y : car.heading;
     const activeKmh = riding ? Math.abs(riding.speed()) * 3.6 : player.active ? 0 : Math.abs(car.speed) * 3.6;
     traffic.update(dt, activePos);
+    // A car into the player on foot (a police car, or his own car rolling): knocked down, GTA-style; the car's
+    // footprint as an oriented box, any speed over ~15 km/h.
+    if (player.active && !wasOnFoot) onFootT = 0;
+    wasOnFoot = player.active; onFootT += dt;
+    if (player.active && !riding && !player.downed) {
+      const me = player.position();
+      for (const c of onFootT > 1.5 ? [...police.cars, car] : police.cars) {   // (just out of his own rolling car: not hit by it)
+        const lv = c.body.linvel(), sp = Math.hypot(lv.x, lv.z);
+        if (sp < 4) continue;
+        const lp = c.root.worldToLocal(me.clone().setY(me.y + 0.9));
+        // the body box (0.92 x 2.05 half-size) + the player's capsule (0.32) + a step of travel: the player's capsule is
+        // kinematic, an immovable wall to the car, so the car stops just short of an exact body-box test
+        const toward = lv.x * (me.x - c.root.position.x) + lv.z * (me.z - c.root.position.z) > 0;
+        if (toward && Math.abs(lp.x) < 1.45 && Math.abs(lp.z) < 2.75 && lp.y > -1.2 && lp.y < 1.8) {
+          player.knockDown(new THREE.Vector3(lv.x * 0.8, Math.min(2.4, sp * 0.12), lv.z * 0.8), true, { kind: 'car' });
+          break;
+        }
+      }
+    }
     peds.playerDown = player.downed;
     peds.playerFoot = player.active && !riding && !player.downed ? { vel: player.groundVel } : null;
     if (riding) peds.update(dt, activePos, Math.abs(riding.speed()), riding.pos, new THREE.Vector3(riding.vel.x, 0, riding.vel.y));
