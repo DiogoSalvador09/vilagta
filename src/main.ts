@@ -510,6 +510,8 @@ async function boot() {
     if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
     if (input.pressed('KeyN')) game.startNextMission();
     if (input.pressed('F8')) game.addWanted(Math.min(5, game.stars + 1));
+    // Q on foot: take cover / leave it (Q is the radio only in a car or on a bike)
+    if (input.pressed('KeyQ') && player.active && !riding && !player.downed && !fly.on) player.toggleCover(footCam.lookYaw);
     if (input.pressed('KeyF') && !player.downed) {
       const pp = player.position();
       let near: Bike | null = null, nd = 3;

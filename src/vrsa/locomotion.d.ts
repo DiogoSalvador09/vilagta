@@ -29,6 +29,8 @@ export class Locomotion {
   mixer: THREE.AnimationMixer;
   act: Record<string, THREE.AnimationAction>;
   state: string;
+  /** Current blend weight per action (eased toward the target each update). */
+  w: Map<THREE.AnimationAction, number>;
   t: number;
   /** In the air: 'hop' (standing), 'leap' (running), 'start' / 'loop' (falling). */
   airPhase: string;

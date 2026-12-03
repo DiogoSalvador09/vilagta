@@ -210,11 +210,14 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   history. (2) Engine smoke at 22 puffs/s of growing sprites whited out the screen; now 4-8/s, small.
 - To improve: the "thick" smoke can't be darker (shares the tyre-smoke material).
 
-### C3 Panels that bend and come off (3 Dec) — merged, QA pending (tester agent running)
+### C3 Panels that bend and come off (3 Dec) — REVERTED from main, being reworked
 - Helper agent (0c5ebf8): the generated body is split by region into bonnet, boot, bumpers and 4 doors on hinge
   pivots (+8 draw calls on the player car only). Hits add damage near the impact: > 0.35 bent (bonnet up 8-15°, door
   ajar 10-20°, bumper hanging 10-20°), > 0.8 on a hit with dv > 12 the part comes off as a physics body (bumper 6 kg,
   bonnet 15, door 22). Merge conflict resolved by me: one repair() (engine, tyres, bodywork).
+- QA (`node tools/panels-qa.mjs`, data/panels.png): with a door and the front bumper off, the car became a skeleton
+  (cut-out regions far too large, no inner shell, the interior showing; the bent bonnet floats above the body).
+  Reverted; sent back with the screenshot.
 
 ### F2 Pistol weight, carry, draw/holster (3 Dec) — merged, QA pending
 - Helper agent (350ccf0): low-ready carry when not aiming (gun by the thigh, muzzle down, chest +3°, free arm swing
@@ -226,6 +229,16 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   path) jump ~1.8 m aside (25% react 0.3 s late and can still be hit), then run; bystanders < 12 m stop and look.
   Chatting pairs look or run at fights/crashes/shots (always run at gunfire); café customers turn toward trouble
   and get up and run at gunfire within 25 m; `peds.crash()` from car.onCrash raises an alarm by crash strength.
+
+### F3 Context cover, Q on foot (3 Dec) — DONE (v1)
+- Diogo picked Q (GTA's PC key; Q stays the radio in vehicles). `player.toggleCover()`: rays (camera direction first,
+  then the body's) find a wall within 2.5 m; a ray down behind its face gives the height: < 1.3 m = low cover
+  (crouched behind it), else stand flush. Slides in over 0.3 s; A/D move along it (camera-relative), facing along
+  the wall with the shoulder to it, crouch-walking behind low cover, stopping at its end; a step away (S / away from
+  the wall) or Q again leaves; aiming pops up (the normal aim takes over while held). Crouch-walk clip (UAL
+  Crouch_Fwd_Loop) retargeted onto the hero 5.5 s after boot (no load cost).
+- QA `node tools/cover-qa.mjs`: bench → LOW, moves along and stops at its end, S leaves; building wall → HIGH, slides
+  along. To improve: peeking round corners / blind fire; the stand-flush pose is plain Idle (no back-to-wall clip).
 
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0

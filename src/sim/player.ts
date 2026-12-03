@@ -540,6 +540,14 @@ export class Player {
           if (c && this.loco) { c.name = 'Crouch_Idle_Loop'; const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.loco.act.Crouch_Idle_Loop = a; }
         } catch (e) { console.warn('late crouch', e); }
       }, 4000);
+      // cover's crouch-walk, a little later still (one clip per slice: no hitch)
+      if (ual) setTimeout(() => {
+        try {
+          const late = retargetClips(ual.scene, ual.animations, model, ['Crouch_Fwd_Loop'], 30, { root: { Crouch_Fwd_Loop: 'inplace' } }) as Record<string, THREE.AnimationClip>;
+          const c = late.Crouch_Fwd_Loop;
+          if (c && this.loco) { c.name = 'Crouch_Fwd_Loop'; const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.loco.act.Crouch_Fwd_Loop = a; }
+        } catch (e) { console.warn('late crouch walk', e); }
+      }, 5500);
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);
@@ -717,6 +725,7 @@ export class Player {
       if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; }
     }
     if (this.trav) { this.tickTrav(dt, loco!, gait); return; }
+    if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco); return; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
     if (this.comboGrace > 0) this.comboGrace -= dt;
@@ -973,6 +982,96 @@ export class Player {
       this.trav = null; this.grounded = true; this.vy = 0; this.airT = 0; this.footY = pos.y; this.holdFrames = 1;
       this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
     }
+  }
+
+  // ---- Cover (Q on foot): crouched behind low cover, flush against a tall wall ----
+  private cover: { n: THREE.Vector3; low: boolean; t: number; from: THREE.Vector3; to: THREE.Vector3; side: number; ph: number } | null = null;
+  get inCover() { return !!this.cover; }
+  /** Q: take cover at the nearest wall the camera / body points at (2.5 m), or leave cover. */
+  toggleCover(camYaw: number) {
+    if (this.cover) { this.exitCover(); return; }
+    const loco = this.loco;
+    if (!loco || !this.active || this.down || this.trav || !this.grounded || this.blow >= 0 || !loco.act.Crouch_Idle_Loop) return;
+    const R = this.phys.R, W = this.phys.world, feet = this.mesh.position.clone();
+    const ok = ((c: { collisionGroups(): number }) => (c.collisionGroups() >>> 16) !== 0x0008) as never;
+    let best: { d: number; p: THREE.Vector3; n: THREE.Vector3 } | null = null;
+    for (const yaw of [camYaw, this.facing, camYaw + 0.4, camYaw - 0.4, this.facing + 0.6, this.facing - 0.6]) {
+      const d = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const h = W.castRayAndGetNormal(new R.Ray({ x: feet.x, y: feet.y + 0.6, z: feet.z }, d), 2.5, true, undefined, undefined, this.collider, undefined, ok);
+      if (!h || Math.abs(h.normal.y) > 0.35) continue;
+      if (!best || h.timeOfImpact < best.d - 0.2) best = { d: h.timeOfImpact, p: feet.clone().addScaledVector(d, h.timeOfImpact), n: new THREE.Vector3(h.normal.x, 0, h.normal.z).normalize() };
+    }
+    if (!best) return;
+    // how tall: a ray down just behind the face finds the top (none below 2.4 m: a wall)
+    const behind = best.p.clone().addScaledVector(best.n, -0.12);
+    const th = W.castRay(new R.Ray({ x: behind.x, y: feet.y + 2.4, z: behind.z }, { x: 0, y: -1, z: 0 }), 2.4, true, undefined, undefined, this.collider, undefined, ok);
+    const top = th ? feet.y + 2.4 - th.timeOfImpact : feet.y + 2.4;
+    const low = top - feet.y < 1.3;
+    const to = best.p.clone().addScaledVector(best.n, 0.36).setY(feet.y);
+    // side: the way the camera's right runs along the wall (you face along it, shoulder to the cover)
+    const T = new THREE.Vector3(0, 1, 0).cross(best.n);
+    const camR = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+    this.cover = { n: best.n, low, t: 0, from: feet, to, side: camR.dot(T) >= 0 ? -1 : 1, ph: 0 };
+    this.aimingNow = false; this.speed = 0;
+  }
+  exitCover() {
+    const loco = this.loco;
+    this.cover = null;
+    if (!loco) return;
+    for (const a of Object.values(loco.act)) loco.w.set(a, a.getEffectiveWeight());   // the stand-up blends from where we are
+    loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.3);
+  }
+  /** In cover: slide in (0.3 s), then A/D along the wall (camera-relative), facing along it, shoulder to the cover;
+   *  stops at the wall's end; a step away from the wall leaves cover. */
+  private tickCover(dir: THREE.Vector3, has: boolean, dt: number, loco: Locomotion) {
+    const c = this.cover!, V = this.vis, R = this.phys.R, W = this.phys.world;
+    c.t += dt;
+    const ENTER = 0.3;
+    const T = new THREE.Vector3(0, 1, 0).cross(c.n);      // along the wall
+    let pos: THREE.Vector3, moving = 0;
+    const ok = ((cc: { collisionGroups(): number }) => (cc.collisionGroups() >>> 16) !== 0x0008) as never;
+    if (c.t < ENTER) {
+      const e = c.t / ENTER; pos = c.from.clone().lerp(c.to, e * e * (3 - 2 * e));
+    } else {
+      pos = c.to.clone();
+      if (has && dir.dot(c.n) > 0.7) { this.exitCover(); return; }
+      const along = has ? dir.dot(T) : 0;
+      if (Math.abs(along) > 0.3) {
+        const sp = c.low ? 1.3 : 1.1, step = T.clone().multiplyScalar(Math.sign(along) * sp * dt);
+        const np = pos.clone().add(step);
+        // still cover beside us? (a ray back into the wall at cover height); at its end: stop there
+        const hh = W.castRayAndGetNormal(new R.Ray({ x: np.x, y: np.y + (c.low ? 0.55 : 1.1), z: np.z }, { x: -c.n.x, y: 0, z: -c.n.z }), 0.7, true, undefined, undefined, this.collider, undefined, ok);
+        if (hh && Math.abs(hh.normal.y) < 0.35) {
+          const nn = new THREE.Vector3(hh.normal.x, 0, hh.normal.z).normalize();
+          c.n.lerp(nn, 0.3).normalize();
+          const wallP = np.clone().addScaledVector(new THREE.Vector3(-c.n.x, 0, -c.n.z), hh.timeOfImpact);
+          pos = wallP.addScaledVector(c.n, 0.36).setY(np.y);
+          const g = this.phys.groundY(pos.x, pos.z, pos.y + 0.8);
+          if (g !== null && Math.abs(g - pos.y) < 0.4) pos.y = g;
+          c.to.copy(pos); c.side = Math.sign(along); moving = 1;
+        }
+      }
+    }
+    // face along the wall the way we last moved (back of the shoulder against it)
+    const face = Math.atan2(T.x * c.side, T.z * c.side);
+    this.facing += wrap(face - this.facing) * Math.min(1, dt * 12);
+    // animation: crouch (low) / stand (tall), the crouch-walk when moving along low cover
+    const A = loco.act, idle = c.low ? A.Crouch_Idle_Loop : A.Idle, walk = c.low ? (A.Crouch_Fwd_Loop ?? A.Crouch_Idle_Loop) : (A.Walk ?? A.Idle);
+    const wantW = moving ? 1 : 0;
+    c.ph += (wantW - c.ph) * Math.min(1, dt * 10);
+    for (const a of Object.values(A)) if (a !== idle && a !== walk) a.setEffectiveWeight(0);
+    if (idle === walk) idle.setEffectiveWeight(1);
+    else { idle.setEffectiveWeight(1 - c.ph); walk.setEffectiveWeight(c.ph); }
+    const adv = (a: THREE.AnimationAction, k: number) => { const d = a.getClip().duration; a.time = (a.time + dt * k) % d; };
+    adv(idle, 1); if (walk !== idle) adv(walk, c.low ? 0.9 : 0.6);
+    loco.mixer.update(0);
+    for (const b of this.posed) b.q.copy(b.bone.quaternion);
+    this.poseOk = this.posed.length > 0;
+    this.mesh.position.copy(pos); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
+    this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
+    this.footY = pos.y; this.speed = 0; this.vy = 0;
+    V.p1.copy(pos); V.f1 = this.facing; V.x1 = 0; V.z1 = 0;
+    this.updateWeapon(dt);
   }
 
   // ---- Foot IK: feet on the real surface (kerbs, steps, slopes, calçada) ----
