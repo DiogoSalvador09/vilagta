@@ -129,6 +129,18 @@ function buildingInfo(t, id, pts) {
   return { type, levels: Math.round(levels), h, minH, roof: t['roof:shape'] || null, colour: t['building:colour'] || null, roofColour: t['roof:colour'] || null };
 }
 
+// OSM buildings that are not there: checked on the 2023 DGT ortho (30 cm, RGB + infrared) and oblique 3D imagery.
+//  - 1348052518: a 7 m "building=yes" circle in the pine wood west of the stadium (mapped 2025): only a pale sandy
+//    clearing, no roof, no shadow (it came out as a 7 m box in the game).
+const NOT_REAL = new Set([1348052518]);
+// OSM nodes that sit a few metres off the real object: id -> [x, z] in metres, measured on the 2023 DGT ortho.
+//  - 5751196701..05, the five kiosks round Praça Marquês de Pombal: all mapped ~2.9 m north of the real white
+//    canopies (out in the street); the real ones stand on the edge of the square by the trees and benches.
+const MOVED_NODES = new Map([
+  [5751196701, [-15.92, -18.47]], [5751196702, [11.81, -25.74]], [5751196703, [30.26, -15.22]],
+  [5751196704, [37.65, 12.28]], [5751196705, [27.19, 29.11]],
+]);
+
 // ---------- collect ----------
 const roads = [];
 const buildings = [];
@@ -174,7 +186,7 @@ for (const w of ways.values()) {
 
   if (t.building && closed && !usedAsBuildingOuter.has(w.id)) {
     const p = open(pts);
-    if (p.length >= 3 && p.some((q) => inside(q, WIDE))) buildings.push({ id: w.id, pts: p, info: buildingInfo(t, w.id, p), name: t.name });
+    if (p.length >= 3 && p.some((q) => inside(q, WIDE)) && !NOT_REAL.has(w.id)) buildings.push({ id: w.id, pts: p, info: buildingInfo(t, w.id, p), name: t.name });
     continue;
   }
   if (t.building === undefined && t['building:part']) continue;
@@ -223,7 +235,7 @@ const PROP_NODES = { bench: 'bench', waste_basket: 'bin', recycling: 'recycling'
 for (const n of nodes.values()) {
   const t = n.tags;
   if (!t) continue;
-  const p = proj(n.lat, n.lon);
+  const p = MOVED_NODES.get(n.id) || proj(n.lat, n.lon);
   if (!inside(p, WIDE)) continue;
   const pk = PROP_NODES[t.amenity] || PROP_NODES[t.highway] || PROP_NODES[t.natural] || PROP_NODES[t.barrier];
   if (pk && inside(p, PLAY)) props.push([pk, dm(p[0]), dm(p[1])]);
