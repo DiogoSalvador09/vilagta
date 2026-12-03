@@ -5,7 +5,7 @@
 // click / key (browsers block sound until a gesture). When the town is ready: "Pronto · carrega em Enter".
 const A = (f: string) => import.meta.env.BASE_URL + 'assets/loading/' + f;
 
-const SLIDES = ['art1.jpg', 'art2.jpg', 'art3.jpg'];
+const SLIDES = ['art1.jpg', 'art5.jpg', 'art2.jpg', 'art4.jpg', 'art3.jpg', 'art6.jpg', 'art7.jpg'];
 const TIPS = [
   'Carrega em <kbd>Q</kbd> para mudar de rádio.',
   'Perdeste-te? <kbd>M</kbd> abre o mapa da vila.',
