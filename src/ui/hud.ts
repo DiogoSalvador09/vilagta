@@ -221,14 +221,15 @@ export class Hud {
 
   private hintEl: HTMLDivElement | null = null;
   private hintNow = '';
-  /** The sports controls near a ball (html with <kbd>), null hides them. */
+  /** The sports controls (a ball at the feet, a basketball in the hands): a small list on the right, html rows
+   *  with <kbd>; null hides them. */
   sportHint(html: string | null) {
     if ((html ?? '') === this.hintNow) return;
     this.hintNow = html ?? '';
     if (!this.hintEl) {
       const el = document.createElement('div');
       el.className = 'hud';
-      el.style.cssText = 'left:50%;bottom:168px;transform:translateX(-50%);font-size:13px;line-height:1.7;white-space:nowrap;opacity:0;transition:opacity .25s ease;';
+      el.style.cssText = 'right:22px;top:50%;transform:translateY(-50%);font-size:12px;line-height:1.85;white-space:nowrap;text-align:right;background:rgba(10,12,16,.32);padding:8px 12px;border-radius:8px;opacity:0;transition:opacity .25s ease;pointer-events:none;';
       document.body.appendChild(el);
       this.hintEl = el;
     }
