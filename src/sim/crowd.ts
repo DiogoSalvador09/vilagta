@@ -13,8 +13,9 @@ import { prepareClips } from '../vrsa/locomotion.js';
 const BASE = '/assets/chars/rocketbox/';
 const NPC = BASE + 'npc/';
 
-/** The 10: avatar, texture code, standing height (m), build (1 = as modelled; >1 broader torso and limbs). */
-export const ROSTER = [
+/** The 10: avatar, texture code, standing height (m), build (1 = as modelled; >1 broader torso and limbs);
+ *  cards: false = Rocketbox ships no opacity (lashes / hair cards) map for it. */
+export const ROSTER: { fbx: string; tex: string; h: number; build: number; female: boolean; cards?: boolean }[] = [
   { fbx: 'Female_Adult_01', tex: 'f001', h: 1.66, build: 0.95, female: true },   // blonde, pink shirt, jeans
   { fbx: 'Female_Adult_03', tex: 'f003', h: 1.58, build: 0.92, female: true },   // black hair, purple top
   { fbx: 'Female_Adult_11', tex: 'f011', h: 1.70, build: 1.0, female: true },    // brunette, brown dress, boots
@@ -24,7 +25,7 @@ export const ROSTER = [
   { fbx: 'Male_Adult_03', tex: 'm004', h: 1.72, build: 1.16, female: false },    // grey hair, tweed jacket, older
   { fbx: 'Male_Adult_04', tex: 'm006', h: 1.86, build: 1.06, female: false },    // curly hair, leather jacket
   { fbx: 'Male_Adult_05', tex: 'm009', h: 1.69, build: 1.2, female: false },     // moustache, vest, stocky
-  { fbx: 'Male_Adult_16', tex: 'm019', h: 1.91, build: 0.93, female: false },    // blond, blue tee, tall and lean
+  { fbx: 'Male_Adult_16', tex: 'm019', h: 1.91, build: 0.93, female: false, cards: false },    // blond, blue tee, tall and lean
 ];
 
 /** Rocketbox mocap (male set; the skeleton is shared, so it drives the women too). */
@@ -124,7 +125,9 @@ export function loadCrowd(): Promise<CrowdTemplate[]> {
       const mk = (part: string) => new THREE.MeshStandardMaterial({ map: tex(`${r.tex}_${part}_color.jpg`, true), normalMap: tex(`${r.tex}_${part}_normal.jpg`, false), roughness: 0.75, metalness: 0 });
       const body = mk('body'), head = mk('head');
       // lashes and the hair cards (long hair is cards): cut out, not blended (no sorting, no halo)
-      const cards = new THREE.MeshStandardMaterial({ map: tex(`${r.tex}_opacity_color.png`, true), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
+      // (none shipped: no request for a file that isn't there; any card mesh it has stays hidden)
+      const cards = r.cards === false ? new THREE.MeshBasicMaterial({ visible: false })
+        : new THREE.MeshStandardMaterial({ map: tex(`${r.tex}_opacity_color.png`, true), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
       model.traverse((o) => {
         const m = o as THREE.SkinnedMesh;
         if (!m.isMesh) return;

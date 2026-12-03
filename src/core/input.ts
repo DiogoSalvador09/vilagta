@@ -13,6 +13,8 @@ export class Input {
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow') || e.code.startsWith('Alt')) e.preventDefault();
+      // Ctrl is crouch: Ctrl + a game key must not reach the browser (Ctrl+R reloads the page, Ctrl+D bookmarks...)
+      if (e.ctrlKey && !e.shiftKey && !e.altKey) e.preventDefault();
       if (!this.down.has(e.code)) this.hits.add(e.code);
       this.down.add(e.code);
     });
@@ -23,6 +25,9 @@ export class Input {
     addEventListener('mouseup', (e) => { if (e.button === 2) this.aiming = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });   // crouched + wheel: no page zoom
+    // Ctrl+W can't be stopped by a page: while playing (mouse captured) closing the tab asks first
+    addEventListener('beforeunload', (e) => { if (document.pointerLockElement) { e.preventDefault(); e.returnValue = ''; } });
     // No pointer lock under automation: headless Chromium on Windows clips the REAL cursor
     // to its 1280x720 viewport while the lock is held, trapping the user's mouse.
     target.addEventListener('click', () => { target.focus(); if (!navigator.webdriver) target.requestPointerLock?.(); });

@@ -28,6 +28,7 @@ Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
 | W A S D | walk | drive |
 | Shift | run | |
 | Space | jump | handbrake |
+| Ctrl | crouch / stand up (a tap; spam it as you like). Walk and aim crouched; Space or a fresh Shift press stands up | |
 | F | get in the nearest car (parked or traffic) | get out |
 | Q (hold) | | radio wheel (live Portuguese, Algarve and Huelva stations) |
 | V / C | | camera view / look behind |

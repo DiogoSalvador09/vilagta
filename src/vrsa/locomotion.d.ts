@@ -36,6 +36,10 @@ export class Locomotion {
   airPhase: string;
   /** The landing clip, or null for a light landing shaped by the player code. */
   landClip: string | null;
+  /** Shared gait-cycle phase (0 = left foot forward, 0.5 = right). */
+  phase: number;
+  /** Put every gait clip at the shared phase (no blend change). */
+  placeGaits(): void;
   reset(): void;
   setTarget(weights: Record<string, number>, fade?: number): void;
   applyWeights(dt: number): void;
