@@ -9,6 +9,7 @@ import { makeBodyMaterial, type BodyUniforms } from './car/bodyMaterial';
 import { makeWheel } from './car/wheel';
 import { makePlate, randomPlate } from './car/plate';
 import { nightUniforms } from '../world/lighting';
+import { HeadGlow } from './car/headGlow';
 
 export interface CarVisual {
   body: THREE.Object3D;
@@ -256,13 +257,18 @@ export function buildCarVisual(paint: THREE.Color, groundY = 0): CarVisual {
     root.add(L, L.target);
     beams.push(L);
   }
+  // their glow at night, seen from in front (sim/car/headGlow.ts)
+  const glow = new HeadGlow(1);
+  glow.mesh.position.y = groundY;
+  glow.begin(); glow.car(new THREE.Matrix4()); glow.end();
+  root.add(glow.mesh);
 
-  const c = makeController(root, wheels, spins, uniforms, beams);
+  const c = makeController(root, wheels, spins, uniforms, beams, glow);
   c.panels = panels;
   return c;
 }
 
-function makeController(root: THREE.Group, wheels: THREE.Object3D[], spins: THREE.Object3D[], u: BodyUniforms, beams: THREE.SpotLight[]): CarVisual {
+function makeController(root: THREE.Group, wheels: THREE.Object3D[], spins: THREE.Object3D[], u: BodyUniforms, beams: THREE.SpotLight[], glow: HeadGlow): CarVisual {
   let brakeTarget = 0, headForce: boolean | null = null;
   return {
     body: root, wheels, spins,
@@ -280,6 +286,7 @@ function makeController(root: THREE.Group, wheels: THREE.Object3D[], spins: THRE
       // about as bright on the road as the street lamps: any more and the lit patch ahead sets off the night bloom
       // (threshold 1.6) and veils the whole screen
       for (const b of beams) b.intensity = u.uHead.value * 38 * Math.max(0.35, night);
+      glow.mesh.visible = u.uHead.value > 0.05 && night > 0.3;
     },
   };
 }

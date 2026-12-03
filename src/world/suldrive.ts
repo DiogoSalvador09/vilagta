@@ -840,7 +840,8 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
       }
       root.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!m.isMesh || Array.isArray(m.material)) return;
+        // (instanced parts, e.g. the headlamp glow quads, can't be baked through one matrix: a display car's lamps are off)
+        if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material)) return;
         if (paintMat && shellObj && m.material === paintMat) return;
         if (m.geometry === bodyGeo) {
           const body = new THREE.Mesh(showGeo, m.material);

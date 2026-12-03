@@ -4,6 +4,7 @@ import { GtaMap, drawPlayer, C_MINI } from './gtamap';
 import { WEAPONS, ITEMS, type WeaponId, type ItemId } from '../sim/weapons';
 import { loadUiFonts } from './moneyHud';
 import { loadingProgress, loadingReady } from './loading';
+import { nightUniforms } from '../world/lighting';
 
 /** The items page's cigar card: a cigar side-on, tilted up, band near the head, ash and a glowing tip. */
 const CIGAR_SVG = `<svg class="cig" viewBox="0 0 120 40" aria-hidden="true">
@@ -95,6 +96,7 @@ function drawPin(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
 export class Hud {
   private mini = $<HTMLCanvasElement>('minimap');
   private miniG = this.mini.getContext('2d')!;
+  private miniNight = -1;
   private plaque = $('plaque');
   private plaqueText = $('plaque-text');
   private speed = $('speed-n');
@@ -135,6 +137,10 @@ export class Hud {
   update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null, o: { view?: number; vehicle?: boolean } = {}) {
     this.me = { x, z, heading };
     const view = o.view ?? heading;
+    // At night the minimap dims with the world (a pale day map glowed like a lamp in the dark corner); the GPS
+    // line and blips stay readable. Stepped in 5% so the style only changes as the light does.
+    const nq = Math.round(nightUniforms.uNight.value * 20) / 20;
+    if (nq !== this.miniNight) { this.miniNight = nq; this.mini.style.filter = nq > 0 ? `brightness(${(1 - 0.45 * nq).toFixed(3)}) saturate(${(1 - 0.2 * nq).toFixed(3)})` : ''; }
     // GPS: re-route every second while a waypoint is set; arriving clears it.
     if (this.waypoint) {
       if (Math.hypot(this.waypoint.x - x, this.waypoint.z - z) < 15) { this.waypoint = null; this.route = null; this.say('Chegaste ao destino'); }

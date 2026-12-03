@@ -7,6 +7,7 @@ import { makeBodyMaterial, type BodyUniforms } from './bodyMaterial';
 import { wheelPartsLite } from './wheel';
 import { plateAtlas, randomPlate, PLATE_W, PLATE_H } from './plate';
 import { nightUniforms } from '../../world/lighting';
+import { HeadGlow } from './headGlow';
 
 const WHEEL_X = 0.776, WHEEL_Y = 0.34, WHEEL_Z = 1.3;
 /** Cars closer than this to the player get the detailed shell. */
@@ -29,6 +30,8 @@ export class CarFleet {
   private uniforms: BodyUniforms[] = [];
   private mirrorMats: THREE.Matrix4[];
   private plateMats: THREE.Matrix4[];
+  /** The headlamps' night glow, every car in one draw call. */
+  private glow: HeadGlow;
 
   constructor(colors: THREE.Color[]) {
     const n = colors.length;
@@ -86,6 +89,8 @@ export class CarFleet {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(m);
     }
+    this.glow = new HeadGlow(n);
+    this.group.add(this.glow.mesh);
     colors.forEach((c, i) => {
       this.cars.push({ matrix: new THREE.Matrix4(), spin: 0, steer: 0, brake: 0, brakeTarget: 0, color: c.clone(), dist: 0 });
       this.bodyHi.setColorAt(i, c); this.bodyLo.setColorAt(i, c);
@@ -147,6 +152,9 @@ export class CarFleet {
     // Lights follow night.
     const night = nightUniforms.uNight.value;
     const on = night > 0.3 ? 1 : 0;
+    this.glow.begin();
+    if (on) for (const c of this.cars) this.glow.car(c.matrix);
+    this.glow.end();
     for (const u of this.uniforms) {
       u.uHead.value += (on - u.uHead.value) * Math.min(1, dt * 8);
       u.uTail.value = u.uHead.value;
