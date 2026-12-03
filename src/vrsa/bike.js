@@ -305,7 +305,7 @@ export class Bike {
     let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
     // A crashed bike stays on its side until someone gets on: then it is lifted upright (~1 s) before it rides.
-    if (this.downed && input) { this.downed = false; this.raise = 1.0; this.roll = 0; this.rollV = 0; this.ragdollContact(true); }
+    if (this.downed && input) { this.downed = false; this.raise = 1.0; this.roll = 0; this.rollV = 0; this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; this.hop = 0; this.downSide = 1; this.ragdollContact(true); }
     if (this.raise > 0) this.raise -= dt;
     const crashed = this.crash > 0 || this.downed || this.raise > 0;
     if (crashed) {
@@ -314,6 +314,7 @@ export class Bike {
       // sliding on asphalt: 0.3-0.7, ~0.45 typical), so 56 km/h slides ~25 m over ~3 s; being lifted: held still
       const mu = this.raise > 0 ? 3 : 0.5, sp = Math.hypot(vF, vS), dv = mu * 9.81 * dt;
       const k = sp > dv ? (sp - dv) / sp : 0; vF *= k; vS *= k;
+      this.tumbleStep(dt, sp);
     }
     else {
       const v0 = vF;
@@ -386,6 +387,7 @@ export class Bike {
       else if (brk) betaT = -this.steer * 0.06;
     }
     this.beta += (betaT - this.beta) * Math.min(1, dt * (betaT ? 4 : 4.5));
+    if (!crashed && !this.air) this.crashChecks(dt, vF, brk);
     this.vS = vF * Math.tan(this.beta);
     vS = this.vS;
     this.yawRate = this.w;
@@ -529,7 +531,7 @@ export class Bike {
     this.body.setNextKinematicTranslation(np);
     // visual lean
     if (this.raise > 0) this.leanA += (0 - this.leanA) * Math.min(1, dt * 4);
-    else if (crashed) this.leanA += (1.35 - this.leanA) * Math.min(1, dt * 3);
+    else if (crashed) this.leanA += (1.35 * (this.downSide || 1) - this.leanA) * Math.min(1, dt * (this.crashKind === 'high' ? 6 : 3));
     else this.leanA = -this.roll;                     // visual lean IS the physical lean
     // suspension: dive under braking, squat under power; gear-change jolt
     this.shiftKick = (this.shiftKick || 0) * Math.exp(-9 * dt);
@@ -652,32 +654,94 @@ export class Bike {
     this.col.setCollisionGroups(on ? (0x0004 << 16) | 0xfffd : 0);
     for (const c of this.wheelCols) c.setCollisionGroups((0x0004 << 16) | (on ? 0x0008 : 0));
   }
-  fall() {
+  /** Crash triggers beyond walls / loops / bad landings (called every grounded, upright step).
+   *  Real data the numbers come from:
+   *  - HIGHSIDE: the rear tyre slides (here: rear brake held hard while leaned), then the rider lets the brake go;
+   *    longitudinal force at the rear drops, lateral grip returns all at once, the bike snaps upright and flicks the
+   *    rider over the high side (J.S. Held, "Video Analysis of Motorcycle and Rider Dynamics During High Side
+   *    Falls", https://jsheld.com/uploads/Video-Analysis-of-Motorcycle-and-Rider-Dynamics-During-High-Side-Falls.pdf;
+   *    https://en.wikipedia.org/wiki/Highsider: rear brake lock-and-release and a slide that suddenly regrips are
+   *    the classic causes). Gate: lean > 25 deg, > 40 km/h, S held >= 0.3 s (long enough for the rear to lock).
+   *  - LOWSIDE: the front tyre is asked for more than its friction circle (Kamm circle; sport tyres peak around
+   *    mu 1.2-1.3, Cossalter, Motorcycle Dynamics 2006): braking ~1.5 g on top of the cornering load of a deep lean
+   *    (tan 32 deg = 0.62 g) is far past it, the front tucks and the bike slides out to the inside. Gate: S held
+   *    0.25 s at > 30 km/h with lean > 32 deg x surface grip (wet / sand lowers it: gripAt in sim/surface.ts). */
+  crashChecks(dt, vF, brk) {
+    const lean = Math.abs(this.roll || 0), kmh = vF * 3.6;
+    if (brk && !this._brkT) { this._lean0 = lean; this._kmh0 = kmh; }   // the lean + speed when the brake went on
+    this._brkT = brk ? (this._brkT || 0) + dt : 0;
+    if (brk && kmh > 30 && lean > (32 / 57.3) * Math.min(1, this.gripMul)) {
+      this._tuckT = (this._tuckT || 0) + dt;
+      if (this._tuckT > 0.25) { this._tuckT = 0; return this.fall('low'); }
+    } else this._tuckT = 0;
+    // rear brake let go after a locked, leaned slide (braked from > 40 km/h leaned > 25 deg; the bike sheds speed and
+    // lean fast at ~1.5 g, so the gate is on the state when the brake went on; still > 25 km/h when it's let go)
+    if (brk) { this._lockT = this._kmh0 > 40 && this._lean0 > 25 / 57.3 ? (this._lockT || 0) + dt : 0; }
+    else if ((this._lockT || 0) >= 0.3) { this._lockT = 0; if (kmh > 25) return this.fall('high'); }
+    else this._lockT = 0;
+    // a big rear slide (Space) that regrips abruptly: slip angle above ~17 deg collapsing by > 0.2 rad within 0.15 s
+    const b = Math.abs(this.beta || 0);
+    this._bHist = (this._bHist || []); this._bHist.push(b); if (this._bHist.length > 9) this._bHist.shift();   // ~0.15 s at 60 Hz
+    const bMax = Math.max(...this._bHist);
+    if (kmh > 40 && bMax > 0.3 && bMax - b > 0.25) { this._bHist.length = 0; return this.fall('high'); }
+  }
+  /** Cartwheel / roll after a fast crash: the bike spins about its long axis at roughly the rate it would roll
+   *  along the road on its ~0.35 m half-width (omega ~ v / 2.5 m, capped 8 rad/s: tumbling bikes bounce and skid, they don't roll freely), pitches end over end slower, hops on each
+   *  ground strike, and the spin dies as friction bleeds the speed; below ~29 km/h it settles onto its side. */
+  tumbleStep(dt, sp) {
+    if (!this.tumbling) { this.tumbleR = 0; this.tumbleP = 0; this.hop = 0; return; }
+    const live = sp > 8;
+    if (live) {
+      const w = Math.min(8, sp / 2.5) * this.tumbleDir;
+      this.tumbleRV += (w - this.tumbleRV) * Math.min(1, dt * 2);
+      this.tumbleR += this.tumbleRV * dt;
+      this.tumbleP += this.tumblePV * dt; this.tumblePV *= Math.exp(-0.8 * dt);
+    } else {
+      // settle each spin onto the nearest whole turn (the bike ends on its side like a low-side)
+      const near = (a) => Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
+      this.tumbleR += (near(this.tumbleR) - this.tumbleR) * Math.min(1, dt * 5);
+      this.tumbleP += (near(this.tumbleP) - this.tumbleP) * Math.min(1, dt * 5);
+    }
+    // hop: ballistic, bounces with restitution ~0.35 while the bike still has speed
+    this.hopV -= 9.81 * dt; this.hop += this.hopV * dt;
+    if (this.hop < 0) { this.hop = 0; this.hopV = live ? Math.min(3, Math.abs(this.hopV) * 0.35 + sp * 0.04) : 0; }
+    if (!live && this.hop === 0 && Math.abs(this.tumbleR - Math.round(this.tumbleR / 6.2832) * 6.2832) < 0.01) { this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; }
+  }
+  fall(kind = 'tumble') {
     if (this.crash > 0 || this.downed) return;
+    const kmh = Math.abs(this.speed()) * 3.6;
+    // which way it goes down: low-side = to the inside of the lean; high-side = flicked over the outside first;
+    // otherwise to the side it already leans (left when upright, as before)
+    const ls = Math.sign(this.leanA) || 1;
+    this.crashKind = kind; this.downSide = kind === 'high' ? -ls : ls;
+    this.tumbling = kind === 'high' || (kind === 'tumble' && kmh > 50);   // a low-side slides, it doesn't cartwheel
+    this.tumbleDir = kind === 'high' ? -ls : ls; this.tumbleR = 0; this.tumbleRV = (kind === 'high' ? 9 : 4) * this.tumbleDir;
+    this.tumbleP = 0; this.tumblePV = this.tumbling ? (kind === 'high' ? 3 : 1.5) * (Math.random() < 0.5 ? -1 : 1) * Math.min(1, kmh / 80) : 0;
+    this.hop = 0; this.hopV = this.tumbling ? (kind === 'high' ? 3.0 : 1.8) : 0;
     this.crash = 2.0; this.pitch = 0; this.pv = 0;
     this.downed = true; this.ragdollContact(false);
     this.game.onBikeCrash?.(this);
-    this.game.toast?.('Caíste!');
+    this.game.toast?.(kind === 'high' ? 'Highside!' : kind === 'low' ? 'Fugiu a frente!' : 'Caíste!');
   }
   /** Blend the drawn pose between the last two physics steps (alpha 0..1). */
   interp(alpha) {
     const p = this.prevVis; if (!p) return;
     const t = this.nextPos || this.body.translation(), y = this.visY ?? t.y;
-    this.root.position.set(p.x + (t.x - p.x) * alpha, p.y + (y - p.y) * alpha, p.z + (t.z - p.z) * alpha);
+    this.root.position.set(p.x + (t.x - p.x) * alpha, p.y + (y - p.y) * alpha + (this.hop || 0), p.z + (t.z - p.z) * alpha);
     let d = this.h - p.h; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.root.rotation.set(0, p.h + d * alpha, 0);
   }
   /** Put the bike somewhere (stopped, upright). */
   place(pos, heading) {
     this.body.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true); this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y, z: pos.z });
-    this.h = heading; this.vel.set(0, 0); this.vy = 0; this.crash = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rollV = 0; this.leanA = 0; this.beta = 0; this.w = 0; this.wA = 0;
+    this.h = heading; this.vel.set(0, 0); this.vy = 0; this.crash = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rollV = 0; this.leanA = 0; this.beta = 0; this.w = 0; this.wA = 0; this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; this.hop = 0; this.downSide = 1;
     this.nextPos = { x: pos.x, y: pos.y, z: pos.z }; this.S = null; this.visY = pos.y; this.prevVis = null; this.sync();
   }
   sync() {
     const t = this.nextPos || this.body.translation();
-    this.root.position.set(t.x, this.visY ?? t.y, t.z);
+    this.root.position.set(t.x, (this.visY ?? t.y) + (this.hop || 0), t.z);
     this.root.rotation.set(0, this.h, 0);
-    this.lean.rotation.z = this.leanA + (this.standLean || 0);
+    this.lean.rotation.z = this.leanA + (this.standLean || 0) + (this.tumbleR || 0);
     // wheelie pivots on the rear axle, stoppie on the front axle
     // pitch about the AXLE (wheel centre), not the contact patch: rotating about the patch sank the wheel
     // into the road by R(1 - cos pitch) during wheelies and stoppies
@@ -685,7 +749,7 @@ export class Bike {
     const HL = this.WB * this.SC / 2;
     if (this.pitch >= 0) { this.pivot.position.set(0, AY, -HL); this.model.position.set(0, -AY, HL); }
     else { this.pivot.position.set(0, AY, HL); this.model.position.set(0, -AY, -HL); }
-    this.pivot.rotation.x = -(this.pitch + (this.airPitch || 0) + (this.terrainPitch || 0) + (this.pitch === 0 ? (this.shiftKick || 0) * 0.012 : 0));
+    this.pivot.rotation.x = -(this.pitch + (this.airPitch || 0) + (this.terrainPitch || 0) + (this.pitch === 0 ? (this.shiftKick || 0) * 0.012 : 0) + (this.tumbleP || 0));
     // wheels move in their travel (fork / shock compression)
     this.front.position.y = this.front.userData.y0 + (this.compF || 0) / this.SC;
     this.rear.position.y = this.rear.userData.y0 + (this.compR || 0) / this.SC;

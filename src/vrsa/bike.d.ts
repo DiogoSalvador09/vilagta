@@ -45,6 +45,11 @@ export class Bike {
   update(dt: number, input: BikeInput | null): number;
   interp(alpha: number): void;
   place(pos: THREE.Vector3, heading: number): void;
-  fall(): void;
+  fall(kind?: 'tumble' | 'high' | 'low'): void;
+  /** last crash: 'tumble' (wall / loop / landing), 'high' (high-side flick), 'low' (front tucked) */
+  crashKind?: 'tumble' | 'high' | 'low';
+  /** +1 / -1: the side the bike goes down on (sign of leanA) */
+  downSide?: number;
+  leanA: number;
   sync(): void;
 }

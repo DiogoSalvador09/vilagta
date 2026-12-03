@@ -374,7 +374,17 @@ async function boot() {
     // A crash: the rider is thrown off along the bike's path as a ragdoll (a little lift, most of the speed),
     // tumbles, and gets up; the bike slides on alone and stays on its side.
     // (the bike goes down on its left: the rider goes off to the right, clear of it)
-    if (thrown && player.knockDown(new THREE.Vector3(b.vel.x * 0.9 + Math.cos(b.h) * 1.8, 1.3, b.vel.y * 0.9 - Math.sin(b.h) * 1.8), true, { kind: 'car' })) { footCam.behind(b.h, player.camTarget()); return; }
+    // Which way depends on the crash (bike.fall kind); o = unit vector away from the side the bike lies on.
+    //  high-side: the bike is flicked over and lands on the outside, the rider is launched UP and over the outside
+    //             of the turn first (+3 m/s up, 3 m/s outward = -o; J.S. Held high-side video analysis);
+    //  low-side:  the bike slides out from under him to the inside; he goes down low and slides along with it;
+    //  tumble / wall / landing: as before.
+    const kind = b.crashKind ?? 'tumble', ds = b.downSide ?? 1;
+    const ox = Math.cos(b.h) * ds, oz = -Math.sin(b.h) * ds;
+    const tv = kind === 'high' ? new THREE.Vector3(b.vel.x * 0.75 - ox * 3.0, 3.0, b.vel.y * 0.75 - oz * 3.0)
+      : kind === 'low' ? new THREE.Vector3(b.vel.x * 0.92 + ox * 0.6, 0.4, b.vel.y * 0.92 + oz * 0.6)
+      : new THREE.Vector3(b.vel.x * 0.9 + ox * 1.8, 1.3, b.vel.y * 0.9 + oz * 1.8);
+    if (thrown && player.knockDown(tv, true, { kind: 'car' })) { footCam.behind(b.h, player.camTarget()); return; }
     // Step off to the left.
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
     p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
