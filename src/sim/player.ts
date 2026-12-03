@@ -46,7 +46,7 @@ const KINDS: Record<string, string> = {
 /** Capsule centre above the feet (half height 0.55 + radius 0.32). */
 const HALF = 0.87;
 /** Crouch: spring rate (rad/s), how far the camera drops (m), ground speed crouched / crouched and aiming (m/s). */
-const CR_K = 16, CR_CAM = 0.31, CR_SPEED = 1.05, CR_AIM_SPEED = 0.9;
+const CR_K = 16, CR_CAM = 0.31, CR_SPEED = 1.05, CR_AIM_SPEED = 0.9, CR_RUN = 2.6, CR_LEAN_RUN = 0.52;
 /** Crouch body: hips down / back (m); still, the left foot ahead / right foot back / each out (m), the back heel's
  *  lift (rad) about the ball of the foot (ankle to ball, m); knees out (share of forward); chest lean (rad) still /
  *  on the move / aiming. */
@@ -896,6 +896,8 @@ export class Player {
   private crW = 0;
   private crV = 0;
   private crMv = 0;
+  /** How much of the crouch is a crouched run (Shift). */
+  private crRunW = 0;
   private crOn = false;
   /** How far the model is lowered this step (negative; applied again after the jump shaping, which owns model y). */
   private crLift = 0;
@@ -909,18 +911,19 @@ export class Player {
   holdCrouch(held: boolean) { this.crHeld = held; }
   /** Straight back to standing, no blend (getting in a car or on a bike, a knockdown, a respawn, cover, a vault). */
   private resetCrouch() {
-    this.crouched = false; this.crW = this.crV = this.crMv = this.crLift = this.crDraw = 0; this.crOn = false;
+    this.crouched = false; this.crW = this.crV = this.crMv = this.crRunW = this.crLift = this.crDraw = 0; this.crOn = false;
     this.vis.c0 = this.vis.c1 = 0;
     if (this.model) this.model.position.set(0, 0, 0);
   }
   /** After the standing clips are posed: lower the body and bend the legs onto the feet (see above). */
-  private crouchLayer(dt: number, moving: boolean) {
+  private crouchLayer(dt: number, moving: boolean, run: boolean) {
     const tgt = this.crouched ? 1 : 0;
     // critically damped spring (~0.25 s down / up, no overshoot); a press halfway reverses it smoothly
     this.crV += (CR_K * CR_K * (tgt - this.crW) - 2 * CR_K * this.crV) * dt;
     this.crW += this.crV * dt;
     if (this.crW <= 0) { this.crW = 0; this.crV = Math.max(0, this.crV); } else if (this.crW >= 1) { this.crW = 1; this.crV = Math.min(0, this.crV); }
     this.crMv += ((moving && this.crouched ? 1 : 0) - this.crMv) * Math.min(1, dt * 8);
+    this.crRunW += ((run && this.crouched ? 1 : 0) - this.crRunW) * Math.min(1, dt * 6);
     const w = this.crW, m = this.model, L = this.legs;
     if (!m || w < 1e-3 || !L.LT || !L.LC || !L.LFoot || !L.RT || !L.RC || !L.RFoot) {
       if (this.crOn && m) { m.position.y -= this.crLift; m.position.z = 0; }   // (the rest of y is the jump shaping's)
@@ -968,7 +971,7 @@ export class Player {
       if (f.heel && f.toe) rotW(f.toe, left, -f.heel);
     }
     // the chest a little forward (more on the move, least aiming), the head back to the horizon
-    const lean = w * (this.aimingNow ? CR_LEAN_AIM : THREE.MathUtils.lerp(CR_LEAN, CR_LEAN_MOVE, this.crMv));
+    const lean = w * (this.aimingNow ? CR_LEAN_AIM : THREE.MathUtils.lerp(THREE.MathUtils.lerp(CR_LEAN, CR_LEAN_MOVE, this.crMv), CR_LEAN_RUN, this.crRunW));
     const B = this.bones;
     if (B.Bip01_Spine1) rotW(B.Bip01_Spine1, left, lean * 0.5);
     if (B.Bip01_Spine2) rotW(B.Bip01_Spine2, left, lean * 0.5);
@@ -995,12 +998,14 @@ export class Player {
     // Jump: one press = one jump, with coyote time and a short input buffer.
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;
-    // Crouched while Ctrl is held, on the ground. Space jumps out of it, Shift on the move sprints out of it; still holding
-    // Ctrl he drops back down on landing / when Shift is let go.
+    // Crouched while Ctrl is held, on the ground. Space jumps out of it (still holding Ctrl he drops back down on
+    // landing); Shift makes it a crouched run.
     const canCr = this.crHeld && this.active && !this.down && !this.cover && !this.trav && !this.cs && this.blow < 0 && !!this.model && !!this.legs.LT;
-    if (this.crouched) { if (!canCr || this.jumpBuf > 0 || (inp.sprint && has) || this.airT > 0.3) this.crouched = false; }
-    else if (canCr && this.grounded && this.jumpBuf <= 0 && !(inp.sprint && has)) this.crouched = true;
+    if (this.crouched) { if (!canCr || this.jumpBuf > 0 || this.airT > 0.3) this.crouched = false; }
+    else if (canCr && this.grounded && this.jumpBuf <= 0) this.crouched = true;
     if (this.crouched) this.sprintNow = false;
+    // Shift crouched: a crouched run (not aiming)
+    const crRun = this.crouched && inp.sprint && has && !this.aimingNow;
     let jumpNow = false;
     // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
     if (this.jumpBuf > 0 && this.grounded && loco && this.blow < 0 && !this.aimingNow) {
@@ -1070,10 +1075,10 @@ export class Player {
       const turn = wrap(legYaw - this.facing) * Math.min(1, dt * 10);
       this.facing += this.aimingNow ? turn : THREE.MathUtils.clamp(turn, -9 * dt, 9 * dt);
       const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-      const out = loco.update(dt, { dir: has ? fwd : null, gait: 'walk', facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow, back: has && this.aimBack, strafe: true });
-      // crouched: the walk cycle runs at the crouch's pace (its stride stays planted); from a run the speed bleeds off
-      // over the crouch's blend, not in one step
-      const cap = this.crouched ? (this.aimingNow ? CR_AIM_SPEED : CR_SPEED) + (1 - this.crW) * 6 : 1.6;
+      const out = loco.update(dt, { dir: has ? fwd : null, gait: crRun ? 'jog' : 'walk', facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow, back: has && this.aimBack, strafe: true });
+      // crouched: the walk cycle (the jog with Shift) runs at the crouch's pace (its stride stays planted); from a run
+      // the speed bleeds off over the crouch's blend, not in one step
+      const cap = this.crouched ? (this.aimingNow ? CR_AIM_SPEED : crRun ? CR_RUN : CR_SPEED) + (1 - this.crW) * 6 : 1.6;
       this.speed = Math.min(out.speed, cap);
       move = has ? dir.clone().multiplyScalar(this.speed) : new THREE.Vector3();
     } else if (loco) {
@@ -1086,7 +1091,7 @@ export class Player {
       if (has) this.facing = Math.atan2(dir.x, dir.z);
       move = has ? dir.clone().multiplyScalar(3.4) : new THREE.Vector3();
     }
-    if (loco) this.crouchLayer(dt, has);
+    if (loco) this.crouchLayer(dt, has, crRun);
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
     this.jumpShape(dt);
