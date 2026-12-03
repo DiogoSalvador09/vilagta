@@ -258,6 +258,23 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Auditor agent → `docs/CITY_REALISM_AUDIT.md` (zone types of VRSA buildings, ranked problems with screenshots, 8
   work packages). Builders running: WP1+2+4+7 (zone-typed facades, variation, blank walls, industrial), WP5 (roads,
   ground), WP6 (street furniture, parked cars).
+- WP1+2+4+7 merged (00203a2): facade type from data where no photo spec exists (~85% of buildings): outside the
+  grid, eaves ≥ 8.5 m → 1950s-80s apartment block (solid parapet balconies on ~72%, glazed marquises, roller-shutter
+  boxes, stone/tile/darker ground floor, cream/off-white/pale-yellow walls), marina/riverfront tall → modern block,
+  low → cottage; party walls get whitewash + barra + coping; small industrial → corrugated sheds, big halls → cannery
+  look. The agent found and fixed a branchy shader check that crashed the GPU context on D3D11.
+- WP5 merged (f899092): real zebra crossings at the 201 OSM crossings (were random at ~80% of junctions), give-way
+  teeth at the 49 OSM give-way/stop nodes, the dark 'crack squiggles' replaced by thin sealed seams, tyre-wear
+  paths, ochre packed-earth lots with gravel and dry weeds. No new meshes.
+- WP6 merged (d182762 + 5963b89): 3,455 parked cars (2,417 kerbside, 1,038 in 43 OSM car parks; clear of
+  junctions, crossings, driveways, trees, bus stops), first with cartoon Kenney models — sent back — now instanced
+  copies of the game's own procedural car (7 instanced meshes, 100 m chunk frustum culling, full detail ≤ 30 m, drawn
+  to 110 m; trimmed by me from 45/190 m after measuring); 768 bollards (old grid), 144 benches, 139 planters, 65
+  bins on avenues, 53 more ecopontos, 60 scooters, all knockable (breakables).
+- Perf for the whole city batch (`node tools/spots-bench.mjs`, 5 street views, vsync off, several rounds): grid,
+  praça, north, river level with the base within noise; the heaviest view (west, 1,450 draw calls) reads ~+0.5-1 ms
+  on average but swings 16-20 ms run to run (median with/without WP1: 17.37 vs 17.05 ms). Queued: make the new
+  facade shader cheaper and re-measure that view.
 - WP3 merged (186ec8c): 36 photo specs added (incl. the 23 outer ones) and 7 updated in facade-specs.json (333 →
   369), via tools/merge-findings.mjs; 75 geometry items (statue swap, praça lamps, water tower, port warehouses,
   arcade, EV bays...) listed for a later geometry pass.

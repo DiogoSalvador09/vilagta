@@ -33,9 +33,9 @@ function paint(r: number) {
 
 /** Same wheel placement as the traffic fleet (fleet.ts). */
 const WHEEL_X = 0.776, WHEEL_Y = 0.34, WHEEL_Z = 1.3;
-const NEAR = 45, CHUNK = 100;
+const NEAR = 30, CHUNK = 100;
 /** Far shell grid step: much coarser than the traffic's BODY_LO (static, seen from 45 m+). */
-const BODY_FAR = 0.1;
+const BODY_FAR = 0.14;
 
 /** Four copies of a wheel part baked at the wheel positions (right side turned round instead of mirrored). */
 function fourWheels(g: THREE.BufferGeometry) {
@@ -51,7 +51,7 @@ function fourWheels(g: THREE.BufferGeometry) {
   return mergeGeometries(parts)!;
 }
 
-export function buildParkedCars(slots: ParkSlot[], group: THREE.Group, phys?: Physics, range = 190) {
+export function buildParkedCars(slots: ParkSlot[], group: THREE.Group, phys?: Physics, range = 110) {
   if (!slots.length) return null;
   const n = slots.length;
   const meshes: THREE.InstancedMesh[] = [];
