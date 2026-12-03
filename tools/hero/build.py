@@ -1,4 +1,5 @@
 # VILA hero: Rocketbox Male_Adult_02 (MIT) reshaped toward the references, retextured, rendered, exported.
+# Pipeline: paint.py -> build.py (wrap onto mpfb/mpfb_surface.npz) -> mask.py + project.py (bake photo) -> comp.py -> flatnormal.py -> haircap.py -> copy out/hero_head_color.jpg -> build.py export
 import bpy, mathutils, math, os, sys
 from mathutils import Vector as V
 D=os.environ.get("HERO_DIR", r"C:/Users/diogo/AppData/Local/Temp/claude/53293023dc29ecdf/0ccf2bbf-3b9b-4156-a03d-822d5e4d1d1b/scratchpad/m02/")
