@@ -346,7 +346,7 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
+  const asReflected = limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -461,10 +461,37 @@ async function boot() {
   const postScene = new THREE.Scene(), tri = new THREE.PlaneGeometry(2, 2);
   for (const m of post.materials()) { const q = new THREE.Mesh(tri, m); q.frustumCulled = false; postScene.add(q); }
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const meshWasVisible = player.mesh.visible;
-  player.mesh.visible = true;                 // compile the character too (hidden meshes are skipped)
-  await Promise.all([compileOffscreen(scene, camera), compileOffscreen(postScene, ortho)]);
-  player.mesh.visible = meshWasVisible;
+  // Compile what is hidden right now too (compile skips invisible objects): the character, the holstered pistol,
+  // effect pools, night/rain-only meshes. They used to compile on the frame they first showed (100-250 ms stalls
+  // on drawing the pistol, the first shot, etc.). Lights (and groups holding one) stay as they are: the light
+  // count is part of every program's key, so this runs twice: now (the lamp lights are all on, the night key) and
+  // after the warm frames below (day key), with the shadow pass.
+  const compileHidden = async (withPost: boolean) => {
+    const hidden: THREE.Object3D[] = [], shown: THREE.Object3D[] = [], off = new Set<THREE.Object3D>();
+    const seen = (o: THREE.Object3D) => { for (let a: THREE.Object3D | null = o; a; a = a.parent) if (!a.visible) return false; return true; };
+    scene.traverse((o) => { if ((o as THREE.Light).isLight && !seen(o)) off.add(o); });
+    scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true; } });
+    for (const l of off) if (l.visible && seen(l)) { l.visible = false; shown.push(l); }   // lights that were off stay off
+    // ...and once more as the river's mirror pass draws it (lamps and street life left out: other light counts).
+    try { await Promise.all([compileOffscreen(scene, camera), asReflected(() => compileOffscreen(scene, camera)), withPost ? compileOffscreen(postScene, ortho) : null]); }
+    finally { if (!withPost) warmShadowPass(); for (const o of hidden) o.visible = false; for (const l of shown) l.visible = true; }
+  };
+  // Shadow-map depth shaders (one per caster kind: trees, instanced props, skinned people, alpha-tested cards...)
+  // are not made by compileAsync, only when a caster first enters the sun's shadow box (110 m around you), so
+  // they compiled mid-play as you moved, changed weather or time. One shadow pass with the box over the whole
+  // town makes them all now.
+  const warmShadowPass = () => {
+    const sc = sky.sun.shadow.camera, b = [sc.left, sc.right, sc.top, sc.bottom, sc.near, sc.far];
+    sc.left = sc.bottom = -4000; sc.right = sc.top = 4000; sc.near = -6000; sc.far = 6000; sc.updateProjectionMatrix();
+    const prev = renderer.getRenderTarget(), au = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(warmRT);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(prev);
+    [sc.left, sc.right, sc.top, sc.bottom, sc.near, sc.far] = b; sc.updateProjectionMatrix();
+    renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = true;
+  };
+  await compileHidden(true);
   bootMark('compiled ' + renderer.info.programs!.length + ' programs');
   // Upload every texture in the scene now (objects off-camera at spawn would otherwise upload theirs on the
   // first frame they come into view: a hitch when you turn round or drive into a new area).
@@ -508,6 +535,7 @@ async function boot() {
       fast = performance.now() - a < 40 ? fast + 1 : 0;
     }
   }
+  { const n0 = renderer.info.programs!.length; await compileHidden(false); bootMark('day-light pass +' + (renderer.info.programs!.length - n0) + ' programs'); }
   await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 20000))]);
   bootMark('skies ready');
 

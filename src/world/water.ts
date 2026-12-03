@@ -46,6 +46,8 @@ export function buildWater(world: World, extra: Float32Array[] = []): Water {
 /** Keep the reflection cheap: hide these while it renders, and refresh it only every other frame.
  *  Only the real colour pass may refresh it: the AO pass draws the scene again with a normals override
  *  material, and a mirror captured then shows purple/green normal colours instead of the scene. */
+/** Returns `asReflected(fn)`: runs fn with the scene as the mirror pass sees it (those groups hidden, so fewer
+ *  lights: a different shader per material), for compiling the mirror's programs behind the loading screen. */
 export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Object3D[]) {
   const render = water.onBeforeRender;
   let frames = 0, lastT = -1;
@@ -75,6 +77,11 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
     if (high) for (const o of heavy) if (o.visible) { o.visible = false; hidden.push(o); }
     render.apply(this, a);
     for (const o of hidden) o.visible = true;
+  };
+  return <T>(fn: () => T): T => {
+    const hidden: THREE.Object3D[] = [];
+    for (const o of hide) if (o.visible && o.parent === scene) { o.visible = false; hidden.push(o); }
+    try { return fn(); } finally { for (const o of hidden) o.visible = true; }
   };
 }
 /** Sun glints follow the day: direction and colour from the sky's directional light. */
