@@ -1205,12 +1205,34 @@ function buildFolque(terrain: Terrain, phys: Physics): THREE.Group {
 
   // ---- east front: corner bay, the loggia, the gable bay ----
   {
-    const f = fE, holes: Hole[] = [gWin(3.25), uWin(3.25)];
+    const f = fE, holes: Hole[] = [uWin(3.25)];
+    const door: Hole = { s0: 2.6, s1: 3.9, y0: BASE, y1: 3.9, arch: 'seg', rise: 0.25 };
     const bB: Hole[] = [gWin(15.9, 0.95), gWin(18.3, 0.95), uWin(15.9, 0.95), uWin(18.3, 0.95)];
-    slab(b, cream, f, 0, 6.3, BOT, CORN0, -T, 0, holes);
+    slab(b, cream, f, 0, 6.3, BOT, CORN0, -T, 0, [...holes, door]);
+    dress(b, f, door, { door: doorM, frame: wood, surround: surr, sw: 0.22, sp: 0.06, rec: 0.15, keystone: true });
     slab(b, cream, f, 13.1, f.len, BOT, CORN0, -T, 0, bB);
     for (const h of [...holes, ...bB]) latWin(f, h, true);
     for (const [a, c] of [[0, 1.1], [5.4, 6.3], [13.1, 14.0], [20.2, f.len]]) pil(f, a, c);
+    // the portico in front of the corner bay's door (Vitor Oliveira's photo: it stands on this front, left of the
+    // loggia): two columns, entablature, a little hipped tile roof with urn finials; steps up to the base
+    {
+      const P0 = 1.2, P1 = 5.3, D = 2.0;
+      for (const sx of [P0 + 0.45, P1 - 0.45]) {
+        const p = f.pt(sx, D - 0.3);
+        b.add(surr, new THREE.CylinderGeometry(0.19, 0.22, 2.8, 14), trs(p.x, gy + BASE + 0.18 + 1.4, p.y));
+        b.add(surr, new THREE.BoxGeometry(0.55, 0.18, 0.55), trs(p.x, gy + BASE + 0.09, p.y, f.rot));
+        b.add(surr, new THREE.CylinderGeometry(0.32, 0.22, 0.25, 14), trs(p.x, gy + BASE + 3.1, p.y));
+      }
+      fbox(b, base, f, P0, P1, BOT, BASE, 0, D);
+      fbox(b, surr, f, P0 - 0.05, P1 + 0.05, BASE + 3.2, BASE + 3.65, -0.05, D + 0.05);
+      fbox(b, ochre, f, P0 - 0.15, P1 + 0.15, BASE + 3.65, BASE + 3.8, -0.05, D + 0.18);
+      const rc = [f.pt(P0 - 0.35, -0.2), f.pt(P1 + 0.35, -0.2), f.pt(P1 + 0.35, D + 0.4), f.pt(P0 - 0.35, D + 0.4)];
+      ringRoof(b, m, tile, rc, [[0, gy + BASE + 3.8], [0.4, gy + BASE + 4.05]], gy + BASE + 5.0, true, true);
+      for (const sx of [P0 - 0.1, P1 + 0.1]) { const p = f.pt(sx, D + 0.15); b.add(surr, new THREE.SphereGeometry(0.17, 10, 8), trs(p.x, gy + BASE + 4.15, p.y, 0, 1, 1.5, 1)); }
+      for (let k = 0; k < 5; k++) fbox(b, surr, f, P0 + 0.95 - k * 0.12, P1 - 0.95 + k * 0.12, BOT, BASE - k * 0.26, D, D + 0.32 + k * 0.32);
+      for (const sg of [-1, 1]) { const g = new THREE.PlaneGeometry(D, 0.75); g.rotateY(Math.PI / 2); b.add(m.rail, g, f.M(sg < 0 ? P0 : P1, BASE + 0.4, D / 2)); }
+      collidePoly(phys, [f.pt(P0, 0), f.pt(P1, 0), f.pt(P1, D + 1.8), f.pt(P0, D + 1.8)], gy + BOT, gy + BASE - 0.2);
+    }
     // loggia: ground arcade of three round arches, upper colonnade with an iron railing, its back wall 2 m in
     const arc: Hole[] = [7.35, 9.7, 12.05].map((s) => ({ s0: s - 0.85, s1: s + 0.85, y0: BASE, y1: 3.7, arch: 'round' as const }));
     slab(b, cream, f, 6.3, 13.1, BASE - 0.05, BAND0, -T, 0, arc);
@@ -1241,7 +1263,7 @@ function buildFolque(terrain: Terrain, phys: Physics): THREE.Group {
     fbox(b, ochre, f, 6.3, 13.1, 9.85, CORN0, -0.05, 0.12);
     cornice(b, ochre, f, 6.3, 13.1, CORN0, [[0.18, 0.2], [0.2, 0.42], [0.32, 0.7]], false);
   }
-  // ---- south front: corner portico bay, a window bay, the recess with its triple window, the gable bay ----
+  // ---- south front (the short side in the reference photo): a window bay, a side door, the recess, the gable bay ----
   {
     const f = fS1, holes: Hole[] = [gWin(2.65), uWin(2.65), uWin(7.75)];
     const door: Hole = { s0: 7.1, s1: 8.4, y0: BASE, y1: 3.9, arch: 'seg', rise: 0.25 };
@@ -1250,23 +1272,6 @@ function buildFolque(terrain: Terrain, phys: Physics): THREE.Group {
     dress(b, f, door, { door: doorM, frame: wood, surround: surr, sw: 0.22, sp: 0.06, rec: 0.15, keystone: true });
     for (const [a, c] of [[0, 0.8], [4.5, 5.4], [10.1, f.len]]) pil(f, a, c);
     bands(f);
-    // the portico: two columns, entablature, a little hipped tile roof with urn finials; steps up to the base
-    const P0 = 5.55, P1 = 9.95, D = 2.0;
-    for (const s of [6.0, 9.5]) {
-      const p = f.pt(s, D - 0.3);
-      b.add(surr, new THREE.CylinderGeometry(0.19, 0.22, 2.8, 14), trs(p.x, gy + BASE + 0.18 + 1.4, p.y));
-      b.add(surr, new THREE.BoxGeometry(0.55, 0.18, 0.55), trs(p.x, gy + BASE + 0.09, p.y, f.rot));
-      b.add(surr, new THREE.CylinderGeometry(0.32, 0.22, 0.25, 14), trs(p.x, gy + BASE + 3.1, p.y));
-    }
-    fbox(b, base, f, P0, P1, BOT, BASE, 0, D);
-    fbox(b, surr, f, P0 - 0.05, P1 + 0.05, BASE + 3.2, BASE + 3.65, -0.05, D + 0.05);
-    fbox(b, ochre, f, P0 - 0.15, P1 + 0.15, BASE + 3.65, BASE + 3.8, -0.05, D + 0.18);
-    const rc = [f.pt(P0 - 0.35, -0.2), f.pt(P1 + 0.35, -0.2), f.pt(P1 + 0.35, D + 0.4), f.pt(P0 - 0.35, D + 0.4)];
-    ringRoof(b, m, tile, rc, [[0, gy + BASE + 3.8], [0.4, gy + BASE + 4.05]], gy + BASE + 5.0, true, true);
-    for (const s of [P0 - 0.1, P1 + 0.1]) { const p = f.pt(s, D + 0.15); b.add(surr, new THREE.SphereGeometry(0.17, 10, 8), trs(p.x, gy + BASE + 4.15, p.y, 0, 1, 1.5, 1)); }
-    for (let k = 0; k < 5; k++) fbox(b, surr, f, 6.5 - k * 0.12, 9.0 + k * 0.12, BOT, BASE - k * 0.26, D, D + 0.32 + k * 0.32);
-    for (const sg of [-1, 1]) { const g = new THREE.PlaneGeometry(D, 0.75); g.rotateY(Math.PI / 2); b.add(m.rail, g, f.M(sg < 0 ? P0 : P1, BASE + 0.4, D / 2)); }
-    collidePoly(phys, [f.pt(P0, 0), f.pt(P1, 0), f.pt(P1, D + 1.8), f.pt(P0, D + 1.8)], gy + BOT, gy + BASE - 0.2);
   }
   {
     const f = fNB, tri: Hole[] = [0.6, 1.45, 2.3].map((s) => ({ s0: s - 0.32, s1: s + 0.32, y0: 7.2, y1: 9.0, arch: 'round' as const }));
