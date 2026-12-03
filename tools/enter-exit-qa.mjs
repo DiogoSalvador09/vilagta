@@ -39,7 +39,7 @@ const setup = (kind, view) => p.evaluate(([kind, view]) => {
     at = g;
   } else {
     h = veh.h;
-    const fw = new T(Math.sin(h), 0, Math.cos(h)), left = new T(-Math.cos(h), 0, Math.sin(h));
+    const fw = new T(Math.sin(h), 0, Math.cos(h)), left = new T(Math.cos(h), 0, -Math.sin(h));   // the bike's real left (see mount.js)
     loc = (x, y, z) => veh.pos.clone().addScaledVector(left, x).addScaledVector(fw, z).setY(veh.pos.y + y);
     at = loc(2.0, 0, -1.0); at.y = V.terrain.heightAt(at.x, at.z);
   }

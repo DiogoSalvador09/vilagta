@@ -1281,7 +1281,18 @@ export class Peds {
   }
 
   private frame = 0;
-  update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
+  /** The moving vehicle's footprint (half width / half length, forward unit x,z): who it touches is tested against
+   *  this box, not a 2.3 m circle (sized for the car, it ran over anyone within 2.3 m of a BIKE, even well to its side). */
+  private vehBox: { hw: number; hl: number; fx: number; fz: number } | null = null;
+  private inVeh(P: THREE.Vector3, at: THREE.Vector3, r: number): boolean {
+    const b = this.vehBox;
+    if (!b) return P.distanceTo(at) < r;
+    if (Math.abs(P.y - at.y) > 2.5) return false;
+    const dx = P.x - at.x, dz = P.z - at.z;
+    return Math.abs(dx * b.fx + dz * b.fz) < b.hl + 0.3 && Math.abs(dz * b.fx - dx * b.fz) < b.hw + 0.3;   // + a person's half width
+  }
+  update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3, carBox?: { hw: number; hl: number; fx: number; fz: number }) {
+    this.vehBox = carBox ?? null;
     this.nPhones = 0;
     this.updateInner(dt, playerPos, carSpeed, carPos, carVel);
     if (this.phones && (this.nPhones || this.phones.count)) { this.phones.count = this.nPhones; this.phones.instanceMatrix.needsUpdate = true; }
@@ -1323,7 +1334,7 @@ export class Peds {
     const carHit = (e: Extra, r: number) => {
       if (!carPos || !carVel || carVel.lengthSq() < 9 || e.rag || !e.obj.visible) return false;
       const P = e.obj.position;
-      if (Math.abs(P.x - carPos.x) > 3 || Math.abs(P.z - carPos.z) > 3 || P.distanceTo(carPos) > r) return false;
+      if (Math.abs(P.x - carPos.x) > 3 || Math.abs(P.z - carPos.z) > 3 || !this.inVeh(P, carPos, r)) return false;
       const sp = carVel.length();
       this.knockExtra(e, carVel.clone().multiplyScalar(0.75).setY(sp < 7 ? 0 : Math.min(2.2, sp * 0.12)), true, { kind: 'car', lethal: sp > 11, at: P.clone().setY(P.y + 0.6) });
       return true;
@@ -1385,7 +1396,7 @@ export class Peds {
       // up): those states used to skip this and the car went through them.
       if (p.down <= 0 && carPos && carVel && carVel.lengthSq() > 9) {
         const m = p.mesh.position;
-        if (Math.abs(m.x - carPos.x) < 2.6 && Math.abs(m.z - carPos.z) < 2.6 && m.distanceTo(carPos) < 2.3) {
+        if (Math.abs(m.x - carPos.x) < 2.6 && Math.abs(m.z - carPos.z) < 2.6 && this.inVeh(m, carPos, 2.3)) {
           if (p.gu) this.endGetUp(p);
           p.dodge = null; this.hit(p, carVel); continue;
         }
@@ -1396,7 +1407,7 @@ export class Peds {
       if (p.watch > 0 && p.down <= 0 && p.stun <= 0) { this.tickWatch(p, dt, playerPos); continue; }
       if (p.dodgeCool && p.dodgeCool > 0) p.dodgeCool -= dt;
       if (p.dodge && p.down <= 0) {
-        if (carPos && carVel && carVel.lengthSq() > 9 && p.mesh.position.distanceTo(carPos) < 2.3) { p.dodge = null; this.hit(p, carVel); continue; }
+        if (carPos && carVel && carVel.lengthSq() > 9 && this.inVeh(p.mesh.position, carPos, 2.3)) { p.dodge = null; this.hit(p, carVel); continue; }
         this.tickDodge(p, dt, playerPos, carPos); continue;
       }
       if (p.panicT !== undefined && p.down <= 0 && p.stun <= 0) { this.tickStartle(p, dt, playerPos); if (p.panicT !== undefined || p.cower > 0) continue; }
@@ -1441,7 +1452,7 @@ export class Peds {
         p.walk?.setEffectiveWeight(p.running ? 0 : 1); p.run?.setEffectiveWeight(p.running ? 1 : 0);
       }
       if (p.scared > 0 && (p.scared -= dt) <= 0) p.hurt = 0;
-      if (carPos && carVel && carVel.lengthSq() > 9 && Math.abs(p.pos.x - carPos.x) < 2.6 && Math.abs(p.pos.z - carPos.z) < 2.6 && p.pos.distanceTo(carPos) < 2.3) {
+      if (carPos && carVel && carVel.lengthSq() > 9 && Math.abs(p.pos.x - carPos.x) < 2.6 && Math.abs(p.pos.z - carPos.z) < 2.6 && this.inVeh(p.pos, carPos, 2.3)) {
         this.hit(p, carVel);
         continue;
       }

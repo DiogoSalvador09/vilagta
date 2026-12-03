@@ -119,7 +119,7 @@ function placeWorld(P, model, pelW, qW, pelB) {
 function setup(rider, b, T) {
   const P = rider.player, B = (n) => P.getObjectByName(n);
   b.root.updateMatrixWorld(true);
-  const fw = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), left = new THREE.Vector3(-Math.cos(b.h), 0, Math.sin(b.h)), up = new THREE.Vector3(0, 1, 0);
+  const fw = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), left = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), up = new THREE.Vector3(0, 1, 0);   // the bike's LEFT: forward (sin h, cos h) x up gives (-cos h, sin h) = its RIGHT (he used to get on from the right)
   const sp = wpos(b.seat);
   const O = new THREE.Vector3(sp.x, T.groundY, sp.z);
   const at = (l, h, f) => O.clone().addScaledVector(left, l).addScaledVector(fw, f).setY(T.groundY + h);

@@ -45,7 +45,7 @@ while (T() < runS + 3) {
   if (s.crash) { log.push({ t: +t.toFixed(2), ev: 'CRASH' }); break; }
   if (phase === 'pop') {
     await key('ShiftLeft', true); await key('KeyW', true);
-    if (mode !== 'over' && s.pitch >= 20) { phase = mode; }
+    if (mode !== 'over' && s.pitch >= Number(process.env.POPTO ?? 20)) { phase = mode; }
     if (mode !== 'over' && t > 3) { phase = mode; }
   }
   if (phase === 'steady') { await key('ShiftLeft', false); await key('KeyS', false); await key('KeyW', true); }

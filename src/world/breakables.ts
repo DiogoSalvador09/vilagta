@@ -72,8 +72,14 @@ export class Breakables {
         if (Math.abs(s.y - py) > 3) continue;
         const dx = s.x - px, dz = s.z - pz;
         const along = dx * fx + dz * fz, side = dx * -fz + dz * fx;
-        const pr = Math.max(s.hx, s.hz), look = 0.15 + sp * h * 2;   // touch a step or two ahead of the contact
-        if (Math.abs(side) > hw + pr || Math.abs(along) > hl + pr + look) continue;
+        // the piece's real (rotated) half extents along the vehicle's side and forward axes; max(hx, hz) on both
+        // axes made long bins / containers reach a bike from far to the side
+        const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw);
+        const ux = -fz, uz = fx;   // side axis
+        const prSide = s.hx * Math.abs(ux * cy - uz * sy) + s.hz * Math.abs(ux * sy + uz * cy);
+        const prAlong = s.hx * Math.abs(fx * cy - fz * sy) + s.hz * Math.abs(fx * sy + fz * cy);
+        const look = 0.15 + sp * h * 2;   // touch a step or two ahead of the contact
+        if (Math.abs(side) > hw + prSide || Math.abs(along) > hl + prAlong + look) continue;
         if (sp < s.thr) continue;
         this.breakLoose(i, vx, vy, vz);
         slow(s.mass, sp);

@@ -391,7 +391,7 @@ async function boot() {
     b.audio?.setRunning(false);
     // a calm get-off (GTA): left foot down, right leg over the seat, stand beside it
     if (!thrown && rider && rider.mounted === b && !rider.busy && Math.abs(b.speed()) < 2) {
-      const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(-0.62));
+      const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62));   // the bike's left (he gets off on the left)
       p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
       offBike = b;
       rider.startDismount(b, p.y, (s) => {
@@ -429,7 +429,7 @@ async function boot() {
   const bikeSpot = (b: Bike) => {
     b.root.updateMatrixWorld(true);
     const s = b.seat.getWorldPosition(new THREE.Vector3());
-    s.addScaledVector(new THREE.Vector3(-Math.cos(b.h), 0, Math.sin(b.h)), 0.72).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), -0.05);
+    s.addScaledVector(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), 0.72).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), -0.05);
     s.y = phys.groundY(s.x, s.z, s.y + 2) ?? terrain.heightAt(s.x, s.z);
     return s;
   };
@@ -888,8 +888,13 @@ async function boot() {
     }
     peds.playerDown = player.downed;
     peds.playerFoot = player.active && !riding && !player.downed ? { vel: player.groundVel } : null;
-    if (riding) peds.update(dt, activePos, Math.abs(riding.speed()), riding.pos, new THREE.Vector3(riding.vel.x, 0, riding.vel.y));
-    else { const lv = car.body.linvel(); peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z)); }
+    // vehicle footprints for who gets hit: bike ~0.9 x 2.1 m, car ~2.0 x 4.6 m (peds.ts inVeh)
+    if (riding) peds.update(dt, activePos, Math.abs(riding.speed()), riding.pos, new THREE.Vector3(riding.vel.x, 0, riding.vel.y), { hw: 0.42, hl: 1.05, fx: Math.sin(riding.h), fz: Math.cos(riding.h) });
+    else {
+      const lv = car.body.linvel(), q = car.body.rotation();
+      const fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), fl = Math.hypot(fx, fz) || 1;
+      peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z), { hw: 1.0, hl: 2.3, fx: fx / fl, fz: fz / fl });
+    }
     game.stars = police.wanted;
     game.update(dt, activePos, activeKmh, () => {
       if (riding) leaveBike(riding, false);

@@ -98,7 +98,7 @@ export const PROFILES = {
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [8, 25],   // dirt: the BIKE leans (8 deg slow -> 25 at 60+), the rider stays upright
     gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
-    sag: 0.08, phi: 0.86, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
+    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -290,6 +290,11 @@ export class Bike {
     const hit = W.castRay(new RAPIER.Ray({ x, y: y + 1.4, z }, { x: 0, y: -1, z: 0 }), 6, true, undefined, undefined, this.col, undefined, this.groundFilter);
     return hit ? y + 1.4 - hit.timeOfImpact : null;
   }
+  /** Wheelie angle for the balance equation: pitch + phi, with the pitch scaled so the balance point (where gravity
+   *  stops pulling the front down) sits at P.balance (sport ~58 deg, dirt ~62 deg) instead of 90 deg - phi (~49 / ~41).
+   *  Diogo 3 Dec: "there's a point of no return but it's too far forward; it should only loop past a point further
+   *  back". Near the ground it's the same equation (pop and lift unchanged); up high you get more room before it goes. */
+  wAng(pitch) { const phi = this.P.phi ?? 0.71, bal = this.P.balance ?? 1.01; return pitch * ((Math.PI / 2 - phi) / bal) + phi; }
   speed() { const f = this.fwd(); return this.vel.x * f.x + this.vel.y * f.y; }
   fwd() { return new THREE.Vector2(Math.sin(this.h), Math.cos(this.h)); }
 
@@ -432,7 +437,7 @@ export class Bike {
       this.popT = Math.max(0, (this.popT || 0) - dt);
       let alpha, rearPivot;
       if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
-        const ang = this.pitch + PHI;
+        const ang = this.wAng(this.pitch);
         // WHEELIE = ONE equation, no hold, no target angle (Diogo 3 Dec: "why does it maintain the wheelie by
         // itself?"). Rigid body pivoting on the rear contact patch; in the bike's accelerating frame the inertial
         // force m*a at the CoM lifts, gravity m*g pulls down. Drive and brake forces act AT the contact patch, so
@@ -475,7 +480,7 @@ export class Bike {
           this.pitch = 0; this.pv = 0;
         } else this.pitch = np;
       }
-      if (this.pitch > Math.PI / 2 - (this.P.phi ?? 0.71) + 0.55 || this.pitch < -1.0) this.fall();   // ~31 deg past balance = looped
+      if (this.pitch > (this.P.balance ?? 1.01) + 0.45 || this.pitch < -1.0) this.fall();   // ~26 deg past the balance point = looped
       // wheelie score
       // score: live timer while up, and the time + metres + personal best on landing (pt-PT)
       if (this.pitch > 0.12) {
@@ -617,7 +622,7 @@ export class Bike {
     // and throttle) trim torque to just over what holds the front where it is: a = g cot(th + phi) + 0.45. The
     // front still CLIMBS (slowly, ~2-3 s from a pop to the balance point) and goes over if you stay on it: it slows
     // the divergence, it never holds an angle. Shift (lean back + clutch) bypasses it: that's how you loop it fast.
-    if (thr && !back && this.pitch > 0.02) aDrv = Math.min(aDrv, Math.max(0.45, 9.81 / Math.tan(this.pitch + (this.P.phi ?? 0.71)) + 0.45 - 3 * Math.max(0, this.pv)));   // trims harder while the front is rising fast: the climb settles to a ~8 deg/s creep that still goes over
+    if (thr && !back && this.pitch > 0.02) aDrv = Math.min(aDrv, Math.max(0.45, 9.81 / Math.tan(this.wAng(this.pitch)) + 0.45 - 3 * Math.max(0, this.pv)));   // trims harder while the front is rising fast: the climb settles to a ~8 deg/s creep that still goes over
     a += aDrv;
     // brakes: full bite at once and all the way down to a stop (sport ~1.5 g, dirt ~1.4 g on knobblies)
     // S brakes to a STOP and stays stopped; paddling backwards only after S is released and pressed again at a
