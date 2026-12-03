@@ -146,6 +146,16 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Later (F1b): a guard stance clip for fighters, dodge + counter, takedown from behind, punching on the run, shoving
   through crowds, police reacting to fights, filming with phones (needs a phone prop + pose).
 
+### O2 Foot IK on kerbs, steps and slopes (3 Dec) — DONE
+- `player.ts` `footIK()`: after the pose is final, a ray under each foot finds the ground there; the body drops by
+  what the lower foot needs (≤ 35 cm), the other leg bends up with two-bone IK (knee kept in its own plane), the
+  animation's own lift is kept (swinging feet still swing), and a planted foot tilts to the surface (≤ 25°). Off in
+  the air, while knocked down and during punches; thigh/calf/foot are reset to the clip each step (no drift).
+- QA `node tools/foot-qa.mjs <url> <tag>` on a 13.3 cm kerb (data/foot-base.png vs data/foot-mine.png): standing along
+  the kerb, base sank the lower foot 13.1 cm into the kerb; now both feet sit on their surface (0.0 / 0.0 cm).
+  Walking across it (50 planted-foot samples): worst error 8.2 → 3.5 cm, frames with a foot sunk >3 cm 2 → 0.
+- Perf: two rays + a little IK on the player only; A/B idle 9.7 vs 9.9 ms (noise).
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)

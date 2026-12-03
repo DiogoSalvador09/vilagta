@@ -859,10 +859,74 @@ export class Player {
       if (nk) rotW(nk, up, this.headYaw * 0.35);
       if (hd) rotW(hd, up, this.headYaw * 0.55);
     }
+    this.footIK(dt);
     this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
     this.updateCigar(dt);
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z;
+  }
+
+  // ---- Foot IK: feet on the real surface (kerbs, steps, slopes, calçada) ----
+  private ikW = 0;
+  private ikDrop = 0;
+  /**
+   * After the pose is final: a ray under each foot finds the ground there. The body drops by what the LOWER foot
+   * needs (so it can reach a step down / the road off a kerb), then the other leg is bent up with two-bone IK
+   * (the knee stays in its own plane) so that foot lands on its higher ground; the animation's own lift is kept,
+   * so swinging feet still swing. A planted foot tilts to the surface (up to 25 deg). Off while airborne.
+   * Thigh / calf / foot are reset to the clip pose every step (`posed`), so nothing accumulates.
+   */
+  private footIK(dt: number) {
+    const L = this.legs, m = this.model;
+    if (!m || !L.LT || !L.LC || !L.LFoot || !L.RT || !L.RC || !L.RFoot) return;
+    const on = this.grounded && this.airT < 0.05 && !this.down && this.blow < 0;
+    this.ikW += ((on ? 1 : 0) - this.ikW) * Math.min(1, dt * 10);
+    if (this.ikW < 0.01) { this.ikDrop = 0; return; }
+    const R = this.phys.R, W = this.phys.world;
+    this.mesh.updateMatrixWorld(true);
+    const base = this.mesh.position.y;
+    const fixed = (c: { parent(): { isFixed(): boolean } | null }) => { const b = c.parent(); return !b || b.isFixed(); };
+    const sides = (['L', 'R'] as const).map((sd) => {
+      const T = L[sd + 'T']!, C = L[sd + 'C']!, Fo = L[sd + 'Foot']!;
+      const F = Fo.getWorldPosition(new THREE.Vector3());
+      const hit = W.castRayAndGetNormal(new R.Ray({ x: F.x, y: base + 0.55, z: F.z }, { x: 0, y: -1, z: 0 }), 1.2, true, undefined, undefined, this.collider, undefined, fixed as never);
+      const gy = hit ? base + 0.55 - hit.timeOfImpact : base;
+      const nrm = hit ? new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z) : new THREE.Vector3(0, 1, 0);
+      return { T, C, Fo, F, need: THREE.MathUtils.clamp(gy - base, -0.35, 0.35), h: F.y - base, nrm, fq: Fo.getWorldQuaternion(new THREE.Quaternion()) };
+    });
+    const drop = Math.min(0, sides[0].need, sides[1].need);
+    this.ikDrop += (drop - this.ikDrop) * Math.min(1, dt * 14);
+    const w = this.ikW, D = this.ikDrop * w;
+    this.mesh.position.y += D;
+    this.mesh.updateMatrixWorld(true);
+    const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+    for (const s of sides) {
+      const raise = Math.min(0.45, Math.max(0, s.need * w - D));
+      if (raise > 0.003) {
+        const A = s.T.getWorldPosition(new THREE.Vector3()), B = s.C.getWorldPosition(new THREE.Vector3()), C = s.Fo.getWorldPosition(new THREE.Vector3());
+        const tgt = C.clone().setY(C.y + raise);
+        const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
+        const toT = tgt.clone().sub(A); const d = THREE.MathUtils.clamp(toT.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3); toT.normalize();
+        const n = B.clone().sub(A); n.addScaledVector(toT, -n.dot(toT));
+        if (n.lengthSq() < 1e-6) n.copy(fwd); n.normalize();
+        const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+        const K = A.clone().addScaledVector(toT, a).addScaledVector(n, hh);
+        aimBone(s.T, B.clone().sub(A), K.clone().sub(A));
+        const B2 = s.C.getWorldPosition(new THREE.Vector3()), C2 = s.Fo.getWorldPosition(new THREE.Vector3());
+        aimBone(s.C, C2.sub(B2), A.clone().addScaledVector(toT, d).sub(B2));
+      }
+      // the foot keeps its world orientation (the leg moved under it), then a planted foot tilts to the surface
+      const plant = (1 - THREE.MathUtils.smoothstep(s.h, 0.1, 0.25)) * w;
+      let q = s.fq;
+      if (plant > 0.01 && s.nrm.y > 0.6) {
+        const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), s.nrm);
+        const ang = 2 * Math.acos(Math.min(1, Math.abs(tilt.w)));
+        if (ang > 0.436) tilt.slerp(new THREE.Quaternion(), 1 - 0.436 / ang);
+        q = new THREE.Quaternion().slerp(tilt, plant).multiply(s.fq);
+      }
+      const pq = s.Fo.parent!.getWorldQuaternion(new THREE.Quaternion());
+      s.Fo.quaternion.copy(pq.invert().multiply(q)); s.Fo.updateMatrixWorld(true);
+    }
   }
 
   // ---- Jumps (GTA-style), shaped on top of the base pose ----
