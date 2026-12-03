@@ -8,16 +8,20 @@ import { loadingProgress, loadingReady } from './loading';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---- GPS helpers (route = flat [x, z, ...] in metres) ----
-/** The route from the point on it nearest (x, z) onwards. */
+/** The route from the point on it nearest (x, z) onwards; where the line passes you twice (it doubled back),
+ *  the later pass. */
 function trimRoute(r: number[], x: number, z: number): number[] {
-  let best = 0, bd = Infinity, bx = r[0], bz = r[1];
+  const near: { i: number; d: number; px: number; pz: number }[] = [];
+  let bd = Infinity;
   for (let i = 0; i + 3 < r.length; i += 2) {
     const ax = r[i], az = r[i + 1], dx = r[i + 2] - ax, dz = r[i + 3] - az, L = dx * dx + dz * dz;
     const t = L > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
-    const px = ax + dx * t, pz = az + dz * t, d = (px - x) ** 2 + (pz - z) ** 2;
-    if (d < bd) { bd = d; best = i; bx = px; bz = pz; }
+    const px = ax + dx * t, pz = az + dz * t, d = Math.sqrt((px - x) ** 2 + (pz - z) ** 2);
+    near.push({ i, d, px, pz }); bd = Math.min(bd, d);
   }
-  return [bx, bz, ...r.slice(best + 2)];
+  let pick = near[0];
+  for (const c of near) if (c.d <= bd + 2.5) pick = c;   // the last segment as close as the closest
+  return pick ? [pick.px, pick.pz, ...r.slice(pick.i + 2)] : r;
 }
 function routeLength(r: number[]) { let s = 0; for (let i = 0; i + 3 < r.length; i += 2) s += Math.hypot(r[i + 2] - r[i], r[i + 3] - r[i + 1]); return s; }
 const fmtDist = (m: number) => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',')} km`;
@@ -29,9 +33,11 @@ const NAV_ICON: Record<NavIcon, string> = {
   straight: 'M12 21V4.5M7.5 9L12 4.5L16.5 9',
   arrive: 'M12 21.5S5.5 14.8 5.5 10A6.5 6.5 0 0 1 18.5 10C18.5 14.8 12 21.5 12 21.5ZM12 12.3A2.3 2.3 0 1 0 12 7.7A2.3 2.3 0 1 0 12 12.3Z',
 };
-/** The next manoeuvre along the route: the first bend sharper than ~25 degrees (judged over 10 m either side,
- *  the sharpest vertex of that corner), else "straight on" to the end. */
-function nextTurn(r: number[]): { text: string; dist: number; icon: NavIcon; left: boolean } | null {
+/** The next manoeuvre along the route, called the way a car GPS does: only at junctions (3+ roads meet) where
+ *  the route really leaves its road; bends in a road, and going straight over a crossing, say nothing. The
+ *  angle is judged over 15 m either side of the junction: under ~26 deg nothing, to ~55 deg "keep", sharper
+ *  "turn". A route that starts behind you: turn around. Nothing ahead: straight on to the destination. */
+function nextTurn(r: number[], junction: (x: number, z: number) => boolean, facing: number | null): { text: string; dist: number; icon: NavIcon; left: boolean } | null {
   const n = r.length / 2;
   if (n < 2) return null;
   const cum = [0];
@@ -44,20 +50,25 @@ function nextTurn(r: number[]): { text: string; dist: number; icon: NavIcon; lef
     const t = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
     return [r[i * 2 - 2] + (r[i * 2] - r[i * 2 - 2]) * t, r[i * 2 - 1] + (r[i * 2 + 1] - r[i * 2 - 1]) * t];
   };
+  const wrap = (d: number) => { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
   const bend = (i: number) => {
-    const [ax, az] = at(cum[i] - 10), [bx, bz] = at(cum[i] + 10), vx = r[i * 2], vz = r[i * 2 + 1];
-    const a1 = Math.atan2(vz - az, vx - ax), a2 = Math.atan2(bz - vz, bx - vx);
-    let d = a2 - a1; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-    return d;   // > 0: a right turn (x east, z south)
+    const [ax, az] = at(cum[i] - 15), [bx, bz] = at(cum[i] + 15), vx = r[i * 2], vz = r[i * 2 + 1];
+    return wrap(Math.atan2(bz - vz, bx - vx) - Math.atan2(vz - az, vx - ax));   // > 0: a right turn (x east, z south)
   };
+  // the route heads off behind you (in a vehicle): turn around first
+  if (facing !== null) {
+    const [bx, bz] = at(Math.min(15, total));
+    const routeDir = Math.atan2(bx - r[0], bz - r[1]);   // heading convention: forward = (sin h, cos h)
+    if (Math.abs(wrap(routeDir - facing)) > 2.2 && Math.hypot(bx - r[0], bz - r[1]) > 5) return { text: 'Inverte a marcha', dist: 0, icon: 'turn', left: true };
+  }
   for (let i = 1; i < n - 1; i++) {
-    if (cum[i] < 4) continue;
-    let d = bend(i);
-    if (Math.abs(d) < 0.44) continue;
-    let k = i;   // the sharpest vertex within the next 12 m: the corner itself
-    for (let j = i + 1; j < n - 1 && cum[j] - cum[i] < 12; j++) { const e = bend(j); if (Math.abs(e) > Math.abs(d)) { d = e; k = j; } }
-    const left = d < 0, sharp = Math.abs(d) > 0.75;
-    return { text: sharp ? (left ? 'Vira à esquerda' : 'Vira à direita') : (left ? 'Mantém-te à esquerda' : 'Mantém-te à direita'), dist: cum[k], icon: sharp ? 'turn' : 'keep', left };
+    if (cum[i] < 3 || !junction(r[i * 2], r[i * 2 + 1])) continue;
+    const d = bend(i), a = Math.abs(d);
+    if (a < 0.45) continue;
+    const left = d < 0;
+    if (a > 2.6) return { text: 'Inverte a marcha', dist: cum[i], icon: 'turn', left: true };
+    const sharp = a > 0.95;
+    return { text: sharp ? (left ? 'Vira à esquerda' : 'Vira à direita') : (left ? 'Mantém-te à esquerda' : 'Mantém-te à direita'), dist: cum[i], icon: sharp ? 'turn' : 'keep', left };
   }
   return { text: 'Segue em frente', dist: total, icon: 'straight', left: false };
 }
@@ -68,12 +79,6 @@ function drawPin(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
   g.fillStyle = C_MINI.route; g.fill(); g.lineWidth = s * 0.16; g.strokeStyle = 'rgba(10,30,34,0.9)'; g.stroke();
   g.beginPath(); g.arc(0, -s * 0.15, s * 0.36, 0, Math.PI * 2); g.fillStyle = 'rgba(10,30,34,0.9)'; g.fill();
   g.restore();
-}
-/** The north disc: dark, white N. */
-function drawNorth(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(16,18,22,0.92)'; g.fill();
-  g.fillStyle = '#fff'; g.font = `600 ${Math.round(r * 1.3)}px Bahnschrift, 'Segoe UI', Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('N', x, y + r * 0.08); g.restore();
 }
 
 export class Hud {
@@ -102,7 +107,6 @@ export class Hud {
   private routeT = 0;
   private me = { x: 0, z: 0, heading: 0 };
   private view = { cx: 0, cz: 0, ppm: 0.35 };
-  private miniT = 0;
   private navT = 0;
   private navEl = $('nav');
   /** Wanted level (stars): the minimap turns red while the police are after you. */
@@ -115,21 +119,24 @@ export class Hud {
     this.buildWheel();
   }
 
-  update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null) {
+  /** heading: where the body / vehicle faces; o.view: where the camera looks (the minimap turns with it, at
+   *  once); o.vehicle: driving (the turn card only shows then). */
+  update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null, o: { view?: number; vehicle?: boolean } = {}) {
     this.me = { x, z, heading };
+    const view = o.view ?? heading;
     // GPS: re-route every second while a waypoint is set; arriving clears it.
     if (this.waypoint) {
       if (Math.hypot(this.waypoint.x - x, this.waypoint.z - z) < 15) { this.waypoint = null; this.route = null; this.say('Chegaste ao destino'); }
-      else if ((this.routeT -= dt) <= 0) { this.routeT = 1; this.route = this.map.router.route(x, z, this.waypoint.x, this.waypoint.z); }
+      else if ((this.routeT -= dt) <= 0) { this.routeT = 1; this.route = this.map.router.route(x, z, this.waypoint.x, this.waypoint.z, o.vehicle ? heading : undefined); }
     }
     // GPS line from where you are (the route is re-planned once a second; in between it's cut at your spot)
     const trimmed = this.route ? trimRoute(this.route, x, z) : null;
-    // Minimap: rounded, light and faded, rotates with you, player low in the frame, zooms out with speed; the
-    // route a thick cyan line fading in ahead of you; north and the waypoint held to the edge; red while wanted.
-    if ((this.miniT -= dt) <= 0) {
-      this.miniT = 1 / 30;
+    // Minimap: rounded, light and faded, turns with the camera every frame (the arrow shows where you face),
+    // player low in the frame, zooms out with speed; the route a thick cyan line fading in ahead of you; the
+    // waypoint held to the edge; red while wanted. (Vector draw, <1 ms.)
+    {
       const g = this.miniG, W = this.mini.width, H = this.mini.height, dpr = W / 280, AY = 0.68;
-      const ppm = (1.25 - Math.min(0.75, kmh / 160)) * dpr, rot = Math.PI + heading;
+      const ppm = (1.25 - Math.min(0.75, kmh / 160)) * dpr, rot = Math.PI + view;
       // wanted: the ground washes red (multiply keeps the streets readable), pulsing a little; route and blips stay
       const k = 0.85 + 0.15 * Math.sin(performance.now() / 260);
       const tint = this.wanted > 0 ? `rgb(${Math.round(225 * k)}, ${Math.round(72 * k)}, ${Math.round(62 * k)})` : undefined;
@@ -144,11 +151,10 @@ export class Hud {
         return [ax + dx * t, ay + dy * t];
       };
       if (this.waypoint) { const [px, py] = toScreen(this.waypoint.x, this.waypoint.z); const [ex, ey] = edge(px, py); drawPin(g, ex, ey, 9 * dpr); }
-      { const [nx, ny] = toScreen(x, z - 1e5); const [ex, ey] = edge(nx, ny); drawNorth(g, ex, ey, 9 * dpr); }
-      // the player: a white arrow in a dark disc
+      // the player: a white arrow in a dark disc, turned by where you face relative to the camera
       g.beginPath(); g.arc(ax, ay, 9.5 * dpr, 0, Math.PI * 2); g.fillStyle = 'rgba(18,20,24,0.92)'; g.fill();
       g.lineWidth = 1.2 * dpr; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.stroke();
-      drawPlayer(g, ax, ay + 0.6 * dpr, 0, 5.2 * dpr, true);
+      drawPlayer(g, ax, ay, view - heading, 5.2 * dpr, true);
       if (trimmed) {
         g.save(); g.font = `600 ${14 * dpr}px VilaUi, Bahnschrift, sans-serif`; g.textBaseline = 'top';
         g.fillStyle = this.wanted > 0 ? '#fff' : '#1b1d22'; g.shadowColor = this.wanted > 0 ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; g.shadowBlur = 4 * dpr;
@@ -159,7 +165,7 @@ export class Hud {
     // the turn card above the map: what to do next and how far, ~5 Hz
     if ((this.navT -= dt) <= 0) {
       this.navT = 0.2;
-      const nav = trimmed ? nextTurn(trimmed) : null;
+      const nav = trimmed && o.vehicle ? nextTurn(trimmed, (px, pz) => this.map.router.junction(px, pz), heading) : null;
       this.navEl.classList.toggle('on', !!nav); document.body.classList.toggle('nav-on', !!nav);
       if (nav) {
         $('nav-what').textContent = nav.text; $('nav-dist').textContent = fmtDist(nav.dist);

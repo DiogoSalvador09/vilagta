@@ -217,6 +217,10 @@ function drawBlip(g: CanvasRenderingContext2D, kind: Blip['kind'], x: number, y:
 export class Router {
   private nodes: { x: number; z: number; edges: { to: number; len: number; pts: number[] }[] }[] = [];
   private key = new Map<string, number>();
+  /** Distinct roads meeting at each node (3+ = a junction where the GPS may call a turn). */
+  private deg: Uint8Array;
+  /** Whether the route vertex at (x, z) is a junction (route points are node positions). */
+  junction(x: number, z: number) { const i = this.key.get(`${Math.round(x * 2)},${Math.round(z * 2)}`); return i !== undefined && this.deg[i] >= 3; }
   constructor(roads: Road[]) {
     const id = (x: number, z: number) => {
       const k = `${Math.round(x * 2)},${Math.round(z * 2)}`;
@@ -224,6 +228,7 @@ export class Router {
       if (i === undefined) { i = this.nodes.length; this.nodes.push({ x, z, edges: [] }); this.key.set(k, i); }
       return i;
     };
+    const nb: Set<number>[] = [];
     for (const r of roads) {
       if (!r.drivable || r.cls === 'track') continue;
       const n = r.pts.length / 2;
@@ -234,17 +239,31 @@ export class Router {
         const pts = [r.pts[i * 2 + 2], r.pts[i * 2 + 3]];
         if (r.oneway !== -1) this.nodes[a].edges.push({ to: b, len, pts });
         if (r.oneway !== 1) this.nodes[b].edges.push({ to: a, len, pts: [r.pts[i * 2], r.pts[i * 2 + 1]] });
+        if (a !== b) { (nb[a] ??= new Set()).add(b); (nb[b] ??= new Set()).add(a); }
       }
     }
+    this.deg = new Uint8Array(this.nodes.length);
+    nb.forEach((s, i) => { this.deg[i] = Math.min(255, s.size); });
   }
   nearest(x: number, z: number): number {
     let best = -1, bd = Infinity;
     for (let i = 0; i < this.nodes.length; i++) { const d = (this.nodes[i].x - x) ** 2 + (this.nodes[i].z - z) ** 2; if (d < bd) { bd = d; best = i; } }
     return best;
   }
-  /** Flat [x,z,...] polyline from (ax,az) to (bx,bz) along roads, or null. */
-  route(ax: number, az: number, bx: number, bz: number): number[] | null {
-    const s = this.nearest(ax, az), t = this.nearest(bx, bz);
+  /** The nearest node within 40 m that lies ahead along `facing` (heading: forward = (sin h, cos h)), else the
+   *  nearest: a car re-planning mid-street must not be routed back to the corner it just passed. */
+  private nearestAhead(x: number, z: number, facing: number): number {
+    const fx = Math.sin(facing), fz = Math.cos(facing);
+    let best = -1, bd = 1600;
+    for (let i = 0; i < this.nodes.length; i++) {
+      const dx = this.nodes[i].x - x, dz = this.nodes[i].z - z, d = dx * dx + dz * dz;
+      if (d < bd && dx * fx + dz * fz > 0.5) { bd = d; best = i; }
+    }
+    return best >= 0 ? best : this.nearest(x, z);
+  }
+  /** Flat [x,z,...] polyline from (ax,az) to (bx,bz) along roads, or null. `facing`: start ahead of it. */
+  route(ax: number, az: number, bx: number, bz: number, facing?: number): number[] | null {
+    const s = facing === undefined ? this.nearest(ax, az) : this.nearestAhead(ax, az, facing), t = this.nearest(bx, bz);
     if (s < 0 || t < 0) return null;
     const N = this.nodes.length, g = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
     const tx = this.nodes[t].x, tz = this.nodes[t].z;

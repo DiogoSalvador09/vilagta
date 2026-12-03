@@ -933,7 +933,8 @@ async function boot() {
     lamps.update(camera, sky.preset.night);
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
     const street = streets.nearest(activePos.x, activePos.z);
-    hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null);
+    const camDir = camera.getWorldDirection(new THREE.Vector3());
+    hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null, { view: Math.atan2(camDir.x, camDir.z), vehicle: !!riding || !player.active });
 
     post.render(dt);
     input.endFrame();
