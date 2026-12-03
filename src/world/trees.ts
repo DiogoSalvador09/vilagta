@@ -65,6 +65,9 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
     const s = await fetch('/world/street-trees.json');
     if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push([t[0], t[1], t[2], 0, EXTRA]);
   } catch { /* optional */ }
+  // Not trees: crowns the photo review found to be structures built as landmarks (findings_outer fixes[1]:
+  // the old railway water tower at Rotunda Norte, landmarks/waterTower.ts).
+  raw.trees = raw.trees.filter((t) => !(t[0] === -9343 && t[1] === -3277));
 
   const archetypes = buildArchetypes();
   const placed = place(raw.trees, world, terrain, archetypes, masks);
