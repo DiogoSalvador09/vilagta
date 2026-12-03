@@ -42,7 +42,8 @@ function layout(runLen: number, height: number, seed: number, style: number, sho
       const base = fl === 0 ? 0 : gH + (fl - 1) * storey;
       if (fl === 0 && gH > height - 0.15) break;
       if (fl === 0) {
-        const isDoor = fract(seed * 91.3 + k * 0.37) <= (shop ? 0.4 : pomb ? 0.3 : 0.22);
+        let isDoor = fract(seed * 91.3 + k * 0.37) <= (shop ? 0.4 : pomb ? 0.3 : 0.22);
+        if (pomb && nUp === 0 && !shop) isDoor = Math.floor(k) % 2 === 0;   // single-storey plots: door + window (shader twin)
         if (shop) out.push({ u, base, kind: SHOP, hw: sp / 2 - 0.3, sill: 0, top: 2.75, fw: 0.12 });
         else if (isDoor) out.push({ u, base, kind: DOOR, hw: 0.55, sill: 0, top: 2.5, fw: 0.17 });
         else out.push({ u, base, kind: WIN, hw: pomb ? 0.6 : 0.55, sill: pomb ? 1.05 : 1.0, top: 2.45, fw: 0.15 });

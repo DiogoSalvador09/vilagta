@@ -169,7 +169,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     for (let x = -0.9; x <= 0.9; x += 0.12) bar(0.022, 0.95, 0.022, x, 0.58, 0.4);
     for (const z of [0.12, 0.26]) for (const x of [-0.92, 0.92]) bar(0.022, 0.95, 0.022, x, 0.58, z);
     const rail = mergeGeos(railParts);
-    const rm = new THREE.InstancedMesh(rail, new THREE.MeshStandardMaterial({ color: '#1b1d1f', roughness: 0.55, metalness: 0.4 }), balconies.length);
+    const rm = new THREE.InstancedMesh(rail, new THREE.MeshStandardMaterial({ color: '#1f2e23', roughness: 0.55, metalness: 0.4 }), balconies.length);   // RAL 6007 bottle green
     balconies.forEach((m, i) => { sm.setMatrixAt(i, m); rm.setMatrixAt(i, m); });
     for (const m of [sm, rm]) { m.castShadow = true; m.receiveShadow = true; m.name = 'balconies'; meshes.push(m); }
     balconies.length = 0;
@@ -431,7 +431,8 @@ function placeDormers(ax: number, az: number, bx: number, bz: number, nx: number
   const mid = (count - 1) / 2;
   const tmp = new THREE.Object3D();
   for (let k = 0; k < count; k++) {
-    if (want > 0 ? !chosen.has(k) : Math.round(Math.abs(k - mid) * 2) % 4 !== (count % 2 ? 0 : 1)) continue; // every other bay, symmetric
+    const riverfront = (ax + bx) / 2 > 85;                 // the 2019 rules: one dormer above each bay on the riverfront
+    if (want > 0 ? !chosen.has(k) : !riverfront && Math.round(Math.abs(k - mid) * 2) % 4 !== (count % 2 ? 0 : 1)) continue; // every other bay, symmetric
     const uc = marg + (k + 0.5) * sp;
     if (uc < u0 + 0.8 || uc >= u0 + len - 0.8) continue;
     const t = (uc - u0) / len;
@@ -836,7 +837,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       // ---- bands: plinth, corners, string courses, cornice/coping ----
       float top = height;
       if (pomb) {
-        col = mix(col, stone, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.0), dF));           // stone plinth (soco)
+        if (sg.z > 0.5) col = mix(col, stone, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.0), dF));   // stone plinth (soco)
+        else col = mix(col, vec3(0.4, 0.41, 0.4), aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 0.85), dF));   // single-storey: grey barra RAL 7005
         float pil = 1.0 - smoothstep(0.55 - dF.x, 0.55 + dF.x, min(u, len - u));
         col = mix(col, stone, pil);                                                                // pilasters at the ends
         float sc = 0.0;
@@ -877,6 +879,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           opR = vec4(cxw - 2.0, sill, cxw + 2.0, wtop); opD = 0.12; opK = 1.0;
         } else if (fl < 0.5) {
           float isDoor = step(fract(seed * 91.3 + colI * 0.37), shop ? 0.4 : pomb ? 0.3 : 0.22);
+          if (pomb && sg.z < 0.5 && !shop) isDoor = 1.0 - step(0.5, mod(colI, 2.0));   // single-storey plots: door + window
           if (shop) {
             hw = cxw - 0.3; sill = 0.45; wtop = 2.75;
             opR = vec4(0.3, 0.45, sp - 0.3, 2.75); opD = 0.2; opK = 3.0;
@@ -974,6 +977,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           // door leaf: framed panels in painted wood; a shop's door is glass in a dark metal frame
           vec2 q = H.xy - R.xy, sz = R.zw - R.xy;
           vec3 doorCol = mix(vec3(0.3, 0.2, 0.13), mix(vec3(0.16, 0.27, 0.4), vec3(0.2, 0.32, 0.22), step(0.5, fract(seed * 23.0))), step(0.55, fract(seed * 17.3)));
+          // Pombaline zone (2019 rules): doors bottle green RAL 6007; the 2008 rules also allowed red-brown RAL 3009
+          if (pomb) doorCol = fract(seed * 17.3) < 0.8 ? vec3(0.1, 0.17, 0.11) : vec3(0.3, 0.12, 0.1);
           float leafs = sz.x > 1.0 ? 2.0 : 1.0;
           float lx = fract(q.x / sz.x * leafs);
           float pnl = aab(vec2(lx, q.y), vec2(0.18, 0.22), vec2(0.82, sz.y * 0.48), vec2(0.01)) + aab(vec2(lx, q.y), vec2(0.18, sz.y * 0.56), vec2(0.82, sz.y - 0.25), vec2(0.01));
@@ -1000,7 +1005,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             if (!pomb) bars += 1.0 - smoothstep(0.015, 0.025, abs(q.y - (R.y + sz.y * 0.72)));
             bars = clamp(bars, 0.0, 1.0);
           }
-          vec3 sashCol = shopFloor ? vec3(0.22, 0.22, 0.23) : pomb ? mix(vec3(0.93, 0.92, 0.88), vec3(0.14, 0.3, 0.2), step(0.55, fract(seed * 5.1)))
+          vec3 sashCol = shopFloor ? vec3(0.22, 0.22, 0.23) : pomb ? mix(vec3(0.93, 0.92, 0.88), vec3(0.11, 0.19, 0.13), step(0.2, fract(seed * 5.1)))
             : industrial ? vec3(0.45) : mix(vec3(0.92), vec3(0.36, 0.27, 0.2), step(0.6, fract(seed * 2.7)));
           float blind = 0.0;   // roller blinds ("persianas") on the modern ones
           if (!pomb && !shopFloor && !industrial) {
@@ -1023,7 +1028,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         col = mix(col, rc, opM);
         gWallNs *= 1.0 - 0.8 * opM * step(face, 0.5);    // painted wood, metal, glass: no plaster relief
       }
-      col = mix(col, vec3(0.06, 0.065, 0.07), rail);
+      col = mix(col, pomb ? vec3(0.06, 0.1, 0.07) : vec3(0.06, 0.065, 0.07), rail);
       gWallNs *= 1.0 - 0.75 * rail;
       gHeight = frameMask * 0.04 + rail * 0.02;
     }
