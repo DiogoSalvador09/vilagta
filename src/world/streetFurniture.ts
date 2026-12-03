@@ -37,6 +37,8 @@ export interface FurnitureCtx<T extends BatchLike> {
 
 /** The Pombaline grid of the old town (bollard-lined pavements). */
 const GRID = { minx: -270, maxx: 225, minz: -240, maxz: 270 };
+/** Cars parked along the kerbs (off until the streets have their real parking lanes and bays; see below). */
+const KERB_PARKING = false;
 const inGrid = (x: number, z: number) => x > GRID.minx && x < GRID.maxx && z > GRID.minz && z < GRID.maxz;
 
 function rand(seed: number) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; }; }
@@ -211,7 +213,9 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
     return false;
   };
   // Remove kerb slots that ended up next to a new ecoponto or on a court.
-  const kerb = slots.filter((s) => !busy.near(s.x, s.z, 4) && !carOnCourt(s));
+  // KERB_PARKING off: the streets have no real parking lanes / bays yet, so kerbside cars stood in the traffic lane and
+  // blocked the roads. Back on once the streets get their real parking (car parks below are unaffected).
+  const kerb = KERB_PARKING ? slots.filter((s) => !busy.near(s.x, s.z, 4) && !carOnCourt(s)) : [];
 
   // ---- OSM car parks: rows of cars (back to back, 2.6 m bays, 6 m aisles), about two thirds full ----
   let lot = 0;
