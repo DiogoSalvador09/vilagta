@@ -331,7 +331,7 @@ export class Car {
       // Crash damage: a sudden speed change dents the body around the impact point.
       const dv = vel.clone().sub(this.prevVel);
       if (dv.length() > 5.5 && dt < 0.2) this.onCrash?.(this.root.position.clone(), dv.length());
-      if (dv.length() > 5.5 && dt < 0.2) this.damageEngine(dv.lengthSq() * 4);
+      if (dv.length() > 5.5 && dt < 0.2) this.damageEngine(dv.lengthSq() * 2);   // a ~60 km/h hit: ~580 (smoking, weaker); two of them and it dies
       if (dv.length() > 5.5 && dt < 0.2) this.dent(dv.clone().applyQuaternion(this.root.quaternion.clone().invert()), dv.length());
       this.prevVel.copy(vel);
     }

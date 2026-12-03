@@ -295,6 +295,13 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - QA `node tools/carhit-qa.mjs 35` (a person held in the road, the car driven into them, side camera): legs taken,
   folds onto the bonnet, carried, slides off.
 
+### C4 Through the windscreen (3 Dec) — DONE
+- `main.ts` eject(): a car crash with a speed change > 17 m/s (~60 km/h stopped dead) throws the driver out of the
+  front (1.7 m ahead, 1 m up) as a ragdoll with 70% of the impact speed + 2.4 m/s up, glass bursting with him; he
+  gets up and is on foot. Engine damage per crash halved (dv² x 2: one 60 km/h hit leaves it smoking, two kill it).
+- QA `node tools/eject-qa.mjs` (the real wall run was blocked by parked cars/bollards on the way, so the crash event
+  is fired at 60 km/h): thrown, arcs ~3 m high, lands, tumbles, gets up, walks.
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)

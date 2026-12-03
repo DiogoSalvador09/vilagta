@@ -295,7 +295,18 @@ async function boot() {
     return null;
   };
   const skids = new Skids();
-  car.onCrash = (at, k) => { cam.shake(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
+  // A really hard hit (a ~60 km/h stop) throws the driver out through the windscreen, GTA-style: ragdoll, gets up.
+  const eject = (k: number) => {
+    if (player.active || riding || player.downed) return;
+    const h = car.heading, f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h));
+    const at = car.position.clone().addScaledVector(f, 1.7); at.y += 1.0;
+    player.mesh.position.copy(at); player.mesh.rotation.set(0, h, 0);
+    if (player.knockDown(f.multiplyScalar(k * 0.7).setY(2.4), true, { kind: 'car' })) {
+      skids.shatter(at, k);
+      footCam.behind(h, player.camTarget());
+    }
+  };
+  car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
   limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
