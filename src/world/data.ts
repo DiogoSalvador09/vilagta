@@ -125,6 +125,24 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       // drop machine-detected footprints lying mostly inside a hand-built landmark's walls (or on the courts)
       const owned = (x: number, z: number) => insideLusitano(x, z) || insideGalpSite(x, z) || insideComplexo(x, z);
       extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id); });
+      // and footprints on a roundabout's island (the detector reads a pale paved island as a flat roof): the
+      // roundabout's carriageway surrounds the footprint's centre on (nearly) every side within 35 m
+      const ring: number[] = [];
+      for (const rd of r.roads) if (rd.ra) for (let i = 0; i + 3 < rd.p.length; i += 2) {
+        const ax = rd.p[i] / 10, az = rd.p[i + 1] / 10, bx = rd.p[i + 2] / 10, bz = rd.p[i + 3] / 10, L = Math.hypot(bx - ax, bz - az);
+        for (let s = 0; s <= L; s += 1) ring.push(ax + ((bx - ax) * s) / (L || 1), az + ((bz - az) * s) / (L || 1));
+      }
+      extra = extra.filter((b) => {
+        const n = b.pts.length / 2; let cx = 0, cz = 0;
+        for (let i = 0; i < n; i++) { cx += b.pts[i * 2]; cz += b.pts[i * 2 + 1]; }
+        cx /= n; cz /= n;
+        const sides = new Set<number>();
+        for (let i = 0; i < ring.length; i += 2) {
+          const d = Math.hypot(ring[i] - cx, ring[i + 1] - cz);
+          if (d > 1 && d < 35) sides.add(Math.floor((Math.atan2(ring[i + 1] - cz, ring[i] - cx) + Math.PI) / (Math.PI / 18)));
+        }
+        return sides.size < 30;
+      });
     }
   } catch { /* optional */ }
   // OSM footprints where the 2024 LiDAR sees nothing standing (tools/bake-lidar.mjs), e.g. café terrace enclosures
