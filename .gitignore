@@ -18,3 +18,6 @@ data/lawn_cards_preview.jpg
 data/sketchfab
 data/*.svg
 data/*.png
+# Reference photos from other people (reference only, never published) and photo review sheets
+data/refs/
+data/review/

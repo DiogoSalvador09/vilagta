@@ -10,6 +10,7 @@ import { buildLighthouse } from './landmarks/lighthouse';
 import { buildMarina } from './landmarks/marina';
 import { buildQuay } from './landmarks/quay';
 import { buildChurch } from './landmarks/church';
+import { buildLusitano } from './landmarks/lusitano';
 
 export interface Landmarks { group: THREE.Group; update(time: number): void }
 
@@ -29,6 +30,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (qu) group.add(qu);
   const lh = safe('lighthouse', () => buildLighthouse(terrain, phys));
   if (lh) { group.add(lh.group); parts.push(lh); }
+  const lu = safe('lusitano', () => buildLusitano(terrain, phys));
+  if (lu) group.add(lu);
   const ma = safe('marina', () => buildMarina(terrain, phys));
   if (ma) { group.add(ma.group); parts.push(ma); }
   return {
