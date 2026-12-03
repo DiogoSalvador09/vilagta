@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { gripAt } from './surface';
 import { mergeChildren } from '../core/mergeChildren';
-import { buildCarVisual, type CarVisual, type CarPanel, type PanelName } from './carModel';
+import { buildCarVisual, type CarVisual } from './carModel';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
 
@@ -45,14 +45,6 @@ const REST = 0.32;
 /** Ground height in the body frame at rest (connection 0.55 - sagged suspension ~0.252 - radius 0.34). */
 const GROUND_Y = CONNECT_Y - 0.252 - WHEEL_RADIUS;
 
-// Localized panel damage (GTA-style): bend past 0.35, come off past 0.8 on a hard hit.
-const PANEL_BEND = 0.35, PANEL_OFF = 0.8, PANEL_OFF_DV = 12;
-const PANEL_MASS: Record<PanelName, number> = { bonnet: 15, boot: 12, bumperF: 6, bumperR: 6, doorFL: 22, doorFR: 22, doorRL: 22, doorRR: 22 };
-const MAX_LOOSE = 12, MAX_FROZEN = 24;
-interface LoosePart { mesh: THREE.Mesh; body: RAPIER.RigidBody; frozen: boolean }
-/** Panels that came off (shared by all cars): the oldest are frozen in place, then removed. */
-const LOOSE: LoosePart[] = [];
-
 export class Car {
   /** Mean tyre grip multiplier under the wheels (1 = dry asphalt), sim/surface.ts. */
   gripMul = 1;
@@ -64,10 +56,6 @@ export class Car {
   private spins: THREE.Object3D[] | null = null;
   private visual: CarVisual | null = null;
   private prevVel = new THREE.Vector3();
-  private phys: Physics;
-  /** Damage 0..1 per body panel. */
-  readonly panelDamage = new Map<PanelName, number>();
-  private detached = new Set<PanelName>();
   /** Fired on a hard impact (world position, speed change in m/s). */
   onCrash?: (at: THREE.Vector3, strength: number) => void;
   /** Body roll / pitch springs (rad, rad/s): a sprung body on its suspension, driven by the chassis's local
@@ -97,7 +85,6 @@ export class Car {
 
   constructor(phys: Physics, model: THREE.Object3D, pos: THREE.Vector3, heading: number, readonly spec: CarSpec = DEFAULT_SPEC, paint?: THREE.Color) {
     const R = phys.R;
-    this.phys = phys;
     this.body = phys.world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(pos.x, pos.y, pos.z)
@@ -335,105 +322,6 @@ export class Car {
       if (dv.length() > 5.5 && dt < 0.2) this.dent(dv.clone().applyQuaternion(this.root.quaternion.clone().invert()), dv.length());
       this.prevVel.copy(vel);
     }
-    for (const l of LOOSE) {
-      if (l.frozen) continue;
-      const t = l.body.translation(), r = l.body.rotation();
-      l.mesh.position.set(t.x, t.y, t.z); l.mesh.quaternion.set(r.x, r.y, r.z, r.w);
-    }
-  }
-
-  /** Damage near the impact point (car-root frame) bends panels and knocks them off on a hard hit. */
-  private hitPanels(impact: THREE.Vector3, strength: number) {
-    const panels = this.visual?.panels;
-    if (!panels) return;
-    const c = new THREE.Vector3();
-    for (const p of panels) {
-      if (this.detached.has(p.name)) continue;
-      p.geo.boundingBox!.getCenter(c); c.y += GROUND_Y;
-      const d = c.distanceTo(impact);
-      if (d > 1.6) continue;
-      const dmg = Math.min(1, (this.panelDamage.get(p.name) ?? 0) + strength / 18 * (1 - d / 1.6));
-      this.panelDamage.set(p.name, dmg);
-      this.posePanel(p);
-      if (dmg > PANEL_OFF && strength > PANEL_OFF_DV) this.detach(p);
-    }
-  }
-
-  /** Test hook: set a panel's damage (0..1); hard = also let it come off past 0.8. */
-  damagePanel(name: PanelName, amount: number, hard = true) {
-    const p = this.visual?.panels?.find((q) => q.name === name);
-    if (!p || this.detached.has(name)) return;
-    this.panelDamage.set(name, THREE.MathUtils.clamp(amount, 0, 1));
-    this.posePanel(p);
-    if (amount > PANEL_OFF && hard) { this.root.updateMatrixWorld(true); this.detach(p); }
-  }
-
-  private posePanel(p: CarPanel) {
-    const d = this.panelDamage.get(p.name) ?? 0;
-    const b = d > PANEL_BEND ? Math.min(1, (d - PANEL_BEND) / (PANEL_OFF - PANEL_BEND)) : -1;
-    const deg = (lo: number, hi: number) => b < 0 ? 0 : (lo + (hi - lo) * b) * Math.PI / 180;
-    p.pivot.rotation.set(0, 0, 0);
-    switch (p.name) {
-      case 'bonnet': p.pivot.rotation.x = -deg(8, 15); break;         // front edge pops up off the hinge at the windscreen
-      case 'boot': p.pivot.rotation.x = deg(6, 12); break;
-      case 'bumperF': case 'bumperR': p.pivot.rotation.z = deg(10, 20); break; // the far (-x) end drops
-      default: p.pivot.rotation.y = (p.name.endsWith('L') ? -1 : 1) * deg(10, 20); // rear edge swings out
-    }
-  }
-
-  /** The panel comes off: a dynamic Rapier box thrown with the car's velocity. */
-  private detach(p: CarPanel) {
-    const scene = this.root.parent;
-    if (!scene || p.name === 'boot') return;
-    this.detached.add(p.name);
-    const m = p.mesh;
-    m.updateMatrixWorld(true);
-    const geo = m.geometry.clone();
-    geo.computeBoundingBox();
-    const bb = geo.boundingBox!, c = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3());
-    geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingSphere();
-    const wp = c.clone().applyMatrix4(m.matrixWorld), wq = m.getWorldQuaternion(new THREE.Quaternion());
-    // start a little outside the car so its own collider doesn't fire it off
-    const out = wp.clone().sub(this.root.position).setY(0);
-    if (out.lengthSq() > 1e-4) wp.addScaledVector(out.normalize(), 0.25);
-    wp.y += 0.08;
-    const lm = new THREE.Mesh(geo, m.material);
-    lm.castShadow = true; lm.receiveShadow = true;
-    lm.position.copy(wp); lm.quaternion.copy(wq);
-    scene.add(lm);
-    p.pivot.visible = false;
-    const R = this.phys.R, w = this.phys.world;
-    const body = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(wp.x, wp.y, wp.z)
-      .setRotation({ x: wq.x, y: wq.y, z: wq.z, w: wq.w }).setCcdEnabled(true).setLinearDamping(0.15).setAngularDamping(0.4));
-    w.createCollider(R.ColliderDesc.cuboid(Math.max(0.03, size.x / 2), Math.max(0.03, size.y / 2), Math.max(0.03, size.z / 2))
-      .setMass(PANEL_MASS[p.name]).setFriction(0.7).setRestitution(0.15), body);
-    const v = this.body.linvel();
-    body.setLinvel({ x: v.x * 0.9 + out.x * 2, y: v.y + 1.5, z: v.z * 0.9 + out.z * 2 }, true);
-    body.setAngvel({ x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 6, z: (Math.random() - 0.5) * 6 }, true);
-    LOOSE.push({ mesh: lm, body, frozen: false });
-    let active = LOOSE.filter((l) => !l.frozen).length;
-    for (const l of LOOSE) {
-      if (active <= MAX_LOOSE) break;
-      if (!l.frozen) { l.body.setBodyType(R.RigidBodyType.Fixed, false); l.frozen = true; active--; }
-    }
-    while (LOOSE.length - active > MAX_FROZEN) {
-      const i = LOOSE.findIndex((l) => l.frozen);
-      const [l] = LOOSE.splice(i, 1);
-      w.removeRigidBody(l.body); l.mesh.removeFromParent(); l.mesh.geometry.dispose();
-    }
-  }
-
-  /** Restore every panel (pose, attachment) and undo the dents. Loose parts already on the road stay there. */
-  /** Bodywork back to new: panels re-hung and straight, dents gone (parts already on the road stay there). */
-  private repairBody() {
-    if (!this.visual) return;
-    this.panelDamage.clear(); this.detached.clear();
-    for (const p of this.visual.panels ?? []) { p.pivot.visible = true; p.pivot.rotation.set(0, 0, 0); }
-    this.visual.body.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.userData.ownGeo) return;
-      m.geometry.dispose(); m.geometry = m.userData.origGeo; m.userData.ownGeo = false;
-    });
   }
 
   /** Push body vertices inward near where the hit came from (local-space impulse direction). */
@@ -449,7 +337,7 @@ export class Car {
     this.visual.body.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
-      if (!m.userData.ownGeo) { m.userData.origGeo = m.geometry; m.geometry = m.geometry.clone(); m.userData.ownGeo = true; } // geometry is shared between cars
+      if (!m.userData.ownGeo) { m.geometry = m.geometry.clone(); m.userData.ownGeo = true; } // geometry is shared between cars
       const pos = m.geometry.attributes.position as THREE.BufferAttribute;
       if (!pos || pos.count > 400000) return;
       // mesh-local <-> car-root-local
@@ -469,7 +357,6 @@ export class Car {
       }
       if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
     });
-    this.hitPanels(impact, strength);
   }
 
   /** A simple cabin (seats, dashboard, steering wheel) so the tinted glass shows an interior. */
@@ -514,9 +401,7 @@ export class Car {
   burstTyre(i: number) { this.tyreFlat[i] = true; }
 
   /** Undo all damage (new car / teleport). */
-  /** Back to new: engine, tyres and bodywork (teleport / respawn). */
   repair() {
-    this.repairBody();
     this.engineHealth = 1000; this.stallT = 0;
     for (let i = 0; i < 4; i++) { this.tyreFlat[i] = false; this.deflate[i] = 0; this.ctrl.setWheelRadius(i, WHEEL_RADIUS); }
   }

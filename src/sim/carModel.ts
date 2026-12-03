@@ -19,65 +19,6 @@ export interface CarVisual {
   setHeadlights(on: boolean): void;
   /** Per-frame: eases the lights and follows the day/night cycle. */
   update?(dt: number): void;
-  /** Loose body panels (each mesh in its own pivot group at its hinge, shell frame). */
-  panels?: CarPanel[];
-}
-
-export type PanelName = 'bonnet' | 'boot' | 'bumperF' | 'bumperR' | 'doorFL' | 'doorFR' | 'doorRL' | 'doorRR';
-export interface CarPanel { name: PanelName; pivot: THREE.Group; mesh: THREE.Mesh; geo: THREE.BufferGeometry }
-
-/** Which panel a body triangle (centroid, shell frame, ground y = 0) belongs to, or null = fixed body. */
-function panelAt(x: number, y: number, z: number): PanelName | null {
-  const ax = Math.abs(x), top = TOP.at(z);
-  if (z > 0.84 && z < 2.06 && ax < 0.74 && y > top - 0.07) return 'bonnet';
-  if (z > 1.72 && y < Math.min(0.72, top - 0.07)) return 'bumperF';
-  if (z < -1.86 && y < 0.62) return 'bumperR';
-  if (z < -1.64 && y >= 0.62 && y < 1.36 && ax < 0.78) return 'boot';
-  if (ax > 0.6 && y > 0.3 && y < 0.97) {
-    if (z > -0.43 && z < 0.86) return x > 0 ? 'doorFL' : 'doorFR';
-    if (z > -1.3 && z <= -0.43 && (z > -0.88 || y > 0.79)) return x > 0 ? 'doorRL' : 'doorRR';
-  }
-  return null;
-}
-
-/** Hinge (pivot) of each panel in the shell frame. */
-const HINGES: Record<PanelName, [number, number, number]> = {
-  bonnet: [0, 0.96, 0.84], boot: [0, 1.36, -1.64], bumperF: [0.86, 0.45, 2.0], bumperR: [0.86, 0.45, -1.95],
-  doorFL: [0.86, 0.65, 0.86], doorFR: [-0.86, 0.65, 0.86], doorRL: [0.86, 0.65, -0.43], doorRR: [-0.86, 0.65, -0.43],
-};
-
-const splitCache = new Map<number, { rest: THREE.BufferGeometry; panels: [PanelName, THREE.BufferGeometry][] }>();
-/** The body shell split into the fixed body and the 8 panels by triangle position (cached, shared by cars). */
-export function splitBodyGeometry(h = BODY_HI) {
-  const hit = splitCache.get(h);
-  if (hit) return hit;
-  const src = buildBodyGeometry(h);
-  const idx = src.index!.array, pos = src.attributes.position as THREE.BufferAttribute;
-  const buckets = new Map<PanelName | null, number[]>();
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
-    const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-    const k = panelAt(x, y, z);
-    let l = buckets.get(k); if (!l) buckets.set(k, (l = [])); l.push(a, b, c);
-  }
-  const sub = (tris: number[]) => {
-    const map = new Int32Array(pos.count).fill(-1); let n = 0;
-    const out = new Uint32Array(tris.length);
-    for (let i = 0; i < tris.length; i++) { const v = tris[i]; if (map[v] < 0) map[v] = n++; out[i] = map[v]; }
-    const g = new THREE.BufferGeometry();
-    for (const [name, attr] of Object.entries(src.attributes)) {
-      const a = attr as THREE.BufferAttribute, s = a.itemSize, arr = new Float32Array(n * s);
-      for (let v = 0; v < pos.count; v++) if (map[v] >= 0) for (let c = 0; c < s; c++) arr[map[v] * s + c] = a.array[v * s + c];
-      g.setAttribute(name, new THREE.BufferAttribute(arr, s));
-    }
-    g.setIndex(new THREE.BufferAttribute(out, 1));
-    g.computeBoundingSphere(); g.computeBoundingBox();
-    return g;
-  };
-  const res = { rest: sub(buckets.get(null) ?? []), panels: [] as [PanelName, THREE.BufferGeometry][] };
-  for (const [k, tris] of buckets) if (k && tris.length) res.panels.push([k, sub(tris)]);
-  splitCache.set(h, res);
-  return res;
 }
 
 /** Wheel visuals sit this much inboard of the physics contact point so the tyres stay inside the arches. */
@@ -152,22 +93,9 @@ export function buildCarVisual(paint: THREE.Color, groundY = 0): CarVisual {
   root.add(shell);
 
   const { mat, uniforms } = makeBodyMaterial(paint);
-  // The shell minus its panels, then each panel (bonnet, boot, bumpers, doors) in a pivot group at its hinge
-  // so it can bend / swing / come off (Car.dent in vehicle.ts).
-  const split = splitBodyGeometry(BODY_HI);
-  const body = new THREE.Mesh(split.rest, mat);
+  const body = new THREE.Mesh(buildBodyGeometry(BODY_HI), mat);
   body.castShadow = true; body.receiveShadow = true;
   shell.add(body);
-  const panels: CarPanel[] = [];
-  for (const [name, geo] of split.panels) {
-    const pivot = new THREE.Group(); pivot.name = 'panel-' + name;
-    const [hx, hy, hz] = HINGES[name];
-    pivot.position.set(hx, hy, hz);
-    const m = new THREE.Mesh(geo, mat); m.position.set(-hx, -hy, -hz);
-    m.castShadow = true; m.receiveShadow = true;
-    pivot.add(m); shell.add(pivot);
-    panels.push({ name, pivot, mesh: m, geo });
-  }
 
   const paintMat = new THREE.MeshPhysicalMaterial({ color: paint, metalness: 0.05, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.035 });
   const gloss = new THREE.MeshPhysicalMaterial({ color: 0x0a0a0b, metalness: 0, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.04 });
@@ -237,9 +165,7 @@ export function buildCarVisual(paint: THREE.Color, groundY = 0): CarVisual {
     beams.push(L);
   }
 
-  const c = makeController(root, wheels, spins, uniforms, beams);
-  c.panels = panels;
-  return c;
+  return makeController(root, wheels, spins, uniforms, beams);
 }
 
 function makeController(root: THREE.Group, wheels: THREE.Object3D[], spins: THREE.Object3D[], u: BodyUniforms, beams: THREE.SpotLight[]): CarVisual {
