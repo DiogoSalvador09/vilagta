@@ -51,6 +51,10 @@ interface Ped {
   react: { t: number; kind: 'head' | 'body'; side: number } | null;
   kickV: THREE.Vector3; kickOff: THREE.Vector3;
   bones: Record<string, THREE.Object3D | undefined> | null;
+  /** Diving out of a vehicle's path: delay before reacting, time into the dive, the sideways direction, facing. */
+  dodge?: { delay: number; t: number; dx: number; dz: number; face: number } | null;
+  /** Seconds before another dodge / glance at a passing car. */
+  dodgeCool?: number;
 }
 
 /** People who don't walk (chatting pairs, café customers): they can still be hit, shot or run over. */
@@ -60,6 +64,12 @@ interface Extra {
   rag?: Ragdoll | null; down?: number;
   /** Where a chatting person stands (put back there afterwards). */
   home?: { p: THREE.Vector3; r: number };
+  /** Their own clip (talking / sitting) and a jog, to run off from trouble. */
+  base?: THREE.AnimationAction | null; jog?: THREE.AnimationAction | null;
+  /** Turned toward something (seconds left); running away (seconds left, heading, speed). */
+  look?: { at: THREE.Vector3; t: number } | null;
+  flee?: { t: number; heading: number; sp: number } | null;
+  bones?: Record<string, THREE.Object3D | undefined>;
 }
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
@@ -203,7 +213,7 @@ export class Peds {
           const talk = h.action(k % 3 === 0 ? 'Idle_Loop' : 'Idle_Talking_Loop');
           talk?.play(); if (talk) talk.time = (k * 0.7 + side) % 3;
           h.mixer.update(0.01);
-          this.idlers.push({ obj: h.object, mixer: h.mixer, home: { p: h.object.position.clone(), r: h.object.rotation.y } });
+          this.idlers.push({ obj: h.object, mixer: h.mixer, home: { p: h.object.position.clone(), r: h.object.rotation.y }, base: talk, jog: h.action('Jog_Fwd_Loop') });
           this.group.add(h.object);
         }
       });
@@ -213,7 +223,8 @@ export class Peds {
           const act = h.action(k % 3 === 0 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop');
           act?.play(); if (act) act.time = (k * 0.9) % 4;
           h.object.visible = false;
-          this.sitters.push({ obj: h.object, mixer: h.mixer, seat: -1 });
+          this.sitters.push({ obj: h.object, mixer: h.mixer, seat: -1, base: act, jog: h.action('Jog_Fwd_Loop'),
+            bones: Object.fromEntries(['Bip01_Spine1', 'Bip01_Neck', 'Bip01_Head'].map((n) => [n, h.object.getObjectByName(n)])) });
           this.group.add(h.object);
         }
         // A coffee (cup on its saucer) on the table in front of most customers.
@@ -243,12 +254,12 @@ export class Peds {
     const keep = new Set(want.slice(0, this.sitters.length).map((w) => w.i));
     const used = new Set<number>();
     for (const st of this.sitters) {
-      if (st.rag) continue;                          // lying where they fell
+      if (st.rag || st.flee) continue;               // lying where they fell / running off
       // Someone the player can see stays put (no popping); only off-screen / far ones are moved.
       const seen = st.seat >= 0 && st.obj.visible && st.obj.position.distanceTo(near) < DRAW_DIST;
       if (keep.has(st.seat) || seen) used.add(st.seat); else st.seat = -1;
     }
-    const free = this.sitters.filter((st) => st.seat < 0 && !st.rag);
+    const free = this.sitters.filter((st) => st.seat < 0 && !st.rag && !st.flee);
     for (const w of want.slice(0, this.sitters.length)) {
       if (used.has(w.i) || !free.length) continue;
       const st = free.pop()!, s = this.seats[w.i];
@@ -355,7 +366,77 @@ export class Peds {
       if (Math.random() < 0.5) { p.watch = 3 + Math.random() * 4; p.watchAt.copy(at); }
       else p.scared = Math.max(p.scared, 8);
     }
+    this.stirExtras(at, r, false);
   }
+  /** A crash at `at` (main: the car's onCrash): people around stop and look or run, further for a harder hit. */
+  crash(at: THREE.Vector3, strength: number) {
+    if (strength < 3) return;
+    this.alarm(at, THREE.MathUtils.clamp(strength * 2.5, 10, 40));
+  }
+  /** Chatting pairs / cafe customers near trouble: turn to it, or run off (shots: sitters within 25 m get up and go). */
+  private stirExtras(at: THREE.Vector3, r: number, shots: boolean) {
+    for (const e of this.idlers) {
+      if (e.rag || e.flee || !e.obj.visible || e.obj.position.distanceTo(at) > r) continue;
+      if (shots || Math.random() < 0.5) this.runExtra(e, at); else e.look = { at: at.clone(), t: 3 + Math.random() * 3 };
+    }
+    for (const st of this.sitters) {
+      if (st.seat < 0 || st.rag || st.flee) continue;
+      const d = st.obj.position.distanceTo(at);
+      if (d > r) continue;
+      if (shots && d < 25) this.runExtra(st, at); else st.look = { at: at.clone(), t: 3 + Math.random() * 3 };
+    }
+  }
+  private runExtra(e: Extra, from: THREE.Vector3) {
+    if (!e.jog) { e.look = { at: from.clone(), t: 4 }; return; }
+    e.look = null;
+    e.base?.stop(); e.jog.reset().play();
+    const P = e.obj.position;
+    e.flee = { t: 7, heading: Math.atan2(P.x - from.x, P.z - from.z), sp: 0.5 };
+    e.obj.rotation.set(0, e.flee.heading, 0);
+    if ('seat' in e) {                                  // off the chair: the cafe pool may refill the seat later
+      (e as Extra & { seat: number }).seat = -1;
+      P.y = this.terrain.heightAt(P.x, P.z) + 0.13;
+    }
+  }
+  /** Running off: away, turning off walls, until out of sight; then back home (pairs) or into the cafe pool. */
+  private tickFleeExtra(e: Extra, dt: number, playerPos: THREE.Vector3) {
+    const f = e.flee!, P = e.obj.position;
+    f.t -= dt; f.sp = Math.min(3.6, f.sp + dt * 5);
+    if (this.bidx?.inside(P.x + Math.sin(f.heading) * 1.4, P.z + Math.cos(f.heading) * 1.4)) f.heading += 3 * dt;
+    const nx = P.x + Math.sin(f.heading) * f.sp * dt, nz = P.z + Math.cos(f.heading) * f.sp * dt;
+    if (!this.bidx?.inside(nx, nz)) P.set(nx, this.terrain.heightAt(nx, nz) + 0.13, nz);
+    e.obj.rotation.y = f.heading;
+    const vis = P.distanceTo(playerPos) < DRAW_DIST && this.onScreen(P);
+    if (e.obj.visible !== vis) e.obj.visible = vis;
+    if (vis) e.mixer.update(dt * Math.max(0.6, f.sp / 3.2));
+    if (f.t > 0) return;
+    if (vis) { f.t = 1; return; }
+    e.flee = null; e.jog?.stop(); e.base?.reset().play();
+    if (e.home) { P.copy(e.home.p); e.obj.rotation.set(0, e.home.r, 0); }
+    else e.obj.visible = false;                        // a cafe customer: back in the pool (placed off-screen)
+    e.mixer.update(0.01);
+  }
+  /** Looking at something: pairs turn their whole body (then back), sitters twist spine / neck / head. */
+  private tickLook(e: Extra, dt: number, near: boolean) {
+    const l = e.look!; l.t -= dt;
+    const P = e.obj.position;
+    let a = Math.atan2(l.at.x - P.x, l.at.z - P.z) - e.obj.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a));
+    if (e.home) {
+      const want = l.t > 0 ? e.obj.rotation.y + a : e.home.r;
+      let d = want - e.obj.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+      e.obj.rotation.y += THREE.MathUtils.clamp(d, -4 * dt, 4 * dt);
+      if (l.t <= 0 && Math.abs(d) < 0.02) { e.obj.rotation.y = e.home.r; e.look = null; }
+      return;
+    }
+    if (l.t <= 0) { e.look = null; return; }
+    // additive on the freshly mixed pose: only where the mixer ran this frame (near), else it would accumulate
+    if (!near || !e.bones) return;
+    const env = Math.min(1, l.t * 2, 0.2 + this.lookIn(l.t));
+    const ang = THREE.MathUtils.clamp(a, -1.3, 1.3) * env, U = this.up;
+    this.rotW(e.bones.Bip01_Spine1, U, ang * 0.3); this.rotW(e.bones.Bip01_Neck, U, ang * 0.3); this.rotW(e.bones.Bip01_Head, U, ang * 0.4);
+  }
+  private up = new THREE.Vector3(0, 1, 0);
+  private lookIn(t: number) { return Math.max(0, 6 - t) * 3; }
 
   /**
    * The first standing person a ray passes through within `maxT`: each person is an upright capsule (0.28 m round,
@@ -395,10 +476,12 @@ export class Peds {
     });
     return best;
   }
-  private extras(): Extra[] { return [...this.idlers, ...this.sitters.filter((st) => st.seat >= 0 || st.rag)]; }
+  private extras(): Extra[] { return [...this.idlers, ...this.sitters.filter((st) => st.seat >= 0 || st.rag || st.flee)]; }
   /** Knock a chatting person / café customer down: a ragdoll from the pose they're in. */
   private knockExtra(e: Extra, vel: THREE.Vector3, hard: boolean, opts: HitOpts) {
     if (e.rag || !this.phys) return;
+    e.look = null;
+    if (e.flee) { e.flee = null; e.jog?.stop(); e.base?.reset().play(); e.mixer.update(0); }
     try {
       if (this.rags.length >= MAX_RAGS) this.rags.shift()!.freeze();
       e.obj.visible = true; e.mixer.update(0); e.obj.updateMatrixWorld(true);
@@ -427,7 +510,7 @@ export class Peds {
     if ((e.down ?? 0) <= 0 && !vis) {
       e.rag.dispose(); this.rags = this.rags.filter((r) => r !== e.rag); e.rag = null;
       if (e.home) { e.obj.position.copy(e.home.p); e.obj.rotation.set(0, e.home.r, 0); }
-      if ('seat' in e) (e as Extra & { seat: number }).seat = -1;   // back in the café pool
+      if ('seat' in e) { (e as Extra & { seat: number }).seat = -1; e.obj.visible = false; }   // back in the café pool
       e.mixer.update(0.01);
     }
     return true;
@@ -451,6 +534,7 @@ export class Peds {
   /** Shots fired: everyone within `r` runs off. */
   panic(at: THREE.Vector3, r: number) {
     for (const p of this.list) if (p.down <= 0 && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) p.scared = Math.max(p.scared, 10);
+    this.stirExtras(at, r, true);
   }
 
   /** Who a punch turns to: the nearest person standing within `reach` of `from` and about 70° either side of `facing`. */
@@ -665,6 +749,27 @@ export class Peds {
     this.visible(p, playerPos);
   }
 
+  /** Diving out of a vehicle's path: (maybe late) a quick ~1.8 m sideways jump over 0.4 s facing the car, then run. */
+  private tickDodge(p: Ped, dt: number, playerPos: THREE.Vector3, carPos?: THREE.Vector3) {
+    const dg = p.dodge!;
+    if (dg.delay > 0) dg.delay -= dt;                     // froze: a late reaction
+    else {
+      dg.t += dt;
+      const nx = p.mesh.position.x + dg.dx * 4.5 * dt, nz = p.mesh.position.z + dg.dz * 4.5 * dt;
+      if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.terrain.heightAt(nx, nz) + 0.13, nz);
+      this.setW(p, { run: 1 });
+    }
+    if (carPos) dg.face = Math.atan2(carPos.x - p.mesh.position.x, carPos.z - p.mesh.position.z);
+    p.heading = dg.face; p.mesh.rotation.y = dg.face;
+    p.pos.copy(p.mesh.position);
+    p.mixer?.update(dt * 1.4);
+    this.visible(p, playerPos);
+    if (dg.t >= 0.4) {
+      p.dodge = null; p.dodgeCool = 3;
+      this.leaveLine(p, carPos); this.setW(p, { run: 1 }); p.running = true; p.scared = 8; p.free = 6;
+    }
+  }
+
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
     this.frame++;
@@ -680,9 +785,14 @@ export class Peds {
       this.knockExtra(e, carVel.clone().multiplyScalar(0.75).setY(sp < 7 ? 0 : Math.min(2.2, sp * 0.12)), true, { kind: 'car', lethal: sp > 11, at: P.clone().setY(P.y + 0.6) });
       return true;
     };
+    // a vehicle moving > 25 km/h: walkers in its path dive aside, extras within 3 m turn / run
+    const fast = !!carPos && !!carVel && carVel.x * carVel.x + carVel.z * carVel.z > 6.94 * 6.94;
     for (const it of this.idlers) {
       if (this.tickExtra(it, dt, playerPos) || carHit(it, 2.3)) continue;
+      if (it.flee) { this.tickFleeExtra(it, dt, playerPos); continue; }
       const d = it.obj.position.distanceTo(playerPos);
+      if (fast && !it.look && d < 40 && it.obj.position.distanceTo(carPos!) < 3) { if (Math.random() < 0.5) { this.runExtra(it, carPos!); continue; } it.look = { at: carPos!.clone(), t: 3 }; }
+      if (it.look) this.tickLook(it, dt, d < 40);
       const vis = d < DRAW_DIST && this.onScreen(it.obj.position);
       if (it.obj.visible !== vis) it.obj.visible = vis;
       const sh = d < SHADOW_DIST;
@@ -692,20 +802,28 @@ export class Peds {
     if (this.sitters.length && (this.seatTimer -= dt) <= 0) { this.seatTimer = 0.8; this.seatPeople(playerPos); }
     for (const st of this.sitters) {
       if (this.tickExtra(st, dt, playerPos)) continue;
+      if (st.flee) { this.tickFleeExtra(st, dt, playerPos); continue; }
       if (st.seat < 0) continue;
       if (carHit(st, 2.0)) continue;
       const d = st.obj.position.distanceTo(playerPos);
+      if (fast && !st.look && d < 40 && st.obj.position.distanceTo(carPos!) < 3) st.look = { at: carPos!.clone(), t: 3 };
       const vis = d < DRAW_DIST && this.onScreen(st.obj.position);
       if (st.obj.visible !== vis) st.obj.visible = vis;
       const sh = d < SHADOW_DIST;
       if (st.shadow !== sh) { st.shadow = sh; this.setShadow(st.obj, sh); }
       if (vis) { st.acc = (st.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { st.mixer.update(st.acc); st.acc = 0; } }
+      if (st.look) this.tickLook(st, dt, vis && d < 40);
     }
     for (const p of this.list) {
       if (p.gu) { this.tickGetUp(p, dt); continue; }
       if (p.fight > 0 && p.down <= 0) { this.tickFight(p, dt, playerPos); continue; }
       if (p.cower > 0 && p.down <= 0) { this.tickCower(p, dt, playerPos); continue; }
       if (p.watch > 0 && p.down <= 0 && p.stun <= 0) { this.tickWatch(p, dt, playerPos); continue; }
+      if (p.dodgeCool && p.dodgeCool > 0) p.dodgeCool -= dt;
+      if (p.dodge && p.down <= 0) {
+        if (carPos && carVel && carVel.lengthSq() > 9 && p.mesh.position.distanceTo(carPos) < 2.3) { p.dodge = null; this.hit(p, carVel); continue; }
+        this.tickDodge(p, dt, playerPos, carPos); continue;
+      }
       if (p.free > 0) { this.tickFree(p, dt, playerPos); continue; }
       if (p.down > 0 && p.rag) {
         // Ragdoll: physics until it comes to rest, then it lies there until recycled.
@@ -750,6 +868,18 @@ export class Peds {
       if (carPos && carVel && carVel.lengthSq() > 9 && Math.abs(p.pos.x - carPos.x) < 2.6 && Math.abs(p.pos.z - carPos.z) < 2.6 && p.pos.distanceTo(carPos) < 2.3) {
         this.hit(p, carVel);
         continue;
+      }
+      if (fast && p.stun <= 0 && !((p.dodgeCool ?? 0) > 0) && p.mesh.visible && p.pos.distanceTo(carPos!) < 40) {
+        const sp = Math.hypot(carVel!.x, carVel!.z), ux = carVel!.x / sp, uz = carVel!.z / sp;
+        const rx = p.pos.x - carPos!.x, rz = p.pos.z - carPos!.z, along = rx * ux + rz * uz, lat = rx * uz - rz * ux;
+        const ttc = along / sp;
+        if (ttc > 0 && ttc < 1.2 && Math.abs(lat) < 1.5) {
+          const s = lat >= 0 ? 1 : -1;                       // jump to the side they're already on
+          p.dodge = { delay: Math.random() < 0.25 ? 0.3 : 0, t: 0, dx: uz * s, dz: -ux * s, face: p.heading };
+          p.watch = 0; p.kickOff.set(0, 0, 0);
+          continue;
+        }
+        if (ttc > -0.5 && Math.hypot(rx, rz) < 12 && p.watch <= 0 && p.scared <= 0) { p.watch = 1.5 + Math.random(); p.watchAt.copy(carPos!); p.dodgeCool = 4; continue; }
       }
       if (p.pos.lengthSq() === 0 || p.pos.distanceTo(playerPos) > RADIUS) this.respawn(p, playerPos);
       const dist = p.pos.distanceTo(playerPos);
