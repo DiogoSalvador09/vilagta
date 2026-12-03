@@ -118,7 +118,7 @@ export class Rider {
   /** Where the rider stands beside the bike (left side, facing along it), in the bike model's frame. */
   standPlace(b, groundY) {
     b.root.updateMatrixWorld(true);
-    const left = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h));   // the bike's LEFT: forward (sin h, cos h) x up gives (-cos h, sin h) = its RIGHT (he used to get on from the right)
+    const left = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(this.mountSide ?? 1);   // his side (mount.js)   // the bike's LEFT: forward (sin h, cos h) x up gives (-cos h, sin h) = its RIGHT (he used to get on from the right)
     const sp = new THREE.Vector3(); b.seat.getWorldPosition(sp);
     const w = sp.addScaledVector(left, 0.62); w.y = groundY;
     const wq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.h);

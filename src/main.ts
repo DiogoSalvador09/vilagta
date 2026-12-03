@@ -391,7 +391,7 @@ async function boot() {
     b.audio?.setRunning(false);
     // a calm get-off (GTA): left foot down, right leg over the seat, stand beside it
     if (!thrown && rider && rider.mounted === b && !rider.busy && Math.abs(b.speed()) < 2) {
-      const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62));   // the bike's left (he gets off on the left)
+      const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62 * ((rider as unknown as { mountSide?: number }).mountSide ?? 1)));   // the side he got on
       p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
       offBike = b;
       rider.startDismount(b, p.y, (s) => {
@@ -426,16 +426,21 @@ async function boot() {
   };
   // Getting on: where to stand (beside the left footpeg, world, on the ground) and the switch to riding.
   let bikeWalk: { b: Bike; spot: THREE.Vector3; t: number; best: number; stall: number } | null = null;
+  // He gets on from whichever side of the bike he's on (Diogo); the side is kept for getting off.
+  let mountSide = 1;
   const bikeSpot = (b: Bike) => {
     b.root.updateMatrixWorld(true);
     const s = b.seat.getWorldPosition(new THREE.Vector3());
-    s.addScaledVector(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), 0.72).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), -0.05);
+    const pp0 = player.position(), L = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h));   // the bike's left
+    mountSide = (pp0.x - s.x) * L.x + (pp0.z - s.z) * L.z >= 0 ? 1 : -1;
+    s.addScaledVector(L, 0.72 * mountSide).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), -0.05);
     s.y = phys.groundY(s.x, s.z, s.y + 2) ?? terrain.heightAt(s.x, s.z);
     return s;
   };
   const getOnBike = (b: Bike) => {
     if (!player.rig) return;
     rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
+    (rider as unknown as { mountSide: number }).mountSide = mountSide;
     riding = b; player.ride(); rider.resetCam(); b.audio?.setRunning(true);
     hud.say(b.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
   };

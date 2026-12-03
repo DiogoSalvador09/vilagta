@@ -61,30 +61,31 @@ export function tickMount(rider, b, T, dt) {
   const lean = sample1(clip.lean, u);
   if (K.spine) rotW(K.spine, side, K.fold * lean);
   if (K.head) rotW(K.head, side, -K.fold * lean * 0.6);
-  for (const [n, keys] of [['L', clip.L], ['R', clip.R]]) {
+  for (const [n, keys] of [[K.near, clip.L], [K.far, clip.R]]) {   // clip.L = the near (planted) leg, clip.R = the one swung over
     const th = K.b(`Bip01_${n}_Thigh`), ca = K.b(`Bip01_${n}_Calf`), fo = K.b(`Bip01_${n}_Foot`);
     if (!th || !ca || !fo) continue;
     let k = sample(keys, u);
     if (!T.out && u < 0.24 && K.startFeet[n]) {
       // the first steps start from where the feet really were when the walk ended
-      const s = S(n === 'L' ? 0.0 : 0.1, n === 'L' ? 0.14 : 0.24, u), lf = K.startFeet[n];
+      const s = S(n === K.near ? 0.0 : 0.1, n === K.near ? 0.14 : 0.24, u), lf = K.startFeet[n];
       k = [lf[0] + (k[0] - lf[0]) * s, k[1] + Math.sin(Math.PI * s) * 0.07, lf[2] + (k[2] - lf[2]) * s];
     }
     const tgt = K.at(k[0], K.ankle + k[1], k[2]);
     // knee forward and out to its own side (over the seat the swinging knee points up / back)
-    const pole = fwdB.clone().addScaledVector(K.up, 0.3).addScaledVector(K.left, n === 'L' ? 0.25 : -0.25);
+    const pole = fwdB.clone().addScaledVector(K.up, 0.3).addScaledVector(K.left, n === K.near ? 0.25 : -0.25);
     twoBone(th, ca, fo, tgt, pole);
     const fq = K.feet.flat(fo, K.bikeQ);
     if (fq) setWorldQ(fo, fq);
   }
-  for (const [n, w4, grip] of [['L', clip.hL, K.gripL], ['R', clip.hR, K.gripR]]) {
+  for (const [n, w4] of [[K.near, clip.hL], [K.far, clip.hR]]) {
+    const grip = n === 'L' ? K.gripL : K.gripR;   // each hand to its own grip; the near one gets there first
     const w = w4[0] < 0 ? 1 - S(w4[2], w4[3], u) : win(w4[0], w4[1], 9, 10, u);
     if (w <= 0.001) continue;
     const up = K.b(`Bip01_${n}_UpperArm`), fa = K.b(`Bip01_${n}_Forearm`), hd = K.b(`Bip01_${n}_Hand`);
     if (!up || !fa || !hd) continue;
     // wrist just behind and above the grip, elbow down and out
     const gp = wpos(grip).addScaledVector(K.fw, -0.05).addScaledVector(K.up, 0.045);
-    twoBone(up, fa, hd, gp, K.up.clone().negate().addScaledVector(K.fw, -0.35).addScaledVector(K.left, n === 'L' ? 0.3 : -0.3), w);
+    twoBone(up, fa, hd, gp, K.up.clone().negate().addScaledVector(K.fw, -0.35).addScaledVector(K.left, n === K.near ? 0.3 : -0.3), w);
   }
   // 4. into / out of the riding pose
   const rw = T.out ? 1 - S(0, clip.ride[0], u) : S(clip.ride[0], clip.ride[1], u);
@@ -119,7 +120,11 @@ function placeWorld(P, model, pelW, qW, pelB) {
 function setup(rider, b, T) {
   const P = rider.player, B = (n) => P.getObjectByName(n);
   b.root.updateMatrixWorld(true);
-  const fw = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), left = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), up = new THREE.Vector3(0, 1, 0);   // the bike's LEFT: forward (sin h, cos h) x up gives (-cos h, sin h) = its RIGHT (he used to get on from the right)
+  // getting on / off from whichever side he's on (rider.mountSide: +1 the bike's left, -1 its right). The keys are
+  // written for the left; on the right everything is mirrored: `left` points to HIS side, and the near leg / hand
+  // (the planted foot, the first hand on the bars) is the skeleton's right one.
+  const sideK = rider.mountSide ?? 1;
+  const fw = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), left = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(sideK), up = new THREE.Vector3(0, 1, 0);   // the bike's LEFT: forward (sin h, cos h) x up gives (-cos h, sin h) = its RIGHT (he used to get on from the right)
   const sp = wpos(b.seat);
   const O = new THREE.Vector3(sp.x, T.groundY, sp.z);
   const at = (l, h, f) => O.clone().addScaledVector(left, l).addScaledVector(fw, f).setY(T.groundY + h);
@@ -133,7 +138,7 @@ function setup(rider, b, T) {
   const lf = B('Bip01_L_Foot'), rf = B('Bip01_R_Foot');
   const groundAt = (v) => v.y - base.y;
   const K = {
-    fw, left, up, O, at, bikeQ, pelB, b: B,
+    fw, left, up, O, at, bikeQ, pelB, b: B, near: sideK > 0 ? 'L' : 'R', far: sideK > 0 ? 'R' : 'L',
     nat: groundAt(wpos(pelB)), ankle: Math.min(groundAt(wpos(lf)), groundAt(wpos(rf))),
     spine: B('Bip01_Spine'), head: B('Bip01_Head'), fold: rider._fold || 1,
     gripL: (rider._lSide ?? 1) > 0 ? b.gripL : b.gripR, gripR: (rider._lSide ?? 1) > 0 ? b.gripR : b.gripL,
