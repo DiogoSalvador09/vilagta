@@ -51,6 +51,20 @@ for k,sx in (('browR',-1),('browL',1)):
     cx,cy=px(k); br+=blob(cx+sx*30,cy,130,26,sx*-0.12)
 br=np.clip(br*1.3,0,1)*np.clip((0.75-lum)/0.35,0,1)  # only darken where the brow hair already is
 out=out*(1-0.72*br[...,None])
+# reference brows (Diogo, 3 Dec): thick, straight, dense. Only the brow hairs themselves (dark texels inside each brow,
+# above the lid) are copied a few texels up and down (darkest wins), so the brows get thicker and keep their texture.
+bb=np.zeros((N,N),np.float32); src=np.zeros((N,N),bool)
+for k,sx in (('browR',-1),('browL',1)):
+    cx,cy=px(k); bl=blob(cx+sx*25,cy-2,150,28,0.0); bb+=bl
+    src|=(bl>0.25)&(yy<cy+14)
+lum2=out.mean(axis=2)
+src&=lum2<0.30
+hairs=np.where(src[...,None],out,1.0)
+thick=np.ones_like(out)
+for dy in (-7,-5,-3,-1,0,1,3,5):
+    thick=np.minimum(thick,np.roll(hairs,dy,axis=0))
+bb=np.clip(bb*1.4,0,1)[...,None]
+out=np.minimum(out, out*(1-bb)+thick*bb)
 # eyes: dark blue iris with a darker limbal ring
 ex,ey=px('eyeR'); r=np.hypot(xx-ex,yy-ey)
 irisR=36

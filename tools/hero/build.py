@@ -1,7 +1,7 @@
 # VILA hero: Rocketbox Male_Adult_02 (MIT) reshaped toward the references, retextured, rendered, exported.
 import bpy, mathutils, math, os, sys
 from mathutils import Vector as V
-D=r"C:/Users/diogo/AppData/Local/Temp/claude/53293023dc29ecdf/0ccf2bbf-3b9b-4156-a03d-822d5e4d1d1b/scratchpad/m02/"
+D=os.environ.get("HERO_DIR", r"C:/Users/diogo/AppData/Local/Temp/claude/53293023dc29ecdf/0ccf2bbf-3b9b-4156-a03d-822d5e4d1d1b/scratchpad/m02/")
 O=D+"out/"; args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 TAG=args[0] if args else 'v'
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -55,6 +55,74 @@ for v in me.data.vertices:
         if p.x>0:
             w=ge(p,(0.028,-0.12,1.611),(0.009,0.012,0.008)); d+=V((0.0008,0,0.0018))*w      # half smirk
     if d.length>0: v.co=mwi@(p+d)
+
+
+# ---------- face fit to the reference (Diogo, 3 Dec): measured, not guessed ----------
+# Landmarks marked on his reference portrait and on an orthographic front render of the model, both in units of the
+# pupil distance (IPD = 63.8 mm here). Nose length, cheek and jaw widths already matched; these did not:
+#   pupil->chin 1.85 IPD on the model vs 1.70 in the ref (chin 9.5 mm too low), mouth 1.08 vs 0.99 and 0.83 vs 0.91 IPD
+#   wide, brow underside 0.22 vs 0.10 IPD above the pupils, eye opening 0.125 vs 0.09 IPD tall, chin flatter/broader.
+def lerp_tab(z,tab):
+    if z<=tab[0][0]: return tab[0][1]
+    for (z0,a),(z1,b) in zip(tab,tab[1:]):
+        if z<=z1: return a+(b-a)*(z-z0)/(z1-z0)
+    return tab[-1][1]
+def sstep(a,b,x):
+    t=min(1,max(0,(x-a)/(b-a))); return t*t*(3-2*t)
+EYE={1:V((0.0319,-0.094,1.686)),-1:V((-0.0319,-0.094,1.686))}
+# eyeballs: islands near the eye centres that stay inside the eyeball radius; they never move
+import bmesh as _bm
+_b=_bm.new(); _b.from_mesh(me.data); _b.verts.ensure_lookup_table()
+eyeball=set()
+seen=set()
+for v0 in _b.verts:
+    p0=mw@v0.co
+    if v0.index in seen or min((p0-c).length for c in EYE.values())>0.022: continue
+    comp=[];st=[v0];seen.add(v0.index)
+    while st:
+        v=st.pop();comp.append(v.index)
+        for e in v.link_edges:
+            o=e.other_vert(v)
+            if o.index not in seen: seen.add(o.index); st.append(o)
+    dd=[min(((mw@me.data.vertices[i].co)-c).length for c in EYE.values()) for i in comp]
+    if len(comp)<500 and max(dd)-min(dd)<0.003: eyeball.update(comp)   # a spherical cap round the eye pivot
+_b.free()
+print("FACEFIT eyeball verts",len(eyeball))
+opac=[i for i,m in enumerate(me.data.materials) if 'opac' in m.name][0]
+hairv=set(i for pl in me.data.polygons if pl.material_index==opac for i in pl.vertices if (mw@me.data.vertices[i].co).z>1.715)
+ZN=1.641; ZC=1.568; ZC_T=1.5775; S=(ZN-ZC_T)/(ZN-ZC)
+moved=0
+for v in me.data.vertices:
+    if v.index in eyeball or v.index in hairv: continue
+    p=mw@v.co
+    if p.z<1.50 or p.z>1.75: continue
+    ax=abs(p.x); sx=1 if p.x>=0 else -1
+    d=V((0,0,0))
+    # 1) lower face shorter: nose base fixed, everything below it compressed so the chin rises 9.5 mm;
+    #    the under-chin follows up and fades into the neck; full on the face, fading toward the ears/back.
+    fr=sstep(0.01,-0.05,p.y)
+    if p.z<ZN:
+        if p.z>=ZC: dz=-(1-S)*(ZN-p.z)
+        else: dz=-(1-S)*(ZN-ZC)*sstep(1.535,ZC,p.z)
+        d.z-=dz*fr
+    # 2) mouth up another 3.5 mm and 2.5 mm wider each side (corners), lips only
+    wm=ge(V((ax,p.y,p.z)),(0.0,-0.125,1.616),(0.075,0.04,0.012))*sstep(-0.07,-0.10,p.y)   # wide: corners lift as much as the middle
+    d.z+=0.0035*wm
+    d.z+=0.0010*ge(V((ax,p.y,p.z)),(0.028,-0.115,1.616),(0.010,0.03,0.008))               # corners a hair up: flat, not a frown
+    wc=ge(V((ax,p.y,p.z)),(0.026,-0.118,1.616),(0.014,0.03,0.010))*sstep(-0.07,-0.10,p.y)
+    d.x+=sx*0.0025*wc
+    # 3) chin broader and flatter at the bottom
+    wch=ge(V((ax,p.y,p.z)),(0.0,-0.115,1.572),(0.035,0.04,0.014))
+    d.x+=p.x*0.18*wch
+    # 4) brows down onto the eyes (underside 0.22 -> 0.10 IPD above the pupils), upper lid lower, lower lid up
+    if p.y<-0.06 and ax<0.075:
+        fx=1-sstep(0.055,0.075,ax); fy=sstep(-0.06,-0.09,p.y)
+        fin=0.35+0.65*sstep(0.010,0.030,ax)   # inner brows less: straight brows, not knitted into a frown
+        dz=lerp_tab(p.z,[(1.6800,0),(1.6916,-0.0016),(1.7000,-0.0077*fin),(1.7120,-0.0077*fin),(1.7400,0)])
+        dz+=lerp_tab(p.z,[(1.6680,0),(1.6764,0.0006),(1.6830,0)])
+        d.z+=dz*fx*fy
+    if d.length>0: v.co=mwi@(p+d); moved+=1
+print("FACEFIT moved",moved)
 
 # ---------- aesthetic frame: V-taper, chest, delts, traps, arms, neck (weights blend it, no seams) ----------
 gname={g.index:g.name for g in me.vertex_groups}
