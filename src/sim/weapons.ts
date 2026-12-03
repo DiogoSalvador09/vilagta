@@ -64,7 +64,31 @@ export async function loadPistol(): Promise<GunModel> {
   const root = new THREE.Group();
   root.name = 'pistol';
   root.add(inner);
-  return { root, slide, slideRest: slide ? slide.position.clone() : new THREE.Vector3(), muzzle: toGun(muzzle), port: toGun(port) };
+  // The suppressor, threaded on the barrel: the shot now leaves from its front end.
+  const m = toGun(muzzle), can = suppressor();
+  can.position.set(m.x, m.y, m.z - 0.004);
+  root.add(can);
+  return { root, slide, slideRest: slide ? slide.position.clone() : new THREE.Vector3(), muzzle: new THREE.Vector3(m.x, m.y, m.z - 0.004 + CAN_LEN), port: toGun(port) };
+}
+
+/** Length of the suppressor (a compact 9 mm can, 33 mm across). */
+const CAN_LEN = 0.152;
+/** A turned profile along +Z from the barrel: the thread collar, the tube with two rings near the front, the
+ *  chamfered end cap round the bore. Matte black finish. */
+function suppressor(): THREE.Mesh {
+  const L = CAN_LEN, R = 0.0165;
+  const prof: [number, number][] = [
+    [0.0058, 0], [0.0128, 0], [0.0149, 0.003], [0.0149, 0.016], [R, 0.0195],
+    [R, L - 0.034], [R - 0.0007, L - 0.032], [R - 0.0007, L - 0.0285], [R, L - 0.0265],
+    [R, L - 0.022], [R - 0.0007, L - 0.020], [R - 0.0007, L - 0.0165], [R, L - 0.0145],
+    [R, L - 0.005], [R - 0.0012, L - 0.0012], [R - 0.003, L], [0.0046, L], [0.0046, L - 0.012],
+  ];
+  const geo = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(r, z)), 32);
+  geo.rotateX(Math.PI / 2);   // lathe axis +Y -> the bore (+Z)
+  const can = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#17191b', roughness: 0.48, metalness: 0.4, envMapIntensity: 0.8 }));
+  can.name = 'suppressor';
+  can.castShadow = true; can.receiveShadow = true; can.frustumCulled = false;
+  return can;
 }
 
 // ---------------------------------------------------------------- textures (drawn once, no files)
@@ -218,23 +242,25 @@ export class WeaponFx {
     this.group.add(this.casings);
   }
 
-  /** The shot leaves the muzzle: flash (front star, two side cones), light, a wisp of smoke. */
-  muzzleFlash(at: THREE.Vector3, dir: THREE.Vector3) {
-    this.flash.visible = true; this.flashT = 0.045;
+  /** The shot leaves the muzzle: flash (front star, two side cones), light, a wisp of smoke. Through a suppressor
+   *  the flash is a small short burst at the end cap and the gas comes out as a puff of grey smoke. */
+  muzzleFlash(at: THREE.Vector3, dir: THREE.Vector3, suppressed = false) {
+    this.flash.visible = true; this.flashT = suppressed ? 0.03 : 0.045;
     this.flash.position.copy(at);
     this.flash.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
     this.flash.rotateX(Math.random() * Math.PI);
-    const s = 0.75 + Math.random() * 0.5;
+    const s = (0.75 + Math.random() * 0.5) * (suppressed ? 0.3 : 1);
     this.cones[0].scale.set(0.34 * s, 0.6 * s, 1); this.cones[1].scale.set(0.3 * s, 0.55 * s, 1);
     this.cones[1].rotation.x = Math.PI / 2;
-    this.star.scale.setScalar(0.17 * s); this.star.position.set(0.02, 0, 0);
+    this.star.scale.setScalar(0.17 * s * (suppressed ? 1.4 : 1)); this.star.position.set(suppressed ? 0.008 : 0.02, 0, 0);
     (this.star.material as THREE.SpriteMaterial).rotation = Math.random() * Math.PI * 2;
     this.light.position.copy(at).addScaledVector(dir, 0.1);
-    this.light.intensity = 9;
-    for (let k = 0; k < 4; k++) {
-      const v = dir.clone().multiplyScalar(0.6 + Math.random() * 0.8).add(new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.15 + Math.random() * 0.2, (Math.random() - 0.5) * 0.25));
-      this.dust.emit(at.clone().addScaledVector(dir, 0.04 * k), v, { size: 0.05, grow: 0.22, life: 0.7 + Math.random() * 0.5, color: [0.78, 0.77, 0.75], alpha: 0.22, drag: 2.2, gravity: -0.15 });
+    this.light.intensity = suppressed ? 2.2 : 9;
+    for (let k = 0; k < (suppressed ? 6 : 4); k++) {
+      const v = dir.clone().multiplyScalar((suppressed ? 0.35 : 0.6) + Math.random() * 0.8).add(new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.15 + Math.random() * 0.2, (Math.random() - 0.5) * 0.25));
+      this.dust.emit(at.clone().addScaledVector(dir, 0.04 * k), v, { size: suppressed ? 0.04 : 0.05, grow: suppressed ? 0.3 : 0.22, life: 0.7 + Math.random() * 0.5, color: [0.78, 0.77, 0.75], alpha: suppressed ? 0.3 : 0.22, drag: 2.2, gravity: -0.15 });
     }
+    if (suppressed) return;
     for (let k = 0; k < 5; k++) {
       const v = dir.clone().multiplyScalar(5 + Math.random() * 6).add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2));
       this.glow.emit(at, v, { size: 0.012, life: 0.06 + Math.random() * 0.05, color: [1, 0.75, 0.35], drag: 4 });
@@ -316,7 +342,7 @@ export class WeaponFx {
 }
 
 // ---------------------------------------------------------------- sounds
-const SOUNDS = ['pistol_shot', 'casing_1', 'casing_2', 'ricochet', 'impact_1', 'impact_2', 'reload', 'dry_fire', 'holster', 'body_hit'] as const;
+const SOUNDS = ['pistol_shot_suppressed', 'casing_1', 'casing_2', 'ricochet', 'impact_1', 'impact_2', 'reload', 'dry_fire', 'holster', 'body_hit'] as const;
 export type SoundId = (typeof SOUNDS)[number];
 
 /**

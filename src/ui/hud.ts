@@ -153,7 +153,7 @@ export class Hud {
       rim.dataset.slot = String(s);
       if (!w) continue;
       const am = s * (Math.PI / 4), rm = (R0 + R1) / 2, cx = Math.sin(am) * rm, cy = -Math.cos(am) * rm - 3;
-      const big = w.wheelIcon !== undefined, iw = big ? 36 : 21, ih = big ? 23.7 : 21;
+      const big = w.wheelIcon !== undefined, iw = big ? 48 : 21, ih = big ? 18.7 : 21;   // the suppressed pistol, 360x140
       const img = el('image', { href: import.meta.env.BASE_URL + (w.wheelIcon ?? w.icon), width: String(iw), height: String(ih), x: (cx - iw / 2).toFixed(2), y: (cy - ih / 2).toFixed(2), class: big ? 'gun' : 'glyph' });
       img.dataset.slot = String(s);
       if (w.id === 'pistol') {
@@ -182,7 +182,7 @@ export class Hud {
     $('ww-svg').querySelectorAll<SVGElement>('[data-slot]').forEach((e) => e.classList.toggle('sel', e.dataset.slot === String(slot)));
     const w = WEAPONS.find((x) => x.id === this.wPick)!;
     const detail = w.id !== 'pistol' ? 'Corpo a corpo' : this.wInfo.reloading ? 'A recarregar' : `${this.wInfo.ammo} / ${PISTOL.clip} no carregador`;
-    $('ww-centre').innerHTML = `<b>${w.name}</b><span class="nav"><i>‹</i>1 / 1<i>›</i></span><small>${detail}</small><small>Sem acessórios</small>`;
+    $('ww-centre').innerHTML = `<b>${w.name}</b><span class="nav"><i>‹</i>1 / 1<i>›</i></span><small>${detail}</small><small>${w.id === 'pistol' ? 'Silenciador' : 'Sem acessórios'}</small>`;
   }
   closeWeapons(): WeaponId { this.weaponWheelOpen = false; $('wwheel').classList.remove('on'); return this.wPick; }
   /** Each frame on foot: the aim dot (red over a person) and the rounds counter (stays a few seconds after use). */
@@ -201,6 +201,11 @@ export class Hud {
       const t = String(o.ammo);
       if ($('ammo-clip').textContent !== t) $('ammo-clip').textContent = t;
     }
+  }
+  /** A shot dropped someone: the red X round the aim dot pops in and fades (restarts on a quick second kill). */
+  killMark() {
+    const k = $('killx');
+    k.classList.remove('pop'); void k.offsetWidth; k.classList.add('pop');
   }
   /** Leaving the street (car, bike): no aim dot, no rounds. */
   weaponHudOff() { $('xhair').classList.remove('on'); $('ammo').classList.remove('on'); this.ammoT = 0; }

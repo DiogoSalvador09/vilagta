@@ -7,6 +7,14 @@
     "url": "https://freesound.org/people/EvanBoyerman/sounds/370220/",
     "seconds": 1.38
   },
+  "pistol_shot_suppressed": {
+    "id": 827945,
+    "name": "Springfield Armory 1911 Operator (Suppressed)",
+    "author": "areniporgen",
+    "license": "CC0",
+    "url": "https://freesound.org/people/areniporgen/sounds/827945/",
+    "seconds": 0.64
+  },
   "casing_1": {
     "id": 179006,
     "name": "Bullet Casing On Concrete 1.wav",

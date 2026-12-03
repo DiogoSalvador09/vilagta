@@ -525,14 +525,14 @@ async function boot() {
       if (shot === 'dry') sfx.play('dry_fire', { vol: 0.7 });
       else if (shot) {
         fired = true;
-        sfx.play('pistol_shot', { vol: 0.9, rate: 0.95 + Math.random() * 0.1 });
-        wfx.muzzleFlash(shot.from, shot.dir);
+        sfx.play('pistol_shot_suppressed', { vol: 0.95, rate: 0.96 + Math.random() * 0.08 });
+        wfx.muzzleFlash(shot.from, shot.dir, true);
         const ax = player.gunAxes();
         if (ax) wfx.eject(ax.port, ax.right, ax.up, ax.fwd.negate(), player.position().y);
         footCam.kick(0.016 + Math.random() * 0.008, (Math.random() - 0.5) * 0.01);
         const h = trace(shot.from, shot.dir, 150);
-        if (h) { wfx.impact(h, shot.dir); if (h.ped >= 0) peds.shoot(h.ped, shot.dir); }
-        peds.panic(player.position(), 40);
+        if (h) { wfx.impact(h, shot.dir); if (h.ped >= 0 && peds.shoot(h.ped, shot.dir)) hud.killMark(); }
+        peds.panic(player.position(), 18);   // suppressed: only people close by hear it
         if (police.wanted === 0) police.crime(1);
       }
     }

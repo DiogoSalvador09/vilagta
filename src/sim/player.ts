@@ -101,6 +101,7 @@ async function loadCharacter() {
     };
     m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material);
   });
+  shapeBody(model, anims.map((a) => a.animations[0]).filter(Boolean));
   const box = new THREE.Box3().setFromObject(model);
   model.scale.multiplyScalar(1.817 / (box.max.y - box.min.y));   // 1.80 m to the scalp (the box top is the hair, ~1.7 cm higher)
   addProps(model);
@@ -132,6 +133,52 @@ async function loadCharacter() {
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
   return { model, clips, meta, arms };
+}
+
+/**
+ * An athletic V-taper on the avatar's bind pose: wider clavicles (the shoulder joints sit further out along the
+ * collarbones, every clip included, so the skinning carries the shoulders and arms out), a broader upper back and
+ * lats, a narrower waist and a flatter stomach. Smooth falloffs over the skin weights: no seams.
+ */
+function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  const CLAV = 1.21;
+  for (const s of ['L', 'R']) model.getObjectByName(`Bip01_${s}_UpperArm`)?.position.multiplyScalar(CLAV);
+  for (const c of clips) for (const t of c.tracks) {
+    if (/^Bip01_[LR]_UpperArm\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= CLAV;
+  }
+  let sk: THREE.SkinnedMesh | null = null;
+  model.traverse((o) => { if (!sk && (o as THREE.SkinnedMesh).isSkinnedMesh) sk = o as THREE.SkinnedMesh; });
+  if (!sk) return;
+  const mesh: THREE.SkinnedMesh = sk;
+  const { bones, boneInverses } = mesh.skeleton;
+  const idx = (n: string) => bones.findIndex((b) => b.name === n);
+  // joint positions in the bind space (where the geometry is skinned from)
+  const J = (n: string) => { const i = idx(n); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()); };
+  const pel = J('Bip01_Pelvis'), neck = J('Bip01_Neck'), la = J('Bip01_L_UpperArm'), ra = J('Bip01_R_UpperArm'), toe = J('Bip01_L_Toe0'), foot = J('Bip01_L_Foot');
+  if (!pel || !neck || !la || !ra || !toe || !foot) return;
+  const up = neck.clone().sub(pel), T = up.length(); up.normalize();
+  const lat = la.clone().sub(ra); lat.addScaledVector(up, -lat.dot(up)).normalize();
+  const fwd = toe.clone().sub(foot); fwd.addScaledVector(up, -fwd.dot(up)).addScaledVector(lat, -fwd.dot(lat)).normalize();
+  const torso = new Set(['Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2'].map(idx).filter((i) => i >= 0));
+  const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  if (!si || !sw) return;
+  const B = mesh.bindMatrix, Bi = B.clone().invert(), v = new THREE.Vector3(), d = new THREE.Vector3();
+  const bell = (x: number, c: number, r: number) => Math.exp(-(((x - c) / r) ** 2));
+  for (let i = 0; i < pos.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
+    if (w <= 0) continue;
+    v.fromBufferAttribute(pos, i).applyMatrix4(B);
+    d.copy(v).sub(pel);
+    const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
+    // h: 0 at the hip joints, 1 at the neck. Waist in at the navel, lats/upper back out at the armpits.
+    const sx = 1 - 0.115 * bell(h, 0.2, 0.21) + (z < 0 ? 0.09 : 0.05) * bell(h, 0.68, 0.15);
+    const sz = 1 - 0.05 * bell(h, 0.22, 0.17) * (z > 0 ? 1 : 0.4);
+    v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w).applyMatrix4(Bi);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  pos.needsUpdate = true;
+  g.computeBoundingSphere();
 }
 
 /**
@@ -605,8 +652,8 @@ export class Player {
     }
   }
 
-  // ---- Weapons (Tab wheel). The pistol: hold right mouse to aim over the shoulder (two-handed grip, IK on both
-  // arms), left mouse fires (from the hip the arms come up first); otherwise it's carried in the right hand. ----
+  // ---- Weapons (Tab wheel). The pistol (suppressed): hold right mouse to aim over the shoulder (one-handed, IK on
+  // the right arm), left mouse fires (from the hip the arm comes up first); otherwise it's carried in the right hand. ----
   weapon: WeaponId = 'pistol';
   /** Rounds in the magazine. */
   ammo = PISTOL.clip;
@@ -691,16 +738,19 @@ export class Player {
     this.aimW += ((this.aimingNow && armed ? 1 : 0) - this.aimW) * Math.min(1, dt * 15);
     if (!armed || !gm || !ik || !this.model) return;
     this.mesh.updateMatrixWorld(true);
+    this.leftW = 0;
     if (this.aimW > 0.005) this.raiseArms(ik, this.aimW);
     curlFingers(ik.R, 1);
-    if (this.aimW > 0.005) curlFingers(ik.L, this.aimW);
+    if (this.leftW > 0.005) curlFingers(ik.L, this.leftW);
     this.placeGun(gm, ik);
   }
+  /** How far the left hand is up at the gun this frame (only to change the magazine). */
+  private leftW = 0;
   /**
-   * The two-handed aim: chest and head take part of the pitch; the grip sits in front of the chest a little under
-   * the eyes with the right arm nearly straight, the bore on the aim point; the left hand closes round the right.
-   * Recoil flips the muzzle up and brings the hands back; a reload pulls the gun in, muzzle up, while the left hand
-   * goes down to the magazine well and back.
+   * The one-handed aim: chest and head take part of the pitch; the right arm reaches straight out from the shoulder,
+   * the gun at chin height a little in toward the middle, the bore on the aim point; the left arm stays down.
+   * Recoil flips the muzzle up and brings the hand back; a reload pulls the gun in, muzzle up, and only then the left
+   * hand comes up to the magazine well and goes back down.
    */
   private raiseArms(ik: Arms, w: number) {
     const up = new THREE.Vector3(0, 1, 0);
@@ -709,9 +759,9 @@ export class Player {
     const pitch = Math.asin(THREE.MathUtils.clamp(fwd.y, -0.95, 0.95));
     for (const b of ik.spine) rotW(b, right, pitch * 0.2 * w);
     if (ik.head) rotW(ik.head, right, pitch * 0.25 * w);
-    const SR = ik.R.up.getWorldPosition(new THREE.Vector3()), SL = ik.L.up.getWorldPosition(new THREE.Vector3());
-    const base = SR.clone().add(SL).multiplyScalar(0.5).addScaledVector(up, 0.1).addScaledVector(right, 0.09);
-    const reach = 0.93 * (ik.R.a + ik.R.b) + 0.07;
+    const SR = ik.R.up.getWorldPosition(new THREE.Vector3());
+    const base = SR.clone().addScaledVector(up, 0.1).addScaledVector(right, -0.05);
+    const reach = 0.95 * (ik.R.a + ik.R.b) + 0.07;
     const D = base.clone().sub(SR), dd = D.dot(fwd);
     let r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
     let G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
@@ -734,25 +784,24 @@ export class Player {
     const U = G.clone().multiplyScalar(Math.sin(GRIP_A)).addScaledVector(Yg, Math.cos(GRIP_A));
     const N = U.clone().cross(F);
     const wristR = P.clone().addScaledVector(F, -GRIP.f).addScaledVector(N, -GRIP.n).addScaledVector(U, -GRIP.u);
-    // left hand: palm on the grip's left side, knuckles slanting (forearm comes up from below), fingers round the front
-    const UL = Yg.clone().multiplyScalar(0.85).addScaledVector(G, -0.5).normalize();
-    const NL = Rg.clone().multiplyScalar(0.95).addScaledVector(Yg, 0.15);
-    NL.addScaledVector(UL, -NL.dot(UL)).normalize();
-    const FL = UL.clone().cross(NL);
-    const palmL = P.clone().addScaledVector(Rg, -0.034).addScaledVector(Yg, -0.025).addScaledVector(G, 0.005);
-    const wristL = palmL.clone().addScaledVector(FL, -0.055).addScaledVector(NL, -0.015);
-    if (ld > 0) {
-      const well = P.clone().addScaledVector(Yg, -0.13).addScaledVector(Rg, -0.02).addScaledVector(FL, -0.055);
-      const k = Math.sin(Math.max(0, Math.min(1, (rel - 0.15) / 0.25, (0.85 - rel) / 0.2)) * Math.PI / 2);
-      wristL.lerp(well, k);
-    }
     const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
-    const poleL = right.clone().multiplyScalar(-0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
-    const legs: [Arm, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [[ik.R, wristR, poleR, F, U], [ik.L, wristL, poleL, FL, UL]];
-    for (const [arm, wrist, pole, f, u] of legs) {
+    const legs: [Arm, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, number][] = [[ik.R, wristR, poleR, F, U, w]];
+    // left hand, reload only: palm under the grip at the magazine well, then back down to the side
+    const kL = ld > 0 ? Math.sin(Math.max(0, Math.min(1, (rel - 0.15) / 0.25, (0.85 - rel) / 0.2)) * Math.PI / 2) : 0;
+    if (kL > 0.001) {
+      const UL = Yg.clone().multiplyScalar(0.85).addScaledVector(G, -0.5).normalize();
+      const NL = Rg.clone().multiplyScalar(0.95).addScaledVector(Yg, 0.15);
+      NL.addScaledVector(UL, -NL.dot(UL)).normalize();
+      const FL = UL.clone().cross(NL);
+      const well = P.clone().addScaledVector(Yg, -0.13).addScaledVector(Rg, -0.02).addScaledVector(FL, -0.055);
+      const poleL = right.clone().multiplyScalar(-0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
+      this.leftW = w * kL;
+      legs.push([ik.L, well, poleL, FL, UL, this.leftW]);
+    }
+    for (const [arm, wrist, pole, f, u, ww] of legs) {
       const bones = [arm.up, arm.fore, arm.hand], keep = bones.map((b) => b.quaternion.clone());
       solveArm(arm, wrist, pole, handQuat(arm, f, u));
-      if (w < 0.999) { bones.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, w))); arm.up.updateMatrixWorld(true); }
+      if (ww < 0.999) { bones.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, ww))); arm.up.updateMatrixWorld(true); }
     }
   }
   /** The gun follows the right hand (aiming or carried at the side); the slide kicks back on a shot. */

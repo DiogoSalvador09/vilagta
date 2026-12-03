@@ -138,12 +138,13 @@ Known issues / next:
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Weapons:
   - Pistol: "9mm Pistol" by TORI106, https://sketchfab.com/3d-models/9mm-pistol-43bc09f5aace4346a8a2b6e1580fc03f
-    (CC BY 4.0); the weapon wheel's picture of it is a render of that model
+    (CC BY 4.0), with a suppressor modelled in code; the weapon wheel's picture of it is a render of that model
   - Icons: "Fist" by Lorc and "Pistol gun" by John Colburn, https://game-icons.net (CC BY 3.0)
   - Sounds from Freesound (full list with links in `public/assets/sfx/credits.json`): "Pistol Shot (Close)
     (Mixed)" by EvanBoyerman, "Bullet Casing On Concrete 1/2" by CodyGudmundsen and "Bullet Impact 21/14"
-    by OGsoundFX (CC BY); ricochet by morganpurkis, reload and holster by nioczkus, dry fire by
-    serøutōnin--deprivəd, body hit by magnuswaker (CC0)
+    by OGsoundFX (CC BY); the suppressed shot "Springfield Armory 1911 Operator (Suppressed)" by areniporgen,
+    ricochet by morganpurkis, reload and holster by nioczkus, dry fire by serøutōnin--deprivəd, body hit by
+    magnuswaker (CC0)
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - Radio: live public streams of each station (no audio stored here)

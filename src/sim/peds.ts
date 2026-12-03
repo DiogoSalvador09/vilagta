@@ -178,8 +178,13 @@ export class Peds {
     });
     return best;
   }
-  /** A bullet: down they go, pushed along it. */
-  shoot(i: number, dir: THREE.Vector3) { const p = this.list[i]; if (p && p.down <= 0) this.hit(p, dir.clone().multiplyScalar(3).setY(0.4)); }
+  /** A bullet: down they go, pushed along it. True if it dropped someone standing (a kill). */
+  shoot(i: number, dir: THREE.Vector3): boolean {
+    const p = this.list[i];
+    if (!p || p.down > 0) return false;
+    this.hit(p, dir.clone().multiplyScalar(3).setY(0.4));
+    return true;
+  }
   /** Shots fired: everyone within `r` runs off. */
   panic(at: THREE.Vector3, r: number) {
     for (const p of this.list) if (p.down <= 0 && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) p.scared = Math.max(p.scared, 10);
