@@ -131,18 +131,18 @@
     /* the aim: a small dot, red over a person */
     #xhair { left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; opacity: 0; transition: opacity .08s ease; text-shadow: none; }
     #xhair.on { opacity: 1; }
-    /* hit markers (sizes in px, measured at 1080p): four diagonal strokes round the aim, thin dark outline.
-       hit = small white X, ~0.3 s, snaps on and off. kill = bigger yellow X held ~1 s, and the aim goes
-       yellow with it, then eases back to white. A new hit restarts it. */
-    #killx { left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; pointer-events: none; text-shadow: none; }
+    /* kill marker, matched to GTA 6 footage frame by frame (px at 1080p): a red X of four strokes, ~3.3 to ~12.2 px out
+       from the aim, 3 px thick, 1 px dark outline. Pops in 1.2x for ~2 frames, holds ~0.38 s, gone in one frame.
+       Only on a kill; the aim dot itself doesn't change. A quick second kill restarts it. */
+    #killx { left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; opacity: 0; pointer-events: none; text-shadow: none; }
     #killx svg { width: 100%; height: 100%; display: block; overflow: visible; }
-    #killx g { opacity: 0; }
-    #killx.hit .hx { animation: hitx .34s steps(1, end) forwards; }
-    #killx.kill .kx { animation: killx 1.12s linear forwards; }
-    @keyframes hitx { 0% { opacity: 1; } 100% { opacity: 0; } }
-    @keyframes killx { 0%, 89% { opacity: 1; } 100% { opacity: 0; } }
-    #xhair { transition: opacity .08s ease, filter .15s ease; }
-    #xhair.kill { filter: brightness(0) saturate(100%) invert(91%) sepia(46%) saturate(845%) hue-rotate(5deg) brightness(101%); transition: opacity .08s ease, filter 0s; }
+    #killx.pop { animation: killx .38s linear forwards; }
+    @keyframes killx {
+      0% { opacity: 1; transform: scale(1.2); }
+      9% { opacity: 1; transform: scale(1); }
+      99.9% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1); }
+    }
 
     /* weapon + rounds (top right, under the stars), GTA-style: shows when it matters, then fades */
     #ammo { right: 34px; top: 138px; display: flex; align-items: center; gap: 12px; opacity: 0; transition: opacity .4s ease; }
@@ -198,7 +198,7 @@
   <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>
   <div id="wwheel" class="hud"><svg id="ww-svg" viewBox="-100 -100 200 200"></svg><div id="ww-centre"></div></div>
   <img id="xhair" class="hud" alt="">
-  <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><g class="hx"><path d="M-2.8-2.8L-9.7-9.7M2.8-2.8L9.7-9.7M-2.8 2.8L-9.7 9.7M2.8 2.8L9.7 9.7" stroke="rgba(0,0,0,.6)" stroke-width="4.4"/><path d="M-3.5-3.5L-9-9M3.5-3.5L9-9M-3.5 3.5L-9 9M3.5 3.5L9 9" stroke="#fff" stroke-width="2.6"/></g><g class="kx"><path d="M-3.4-3.4L-13.8-13.8M3.4-3.4L13.8-13.8M-3.4 3.4L-13.8 13.8M3.4 3.4L13.8 13.8" stroke="rgba(0,0,0,.6)" stroke-width="5.4"/><path d="M-4.2-4.2L-13-13M4.2-4.2L13-13M-4.2 4.2L-13 13M4.2 4.2L13 13" stroke="#eee646" stroke-width="3.6"/></g></svg></div>
+  <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><path d="M-2.6-2.6L-12.9-12.9M2.6-2.6L12.9-12.9M-2.6 2.6L-12.9 12.9M2.6 2.6L12.9 12.9" stroke="rgba(25,0,0,.85)" stroke-width="4.8"/><path d="M-3.3-3.3L-12.2-12.2M3.3-3.3L12.2-12.2M-3.3 3.3L-12.2 12.2M3.3 3.3L12.2 12.2" stroke="#e0222d" stroke-width="3"/></svg></div>
   <div id="ammo" class="hud"><img id="ammo-icon" alt=""><b id="ammo-clip">12</b><span id="ammo-res">/ ∞</span></div>
   <div id="pause" class="hud">
     <h2>Vila Real de Santo António<span>Algarve</span></h2>
