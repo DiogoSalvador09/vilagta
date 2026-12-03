@@ -179,6 +179,8 @@ export class SkySystem {
       const env = this.pmrem.fromEquirectangular(envSrc);
       if (envSrc !== skyOnly) envSrc.dispose();
       skyOnly.dispose();
+      // upload the sky dome's own image now too (first display otherwise uploads ~16 MB mid-game: a T hitch)
+      this.renderer.initTexture(tex);
       const L: Loaded = { tex, env, sunTex: a.sunTex, sunColor: a.sunColor, fog: a.fog, sunE };
       this.ready.set(file, L);
       return L;
@@ -190,8 +192,8 @@ export class SkySystem {
   /** Preload a sky so its crossfade can start on time. */
   prefetch(i: number) { void this.load(PRESETS[(i + PRESETS.length) % PRESETS.length].file); }
   /** Load + prefilter every sky one at a time, with gaps, so the first T press on any of them is instant. */
-  async prefetchAll() {
-    for (const p of PRESETS) { await this.load(p.file).catch(() => {}); await new Promise((r) => setTimeout(r, 400)); }
+  async prefetchAll(gapMs = 400) {
+    for (const p of PRESETS) { await this.load(p.file).catch(() => {}); await new Promise((r) => setTimeout(r, gapMs)); }
   }
 
   /** Jump to a sky (tests and the T key): the clock moves into its span and everything snaps. */
@@ -374,12 +376,22 @@ function analyse(tex: THREE.DataTexture): { sunTex: THREE.Vector3; sunColor: THR
  * sky's gradient and haze stay; only the disc and its hot core go. Works on a window round the brightest
  * pixel (the sun), so it costs a few ms, not a pass over the whole photo.
  */
+// Reused scratch buffers for the per-sky env-map inputs (sun-free copy, 2048-wide upscale): they are only needed
+// until the PMREM pass has read them, and allocating ~16-32 MB per sky left garbage that came back as a
+// ~300 ms garbage-collection pause about half a minute into the game.
+const scratchBufs: Record<string, Uint16Array> = {};
+function scratch(name: string, n: number): Uint16Array {
+  let b = scratchBufs[name];
+  if (!b || b.length < n) b = scratchBufs[name] = new Uint16Array(n);
+  return b.length === n ? b : b.subarray(0, n);
+}
+
 /** Nearest-neighbour upscale of a half-float equirect to width `W` (integer factor); same texture if already >= W. */
 function toWidth(tex: THREE.DataTexture, W: number): THREE.DataTexture {
   const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Uint16Array };
   const k = Math.round(W / w);
   if (w >= W || k < 2) return tex;
-  const out = new Uint16Array(w * k * h * k * 4);
+  const out = scratch('up', w * k * h * k * 4);
   for (let y = 0; y < h * k; y++) {
     const sy = Math.floor(y / k) * w;
     for (let x = 0; x < w * k; x++) {
@@ -402,7 +414,7 @@ function withoutSun(tex: THREE.DataTexture, sx: number, sy: number): { texture: 
   for (let y = 0; y < h / 2; y += 4) for (let x = 0; x < w; x += 4) s.push(lum((y * w + x) * 4));
   s.sort((a, b) => a - b);
   const clip = Math.max(s[Math.floor(s.length * 0.99)] * 1.5, s[Math.floor(s.length * 0.5)] * 6, 0.5);
-  const out = new Uint16Array(data);
+  const out = scratch('sun', data.length); out.set(data);
   const R = Math.round(w / 12);                         // +-15 degrees round the sun
   let sunE = 0;
   for (let y = Math.max(0, sy - R); y <= Math.min(h - 1, sy + R); y++) {

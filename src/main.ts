@@ -279,11 +279,12 @@ async function boot() {
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
-  // Stream-in: compile only the core world before revealing the game; extras compile in the background.
-  // (Not the lamps: their group carries the real PointLights of the nearest lamps, and adding lights later changes
-  // the light count every material is compiled for: the whole town recompiled on the first frame, a ~9 s freeze.)
-  const deferred = [trees.group, peds.group, traffic.group, landmarks.group, clutter, life.group, ...(stadium ? [stadium] : [])];
-  deferred.forEach((g) => (g.visible = false));
+  // Everything (trees, people, traffic, landmarks, clutter, street life, stadium) is compiled, uploaded and drawn
+  // BEHIND the loading screen. They used to stream in after the reveal: their texture/geometry uploads and the
+  // shaders left over came out as 0.2-1.2 s freezes in the first seconds of play on a cold boot.
+  // The time-of-day skies are prefiltered now too (their HDR decode + PMREM cost 70-250 ms hitches ~4-7 s in).
+  const skiesReady = sky.prefetchAll(0);
+  lamps.prewarm(renderer, spawn.pos.x, spawn.pos.z);   // lamp light maps painted now, not at the first dusk
   // Compile shaders in parallel up front, as the variants actually drawn: the town is rendered into the
   // post chain's off-screen buffers (no tone mapping, linear colour), which is a different shader per material
   // than drawing to the screen. Compiling the screen variants left ~50 shaders to compile one by one, blocking,
@@ -304,6 +305,16 @@ async function boot() {
   await Promise.all([compileOffscreen(scene, camera), compileOffscreen(postScene, ortho)]);
   player.mesh.visible = meshWasVisible;
   bootMark('compiled ' + renderer.info.programs!.length + ' programs');
+  // Upload every texture in the scene now (objects off-camera at spawn would otherwise upload theirs on the
+  // first frame they come into view: a hitch when you turn round or drive into a new area).
+  {
+    const seen = new Set<THREE.Texture>();
+    scene.traverse((o) => {
+      const mats = (o as THREE.Mesh).material; if (!mats) return;
+      for (const m of ([] as THREE.Material[]).concat(mats)) for (const v of Object.values(m)) if ((v as THREE.Texture)?.isTexture && !seen.has(v as THREE.Texture)) { seen.add(v as THREE.Texture); renderer.initTexture(v as THREE.Texture); }
+    });
+    bootMark('textures uploaded ' + seen.size);
+  }
   const nP = renderer.info.programs!.length;
   const tF = performance.now();
   post.render(0);
@@ -322,21 +333,11 @@ async function boot() {
       fast = performance.now() - a < 80 ? fast + 1 : 0;
     }
   }
+  await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 20000))]);
+  bootMark('skies ready');
   setLoading(1, 'Pronto');
   const entered = hideLoading();
-  void (async () => {
-    for (const g of deferred) {
-      // Detach while compiling so the frame loop never draws (and stalls on) an uncompiled group.
-      const parent = g.parent;
-      parent?.remove(g);
-      g.visible = true;
-      try { await compileOffscreen(g, camera, scene); } catch { /* compiled on first draw instead */ }
-      parent?.add(g);
-      await new Promise((r) => setTimeout(r, 50));
-    }
-  })();
   await entered;                     // the loading screen waits for Enter / a click
-  setTimeout(() => void sky.prefetchAll(), 3000);   // every time-of-day sky ready before the first T press
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);

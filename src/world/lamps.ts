@@ -13,7 +13,7 @@ import { LampMapPainter } from './lamps/map';
 import { buildHalos } from './lamps/halos';
 import { Occluder } from './lamps/occlude';
 
-export interface Lamps { group: THREE.Group; update(camera: THREE.Camera, night: number): void }
+export interface Lamps { group: THREE.Group; update(camera: THREE.Camera, night: number): void; prewarm(renderer: THREE.WebGLRenderer, x: number, z: number): void }
 
 const HI_R = 95; // detailed model within this distance
 const LO_R = 480; // simple model within this distance (beyond: halo only)
@@ -52,8 +52,8 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
   // Only capture the renderer here: rendering inside another render corrupts its state (the map came
   // out empty). The painting itself happens in update(), between frames.
   hook.onBeforeRender = (renderer) => { rendererRef = renderer; };
-  const paintMaps = (renderer: THREE.WebGLRenderer) => {
-    if (nightUniforms.uNight.value < 0.01) return;
+  const paintMaps = (renderer: THREE.WebGLRenderer, force = false) => {
+    if (!force && nightUniforms.uNight.value < 0.01) return;
     if (!coarseDone) { painter.paint(renderer, coarse, nb); coarseDone = true; }
     if (fineDirty) {
       const half = (NEAR_PX * NEAR_MPP) / 2;
@@ -251,5 +251,12 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
     }
   }
 
-  return { group, update };
+  /** Paint the lamp maps now (behind the loading screen): the first paint allocates two large render targets
+   *  and used to land in the middle of play at the first dusk (a ~100-250 ms hitch on T). */
+  function prewarm(renderer: THREE.WebGLRenderer, x: number, z: number) {
+    want.set(Math.round(x / NEAR_MPP) * NEAR_MPP, Math.round(z / NEAR_MPP) * NEAR_MPP);
+    fineCentre.copy(want); fineDirty = true;
+    paintMaps(renderer, true);
+  }
+  return { group, update, prewarm };
 }
