@@ -48,3 +48,33 @@ export const PASS = new Curves<KF>([
   [0.42, { rw: 0, lw: 0, aw: 0, rh: 0.2, rk: 0.4, rt: 0, ro: 0, twist: 0, lean: 0 }],
 ]);
 export const PASS_CONTACT = 0.19;
+
+/**
+ * Close-control skill moves (Space with the ball at the feet). The step-over: the right leg lifts across in front
+ * of the ball and circles round its outside (the shoulder dropping to the right: the feint), plants wide, then he
+ * goes the other way. The drag-back: the sole on top of the ball rolls it back under him while he turns round.
+ * The croqueta: a dip and a shuffle, the ball shifted from one foot to the other across the body.
+ */
+export const STEPOVER = new Curves<KF>([
+  [0.0, { rw: 0, aw: 0, rh: 0.1, rk: 0.4, ra: 0, ro: 0, rt: 0, af: 0.2, ao: 0.5, ae: 0.6, bf: 0.2, bo: 0.5, be: 0.6, tilt: 0, twist: 0, crouch: 0.12, lean: 0.1 }],
+  [0.08, { rw: 1, aw: 0.8, rh: 0.45, rk: 1.0, ro: -0.3, ra: 0.1, crouch: 0.18 }],
+  [0.17, { rh: 0.62, rk: 1.15, ro: -0.05, rt: -0.3, tilt: 0.12, twist: -0.15 }],
+  [0.26, { rh: 0.45, rk: 0.95, ro: 0.38, rt: 0.2, tilt: 0.26, twist: -0.25, ao: 0.8, bo: 0.3 }],
+  [0.36, { rh: 0.1, rk: 0.45, ro: 0.3, rt: 0.1, tilt: 0.1, twist: 0.1, crouch: 0.22 }],
+  [0.46, { rw: 0.4, tilt: -0.2, twist: 0.25, lean: 0.2, ro: 0.1, ao: 0.4, bo: 0.8 }],
+  [0.6, { rw: 0, aw: 0, rh: 0.1, rk: 0.4, ro: 0, rt: 0, tilt: 0, twist: 0, crouch: 0.12, lean: 0.1 }],
+]);
+export const DRAGBACK = new Curves<KF>([
+  [0.0, { rw: 0, aw: 0, rh: 0.2, rk: 0.4, ra: 0, ro: 0, af: 0.3, ao: 0.6, ae: 0.6, bf: 0.3, bo: 0.6, be: 0.6, lean: 0.1, crouch: 0.12, twist: 0 }],
+  [0.07, { rw: 1, aw: 0.8, rh: 0.42, rk: 0.4, ra: 0.3 }],
+  [0.2, { rh: -0.12, rk: 0.85, ra: 0.25, lean: -0.05, crouch: 0.2 }],
+  [0.32, { rw: 0.7, rh: 0.1, rk: 0.6, ra: 0, twist: 0.3, crouch: 0.22 }],
+  [0.5, { rw: 0, aw: 0, rh: 0.2, rk: 0.4, twist: 0, lean: 0.12, crouch: 0.12 }],
+]);
+export const CROQUETA = new Curves<KF>([
+  [0.0, { aw: 0, af: 0.2, ao: 0.5, ae: 0.6, bf: 0.2, bo: 0.5, be: 0.6, crouch: 0.12, tilt: 0, lean: 0.1 }],
+  [0.08, { aw: 0.9, crouch: 0.3, tilt: 0.08 }],
+  [0.2, { crouch: 0.34, tilt: 0.2, ao: 0.9, bo: 0.9 }],
+  [0.32, { crouch: 0.26, tilt: 0.12 }],
+  [0.44, { aw: 0, crouch: 0.12, tilt: 0, ao: 0.5, bo: 0.5 }],
+]);

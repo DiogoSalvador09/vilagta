@@ -249,7 +249,7 @@ async function boot() {
   balls.body = player.sport;
   const ballMe = () => {
     const free = player.active && !player.downed && !player.busy && player.weapon === 'fists' && !player.inCarSeq;
-    return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free, grounded: player.onGround };
+    return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free, grounded: player.onGround, phase: player.gaitPhase };
   };
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);

@@ -10,7 +10,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
 import { BALL_SPOTS, CAGES, GOALS, HOOPS, liftAt, type Goal, type Hoop } from '../world/sport';
 import { out0, type BallHands, type MoveOut, type SportBody } from './sportPose';
-import { PASS, PASS_CONTACT, SHOT, SHOT_CONTACT, poseAt, type MoveCurves } from './sportMoves';
+import { CROQUETA, DRAGBACK, PASS, PASS_CONTACT, SHOT, SHOT_CONTACT, STEPOVER, poseAt, type MoveCurves } from './sportMoves';
 import { Dunk, type DunkFrame, type DunkMe } from './dunk';
 export type { BallHands } from './sportPose';
 
@@ -20,6 +20,10 @@ export interface SportIn { fire: boolean; alt: boolean; space: boolean; sprint: 
 /** A kick going: time in, pass or shot, its power and overcharge, the direction (level), the camera's pitch, the
  *  side key at the release (curl), the ball being brought to the foot, kicked yet. */
 interface Kick { t: number; kind: 'pass' | 'shot'; p: number; over: number; dir: THREE.Vector3; pitch: number; side: number; ball: Ball | null; done: boolean; C: MoveCurves; Tc: number }
+/** A skill move in close control: time in, which, its side (the croqueta's), the heading it started on. */
+interface Trick { kind: 'stepover' | 'dragback' | 'croqueta'; t: number; side: number; yaw0: number; C: MoveCurves }
+/** Close control (right mouse held, the football glued to the feet): the ball, time in, a skill move going. */
+interface Ctl { b: Ball; t: number; trick: Trick | null; burst: number }
 
 /** The balls' collision membership: the player's movement and capsule leave it out. */
 export const BALL_BIT = 0x0010;
@@ -49,7 +53,7 @@ interface Ball {
   scoredIn: Goal | null;
 }
 /** The player as the balls need him: feet, heading, on foot, hands free (no gun, no move going), on the ground. */
-export interface BallPlayer { pos: THREE.Vector3; yaw: number; active: boolean; free: boolean; grounded?: boolean }
+export interface BallPlayer { pos: THREE.Vector3; yaw: number; active: boolean; free: boolean; grounded?: boolean; phase?: number }
 
 export class Balls {
   readonly group = new THREE.Group();
@@ -82,10 +86,13 @@ export class Balls {
   private dunk: Dunk | null = null;
   private dunkFr: DunkFrame | null = null;
   private dunkNext: 'power' | 'windmill' = 'power';
+  private ctl: Ctl | null = null;
+  /** Close control's posture weight (eases in and out). */
+  private ctlW = 0;
   /** A move going (no cigar then). */
-  get busy() { return this.charge !== null || !!this.kick || !!this.dunk; }
+  get busy() { return this.charge !== null || !!this.kick || !!this.dunk || !!this.ctl; }
   /** Space goes to the moves (a skill move with the ball at his feet), not to a jump. */
-  get wantsSpace() { return false; }
+  get wantsSpace() { return !!this.ctl; }
 
   constructor(phys: Physics, private heightAt: (x: number, z: number) => number, extra: { kind: Kind; x: number; z: number }[] = []) {
     this.group.name = 'balls';
@@ -125,7 +132,7 @@ export class Balls {
       b.touchT += h;
       const t = b.body.translation();
       p.set(t.x, t.y, t.z);
-      if (me.active && b !== this.kick?.ball) this.touch(b, p, me);
+      if (me.active && b !== this.kick?.ball && b !== this.ctl?.b) this.touch(b, p, me);
       this.roll(b, p, h);
       this.magnus(b, p, h);
       this.nets(b, p, h);
@@ -297,11 +304,94 @@ export class Balls {
       o.pose = poseAt(k.C, k.t);
       if (k.t >= k.C.end) this.kick = null;
     }
+    this.control(h, me, o);
     // the meter: the shot's power while charging (red past full: an overhit)
     if (this.charge !== null && this.charge > 0.18) {
       const c = this.charge, over = c > 1.05;
       this.meter = { v: Math.min(1, (c - 0.12) / 0.85), label: over ? 'Remate · forte demais' : 'Remate', color: over ? '#e0453a' : undefined };
     } else if (!this.held) this.meter = null;
+  }
+
+  /**
+   * Close control (right mouse held near a football): the ball steered just ahead of his feet and nudged on by a
+   * touch of the right foot every stride (in time with the gait), the body low, the arms out; standing, the sole on
+   * top of the ball rolling it side to side. Space: a skill move (A/D the croqueta that way, S the drag-back, else
+   * the step-over), then a burst. Let go: the ball goes on at its own speed. A kick takes over the ball meanwhile.
+   */
+  private control(h: number, me: BallPlayer, o: MoveOut) {
+    const I = this.inp;
+    if (!this.ctl && I.alt && me.active && me.free && !this.held && !this.kick && this.charge === null && !this.dunk) {
+      const b = this.footNear(me.pos, 1.6);
+      if (b) this.ctl = { b, t: 0, trick: null, burst: 0 };
+    }
+    let c = this.ctl;
+    if (c) {
+      const t = c.b.body.translation();
+      if (!I.alt || !me.active || !me.free || this.held || c.b.scored > 0 || Math.hypot(t.x - me.pos.x, t.z - me.pos.z) > 2.6) this.ctl = c = null;
+    }
+    this.ctlW += ((c ? 1 : 0) - this.ctlW) * Math.min(1, h * 7);
+    if ((!c && this.ctlW < 0.02) || this.kick) return;
+    const w = this.ctlW, sp = Math.hypot(this.pVel.x, this.pVel.z), yaw = me.yaw;
+    const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-f.z, 0, f.x);
+    // the posture (easing out too after letting go): low, leaning on, the arms out for balance
+    const P = { L: null, R: null, LA: { fwd: 0.2, out: 0.5, elbow: 0.7, w: 0.55 * w }, RA: { fwd: 0.2, out: 0.5, elbow: 0.7, w: 0.55 * w }, crouch: 0.14 * w, lean: 0.12 * w, twist: 0, tilt: 0, lift: 0 } as import('./sportPose').SportPose;
+    o.boost *= 1 - 0.1 * w;
+    o.pose = P;
+    if (!c) return;
+    c.t += h;
+    if (c.burst > 0) { c.burst -= h; o.boost *= 1.22; }
+    if (!c.trick && I.space) {
+      const kind = I.side !== 0 ? 'croqueta' : I.fwd < 0 ? 'dragback' : 'stepover';
+      c.trick = { kind, t: 0, side: I.side || 1, yaw0: yaw, C: kind === 'croqueta' ? CROQUETA : kind === 'dragback' ? DRAGBACK : STEPOVER };
+    }
+    const sm = (x: number) => THREE.MathUtils.smoothstep(x, 0, 1);
+    const bell = (t: number, a: number, b: number) => (t <= a || t >= b ? 0 : Math.sin((Math.PI * (t - a)) / (b - a)));
+    let ref = f, refR = right, d: number, lat: number;
+    const tr = c.trick;
+    if (tr) {
+      tr.t += h;
+      const t = tr.t;
+      o.pose = poseAt(tr.C, t);
+      if (tr.kind === 'croqueta') {
+        // the ball shifted across in front of him, the body shuffling after it, quick
+        o.pose.tilt *= tr.side;
+        o.boost *= 0.7;
+        o.slide = right.clone().multiplyScalar(tr.side * 2.7 * bell(t, 0.06, 0.36));
+        d = 0.3; lat = 0.1 + tr.side * 0.36 * (sm(t / 0.2) - sm((t - 0.24) / 0.2));
+      } else if (tr.kind === 'dragback') {
+        // the sole rolls it back under him (standing), then he turns round onto it
+        const f0 = new THREE.Vector3(Math.sin(tr.yaw0), 0, Math.cos(tr.yaw0));
+        if (t < 0.22) { o.still = true; ref = f0; refR = new THREE.Vector3(-f0.z, 0, f0.x); d = 0.34 - 0.5 * sm(t / 0.22); lat = 0.08; }
+        else { o.face = tr.yaw0 + Math.PI; o.faceRate = 13; o.still = t < 0.3; o.boost *= 0.6; d = 0.16 + 0.24 * sm((t - 0.22) / 0.26); lat = 0.08; }
+      } else {
+        // the step-over: the feint to the right over the ball, then away to the left with it
+        o.slide = right.clone().multiplyScalar(-2.4 * bell(t, 0.36, 0.58));
+        o.boost *= t < 0.36 ? 0.75 : 1;
+        d = t < 0.36 ? 0.36 : 0.45; lat = 0.1 - 0.45 * (sm((t - 0.34) / 0.12) - sm((t - 0.5) / 0.12));
+      }
+      if (t >= tr.C.end) { c.trick = null; if (tr.kind !== 'dragback') c.burst = 0.45; }
+    } else if (sp < 0.6) {
+      // standing: the sole on top of the ball, rolling it from side to side
+      d = 0.32; lat = 0.1 + 0.07 * Math.sin(c.t * 2.6);
+      P.R = { hip: 0.7, knee: 0.85, ankle: 0.35, out: -0.05 + 0.12 * Math.sin(c.t * 2.6), turn: 0, w: 0.85 * w };
+    } else {
+      // running: a touch of the right foot every stride (its forward step), the ball running out ahead and back
+      const u = ((me.phase ?? 0) - 0.42 + 2) % 1;
+      const amp = Math.min(0.55, 0.1 + 0.07 * sp);
+      d = 0.42 + amp * Math.sin(Math.PI * u); lat = 0.1;
+      const bump = Math.exp(-((Math.min(u, 1 - u) / 0.07) ** 2));
+      P.R = { hip: 0.12, knee: -0.12, ankle: -0.2, out: 0, turn: -0.3, w: bump * w, rel: true };
+    }
+    // the ball steered to its place (rolling, its own physics otherwise: walls, nets, other balls)
+    const b = c.b, bt = b.body.translation(), v = b.body.linvel();
+    const target = me.pos.clone().addScaledVector(this.pVel, 0.06).addScaledVector(ref, d).addScaledVector(refR, lat);
+    const want = new THREE.Vector3(this.pVel.x + (target.x - bt.x) * 10, 0, this.pVel.z + (target.z - bt.z) * 10);
+    if (want.length() > sp + 5) want.setLength(sp + 5);
+    const k = Math.min(1, h * 25), nv = new THREE.Vector3(v.x + (want.x - v.x) * k, 0, v.z + (want.z - v.z) * k);
+    b.body.wakeUp();
+    b.body.setLinvel({ x: nv.x, y: Math.min(v.y, 0.5), z: nv.z }, true);
+    b.body.setAngvel({ x: nv.z / b.r, y: 0, z: -nv.x / b.r }, true);
+    b.touchT = 0;
   }
 
   /** Let go of left mouse: under 0.18 s a pass along the ground, else a shot with the charge's power. */
