@@ -20,6 +20,7 @@ import { GameLoop } from './game/loop';
 import { Input } from './core/input';
 import { Radio } from './audio/radio';
 import { Hud, setLoading, hideLoading } from './ui/hud';
+import { revealAfter } from './ui/loading';
 import { StreetIndex } from './ui/map';
 import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
@@ -388,7 +389,15 @@ async function boot() {
   const stamps: Stamp[] = [];
   const lastFoot = new THREE.Vector3();
 
+  let holdLoop = false, smoothRun = 0;
+  let smoothResolve: (() => void) | null = null;
   const frame = (now: number) => {
+    // warmed up and waiting on the loading screen for Enter: hold the game still so the slideshow (zoom, image
+    // switches) has the machine to itself; it resumes on the first frame after Enter (shaders already built)
+    if (holdLoop) { last = now; requestAnimationFrame(frame); return; }
+    // after Enter: the first frames wake the paused game up (one ~300 ms) behind the black sheet; lift it after
+    // 3 frames in a row under 30 ms
+    if (smoothResolve) { if (now - (last || now) < 30) { if (++smoothRun >= 3) { smoothResolve(); smoothResolve = null; } } else smoothRun = 0; }
     let dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
     last = now;
     fps.frames++; fps.acc += dt;
@@ -716,8 +725,11 @@ async function boot() {
   if (assetsPending() === 0) for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
   bootMark('downloads idle (' + assetsPending() + ' pending)');
   setLoading(1, 'Pronto');
+  holdLoop = true;
+  revealAfter(new Promise<void>((r) => { smoothResolve = r; }));
   const entered = hideLoading();
   await entered;                     // the loading screen waits for Enter / a click
+  holdLoop = false;
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);

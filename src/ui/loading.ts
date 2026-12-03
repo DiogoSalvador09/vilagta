@@ -38,10 +38,13 @@ let muted = false;
 let actx: AudioContext | null = null;
 let an: AnalyserNode | null = null, buf: Uint8Array<ArrayBuffer> | null = null, avg = 0, gain: GainNode | null = null;
 
+// Every artwork decoded up front and kept referenced (decoded bitmaps stay cached): a slide switch never
+// decodes a 1672 px JPEG on the main thread mid-animation (that was the hitch when images changed).
+const decoded = SLIDES.map((f) => { const im = new Image(); im.decoding = 'async'; im.src = A(f); im.decode().catch(() => {}); return im; });
 function show() {
   const d = document.createElement('div'); d.className = 'ld-slide';
-  const a = document.createElement('div'); a.className = 'ld-art';
-  a.style.backgroundImage = `url(${A(SLIDES[si++ % SLIDES.length])})`;
+  const k = si++ % SLIDES.length;
+  const a = decoded[k].cloneNode() as HTMLImageElement; a.className = 'ld-art'; a.alt = '';
   d.appendChild(a); stage.appendChild(d);
   const old = [...stage.children].slice(0, -1);
   setTimeout(() => old.forEach((o) => o.remove()), 800);
@@ -130,10 +133,13 @@ function enter() {
   // game for the whole fade they cost every early frame. Only a plain black sheet fades out, quickly.
   for (const el of [stage, $('ld-shade'), $('ld-hud'), vol, $('credit')]) el.style.display = 'none';
   root.style.transition = 'opacity .35s ease';
-  root.classList.add('done');
-  setTimeout(() => root.remove(), 400);
   enterResolve?.();
+  // the game wakes up behind the black sheet (its first frames are the heavy ones); lift it once it runs smooth
+  void revealGate.then(() => { root.classList.add('done'); setTimeout(() => root.remove(), 400); });
 }
+let revealGate: Promise<void> = Promise.resolve();
+/** The black sheet lifts only when `p` resolves (the game reports smooth frames), capped at 2 s. */
+export function revealAfter(p: Promise<void>) { revealGate = Promise.race([p, new Promise<void>((r) => setTimeout(r, 2000))]); }
 
 root.addEventListener('click', (e) => { if (!vol.contains(e.target as Node) && ready) enter(); });
 mute.addEventListener('click', (e) => { e.stopPropagation(); if (level === 0) level = 0.5; else muted = !muted; applyVol(); });
