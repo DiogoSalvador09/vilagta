@@ -302,6 +302,23 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - QA `node tools/eject-qa.mjs` (the real wall run was blocked by parked cars/bollards on the way, so the crash event
   is fired at 60 km/h): thrown, arcs ~3 m high, lands, tumbles, gets up, walks.
 
+### Batch pushed d494bf1 (3 Dec)
+- Crowd bumping (O4), pedestrians onto the bonnet + cars hit everyone (R2), through the windscreen (C4), praça
+  candelabra / statue swap / south promenade boulders + white marina railing / Rotunda Norte water tower (agent;
+  the tower first came out on tall stilts, sent back with photo 401: now a squat 7 m tank on 3.3 m piers), car and
+  bike get-in / get-out animations (agent: walk to the door, open, sit, legs in, close ~1.4 s, W/S skips; bike mount
+  0.9 s), start area cleared (parked cars used the spawn target, not the real start: the dirt bike stood on a car).
+- Facade shader optimisation (agent): no measurable gain (west 19.92 vs 20.00 ms); the heavy view is bound by its
+  ~1,450 draw calls, the same as before WP1. Not merged (more memory, no gain).
+- Perf (`tools/spots-bench.mjs`, settled round): grid 7.79/7.88, praça 8.70/8.80, north 4.94/5.06, west
+  18.34/18.32, river 8.03/7.86 ms (base / now).
+
+## Approved by Diogo (3 Dec)
+- Q on foot = take cover (Q stays the radio in vehicles).
+- Left Ctrl = crouch / crouch-walk on foot.
+- Space while in a fist fight = dodge (counter = punch right after a dodge; takedown = punch an unaware person from
+  behind).
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)
