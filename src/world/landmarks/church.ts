@@ -31,7 +31,7 @@ const BOT = -1.5;         // walls run below the terrain
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** Street lamps light the walls at night (same contract as the generic facades). */
-function lit<M extends THREE.MeshStandardMaterial>(m: M): M {
+export function lit<M extends THREE.MeshStandardMaterial>(m: M): M {
   m.onBeforeCompile = (s) => {
     bindNight(s);
     s.vertexShader = s.vertexShader
@@ -59,7 +59,7 @@ export function glowMat(): THREE.MeshStandardMaterial {
 }
 
 /** Planar roof facet with tile UVs: u along the eaves, v down the slope (1 unit = 2 m, the tile texture's size). */
-function facet(pts: THREE.Vector3[], eaveDir: THREE.Vector3): THREE.BufferGeometry {
+export function facet(pts: THREE.Vector3[], eaveDir: THREE.Vector3): THREE.BufferGeometry {
   const e = eaveDir.clone().setY(0).normalize();
   const n = new THREE.Vector3().subVectors(pts[1], pts[0]).cross(new THREE.Vector3().subVectors(pts[2], pts[0])).normalize();
   if (n.y < 0) { pts = [...pts].reverse(); n.negate(); }
@@ -77,7 +77,7 @@ function facet(pts: THREE.Vector3[], eaveDir: THREE.Vector3): THREE.BufferGeomet
 }
 
 /** Half-round ridge/hip tiles between two points. */
-function capTiles(a: THREE.Vector3, b: THREE.Vector3, r = 0.15): THREE.BufferGeometry {
+export function capTiles(a: THREE.Vector3, b: THREE.Vector3, r = 0.15): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8, 1, true, -Math.PI / 2, Math.PI);
   g.rotateX(-Math.PI / 2);
   const m = new THREE.Matrix4().lookAt(a, b, V(0, 1, 0));

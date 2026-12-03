@@ -10,6 +10,7 @@ import { buildLighthouse } from './landmarks/lighthouse';
 import { buildMarina } from './landmarks/marina';
 import { buildQuay } from './landmarks/quay';
 import { buildChurch } from './landmarks/church';
+import { buildHotel } from './landmarks/hotel';
 import { buildLusitano } from './landmarks/lusitano';
 import { buildGalp } from './landmarks/galp';
 import { buildNautico } from './landmarks/nautico';
@@ -28,6 +29,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (ob) group.add(ob);
   const ch = safe('church', () => buildChurch(terrain, phys));
   if (ch) group.add(ch);
+  const ho = safe('hotel', () => buildHotel(terrain, phys));
+  if (ho) group.add(ho);
   const qu = safe('quay', () => buildQuay(terrain, phys, promenadeTop));
   if (qu) group.add(qu);
   const lh = safe('lighthouse', () => buildLighthouse(terrain, phys));

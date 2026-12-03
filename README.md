@@ -165,4 +165,7 @@ Known issues / next:
   3D tiles (heights and massing, reference only) and Wikimedia Commons photos used as reference only: Marc
   Ryckaert (CC BY 3.0), Manuel Correia (public domain), Vitor Oliveira (CC BY-SA 2.0), Peter Broster, Bert
   Kaufmann and Jose A. (CC BY 2.0), Kolforn (CC BY-SA 4.0), cingularite (CC BY-SA 2.0), Jl FilpoC (CC BY 4.0)
+- Grande Hotel Guadiana and the Santander branch in its corner (src/world/landmarks/hotel.ts): modelled from the OSM
+  footprint, the DGT ortho and LiDAR, Google's 3D tiles (heights and massing, reference only) and Wikimedia Commons
+  photos used as reference only: Vitor Oliveira (CC BY-SA 2.0), cingularite (CC BY-SA 2.0), Jose A. (CC BY 2.0)
 - Radio: live public streams of each station (no audio stored here)

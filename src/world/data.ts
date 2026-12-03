@@ -39,6 +39,8 @@ export interface Building {
 const LANDMARK_BUILDINGS = new Set([292210648, 686641189, 473305055]);
 /** Igreja Matriz (src/world/landmarks/church.ts). */
 LANDMARK_BUILDINGS.add(285873597);
+/** Grande Hotel Guadiana with the Santander corner, and the pieces mapped along its front (landmarks/hotel.ts). */
+for (const id of [286064032, 286064038, 286064039, 286064040, 286064041, 287027066, 287027069]) LANDMARK_BUILDINGS.add(id);
 for (const id of GALP_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Galp canopy + Burger Ranch (landmarks/galp.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
