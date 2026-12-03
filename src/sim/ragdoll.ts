@@ -187,7 +187,7 @@ export class Ragdoll {
         const k = /chest|head/.test(n) ? 1 : /upperarm|lowerarm/.test(n) ? 0.6 : 0.15;
         const down = /pelvis|thigh/.test(n) ? -0.9 : 0;
         p.body.setLinvel({ x: vel.x * k, y: vel.y * k + down, z: vel.z * k }, true);
-        if (/calf/.test(n)) p.body.setLinvel({ x: -vel.x * 0.25, y: -0.3, z: -vel.z * 0.25 }, true);   // knees buckle forward
+        if (/calf/.test(n)) p.body.setLinvel({ x: -vel.x * 0.08, y: -0.3, z: -vel.z * 0.08 }, true);   // knees give a little (more pivoted the body over its planted feet: a backflip)
       }
     }
     // Where it landed: the struck part takes an extra shove; a leg shot buckles that leg, a shoulder hit spins them.
@@ -197,7 +197,7 @@ export class Ragdoll {
       if (best) {
         this.hitPart = best.def.name;
         const dir = vel.clone().setY(0); if (dir.lengthSq() > 1e-6) dir.normalize();
-        const J = kind === 'shot' ? 3 : kind === 'punch' ? 4 : 0;   // a 9 mm round carries ~4 N s; a heavy punch ~3-5 N s at the head
+        const J = kind === 'shot' ? 3 : kind === 'punch' ? 2 : 0;   // a 9 mm round carries ~4 N s; a heavy punch ~3-5 N s at the head
         if (J) best.body.applyImpulse({ x: dir.x * J, y: 0, z: dir.z * J }, true);
         const m = /^(thigh|calf)_([lr])$/.exec(this.hitPart);
         if (m && kind === 'shot') {

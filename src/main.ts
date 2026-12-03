@@ -889,7 +889,10 @@ async function boot() {
   holdLoop = false;
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
-  setTimeout(() => peds.startLate(), 3000);   // fight / get-up clips, retargeted once the game is running
+  setTimeout(() => peds.startLate(), 3000);
+  // Left Ctrl crouches: Ctrl+W (crouch + walk) would close the tab and the game with it. Once playing, the browser asks
+  // "Leave site?" first (it can't be blocked outright without fullscreen keyboard lock).
+  addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; });   // fight / get-up clips, retargeted once the game is running
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
 
   addEventListener('resize', () => {

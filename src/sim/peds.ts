@@ -616,7 +616,7 @@ export class Peds {
         // projection, ~0.1 g of the impact speed upward); a shot or a punch barely pushes, the person collapses.
         const sp = carVel.length();
         const v = hard ? carVel.clone().multiplyScalar(0.75).setY(sp < 7 ? 0 : Math.min(2.2, sp * 0.12))
-          : carVel.clone().setY(0).setLength(Math.min(1.6, Math.max(0.8, sp * 0.45))).setY(0.1);
+          : carVel.clone().setY(0).setLength(Math.min(1.2, Math.max(0.7, sp * 0.3))).setY(0.05);
         if (this.rags.length >= MAX_RAGS) this.rags.shift()!.freeze();
         // A car: fatal from ~40 km/h (pedestrian fatality risk climbs steeply past 40-50 km/h), else they get up.
         const o: HitOpts = hard ? { kind: 'car', lethal: sp > 11, at: p.pos.clone().setY(p.pos.y + 0.6) } : opts;
