@@ -275,6 +275,7 @@ async function boot() {
   peds.onPush = (dir, ov) => { player.shove(dir.clone().multiplyScalar(ov * 16)); };
   peds.onPunchPlayer = (dir) => {
     if (player.downed || !player.active || riding) return;
+    if (player.dodging) { player.dodged(); return; }   // slipped: the next punch is the counter
     const now = performance.now() / 1000;
     if (now - takenT > 5) takenHits = 0;
     takenT = now; takenHits++;
@@ -285,6 +286,7 @@ async function boot() {
     else { player.shove(dir.clone().multiplyScalar(2.4)); player.takeHit(Math.random() < 0.7 ? 'head' : 'body', Math.random() < 0.5 ? -1 : 1); }
   };
   player.meleeTarget = (from, facing, reach) => peds.target(from, facing, reach);
+  player.takedownTarget = (from, facing) => peds.unawareBehind(from, facing);
   police.onBusted = () => { hud.say('Detido pela polícia'); car.teleport(spawn.pos, spawn.heading); player.seatIn(car.root); };
   // One wanted system: the mission loop's stars feed the physics police, and its own police are off.
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
@@ -652,12 +654,20 @@ async function boot() {
     else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
       player.punch();   // the hit itself comes back through player.onStrike when the fist lands
     }
+    // Space in a fist fight (a fighter squared up within 2.5 m, or mid-combo): dodge instead of jumping
+    let space = input.pressed('Space');
+    const fighter = onFoot && player.active ? peds.fighterNear(player.position(), 2.5) : null;
+    if (space && onFoot && player.weapon === 'fists' && (fighter || player.inCombo)) {
+      if (player.dodge(fighter?.pos ?? null, (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0))) space = false;
+    }
+    // a jab that lands (or would) out of reach while dodging still counts as slipped
+    if (fighter && player.dodging && fighter.punchHit && fighter.punchT >= 0.22 && fighter.punchT < 0.3) player.dodged();
     const walk = player.active && !hud.wheelOpen && !fly.on
       ? {
           forward: (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0),
           right: (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0),
           sprint: input.held('ShiftLeft', 'ShiftRight'),
-          jump: input.pressed('Space'),
+          jump: space,
           walk: input.held('AltLeft', 'AltRight', 'CapsLock'),
           camYaw: footCam.lookYaw,
         }

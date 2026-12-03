@@ -22,6 +22,8 @@ export interface WalkInput {
   sprint: boolean;
   walk?: boolean;
   jump: boolean;
+  /** Left Ctrl pressed this step: crouch toggles. */
+
   camYaw: number;
 }
 
@@ -420,6 +422,8 @@ const COMBO: Blow[] = [
 const LOCK_RANGE = 3.2, PUNCH_RANGE = 0.95;
 /** After a combo blow ends, a click this soon carries the combo on (later: it starts again with the jab). */
 const COMBO_GRACE = 0.35;
+/** Crouch-walk speed (m/s); dodge length (s) and how far it carries the body (m). */
+const DODGE_T = 0.35, DODGE_DIST = 0.8;
 
 /** Bones the pistol pose drives (the legs stay on the locomotion). */
 const UPPER_BODY = /Spine|Neck|Head$|Clavicle|UpperArm|Forearm|Hand$|Finger/;
@@ -568,6 +572,10 @@ export class Player {
         try {
           const late = retargetClips(ual.scene, ual.animations, model, ['Crouch_Fwd_Loop'], 30, { root: { Crouch_Fwd_Loop: 'inplace' } }) as Record<string, THREE.AnimationClip>;
           const c = late.Crouch_Fwd_Loop;
+          // its retargeted root sits ~0.46 m too low (feet through the ground; measured: feet at -0.46 m with the
+          // root at y -16..-10 vs the crouch idle's feet at -0.05): lift the root track onto the ground
+          const rt = c?.tracks.find((t) => t.name === 'Bip01.position');
+          if (rt) for (let i = 1; i < rt.values.length; i += 3) rt.values[i] += 47;
           if (c && this.loco) { c.name = 'Crouch_Fwd_Loop'; const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.loco.act.Crouch_Fwd_Loop = a; }
         } catch (e) { console.warn('late crouch walk', e); }
       }, 5500);
@@ -621,7 +629,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.endAct(true); this.endPuff(); this.resetCrouch(); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
+  ride() { this.endAct(true); this.endPuff(); this.resetCrouch(); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; this.resetMoves(); if (this.gunM) this.gunM.root.visible = false; }
   /** Getting into / out of the car (GTA): walk to the driver's door, open it, sit in, swing the legs in, shut it.
    *  Procedural: the walk / idle clips under it, the sitting legs, the hand on the handle and the door by IK. */
   private cs: {
@@ -781,6 +789,7 @@ export class Player {
     this.poseOk = false;
     this.blow = -1; this.comboGrace = 0;
     this.resetCrouch();
+    this.resetMoves();
   }
 
   /** Draw the body between the last two physics steps (`alpha` = how far this frame is into the next one). */
@@ -799,6 +808,7 @@ export class Player {
     this.active = false;
     this.body.setEnabled(false);
     this.mesh.visible = false;
+    this.resetMoves();
   }
 
   private shoveV = new THREE.Vector3();
@@ -819,7 +829,7 @@ export class Player {
   knockDown(vel: THREE.Vector3, hard: boolean, opts: HitOpts = {}): boolean {
     if (!this.model || !this.loco || this.down) return false;
     this.endAct(true); this.endPuff(); this.resetCrouch();
-    this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimHeld = false; this.aimW = 0; this.trigger = 0;
+    this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimHeld = false; this.aimW = 0; this.trigger = 0; this.resetMoves();
     if (this.gunM) this.gunM.root.visible = false;
     this.active = true; this.mesh.visible = true;
     this.body.setEnabled(false);
@@ -975,6 +985,7 @@ export class Player {
     const has = dir.lengthSq() > 0.01; if (has) dir.normalize();
     const gait = inp.sprint ? 'sprint' : 'walk';
     this.sprintNow = inp.sprint && has;
+    if (this.counterT > 0) this.counterT -= dt;
     // Jump: one press = one jump, with coyote time and a short input buffer.
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;
@@ -992,13 +1003,25 @@ export class Player {
     }
     if (this.trav) { this.tickTrav(dt, loco!, gait); return; }
     if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco); return; }
-    if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
+    if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0 && !this.dodgeS) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
     if (this.comboGrace > 0) this.comboGrace -= dt;
 
     let move: THREE.Vector3;
     const prevFacing = this.facing;
-    if (this.blow >= 0 && loco) {
+    if (this.dodgeS && loco) {
+      // Dodge: a 0.35 s sidestep / lean-back away from the fighter, still facing him
+      const D = this.dodgeS; D.t += dt;
+      const T = DODGE_T, u = Math.min(1, D.t / T);
+      const v = (DODGE_DIST * Math.PI / (2 * T)) * Math.sin(Math.PI * u);
+      if (D.face !== null) this.facing += THREE.MathUtils.clamp(wrap(D.face - this.facing), -12 * dt, 12 * dt);
+      this.speed = 0;
+      loco.state = 'idle'; loco.setTarget({ Idle: 1 }, 0.1); loco.applyWeights(dt);
+      if (loco.act.Idle) loco.act.Idle.time = (loco.act.Idle.time + dt) % loco.act.Idle.getClip().duration;
+      loco.mixer.update(0);
+      move = D.dir.clone().multiplyScalar(v);
+      if (D.t >= T) this.dodgeS = null;
+    } else if (this.blow >= 0 && loco) {
       // The combo: stand and throw the blow (the run's momentum bleeds off), turning during the wind-up toward
       // whoever is being punched, or the way the keys point. The clip runs on its own clock and holds its last
       // frame (on the mixer's clock it looped back into a second punch while fading out).
@@ -1062,6 +1085,13 @@ export class Player {
     this.poseOk = this.posed.length > 0;
     this.jumpShape(dt);
     if (this.model && this.crLift !== 0) this.model.position.y += this.crLift;
+    if (this.dodgeS) {
+      // the upper body leans away from the blow (spine + neck), on a sine over the move
+      const D = this.dodgeS, env = Math.sin(Math.PI * Math.min(1, D.t / DODGE_T));
+      this.mesh.updateMatrixWorld(true);
+      const ax = new THREE.Vector3(0, 1, 0).cross(D.dir).normalize().negate();   // tips the top along dir
+      for (const [n, k] of [['Bip01_Spine', 0.16], ['Bip01_Spine1', 0.18], ['Bip01_Spine2', 0.14], ['Bip01_Neck', 0.08]] as const) { const b = this.bones[n]; if (b) rotW(b, ax, k * env); }
+    }
     // a blow taken: the head snaps back and away / the trunk folds, layered on the animation (reset each step)
     if (this.react) {
       const r = this.react; r.t += dt;
@@ -1284,6 +1314,7 @@ export class Player {
     // side: the way the camera's right runs along the wall (you face along it, shoulder to the cover)
     const T = new THREE.Vector3(0, 1, 0).cross(best.n);
     const camR = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+    this.resetMoves();
     this.cover = { n: best.n, low, t: 0, from: feet, to, side: camR.dot(T) >= 0 ? -1 : 1, ph: 0 };
     this.aimingNow = false; this.speed = 0;
     this.resetCrouch();
@@ -2024,17 +2055,28 @@ export class Player {
     if (this.blow >= 0) { this.blowQueued = true; return true; }
     if (!this.grounded || loco.state === 'air') return false;
     this.crouched = false;   // a punch from a crouch: he comes up into it
+    if (this.dodgeS) this.dodgeS = null;
+    // a punch right after a dodged jab: the counter; a punch at someone unaware from behind: the takedown
+    if (loco.act.Power) {
+      if (this.counterT > 0) { this.counterT = 0; this.startBlow(2, 'counter'); return true; }
+      const tk = this.takedownTarget?.(this.position(), this.facing);
+      if (tk) { this.startBlow(2, 'takedown', tk); return true; }
+    }
     this.startBlow(this.comboGrace > 0 ? this.comboNext : 0);
     return true;
   }
-  private startBlow(i: number) {
+  /** What the current blow is: a combo blow, the counter after a dodge, or the takedown from behind. */
+  private blowKind: 'combo' | 'counter' | 'takedown' = 'combo';
+  get lastBlowKind() { return this.blowKind; }
+  private startBlow(i: number, kind: 'combo' | 'counter' | 'takedown' = 'combo', tgt?: THREE.Vector3) {
+    this.blowKind = kind;
     const loco = this.loco!;
     if (!loco.act[COMBO[i].clip]) i = 0;   // the finisher's file didn't load: jab and cross only
     const B = COMBO[i], a = loco.act[B.clip];
     a.time = 0; a.timeScale = 0;
     loco.setTarget({ [B.clip]: 1 }, this.blow >= 0 ? 0.08 : 0.1);
     this.blow = i; this.blowT = 0; this.blowQueued = false; this.blowLanded = false;
-    const t = this.meleeTarget?.(this.position(), this.facing, LOCK_RANGE);
+    const t = tgt ?? this.meleeTarget?.(this.position(), this.facing, LOCK_RANGE);
     this.blowTgt = t ?? null;
     this.blowYaw = t ? Math.atan2(t.x - this.mesh.position.x, t.z - this.mesh.position.z) : null;
   }
@@ -2042,8 +2084,39 @@ export class Player {
   private land(B: Blow) {
     const f = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
     const at = this.position().addScaledVector(f, 0.9); at.y += B.aim === 'head' ? 1.55 : 1.1;
-    this.onStrike?.(at, f.multiplyScalar(B.push).setY(B.knock ? 2.5 : 0.5), B.knock, B.stop, this.blow);
+    const k = this.blowKind, heavy = k !== 'combo';
+    const stop = k === 'counter' ? 0.18 : k === 'takedown' ? 0.15 : B.stop;
+    this.onStrike?.(at, f.multiplyScalar(heavy ? 7 : B.push).setY(B.knock || heavy ? 2.5 : 0.5), B.knock || heavy, stop, this.blow);
   }
+
+  // ---- The fist-fight dodge (Space), counter and takedown (crouch is the Ctrl-held layer above) ----
+  private dodgeS: { t: number; dir: THREE.Vector3; face: number | null } | null = null;
+  /** Seconds left in which a punch is the counter (set when a jab was dodged). */
+  private counterT = 0;
+  /** Set by the game: someone standing unaware with their back to us within reach, or null. */
+  takedownTarget?: (from: THREE.Vector3, facing: number) => THREE.Vector3 | null;
+  /** In the invulnerable part of a dodge (0.05-0.3 s): a jab landing now misses. */
+  get dodging() { return !!this.dodgeS && this.dodgeS.t >= 0.05 && this.dodgeS.t <= 0.3; }
+  get inDodge() { return !!this.dodgeS; }
+  get inCombo() { return this.blow >= 0 || this.comboGrace > 0; }
+  /** A jab was slipped: the next punch within 0.6 s is the counter. */
+  dodged() { this.counterT = 0.6; }
+  /** Space in a fist fight: sidestep / lean back away from `from` (the fighter), keys pick the side. */
+  dodge(from: THREE.Vector3 | null, right: number): boolean {
+    const loco = this.loco;
+    if (!this.active || this.down || !loco || this.trav || this.cover || !this.grounded || this.dodgeS || this.aimingNow) return false;
+    this.crouched = false;
+    this.blow = -1; this.blowQueued = false; this.comboGrace = 0;
+    const me = this.mesh.position;
+    const away = from ? new THREE.Vector3(me.x - from.x, 0, me.z - from.z) : new THREE.Vector3(-Math.sin(this.facing), 0, -Math.cos(this.facing));
+    if (away.lengthSq() < 1e-4) away.set(-Math.sin(this.facing), 0, -Math.cos(this.facing));
+    away.normalize();
+    const side = new THREE.Vector3(away.z, 0, -away.x).multiplyScalar(right !== 0 ? Math.sign(right) : (Math.random() < 0.5 ? -1 : 1));
+    const dir = side.multiplyScalar(0.8).addScaledVector(away, 0.6).normalize();
+    this.dodgeS = { t: 0, dir, face: from ? Math.atan2(from.x - me.x, from.z - me.z) : null };
+    return true;
+  }
+  private resetMoves() { this.dodgeS = null; this.counterT = 0; }
 }
 
 /** VRSA on-foot camera: mouse orbit (no auto-recentre), wheel zoom, pulls in in front of walls. */

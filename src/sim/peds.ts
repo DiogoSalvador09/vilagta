@@ -541,6 +541,32 @@ export class Peds {
     this.stirExtras(at, r, true);
   }
 
+  /** The nearest fighter squared up to the player within `r` (for the dodge): where they are and whether a jab is out. */
+  fighterNear(from: THREE.Vector3, r = 2.5): { pos: THREE.Vector3; punchT: number; punchHit: boolean } | null {
+    let best: Ped | null = null, bd = r;
+    for (const p of this.list) {
+      if (p.fight <= 0 || p.down > 0 || p.gu) continue;
+      const d = Math.hypot(p.mesh.position.x - from.x, p.mesh.position.z - from.z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best ? { pos: best.mesh.position, punchT: best.punchT, punchHit: best.punchHit } : null;
+  }
+  /** Takedown: someone walking / standing unaware (not fighting, fleeing, cowering, watching or stunned) within
+   *  `reach` whose back is to `from` (within 60 deg of straight behind them), roughly in front of the player. */
+  unawareBehind(from: THREE.Vector3, facing: number, reach = 1.6): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null, bd = reach;
+    for (const p of this.list) {
+      if (p.down > 0 || p.gu || p.fight > 0 || p.scared > 0 || p.cower > 0 || p.watch > 0 || p.stun > 0 || p.free > 0 || p.dodge || !p.mesh.visible) continue;
+      const q = p.mesh.position, dx = from.x - q.x, dz = from.z - q.z, d = Math.hypot(dx, dz);
+      if (d >= bd || d < 1e-3 || Math.abs(q.y - from.y) > 1.2) continue;
+      const h = p.mesh.rotation.y, back = -(Math.sin(h) * dx + Math.cos(h) * dz) / d;   // 1 = straight behind
+      if (back < 0.5) continue;
+      let a = Math.atan2(-dx, -dz) - facing; a = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(a) > 1.2) continue;
+      bd = d; best = q;
+    }
+    return best;
+  }
   /** Who a punch turns to: the nearest person standing within `reach` of `from` and about 70° either side of `facing`. */
   target(from: THREE.Vector3, facing: number, reach = 2.3): THREE.Vector3 | null {
     let best: THREE.Vector3 | null = null, bd = reach;
