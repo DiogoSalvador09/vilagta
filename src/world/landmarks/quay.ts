@@ -8,16 +8,32 @@ import { WATER_LEVEL, type Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, beam, paintMat, stoneMat, trs } from './kit';
 
-interface Run { pts: number[]; railing: boolean; bitts: boolean; gaps?: number[] }
+interface Run { pts: number[]; railing: boolean; bitts: boolean; gaps?: number[]; white?: boolean; riprap?: boolean }
 
 const RUNS: Run[] = [
   // Commercial quay (Avenida da República north), working edge with bitts.
   { pts: [99.9, -642, 139.1, -388], railing: false, bitts: true },
   // Ferry terminal -> marina north quay -> marina west quay (promenade).
-  { pts: [157.3, -262.5, 157.6, -260.7, 157.8, -259.4, 160.9, -225.3, 160, -215.9, 161.4, -209.1, 163, -203.1, 102.3, -186.7, 85.6, -182.2, 161.5, 99], railing: true, bitts: false, gaps: [101.4, -187.3, 2.4, 157.4, -261.2, 3.2] },
+  { pts: [157.3, -262.5, 157.6, -260.7, 157.8, -259.4, 160.9, -225.3, 160, -215.9, 161.4, -209.1, 163, -203.1, 102.3, -186.7, 85.6, -182.2, 161.5, 99], railing: true, bitts: false, gaps: [101.4, -187.3, 2.4, 157.4, -261.2, 3.2], white: true },
+  // (findings_river fixes[3], photos 89/92/200/222/198/419/24, 2007-2019: the marina railing is WHITE tubular steel,
+  //  round posts every ~1.8-2 m, a top rail at ~1.05 m and one mid rail at ~0.5 m.)
   // South of the marina: the riverside garden promenade.
-  { pts: [188, 100, 197.8, 129.5, 198.8, 133.1, 225.2, 214.1, 226.3, 217.9, 236.5, 250.9, 298.6, 465.6, 305.4, 644.1, 307.2, 690], railing: true, bitts: false, gaps: [237.5, 214, 2.5] },
+  { pts: [188, 100, 197.8, 129.5, 198.8, 133.1, 225.2, 214.1], railing: true, bitts: false },
+  // South of the Clube Naval (findings_river fixes[4], photos 215/197/203/152/163/211/220 + the pale boulder band
+  // on the 2023 ortho): no railing and no dressed wall, a plain concrete coping over a rip-rap slope of pale
+  // limestone boulders (0.5-1.2 m) running 4-6 m down into the river, from (225,214) to (307,690).
+  { pts: [225.2, 214.1, 226.3, 217.9, 236.5, 250.9, 298.6, 465.6, 305.4, 644.1, 307.2, 690], railing: false, bitts: false, riprap: true },
 ];
+
+/** A round tube between two points (white tubular railings). */
+const _tUp = new THREE.Vector3(0, 1, 0);
+function tube(a: THREE.Vector3, c: THREE.Vector3, r: number): THREE.BufferGeometry {
+  const d = new THREE.Vector3().subVectors(c, a), len = d.length();
+  const g = new THREE.CylinderGeometry(r, r, len, 6, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_tUp, d.normalize()));
+  g.translate((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2);
+  return g;
+}
 
 const CHUNK = 4; // metres of quay per height sample
 
@@ -43,6 +59,12 @@ export function buildQuay(terrain: Terrain, phys: Physics, promenadeTop?: THREE.
   skirt.side = THREE.DoubleSide;
   const topPos: number[] = [];
   const railM = paintMat('#2d3b37', 0.45, 0.55);
+  const railW = paintMat('#f3f1ec', 0.35, 0.3);
+  const concrete = stoneMat('#bdb8ac', false, 0.92);
+  // rip-rap boulders: one InstancedMesh for the whole slope
+  const rocks: THREE.Matrix4[] = [];
+  let seed = 7;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const iron = paintMat('#1d1e1f', 0.6, 0.5);
   b.setUV(wall, 1.2); b.setUV(apron, 1.2); b.setUV(stain, 2);
   const R = phys.R;
@@ -76,7 +98,7 @@ export function buildQuay(terrain: Terrain, phys: Physics, promenadeTop?: THREE.
       const lv = land.map((_, c) => (land[Math.max(0, c - 1)].level + 2 * land[c].level + land[Math.min(n - 1, c + 1)].level) / 4);
       const levelAt = (s: number) => lv[Math.min(n - 1, Math.max(0, Math.floor((s / len) * n)))];
       // Promenade quays: the calçada (with its waves) runs over the apron right up to the coping.
-      const cal = run.railing && !!promenadeTop;
+      const cal = (run.railing || !!run.riprap) && !!promenadeTop;
       const awOf = (c: number) => Math.max(0.6, land[c].width - 0.9 + 0.3);
       const edgeL = (k: number) => (k <= 0 ? lv[0] : k >= n ? lv[n - 1] : (lv[k - 1] + lv[k]) / 2);
 
@@ -90,11 +112,25 @@ export function buildQuay(terrain: Terrain, phys: Physics, promenadeTop?: THREE.
         // Wall body (outer face on the edge, from below the waterline up to the coping), stain band, coping, apron.
         const wTop = L + 0.1, wBot = WATER_LEVEL - 0.5;
         let [x, z] = at(0.45);
-        b.add(wall, new THREE.BoxGeometry(ext, wTop - wBot, 0.9), trs(x, (wTop + wBot) / 2, z, ry));
-        [x, z] = at(-0.02);
-        b.add(stain, new THREE.BoxGeometry(ext, 0.75, 0.06), trs(x, WATER_LEVEL + 0.22, z, ry));
-        [x, z] = at(0.4);
-        b.add(coping, new THREE.BoxGeometry(ext, 0.22, 1.0), trs(x, L + 0.06, z, ry));
+        if (run.riprap) {
+          // concrete coping + a shallow core under it; boulders tumble from its foot into the river
+          b.add(concrete, new THREE.BoxGeometry(ext, 0.9, 0.9), trs(x, L + 0.1 - 0.45, z, ry));
+          const top = L - 0.25, foot = WATER_LEVEL - 1.0;
+          for (let s = s0; s < s1; s += 0.85) {
+            for (let o = 0.2; o < 5.6; o += 0.75 + rnd() * 0.3) {
+              const t = Math.min(1, o / 5.2), k = 0.5 + rnd() * 0.65;
+              const ox = ax + ux * (s + rnd() * 0.5) + nx * o, oz = az + uz * (s + rnd() * 0.5) + nz * o;
+              const yy = top + (foot - top) * t + (rnd() - 0.5) * 0.25;
+              rocks.push(trs(ox, yy, oz, rnd() * 6.28, k * (0.9 + rnd() * 0.5), k * (0.55 + rnd() * 0.35), k * (0.8 + rnd() * 0.4), rnd() * 0.5, rnd() * 0.5));
+            }
+          }
+        } else {
+          b.add(wall, new THREE.BoxGeometry(ext, wTop - wBot, 0.9), trs(x, (wTop + wBot) / 2, z, ry));
+          [x, z] = at(-0.02);
+          b.add(stain, new THREE.BoxGeometry(ext, 0.75, 0.06), trs(x, WATER_LEVEL + 0.22, z, ry));
+          [x, z] = at(0.4);
+          b.add(coping, new THREE.BoxGeometry(ext, 0.22, 1.0), trs(x, L + 0.06, z, ry));
+        }
         // Apron: flush with the promenade (top 1 cm above it), deep enough to close off the bank below.
         // Under the calçada top it stays just below it (the top is a continuous surface over the chunks).
         const aw = awOf(c), aTop = cal ? Math.min(edgeL(c), edgeL(c + 1), L) - 0.03 : L + 0.01;
@@ -148,11 +184,20 @@ export function buildQuay(terrain: Terrain, phys: Physics, promenadeTop?: THREE.
           const px = ax + (bx - ax) * t - nx * 0.3, pz = az + (bz - az) * t - nz * 0.3;
           if (inGap(px, pz)) { prev = null; continue; }
           const base = new THREE.Vector3(px, y0 + 0.17, pz), top = new THREE.Vector3(px, y0 + 1.12, pz);
-          b.add(railM, beam(base, top, 0.06));
-          if (prev) {
-            b.add(railM, beam(prev, top, 0.06, 0.05));
-            b.add(railM, beam(prev.clone().setY(prev.y - 0.5), top.clone().setY(y0 + 0.62), 0.03));
-            b.add(railM, beam(prev.clone().setY(prev.y - 0.8), top.clone().setY(y0 + 0.32), 0.03));
+          if (run.white) {
+            // round white tube: post, top rail at ~1.05 m, one mid rail at ~0.5 m
+            b.add(railW, tube(base, top, 0.03));
+            if (prev) {
+              b.add(railW, tube(prev, top, 0.03));
+              b.add(railW, tube(prev.clone().setY(prev.y - 0.6), top.clone().setY(y0 + 0.52), 0.022));
+            }
+          } else {
+            b.add(railM, beam(base, top, 0.06));
+            if (prev) {
+              b.add(railM, beam(prev, top, 0.06, 0.05));
+              b.add(railM, beam(prev.clone().setY(prev.y - 0.5), top.clone().setY(y0 + 0.62), 0.03));
+              b.add(railM, beam(prev.clone().setY(prev.y - 0.8), top.clone().setY(y0 + 0.32), 0.03));
+            }
           }
           prev = top;
         }
@@ -167,6 +212,15 @@ export function buildQuay(terrain: Terrain, phys: Physics, promenadeTop?: THREE.
     }
   }
   const grp = b.build('quay');
+  if (rocks.length) {
+    const geo = new THREE.DodecahedronGeometry(0.5, 0);
+    const im = new THREE.InstancedMesh(geo, stoneMat('#d6cfbf', false, 0.95), rocks.length);
+    rocks.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere();
+    im.castShadow = true; im.receiveShadow = true;
+    im.name = 'quay-riprap';
+    grp.add(im);
+  }
   if (promenadeTop && topPos.length) {
     // The calçada top: drawn by the ground shader (world-space pattern), so it continues the promenade exactly.
     const g = new THREE.BufferGeometry();
