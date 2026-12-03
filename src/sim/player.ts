@@ -4,7 +4,7 @@
 //    start/stop/turn clips, Quaternius UAL jumps + jab (CC0) retargeted onto the Rocketbox skeleton
 //  * Rapier kinematic character controller: steps, slopes, snapping to the LiDAR ground, coyote-time jump
 //  * body lean into turns/acceleration on springs, chest and head follow-through, head turns where you look
-// W jogs, Shift sprints, Alt (or Caps Lock) walks, Space jumps.
+// W walks, Shift sprints (Diogo, 3 Dec: no jog by default), Space jumps.
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
@@ -628,7 +628,7 @@ export class Player {
     const r = new THREE.Vector3(-f.z, 0, f.x);   // camera's right
     const dir = f.multiplyScalar(inp.forward).addScaledVector(r, inp.right);
     const has = dir.lengthSq() > 0.01; if (has) dir.normalize();
-    const gait = inp.sprint ? 'sprint' : inp.walk ? 'walk' : 'jog';
+    const gait = inp.sprint ? 'sprint' : 'walk';
     // Jump: one press = one jump, with coyote time and a short input buffer.
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;

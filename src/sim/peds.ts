@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadHumanAssets, makeHuman, randomOutfit } from './human';
+import { loadCrowd, makeCrowdPerson } from './crowd';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 import { buildingIndex, type Seat } from '../world/streetlife';
@@ -26,6 +27,8 @@ interface Ped {
   pos: THREE.Vector3; heading: number;
   /** Level of detail: the meshes (shadow on/off), and animation time saved up between sparse updates. */
   parts: THREE.Mesh[]; shadow: boolean; animAcc: number; animK: number;
+  /** The walk clip's own ground speed (m/s): the gait is played at speed / this. */
+  clipSpeed: number;
   /** Punched: > 0 while rocked (standing, flinching), blows taken (the third knocks them down), > 0 while running off scared. */
   stun: number; hurt: number; scared: number;
   flinch: THREE.AnimationAction[];
@@ -107,14 +110,17 @@ export class Peds {
         mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false, death: null, down: 0, vel: new THREE.Vector3(),
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0, off: 0,
-        parts: [], shadow: true, animAcc: 0, animK: i % 4,
+        parts: [], shadow: true, animAcc: 0, animK: i % 4, clipSpeed: 1.3,
         stun: 0, hurt: 0, scared: 0, flinch: [], rag: null,
       };
       this.list.push(ped);
     }
-    loadHumanAssets().then((a) => {
+    Promise.all([loadHumanAssets(), loadCrowd().catch((e) => { console.warn('crowd', e); return null; })]).then(([a, crowd]) => {
+      // The 10 Rocketbox people (crowd.ts), round-robin; the Quaternius placeholders only if they failed to load.
+      const person = (k: number, seed: number, height: number) => crowd ? makeCrowdPerson(crowd[k % crowd.length]) : { ...makeHuman(a, randomOutfit(seed), height), walkSpeed: 1.3 };
       this.list.forEach((p, i) => {
-        const h = makeHuman(a, randomOutfit(i + 1), 1.62 + ((i * 37) % 23) / 100);
+        const h = person(i, i + 1, 1.62 + ((i * 37) % 23) / 100);
+        p.clipSpeed = h.walkSpeed;
         p.mesh = h.object;
         h.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) p.parts.push(o as THREE.Mesh); });
         p.mixer = h.mixer;
@@ -142,7 +148,7 @@ export class Peds {
         const off = Math.min(best.d - 0.8, best.w / 2 + 1.6);
         const cx = best.x + nx * off, cz = best.z + nz * off;
         for (const side of [-1, 1]) {
-          const h = makeHuman(a, randomOutfit(500 + k * 2 + side), 1.6 + ((k * 13) % 20) / 100);
+          const h = person(k * 2 + (side > 0 ? 1 : 0) + 3, 500 + k * 2 + side, 1.6 + ((k * 13) % 20) / 100);
           const x = cx - nz * side * 0.5, z = cz + nx * side * 0.5;
           if (idx.inside(x, z)) continue;
           h.object.position.set(x, this.terrain.heightAt(x, z) + 0.13, z);
@@ -156,7 +162,7 @@ export class Peds {
       });
       if (this.occupied.length) {
         for (let k = 0; k < SIT_N; k++) {
-          const h = makeHuman(a, randomOutfit(900 + k * 7), 1.6 + ((k * 17) % 22) / 100);
+          const h = person(k + 7, 900 + k * 7, 1.6 + ((k * 17) % 22) / 100);
           const act = h.action(k % 3 === 0 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop');
           act?.play(); if (act) act.time = (k * 0.9) % 4;
           h.object.visible = false;
@@ -457,7 +463,7 @@ export class Peds {
         // so the gait keeps its pace and stays in step with the walking speed.
         const every = dist < 30 ? 1 : dist < 70 ? 2 : 4;
         p.animAcc += dt;
-        if (++p.animK >= every) { p.animK = 0; p.mixer.update(p.animAcc * (flee ? 1 : p.speed / 1.3)); p.animAcc = 0; }
+        if (++p.animK >= every) { p.animK = 0; p.mixer.update(p.animAcc * (flee ? 1 : p.speed / p.clipSpeed)); p.animAcc = 0; }
       }
     }
   }

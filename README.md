@@ -138,6 +138,8 @@ Known issues / next:
   Character: Quaternius (CC0)
 - From the VRSA project (merged in, see MERGE_NOTES.md):
   - HDRI skies, lime plaster, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
+  - Pedestrians: 10 Microsoft Rocketbox adult avatars (MIT): Female_Adult_01/03/11/13/15, Male_Adult_01/03/04/05/16
+    (tools/fetch-rocketbox.py), with Rocketbox mocap and Quaternius UAL clips (CC0) retargeted.
   - Player character and its mocap clips: Microsoft Rocketbox avatars and animations (MIT), the hero being Male_Adult_02 reshaped and repainted in Blender (tools/hero/); jumps, punches
     (jab, cross; the combo's third is the cross mirrored) and pistol clips from the Quaternius Universal
     Animation Library (CC0)
@@ -156,6 +158,9 @@ Known issues / next:
     suppressed shot "Springfield Armory 1911 Operator (Suppressed)" by areniporgen, ricochet by morganpurkis,
     holster by nioczkus, the empty magazine hitting the ground "Magazine Hitting Surface" by MootMcnoodles, dry
     fire by serøutōnin--deprivəd, body hit by magnuswaker (CC0)
+  - Bike engines (src/audio/bikeEngine.ts, loops cut from Freesound recordings): the Panigale from "Ducati
+    Panigale V4 sample 2" by rsn267 (CC0); the dirt bike's idle from "motorcycle dirt bike motocross start idle,
+    rev, stop, kick" by kyles (CC0) and its on-the-gas sound from "YZ450F-Jumping" by madmini (CC BY)
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM

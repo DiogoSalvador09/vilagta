@@ -23,6 +23,12 @@ const PARTS: PartDef[] = [
   { name: 'lowerarm_l', bone: 'lowerarm_l', from: 'lowerarm_l', to: 'hand_l', r: 0.045, mass: 1.6, parent: 'upperarm_l', hinge: 'elbow' },
   { name: 'lowerarm_r', bone: 'lowerarm_r', from: 'lowerarm_r', to: 'hand_r', r: 0.045, mass: 1.6, parent: 'upperarm_r', hinge: 'elbow' },
 ];
+/** Biped (Rocketbox Bip01) bone -> the part names above (Quaternius / UE mannequin). */
+const BIPED: Record<string, string> = {
+  Bip01_Pelvis: 'pelvis', Bip01_Spine1: 'spine_02', Bip01_Neck: 'neck_01', Bip01_Head: 'Head',
+  Bip01_L_Thigh: 'thigh_l', Bip01_L_Calf: 'calf_l', Bip01_L_Foot: 'foot_l', Bip01_R_Thigh: 'thigh_r', Bip01_R_Calf: 'calf_r', Bip01_R_Foot: 'foot_r',
+  Bip01_L_UpperArm: 'upperarm_l', Bip01_L_Forearm: 'lowerarm_l', Bip01_L_Hand: 'hand_l', Bip01_R_UpperArm: 'upperarm_r', Bip01_R_Forearm: 'lowerarm_r', Bip01_R_Hand: 'hand_r',
+};
 /** Ragdoll membership bit 3 (0x0008); collides with everything (town, cars, bike wheels, the player) except
  *  other ragdoll parts. Exported so the bike's wheel rays can treat bodies as ground. */
 export const RAGDOLL_BIT = 0x0008;
@@ -42,7 +48,8 @@ export class Ragdoll {
     const R = phys.R, W = phys.world;
     const bones = new Map<string, THREE.Bone>();
     root.traverse((o) => {
-      if ((o as THREE.Bone).isBone && !bones.has(o.name)) bones.set(o.name, o as THREE.Bone);
+      // Rocketbox (Biped) skeletons answer to the same part names (ALIAS)
+      if ((o as THREE.Bone).isBone && !bones.has(o.name)) { bones.set(o.name, o as THREE.Bone); if (BIPED[o.name] && !bones.has(BIPED[o.name])) bones.set(BIPED[o.name], o as THREE.Bone); }
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) this.skinned.push(o as THREE.SkinnedMesh);
     });
     for (const d of PARTS) if (!bones.get(d.bone) || !bones.get(d.from) || (d.to && !bones.get(d.to))) throw new Error('ragdoll: missing bone ' + d.name);
@@ -118,7 +125,7 @@ export class Ragdoll {
         if (d.hinge) {
           const jd = R.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 });
           const j = W.createImpulseJoint(jd, pp.body, body, true) as unknown as { setLimits(a: number, b: number): void; configureMotorVelocity(v: number, f: number): void };
-          j.configureMotorVelocity(0, d.hinge === 'hip' ? 6 : 3);       // joint friction (muscle tone), not rag-floppy
+          j.configureMotorVelocity(0, d.hinge === 'hip' ? 2 : 2.5);       // joint friction (muscle tone), not rag-floppy
           // Knees only bend backward, elbows only forward (sign from the frame convention above, checked in QA).
           // Hips swing forward/back only (no splits): flexion up to ~110 deg, extension ~30 deg.
           if (d.hinge === 'knee') j.setLimits(-2.4, 0.05); else if (d.hinge === 'hip') j.setLimits(-0.5, 1.9); else j.setLimits(-0.05, 2.5);
