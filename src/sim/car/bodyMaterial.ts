@@ -66,7 +66,7 @@ diffuseColor.rgb = zc; roughnessFactor = zr; metalnessFactor = zm;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float tailGlow = (1.0 - isFront) * (mTail * (uTail * 0.6 + uBrake * 2.5) + mLed * (uTail * 2.0 + uBrake * 14.0 + 0.15));
 totalEmissiveRadiance += vec3(1.0, 0.03, 0.02) * tailGlow;
-totalEmissiveRadiance += vec3(1.0, 0.96, 0.9) * isFront * (mLed * uDrl * 6.0 + mHead * uHead * (0.5 + 6.0 * proj));`)
+totalEmissiveRadiance += vec3(1.0, 0.96, 0.9) * isFront * (mLed * uDrl * 2.2 + mHead * uHead * (0.3 + 1.1 * proj));`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
 material.clearcoat = zcc;

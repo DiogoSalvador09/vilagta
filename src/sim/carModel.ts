@@ -277,7 +277,9 @@ function makeController(root: THREE.Group, wheels: THREE.Object3D[], spins: THRE
       u.uHead.value += (target - u.uHead.value) * Math.min(1, dt * 8);
       u.uTail.value = u.uHead.value;
       u.uDrl.value = 1;
-      for (const b of beams) b.intensity = u.uHead.value * 260 * Math.max(0.35, night);
+      // about as bright on the road as the street lamps: any more and the lit patch ahead sets off the night bloom
+      // (threshold 1.6) and veils the whole screen
+      for (const b of beams) b.intensity = u.uHead.value * 38 * Math.max(0.35, night);
     },
   };
 }

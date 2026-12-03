@@ -153,7 +153,8 @@ vec3 wetReflect(vec3 env, vec3 wp, vec3 R, float rough, float NV) {
     vec2 su = cp.xy / cp.w * 0.5 + 0.5;
     vec2 e = min(su, 1.0 - su);
     float on = smoothstep(0.0, 0.06, min(e.x, e.y));
-    if (on > 0.0) seen = mix(seen, min(textureLod(tRainPrev, su, clamp(rough * 9.0, 0.0, 4.0)).rgb, vec3(24.0)), on);
+    // (lamp heads capped lower in the mirror: with a lamp every 25 m a wet street at night was all glare)
+    if (on > 0.0) seen = mix(seen, min(textureLod(tRainPrev, su, clamp(rough * 9.0, 0.0, 4.0)).rgb, vec3(6.0)), on);
   }
   return seen;
 }
@@ -194,7 +195,7 @@ if (gWetK + gPudK > 0.002 || uRain > 0.002) {
   vec3 wR = reflect(-wV, ${nW});
   wR = normalize(mix(wR, ${nW}, pow4(material.roughness)));
   radiance = wetReflect(radiance, ${wp}, wR, material.roughness, dot(${nW}, wV));
-  if (gWetK + gPudK > 0.002) reflectedLight.directSpecular += wetLamps(${wp}, ${nW}, wV, material.roughness, material.specularColorBlended) * smoothstep(0.0, 0.3, gWetK + gPudK);
+  if (gWetK + gPudK > 0.002) reflectedLight.directSpecular += wetLamps(${wp}, ${nW}, wV, material.roughness, material.specularColorBlended) * 0.55 * smoothstep(0.0, 0.3, gWetK + gPudK);
 }
 #endif
 `;
