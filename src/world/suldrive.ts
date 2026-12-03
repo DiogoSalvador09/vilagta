@@ -1,13 +1,13 @@
-// SULDRIVE, stand automóvel: Av. Ministro Duarte Pacheco, Urbanização Cidade Real 22 r/c. This is the owner's own
-// business, and the logo is used at his request. It is built from his street photos, Google's photorealistic 3D tiles
-// (heights sampled off the mesh) and the 2023 DGT ortho:
-//  - The building is OSM way 1537677059, G+4 (LiDAR eaves 14.8 m, ridge 17.6 m). Its rounded prow sits where the side
-//    street meets Rua Dr. José Sequeira Colaço Fernandes. OSM tags it with 3 levels; it really has 4 above the shop.
-//  - The showroom wraps the prow and the SE front (the angled parking), then runs on into a lower annex at the SW end
-//    that OSM lacks. The annex has two flat roofs, 8.2 m and 5.0 m, read off the 3D tiles and fitted to the ortho.
-//  - Facade: peach render, white bands and cornice, red-brick pilaster stripes, a marble plinth with vents, white-framed
-//    glass with the frosted SULDRIVE band, arched double doors, the corner door with its arched transom, 3 AC units.
-//  - Inside: a white floor, a lit ceiling, the logo on the back wall and 3 cars (the game's own car, no badges).
+// SULDRIVE, stand automóvel: Av. Ministro Duarte Pacheco, Lote 22 r/c, Urbanização Cidade Real. This is the owner's own
+// business, and the logo is used at his request.
+//  - Where: the stand's own map pin (37.192745, -7.418342, from its website) falls in OSM way 1537677045, the corner
+//    block of Av. Ministro Duarte Pacheco x Rua Combatentes da Grande Guerra; Diogo confirmed it (3 Dec 2026). It used
+//    to sit on way 1537677059 (the rounded-prow block on Rua Dr. José Sequeira Colaço Fernandes), which was wrong.
+//  - Size: the block's real footprint and LiDAR eaves (11.9 m -> ground floor + 3 storeys); no annex, no parking bays.
+//  - Facade (kept from the first build, from the owner's photos): peach render, white bands and cornice, red-brick
+//    pilaster stripes, a marble plinth with vents, white-framed glass with the frosted SULDRIVE band, arched double
+//    doors, the corner door with its arched transom on the cut corner, 3 AC units, the flats' bronze door.
+//  - Inside: a white floor, a lit ceiling, the logo on the party wall and 3 cars (the game's own car, no badges).
 //    It reads by day and glows at night.
 // The roof stays the generic LiDAR one: buildings.ts draws only the roof of "shell" buildings.
 import * as THREE from 'three';
@@ -22,9 +22,7 @@ import { wheelPartsLite } from '../sim/car/wheel';
 
 export interface Suldrive { group: THREE.Group }
 
-const ID = 1537677059;
-const ANNEX_LEN = 10.5, ANNEX_HI = 6.2;      // annex front beyond the corner D: high part first, then the low one
-const ANNEX_HI_TOP = 8.2, ANNEX_LO_TOP = 5.0; // parapet tops (3D tiles, scaled to the LiDAR eaves)
+const ID = 1537677045;
 const GF_TOP = 3.9, FH = 2.7;                 // first-floor level, storey height above
 const SILL = 0.5, OPEN_TOP = 3.25, BAND0 = 2.64, PIER = 0.62;
 const IN_FLOOR = 0.2, IN_CEIL = 3.4;
@@ -41,20 +39,6 @@ const linePath = (sx: number, sz: number, tx: number, tz: number, L: number): Pa
   pt: (u, w) => [sx + tx * u - tz * w, sz + tz * u + tx * w],
   nrm: () => [-tz, tx],
 });
-/** Wall on ring edge a->b of a counter-clockwise (positive shoelace) ring: u runs b -> a, n points outwards. */
-const edgePath = (ax: number, az: number, bx: number, bz: number): Path => {
-  const L = Math.hypot(ax - bx, az - bz);
-  return linePath(bx, bz, (ax - bx) / L, (az - bz) / L, L);
-};
-/** Arc around (ox, oz), angle th0 -> th0 + dth (dth < 0 keeps the frame right-handed), radius easing r0 -> r1. */
-const arcPath = (ox: number, oz: number, r0: number, r1: number, th0: number, dth: number): Path => {
-  const L = Math.abs(dth) * (r0 + r1) / 2;
-  return {
-    L, curved: true,
-    pt: (u, w) => { const k = u / L, th = th0 + dth * k, r = r0 + (r1 - r0) * k + w; return [ox + r * Math.cos(th), oz + r * Math.sin(th)]; },
-    nrm: (u) => { const th = th0 + dth * (u / L); return [Math.cos(th), Math.sin(th)]; },
-  };
-};
 const frameAt = (p: Path, u: number): Frame => {
   const [ox, oz] = p.pt(u, 0), [nx, nz] = p.nrm(u);
   return { ox, oz, nx, nz, tx: nz, tz: -nx };
@@ -243,41 +227,7 @@ function acTex() {
   return ctex(c, false);
 }
 
-/** Parking sign: white P on blue. */
-function pTex() {
-  const S = 256, { c, g } = cvs(S, S);
-  const rr = (x: number, y: number, w: number, h: number, q: number) => {
-    g.beginPath(); g.moveTo(x + q, y); g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q);
-    g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.closePath();
-  };
-  g.fillStyle = '#ffffff'; rr(0, 0, S, S, 26); g.fill();
-  g.fillStyle = '#1f55a6'; rr(12, 12, S - 24, S - 24, 18); g.fill();
-  g.fillStyle = '#ffffff'; g.font = '900 196px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('P', S / 2, S / 2 + 8);
-  return ctex(c, false);
-}
 
-/** One perpendicular parking bay from above (u across its 2.5 m, v footway -> lanes): worn asphalt, stains where
- *  cars stand, and the white bay line along u = 0 (10 cm), so asphalt and paint are one surface. */
-function bayTex() {
-  const W = 256, H = 512, { c, g } = cvs(W, H), r = rng(23);
-  g.fillStyle = '#4b4c4e'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 3200; i++) {
-    const v = Math.round(44 + r() * 70);
-    g.fillStyle = `rgba(${v},${v},${v + 3},${0.2 + r() * 0.45})`;
-    g.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2);
-  }
-  for (let i = 0; i < 9; i++) {
-    const x = W * (0.25 + r() * 0.5), y = H * (0.2 + r() * 0.6), rad = 16 + r() * 42;
-    const grd = g.createRadialGradient(x, y, 0, x, y, rad);
-    grd.addColorStop(0, `rgba(22,22,24,${0.1 + r() * 0.14})`); grd.addColorStop(1, 'rgba(22,22,24,0)');
-    g.fillStyle = grd; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-  }
-  const lw = Math.round(W * 0.04);
-  g.fillStyle = 'rgba(234,234,228,0.93)'; g.fillRect(0, H * 0.03, lw, H * 0.94);
-  for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(75,76,78,${0.25 + r() * 0.5})`; g.fillRect(r() * lw, H * 0.03 + r() * H * 0.94, 1 + r() * 2, 1 + r() * 3); }
-  return ctex(c, false);
-}
 
 // ---------------------------------------------------------------- the SULDRIVE logo (vector, drawn on canvas)
 const FONT = (cap: number) => `900 ${Math.round(cap / 0.716)}px "Arial Black", "Arial Bold", Gadget, Arial, sans-serif`;
@@ -354,13 +304,12 @@ function signTex() {
 // ---------------------------------------------------------------- the building
 export async function buildSuldrive(world: World, terrain: Terrain, phys: Physics): Promise<Suldrive | null> {
   const bld = world.buildings.find((x) => x.id === ID);
-  if (!bld || bld.pts.length !== 40) { console.warn('suldrive: OSM way', ID, 'not as expected, keeping the generic building'); return null; }
+  if (!bld || bld.pts.length !== 12) { console.warn('suldrive: OSM way', ID, 'not as expected, keeping the generic building'); return null; }
   const at = (i: number) => new THREE.Vector2(bld.pts[i * 2], bld.pts[i * 2 + 1]);
-  const A = at(0), B = at(1), C = at(9), D = at(10), E = at(11), F18 = at(18), F19 = at(19);
-  if (A.distanceTo(new THREE.Vector2(-366.8, 146.4)) > 1 || D.distanceTo(new THREE.Vector2(-350.1, 164.0)) > 1) {
+  if (at(2).distanceTo(new THREE.Vector2(-236.0, 198.2)) > 1 || at(4).distanceTo(new THREE.Vector2(-232.6, 220.4)) > 1) {
     console.warn('suldrive: footprint moved, keeping the generic building'); return null;
   }
-  let wallH = 14.8;
+  let wallH = 11.9;
   try {
     const r = await fetch('/world/heights.json');
     if (r.ok) { const h = (await r.json()) as Record<string, [number, number]>; if (h[ID]?.[0] > 8) wallH = h[ID][0]; }
@@ -368,7 +317,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
 
   // Same ground as buildings.ts so the generic roof sits exactly on these walls.
   let g = Infinity;
-  for (let i = 0; i < 20; i++) g = Math.min(g, terrain.heightAt(bld.pts[i * 2], bld.pts[i * 2 + 1]));
+  for (let i = 0; i < 6; i++) g = Math.min(g, terrain.heightAt(bld.pts[i * 2], bld.pts[i * 2 + 1]));
   if (g < -0.5) g = -0.5;
 
   // ---- materials
@@ -394,9 +343,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   const ceil = std({ color: '#f2f2f0', roughness: 0.9, emissive: '#ffffff', emissiveMap: ceilMap, emissiveIntensity: 1 });
   const signMap = signTex();
   const sign = std({ map: signMap, roughness: 0.5, emissive: '#ffffff', emissiveMap: signMap, emissiveIntensity: 0.3 });
-  const terrace = std({ color: '#d2c2ae', map: plaster, roughness: 0.95 });
   const acFront = std({ map: acTex(), roughness: 0.6 });
-  const pSign = std({ map: pTex(), roughness: 0.5 });
   const glow = new THREE.MeshBasicMaterial({ map: glowTex(), color: '#fff0d6', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   // Shadow casters: the walls, cornices/balconies and railings. Brick stripes sit flush on the render piers, and the
   // plinth, kerbs and small metal parts throw nothing visible, so they skip the shadow passes (fewer draw calls).
@@ -455,44 +402,27 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     M.quad(m, [L3(f, lu0, v0, w), L3(f, lu1, v0, w), L3(f, lu1, v1, w), L3(f, lu0, v1, w)], uv ?? [[lu0, v0], [lu1, v0], [lu1, v1], [lu0, v1]], [f.nx * sgn, 0, f.nz * sgn]);
   const r = rng(ID);
 
-  // ---- outline: the prow is a circle fitted through OSM's 9 points (least squares), sampled smoothly
-  const arc = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(at);
-  let sxx = 0, sxz = 0, szz = 0, sx = 0, sz = 0, sxr = 0, szr = 0, sr = 0;
-  const mx = arc.reduce((s, p) => s + p.x, 0) / 9, mz = arc.reduce((s, p) => s + p.y, 0) / 9;
-  for (const p of arc) {
-    const x = p.x - mx, z = p.y - mz, rr = x * x + z * z;
-    sxx += x * x; sxz += x * z; szz += z * z; sx += x; sz += z; sxr += x * rr; szr += z * rr; sr += rr;
-  }
-  // Solve [sxx sxz sx; sxz szz sz; sx sz n] [a b c] = -[sxr szr sr]  (x^2+z^2+ax+bz+c=0)
-  const Mx = new THREE.Matrix3().set(sxx, sxz, sx, sxz, szz, sz, sx, sz, 9).invert();
-  const sol = new THREE.Vector3(-sxr, -szr, -sr).applyMatrix3(Mx);
-  const O = new THREE.Vector2(mx - sol.x / 2, mz - sol.y / 2);
-  const thB = Math.atan2(B.y - O.y, B.x - O.x), thC = Math.atan2(C.y - O.y, C.x - O.x);
-  let dth = thB - thC; while (dth > Math.PI) dth -= 2 * Math.PI; while (dth < -Math.PI) dth += 2 * Math.PI;
-  const fromC = dth < 0; // u runs C -> B
-  const prow = fromC ? arcPath(O.x, O.y, C.distanceTo(O), B.distanceTo(O), thC, dth) : arcPath(O.x, O.y, B.distanceTo(O), C.distanceTo(O), thB, -dth);
-  const north = edgePath(A.x, A.y, B.x, B.y);              // u: B (prow) -> A (party wall)
-  const tSE = C.clone().sub(D).normalize();
-  const Dfar = D.clone().addScaledVector(tSE, -ANNEX_LEN);
-  const se = linePath(Dfar.x, Dfar.y, tSE.x, tSE.y, D.distanceTo(C) + ANNEX_LEN); // annex end -> D -> C
-  const uD = ANNEX_LEN, uLH = ANNEX_LEN - ANNEX_HI, uC = se.L;
-  const nSE = new THREE.Vector2(-tSE.y, tSE.x);
-
-  // main ring with the smooth prow (for the interior floor, collider and back walls)
-  const ring: THREE.Vector2[] = [A];
-  for (let i = 0; i <= 16; i++) { const k = i / 16, [x, z] = prow.pt(fromC ? prow.L * (1 - k) : prow.L * k, 0); ring.push(new THREE.Vector2(x, z)); }
-  for (let i = 10; i <= 19; i++) ring.push(at(i));
-  // annex rings (counter-clockwise like OSM)
-  const off = (s: number, t: number) => D.clone().addScaledVector(tSE, -s).addScaledVector(nSE, t);
-  const Us = off(ANNEX_HI, 0), Ub = off(ANNEX_HI, -14.5), Lb = off(ANNEX_LEN, -10), Lb2 = off(ANNEX_HI, -11.2);
-  const ccw = (pts: THREE.Vector2[]) => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; } return a > 0 ? pts : pts.reverse(); };
-  const ringU = ccw([D, Us, Ub, F19, F18, E]);
-  const ringL = ccw([Us, Dfar, Lb, Lb2]);
-  // The ground floor here is the showroom (owner's photos): OSM's old shop node inside it (a toy shop) is stale.
-  // Dropped in place before the shop-front, clutter and street-life passes read world.shops.
+  // ---- outline: OSM way 1537677045, the corner block of Av. Ministro Duarte Pacheco x Rua Combatentes da Grande Guerra.
+  // OSM order: P0 / P1 the back (party walls with 1537677046 and 1537677044), P2 the avenue front's north end, P3 / P4 the
+  // cut corner facing the junction, P5 the side street front's west end.
+  const P = [0, 1, 2, 3, 4, 5].map(at), ring = P;
+  const cen = P.reduce((acc, q) => acc.add(q), new THREE.Vector2()).multiplyScalar(1 / P.length);
+  /** Straight wall a -> b with its normal pointing away from the block (u runs a -> b). */
+  const out = (a: THREE.Vector2, b: THREE.Vector2): Path => {
+    for (const [c, d] of [[a, b], [b, a]]) {
+      const L = c.distanceTo(d), p = linePath(c.x, c.y, (d.x - c.x) / L, (d.y - c.y) / L, L);
+      const [x0, z0] = p.pt(L / 2, 0), [nx, nz] = p.nrm(0);
+      if (nx * (x0 - cen.x) + nz * (z0 - cen.y) > 0) return p;
+    }
+    throw new Error('suldrive: degenerate wall');
+  };
+  const east = out(P[3], P[2]);    // the avenue front, u from the corner north to the party wall
+  const cut = out(P[4], P[3]);     // the cut corner
+  const south = out(P[5], P[4]);   // the side street front, u from the party wall east to the corner
+  // The ground floor is the showroom: OSM shop nodes inside it are stale.
   for (let i = world.shops.length - 1; i >= 0; i--) {
     const s = world.shops[i];
-    if ([ring, ringU, ringL].some((r) => insideRing(s.x, s.z, r))) { console.info('suldrive: stale shop node dropped', s.kind, s.name); world.shops.splice(i, 1); }
+    if (insideRing(s.x, s.z, ring)) { console.info('suldrive: stale shop node dropped', s.kind, s.name); world.shops.splice(i, 1); }
   }
 
   // ================================================================ ground floor (the showroom)
@@ -598,21 +528,19 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   };
   const evenBays = (u0: number, u1: number, kinds: Kind[]): Bay[] => kinds.map((k, i) => ({ u0: u0 + ((u1 - u0) * i) / kinds.length, u1: u0 + ((u1 - u0) * (i + 1)) / kinds.length, k }));
 
-  // SE front (annex + main), left to right as seen from the parking: low annex, high annex (AC units over its
-  // window), the arched double doors, four showroom windows to the prow.
-  const seBays: Bay[] = [
-    { u0: 0, u1: uLH, k: 'show' },
-    { u0: uLH, u1: uLH + ANNEX_HI / 2, k: 'show' },
-    { u0: uLH + ANNEX_HI / 2, u1: uD, k: 'show', ac: true },
-    ...evenBays(uD, uC, ['arch', 'show', 'show', 'show', 'show']),
-  ];
-  groundFloor(se, seBays, [true, true]);
-  groundFloor(prow, evenBays(0, prow.L, ['show', 'show', 'corner', 'show', 'show']), [false, false]);
-  const northBays = evenBays(0, north.L, ['show', 'show', 'shop', 'entry', 'shop', 'shop']);
-  groundFloor(north, northBays, [true, true]);
+  // Avenue front from the corner: two showroom windows, the arched double doors, a window, then the flats' door and
+  // the small shop at the party wall (AC units over it). Side street: showroom, doors, showroom. The cut corner: the
+  // corner door with its arched transom.
+  const eastBays = evenBays(0, east.L, ['show', 'show', 'arch', 'show', 'entry', 'shop']);
+  eastBays[5].ac = true;
+  groundFloor(east, eastBays, [true, true]);
+  groundFloor(cut, [{ u0: 0, u1: cut.L, k: 'corner' }], [false, false]);
+  groundFloor(south, evenBays(0, south.L, ['show', 'arch', 'show']), [true, true]);
 
+  // storeys fitted to the LiDAR eaves
+  const nUp = Math.max(1, Math.round((wallH - GF_TOP - 0.45) / FH)), fh = (wallH - GF_TOP - 0.45) / nUp;
+  const floors = Array.from({ length: nUp }, (_, i) => GF_TOP + i * fh);
   // ================================================================ upper floors
-  const floors = [0, 1, 2, 3].map((i) => GF_TOP + i * FH);
   const shutterK = () => { const x = r(); return x < 0.3 ? 0 : x < 0.55 ? 0.18 : x < 0.8 ? 0.45 : 0.85; };
   /** Window or balcony door in the local frame at u: surround, glass, mullion, sill, shutter box, roller shutter. */
   const opening = (p: Path, uc: number, F: number, door: boolean) => {
@@ -649,72 +577,18 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     ledge(white, p, u0, u1, top - 0.34, top, -0.05, 0.34, true);                               // cornice under the eaves
   };
 
-  // walls behind everything
-  strip(render, north, 0, north.L, GF_TOP, wallH, 0);
-  strip(render, prow, 0, prow.L, GF_TOP, wallH, 0);
-  strip(render, se, uD, uC, GF_TOP, wallH, 0);
-  strip(render, se, uLH, uD, GF_TOP, ANNEX_HI_TOP, 0);
-  strip(render, se, 0, uLH, GF_TOP, ANNEX_LO_TOP, 0);
-  upper(north, 0, north.L, ['W', 'B', 'W', 'W', 'B', 'W'], floors);
-  upper(se, uD, uC, ['W', 'B', 'W', 'B', 'W'], floors);
-  upper(prow, 0, prow.L, ['B', 'B', 'B', 'B', 'B'], floors, false);
-  bands(north, 0, north.L, wallH);
-  bands(prow, 0, prow.L, wallH);
-  bands(se, uD, uC, wallH);
-  // the prow's balconies run all the way round
-  for (const F of floors) {
-    const a = 0.3, b = prow.L - 0.3, d = 0.95;
-    ledge(white, prow, a, b, F - 0.13, F + 0.04, -0.05, d, true);
-    strip(rail, prow, a, b, F + 0.04, F + 1.0, d - 0.03, 1, (u, v) => [u, (v - F - 0.04) / 0.96]);
-    ledge(railSolid, prow, a, b, F + 0.99, F + 1.04, d - 0.07, d, true);
-    for (const u of [a, b]) {
-      const f = frameAt(prow, u);
-      M.quad(rail, [L3(f, 0, F + 0.04, 0), L3(f, 0, F + 0.04, d - 0.03), L3(f, 0, F + 1.0, d - 0.03), L3(f, 0, F + 1.0, 0)], [[0, 0], [d, 0], [d, 1], [0, 1]], [f.tx, 0, f.tz]);
-    }
+  for (const [pa, kinds] of [[east, ['W', 'B', 'W', 'W', 'B', 'W']], [south, ['W', 'B', 'W']], [cut, ['B']]] as [Path, ('W' | 'B')[]][]) {
+    strip(render, pa, 0, pa.L, GF_TOP, wallH, 0);
+    upper(pa, 0, pa.L, kinds, floors);
+    bands(pa, 0, pa.L, wallH);
   }
-  // annex: its first floor (two windows) and the parapet copings
-  upper(se, uLH, uD, ['W', 'W'], [GF_TOP]);
-  ledge(white, se, uLH, uD, ANNEX_HI_TOP - 0.16, ANNEX_HI_TOP, -0.05, 0.08, true);
-  ledge(white, se, 0, uLH, ANNEX_LO_TOP - 0.16, ANNEX_LO_TOP, -0.05, 0.08, true);
+  // back: the west face over the yard (windows above the ground floor), the two party walls (plain render)
+  const back = out(P[0], P[1]);
+  strip(render, back, 0, back.L, -0.4, wallH, 0);
+  for (const F of floors) for (let k = 0; k < 3; k++) opening(back, (back.L * (k + 0.5)) / 3, F, false);
+  ledge(white, back, 0, back.L, wallH - 0.34, wallH, -0.05, 0.34, true);
+  for (const [a, b] of [[P[1], P[2]], [P[5], P[0]]]) { const pw = out(a, b); strip(render, pw, 0, pw.L, -0.4, wallH, 0); }
 
-  // back walls of the main block (party wall, light well, the faces over the annex)
-  const shared = (p: THREE.Vector2, q: THREE.Vector2, pts: THREE.Vector2[]) => pts.some((a, i) => { const b = pts[(i + 1) % pts.length]; return (a.distanceTo(p) < 0.05 && b.distanceTo(q) < 0.05) || (a.distanceTo(q) < 0.05 && b.distanceTo(p) < 0.05); });
-  for (let i = 18; i < ring.length; i++) {               // ring[18] = D ... ring[27] = F19, then back to A
-    const a = ring[i], b = ring[(i + 1) % ring.length], p = edgePath(a.x, a.y, b.x, b.y);
-    const over = shared(a, b, ringU) ? ANNEX_HI_TOP : -0.4;
-    strip(render, p, 0, p.L, over, wallH, 0);
-    if (i === 18 || i === 26) { // D-E and the north wing's back: windows on the floors above the annex, cornice
-      const fl = floors.filter((F) => F > ANNEX_HI_TOP);
-      for (const F of fl) for (let k = 0; k < 2; k++) opening(p, p.L * (k + 0.5) / 2, F, false);
-      ledge(white, p, 0, p.L, wallH - 0.34, wallH, -0.05, 0.34, true);
-    }
-  }
-
-  // ================================================================ annex volumes
-  const onFront = (a: THREE.Vector2, b: THREE.Vector2) => [a, b].every((v) => Math.abs((v.x - D.x) * nSE.x + (v.y - D.y) * nSE.y) < 0.05);
-  const isJoint = (a: THREE.Vector2, b: THREE.Vector2) => (a.distanceTo(Us) < 0.05 && b.distanceTo(Lb2) < 0.05) || (a.distanceTo(Lb2) < 0.05 && b.distanceTo(Us) < 0.05);
-  /** Where L's roof meets U's flank (edge a->b through Us and Lb2): the stretch [from, to] of u that L covers. */
-  const flank = (a: THREE.Vector2, b: THREE.Vector2, p: Path): [number, number] =>
-    b.distanceTo(Us) < 0.05 ? [0, b.distanceTo(Lb2)] : [p.L - a.distanceTo(Lb2), p.L];
-  const annexWalls = (pts: THREE.Vector2[], top: number, roofV: number) => {
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], b = pts[(i + 1) % pts.length];
-      if (shared(a, b, ring) || isJoint(a, b)) continue;     // against the main block, or L's side against U
-      const p = edgePath(a.x, a.y, b.x, b.y);
-      if (!onFront(a, b)) {                                    // the fronts are drawn with the SE facade
-        if (top === ANNEX_HI_TOP && onSegment(Lb2, a, b)) {    // U's flank: below L's parapet it is inside L
-          const [c0, c1] = flank(a, b, p);
-          strip(render, p, c0, c1, ANNEX_LO_TOP, top, 0);
-          if (c0 > 0.01) strip(render, p, 0, c0, -0.4, top, 0); else strip(render, p, c1, p.L, -0.4, top, 0);
-        } else strip(render, p, 0, p.L, -0.4, top, 0);
-        ledge(white, p, 0, p.L, top - 0.16, top, -0.05, 0.08, true);
-      }
-      strip(render, p, 0, p.L, roofV, top, -0.2, -1);           // parapet, inside face
-      hband(white, p, 0, p.L, top, -0.2, -0.05, 1);
-      colQuad([P3(p, 0, -0.4, 0), P3(p, p.L, -0.4, 0), P3(p, p.L, top, 0), P3(p, 0, top, 0)]);
-    }
-    poly(terrace, pts, roofV, 1, true);
-  };
   /** Flat polygon (floor, ceiling, roof) at height v facing up/down; optionally solid. */
   const poly = (m: THREE.Material, pts: THREE.Vector2[], v: number, up: number, solid = false) => {
     const tris = THREE.ShapeUtils.triangulateShape(pts, []);
@@ -724,44 +598,33 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
       if (solid) { const i0 = colV.length / 3; for (const p of q) colV.push(...p); colI.push(i0, i0 + 1, i0 + 2); }
     }
   };
-  annexWalls(ringU, ANNEX_HI_TOP, ANNEX_HI_TOP - 0.75);
-  annexWalls(ringL, ANNEX_LO_TOP, ANNEX_LO_TOP - 0.65);
 
-  // ================================================================ interior (one open showroom: main block + annex)
-  poly(inFloor, ring, IN_FLOOR, 1); poly(inFloor, ringU, IN_FLOOR, 1); poly(inFloor, ringL, IN_FLOOR, 1);
-  poly(ceil, ring, IN_CEIL, -1); poly(ceil, ringU, IN_CEIL, -1); poly(ceil, ringL, IN_CEIL, -1);
-  const inner = (a: THREE.Vector2, b: THREE.Vector2, from = 0, to = -1) => {
-    const p = edgePath(a.x, a.y, b.x, b.y);
-    strip(inWall, p, from, to < 0 ? p.L : to, IN_FLOOR, IN_CEIL, -0.08, -1);
-  };
-  // main: the north, prow and SE fronts are glass (ring[0..18]); D-E opens into the annex
-  for (let i = 19; i < ring.length; i++) inner(ring[i], ring[(i + 1) % ring.length]);
-  for (let i = 0; i < ringU.length; i++) {
-    const a = ringU[i], b = ringU[(i + 1) % ringU.length];
-    if (onFront(a, b) || shared(a, b, [D, E])) continue;
-    if (onSegment(Lb2, a, b)) { const p = edgePath(a.x, a.y, b.x, b.y), [c0, c1] = flank(a, b, p); if (c0 > 0.01) inner(a, b, 0, c0); else inner(a, b, c1, p.L); continue; }
-    inner(a, b);
+  // ================================================================ interior (the showroom; the shop unit walled off)
+  poly(inFloor, ring, IN_FLOOR, 1);
+  poly(ceil, ring, IN_CEIL, -1);
+  for (const [a, b] of [[P[5], P[0]], [P[0], P[1]], [P[1], P[2]]]) {
+    const pw = out(a, b);
+    strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1);
   }
-  for (let i = 0; i < ringL.length; i++) {
-    const a = ringL[i], b = ringL[(i + 1) % ringL.length];
-    if (!onFront(a, b) && !isJoint(a, b)) inner(a, b);
-  }
-  // partition between the showroom (SE wing, prow, first two north bays) and the unit by the flats' door
   {
-    const a = at(15), [bx, bz] = north.pt(northBays[1].u1, -0.36), p = edgePath(a.x, a.y, bx, bz);
-    strip(inWall, p, 0, p.L, IN_FLOOR, IN_CEIL, 0.05, 1);
-    strip(inWall, p, 0, p.L, IN_FLOOR, IN_CEIL, -0.05, -1);
+    const u = eastBays[4].u0, [nx, nz] = east.nrm(u);
+    let d = 0.4; for (; d < 30; d += 0.1) { const [x, z] = east.pt(u, -d); if (!insideRing(x, z, ring)) break; }
+    const [sx, sz] = east.pt(u, -0.36), len = d - 0.36 - 0.1;
+    const pw = linePath(sx, sz, -nx, -nz, len);
+    strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, 0.05, 1);
+    strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.05, -1);
   }
-  // the back-wall logo and a reception desk
+  // the logo on the party wall facing the glass, and a reception desk
   {
-    const f = frameAt(se, uD + (uC - uD) * 0.62);
-    fquad(sign, f, -1.55, 1.55, 1.85, 2.72, -8.5, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    const d = frameAt(se, uD + 4.2);
-    fbox(white, d, -1.1, 1.1, IN_FLOOR, IN_FLOOR + 1.02, -6.9, -6.15, true);
-    fbox(bronze, d, -1.15, 1.15, IN_FLOOR + 1.02, IN_FLOOR + 1.07, -6.95, -6.1, true);
+    const pw = out(P[5], P[0]), [nx, nz] = pw.nrm(0), [mx, mz] = pw.pt(pw.L * 0.5, -0.12);
+    const f: Frame = { ox: mx, oz: mz, nx: -nx, nz: -nz, tx: -nz, tz: nx };
+    fquad(sign, f, -1.55, 1.55, 1.85, 2.72, 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    const d = frameAt(south, south.L * 0.3);
+    fbox(white, d, -1.1, 1.1, IN_FLOOR, IN_FLOOR + 1.02, -7.4, -6.65, true);
+    fbox(bronze, d, -1.15, 1.15, IN_FLOOR + 1.02, IN_FLOOR + 1.07, -7.45, -6.6, true);
   }
 
-  // ================================================================ street: P sign at the angled parking, bollards on the side street
+  // ================================================================ street: night light thrown on the footway in front of the glass
   const drive = world.roads.filter((rd) => rd.drivable && rd.pts.length >= 4);
   const kerbDist = (x: number, z: number) => {
     let best = Infinity;
@@ -776,91 +639,17 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     return best;
   };
   const kerbW = (p: Path, u: number, back: number) => { for (let w = 0.8; w < 9; w += 0.05) { const [x, z] = p.pt(u, w); if (kerbDist(x, z) < back) return w; } return -1; };
-  // Parking in front (DGT ortho 2023, the owner's photo): perpendicular bays between a 1.6 m footway and the lanes,
-  // along the whole frontage and on past the prow. Laid at the kerb-side slab's height (which they cover), with a
-  // stone kerb towards the footway; solid, so cars can pull in.
-  const FOOT = 1.6, BAY_W = 2.5, APRON = 0.19, bayU0 = 0, nBays = Math.floor((uC + 5.6) / BAY_W), bayU1 = bayU0 + nBays * BAY_W + 0.1;
-  const bayMat = std({ map: bayTex(), roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const roadEdge = (u: number) => kerbW(se, u, 0) - 0.02;
   const lift = (dy: number) => ([x, z]: [number, number]): V3 => [x, terrain.heightAt(x, z) + dy, z];
-  const inBays = (x: number, z: number) => {
-    const u = (x - Dfar.x) * tSE.x + (z - Dfar.y) * tSE.y, w = (x - Dfar.x) * nSE.x + (z - Dfar.y) * nSE.y;
-    return u > bayU0 - 0.4 && u < bayU1 + 0.4 && w > FOOT - 0.4 && w < roadEdge(u) + 0.2;
-  };
-  {
-    const edge = (u: number, k: number, wIn: number) => [se.pt(u, wIn), se.pt(u, k)].map(lift(0));
-    let first = true, last: [number, number] = [0, 0];
-    for (let i = 0; i <= nBays; i++) {
-      const ua = bayU0 + i * BAY_W, ub = i < nBays ? ua + BAY_W : bayU1, ka = roadEdge(ua), kb = roadEdge(ub);
-      if (ka < FOOT + 2.5 || kb < FOOT + 2.5) continue;
-      const q = [se.pt(ua, FOOT), se.pt(ub, FOOT), se.pt(ub, kb), se.pt(ua, ka)].map(lift(APRON));
-      const um = i < nBays ? 1 : 0.04;                     // the last strip is just the closing line
-      M.quad(bayMat, q, [[0, 0], [um, 0], [um, 1], [0, 1]], [0, 1, 0]);
-      colQuad(q);
-      // stone kerb on the footway side: top and face
-      const kt = [se.pt(ua, FOOT - 0.12), se.pt(ub, FOOT - 0.12), se.pt(ub, FOOT), se.pt(ua, FOOT)].map(lift(APRON));
-      M.quad(marble, kt, [[ua, 0], [ub, 0], [ub, 0.12], [ua, 0.12]], [0, 1, 0]);
-      const kf = [se.pt(ua, FOOT - 0.12), se.pt(ub, FOOT - 0.12)], kfq = [...kf.map(lift(-0.03)), ...kf.reverse().map(lift(APRON))];
-      M.quad(marble, kfq, [[ua, 0], [ub, 0], [ub, 0.22], [ua, 0.22]], [-nSE.x, 0, -nSE.y]);
-      colQuad(kfq);
-      // ends of the row: close the gap under the raised bays
-      if (first) {
-        const [a, b] = edge(ua, ka, FOOT - 0.12), cap = [a, b, [b[0], b[1] + APRON + 0.03, b[2]], [a[0], a[1] + APRON + 0.03, a[2]]] as V3[];
-        cap.forEach((p) => (p[1] -= 0.03));
-        M.quad(marble, cap, [[0, 0], [ka, 0], [ka, 0.22], [0, 0.22]], [-tSE.x, 0, -tSE.y]);
-        colQuad(cap); first = false;
-      }
-      last = [ub, kb];
-    }
-    if (!first) {
-      const [a, b] = edge(last[0], last[1], FOOT - 0.12), cap = [a, b, [b[0], b[1] + APRON + 0.03, b[2]], [a[0], a[1] + APRON + 0.03, a[2]]] as V3[];
-      cap.forEach((p) => (p[1] -= 0.03));
-      M.quad(marble, cap, [[0, 0], [last[1], 0], [last[1], 0.22], [0, 0.22]], [tSE.x, 0, tSE.y]);
-      colQuad(cap);
-    }
-  }
-  const pole = new THREE.CylinderGeometry(0.038, 0.038, 1, 10), cap = new THREE.SphereGeometry(0.08, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-  {
-    const u = uC - 1.2, w = FOOT - 0.3;                     // on the footway at the head of the bays
-    {
-      const [x, z] = se.pt(u, w), y = terrain.heightAt(x, z);
-      M.geo(metal, pole, new THREE.Matrix4().compose(new THREE.Vector3(x, y + 1.35, z), new THREE.Quaternion(), new THREE.Vector3(1, 2.7, 1)));
-      const f: Frame = { ox: x, oz: z, nx: -tSE.x, nz: -tSE.y, tx: -tSE.y, tz: tSE.x };   // faces traffic from the SW
-      const yy = y - g;
-      fquad(pSign, f, -0.3, 0.3, yy + 2.05, yy + 2.65, 0.045, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-      fquad(metal, f, -0.3, 0.3, yy + 2.05, yy + 2.65, 0.04, undefined, -1);
-    }
-  }
-  const bollards: THREE.Vector3[] = [];
-  for (const [p, a, b] of [[north, 0.8, north.L - 0.6], [prow, 0.5, prow.L - 0.5]] as [Path, number, number][]) {
-    for (let u = a; u <= b; u += 1.8) {
-      const w = kerbW(p, u, 0.42);
-      if (w < 0.9 || w > 4.5) continue;
-      const [x, z] = p.pt(u, w);
-      if (inBays(x, z)) continue;
-      bollards.push(new THREE.Vector3(x, terrain.heightAt(x, z) + 0.16, z));
-    }
-  }
-  for (const v of bollards) {
-    M.geo(railSolid, new THREE.CylinderGeometry(0.075, 0.085, 0.9, 12), new THREE.Matrix4().makeTranslation(v.x, v.y + 0.45, v.z));
-    M.geo(railSolid, cap, new THREE.Matrix4().makeTranslation(v.x, v.y + 0.9, v.z));
-    M.geo(white, new THREE.CylinderGeometry(0.079, 0.079, 0.07, 12), new THREE.Matrix4().makeTranslation(v.x, v.y + 0.72, v.z));
-    phys.world.createCollider(phys.R.ColliderDesc.cylinder(0.45, 0.085).setTranslation(v.x, v.y + 0.45, v.z));
-  }
-
-  // night light thrown in front of the glass (additive, only after dusk): on the footway, then on the bays
-  {
-    const k = Math.ceil(uC / 1.5), v = (w: number) => (w - 0.12) / 3.28;
+  for (const pa of [east, cut, south]) {
+    const k = Math.max(1, Math.ceil(pa.L / 1.5));
     for (let i = 0; i < k; i++) {
-      const ua = (uC * i) / k, ub = (uC * (i + 1)) / k;
-      for (const [w0, w1, dy] of [[0.12, FOOT - 0.12, 0.025], [FOOT, 3.4, APRON + 0.012]]) {
-        const q = [se.pt(ua, w0), se.pt(ub, w0), se.pt(ub, w1), se.pt(ua, w1)].map(lift(dy));
-        M.quad(glow, q, [[0, v(w0)], [1, v(w0)], [1, v(w1)], [0, v(w1)]], [0, 1, 0]);
-      }
+      const ua = (pa.L * i) / k, ub = (pa.L * (i + 1)) / k, w1 = Math.max(0.6, Math.min(3.4, kerbW(pa, (ua + ub) / 2, 0) - 0.1));
+      const q = [pa.pt(ua, 0.12), pa.pt(ub, 0.12), pa.pt(ub, w1), pa.pt(ua, w1)].map(lift(0.025));
+      M.quad(glow, q, [[0, 0], [1, 0], [1, (w1 - 0.12) / 3.28], [0, (w1 - 0.12) / 3.28]], [0, 1, 0]);
     }
   }
 
-  // main block collider: the outer walls up to the eaves (the generic roof brings its own)
+  // block collider: the outer walls up to the eaves (the generic roof brings its own)
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
     colQuad([[a.x, g - 0.4, a.y], [b.x, g - 0.4, b.y], [b.x, g + wallH, b.y], [a.x, g + wallH, a.y]]);
@@ -895,7 +684,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
         push(mm, geo);
       }
     };
-    const place = (paint: string, u: number, w: number, turn: number) => {
+    const place = (paint: string, se: Path, u: number, w: number, turn: number) => {
       const vis = buildCarVisual(new THREE.Color(paint), 0), root = vis.body;
       const drop: THREE.Object3D[] = [...vis.wheels];
       root.traverse((o) => { if ((o as THREE.Light).isLight) { drop.push(o); const t = (o as THREE.SpotLight).target; if (t) drop.push(t); } });
@@ -930,9 +719,9 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
         push(m.material, geo);
       });
     };
-    place('#eceae4', uD + (uC - uD) * 0.36, -3.3, 0.62);
-    place('#8f1d22', uD + (uC - uD) * 0.8, -3.4, -0.6);
-    place('#2e3238', uLH + 0.6, -4.2, 0.5);
+    place('#eceae4', east, 3.3, -3.4, 0.62);
+    place('#8f1d22', east, 8.6, -3.5, -0.6);
+    place('#2e3238', south, 2.6, -4.6, 0.5);
     for (const [mat, list] of byMat) {
       const geo = mergeGeometries(list, false);
       if (geo) cars.add(new THREE.Mesh(geo, mat));
@@ -942,7 +731,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   } catch (e) { console.warn('suldrive: show cars skipped', e); }
 
   // ================================================================ day/night: the showroom glows after dusk
-  const centre = new THREE.Vector3(D.x, g + 6, D.y);
+  const centre = new THREE.Vector3(cen.x, g + 6, cen.y);
   let lastN = -1;
   const sync = (cam: THREE.Camera) => {
     cars.visible = cam.position.distanceToSquared(centre) < 110 * 110;
@@ -961,7 +750,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   for (const m of meshes) m.onBeforeRender = (_r, _s, cam) => sync(cam);
 
   bld.shell = true; // buildings.ts: roof only, these walls stand in for the generic ones
-  console.info('suldrive: built', { meshes: meshes.length, cars: cars.children.length, bollards: bollards.length, wallH });
+  console.info('suldrive: built', { meshes: meshes.length, cars: cars.children.length, wallH, floors: floors.length });
   return { group };
 }
 
@@ -974,8 +763,3 @@ function insideRing(x: number, z: number, r: THREE.Vector2[]): boolean {
   return inside;
 }
 
-function onSegment(q: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2): boolean {
-  const ab = b.clone().sub(a), L = ab.length(), t = q.clone().sub(a).dot(ab) / (L * L);
-  if (t < -0.01 || t > 1.01) return false;
-  return a.clone().addScaledVector(ab, t).distanceTo(q) < 0.08;
-}
