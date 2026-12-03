@@ -6,8 +6,7 @@ ph=np.asarray(Image.open('bake_photo.png').convert('RGB').resize((N,N)),np.float
 mk=np.asarray(Image.open('bake_mask.png').convert('L').resize((N,N)),np.float32)/255
 mk=np.clip((mk-0.05)/0.9,0,1)
 yy,xx=np.mgrid[0:N,0:N]
-eyeball=(xx>420)&(xx<720)&(yy>1730)
-mk[(yy>1150)&~eyeball]=0                        # mouth interior / lid tiles keep their own texture
+mk[yy>1150]=0                                   # eyeballs, mouth interior and lid tiles keep their own texture                        # mouth interior / lid tiles keep their own texture
 # stubble off the old skin round the jaw, chin and neck (the reference is clean-shaven): dark specks -> local skin
 sm=np.asarray(src.filter(ImageFilter.GaussianBlur(7)),np.float32)/255
 lum=old.mean(2); slum=sm.mean(2)

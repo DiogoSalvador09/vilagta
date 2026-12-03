@@ -6,6 +6,7 @@ bpy.ops.wm.open_mainfile(filepath=O+"hero.blend")
 me=[o for o in bpy.data.objects if o.type=='MESH'][0]; mw=me.matrix_world
 S=339/137.5; MX=500.5; PY=401; RX=215.0; RY=260.6; RW,RH=415,738
 hi=[i for i,m in enumerate(me.data.materials) if 'head' in m.name][0]
+for pl in me.data.polygons: pl.use_smooth=True   # smooth normals: the blend follows the surface, not the triangles
 uvl=me.data.uv_layers; base=uvl.active.name
 pj=uvl.new(name="proj")
 for poly in me.data.polygons:
@@ -14,6 +15,15 @@ for poly in me.data.polygons:
         px=500+p.x/0.0002; py=625-(p.z-1.640)/0.0002
         rx=RX+abs(px-MX)/S; ry=RY+(py-PY)/S          # right half of the photo, mirrored
         pj.data[li].uv=(rx/RW, 1-ry/RH)
+# face zone: only skin above his jaw line (chin bottom rising to the jaw angle) takes the photo; the under-jaw and neck
+# keep the normal skin (they picked up the photo's cheek colour as a pale patch)
+def _ss(a,b,x):
+    t=min(1,max(0,(x-a)/(b-a))); return t*t*(3-2*t)
+fz=me.data.color_attributes.new(name="fz",type='FLOAT_COLOR',domain='POINT')
+for v in me.data.vertices:
+    p=mw@v.co; zt=1.568+(min(p.y,-0.021)+0.107)*0.465
+    w=_ss(zt-0.002,zt+0.005,p.z)*(1-_ss(-0.012,0.0,p.y))
+    fz.data[v.index].color=(w,w,w,1)
 uvl.active=uvl[base]
 for u in uvl: u.active_render = (u.name==base)
 def bake(src_img, out_name, mask_mode=False):
@@ -30,10 +40,13 @@ def bake(src_img, out_name, mask_mode=False):
         geo=nt.nodes.new('ShaderNodeNewGeometry'); geo.name='PJ_geo'
         dot=nt.nodes.new('ShaderNodeVectorMath'); dot.name='PJ_dot'; dot.operation='DOT_PRODUCT'; dot.inputs[1].default_value=(0,-1,0)
         nt.links.new(geo.outputs['Normal'],dot.inputs[0])
-        mr=nt.nodes.new('ShaderNodeMapRange'); mr.name='PJ_mr'; mr.inputs[1].default_value=0.20; mr.inputs[2].default_value=0.50
+        mr=nt.nodes.new('ShaderNodeMapRange'); mr.name='PJ_mr'; mr.inputs[1].default_value=0.0; mr.inputs[2].default_value=0.10
         nt.links.new(dot.outputs['Value'],mr.inputs[0])
         mul=nt.nodes.new('ShaderNodeMath'); mul.name='PJ_mul'; mul.operation='MULTIPLY'
-        nt.links.new(tx.outputs[0],mul.inputs[0]); nt.links.new(mr.outputs[0],mul.inputs[1]); nt.links.new(mul.outputs[0],em.inputs[0])
+        at=nt.nodes.new('ShaderNodeAttribute'); at.name='PJ_at'; at.attribute_name='fz'
+        mul2=nt.nodes.new('ShaderNodeMath'); mul2.name='PJ_mul2'; mul2.operation='MULTIPLY'
+        nt.links.new(tx.outputs[0],mul.inputs[0]); nt.links.new(mr.outputs[0],mul.inputs[1])
+        nt.links.new(mul.outputs[0],mul2.inputs[0]); nt.links.new(at.outputs['Fac'],mul2.inputs[1]); nt.links.new(mul2.outputs[0],em.inputs[0])
     else: nt.links.new(tx.outputs[0],em.inputs[0])
     outn=[n for n in nt.nodes if n.type=='OUTPUT_MATERIAL'][0]; nt.links.new(em.outputs[0],outn.inputs[0])
     tgt=nt.nodes.new('ShaderNodeTexImage'); tgt.name='PJ_tgt'; tgt.image=img

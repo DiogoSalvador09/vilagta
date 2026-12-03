@@ -65,12 +65,12 @@ for dy in (-7,-5,-3,-1,0,1,3,5):
     thick=np.minimum(thick,np.roll(hairs,dy,axis=0))
 bb=np.clip(bb*1.4,0,1)[...,None]
 out=np.minimum(out, out*(1-bb)+thick*bb)
-# eyes: dark blue iris with a darker limbal ring
+# eyes: pale grey-blue iris with a darker limbal ring (the reference's eyes)
 ex,ey=px('eyeR'); r=np.hypot(xx-ex,yy-ey)
 irisR=36
 im=np.clip((irisR-r)/6,0,1)*(r>9)   # leave the pupil
 il=out@[0.299,0.587,0.114]
-iris=np.stack([il*0.18+0.05,il*0.22+0.09,il*0.30+0.18],-1); iris=np.clip(iris,0,1)
+iris=np.stack([il*0.40+0.34,il*0.42+0.36,il*0.43+0.38],-1); iris=np.clip(iris,0,1)   # pale grey-blue (reference, 3 Dec)
 ring=np.clip(1-np.abs(r-irisR+4)/6,0,1)[...,None]*0.7
 iris=iris*(1-ring)
 out=out*(1-im[...,None])+iris*im[...,None]

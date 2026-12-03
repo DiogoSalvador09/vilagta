@@ -9,6 +9,7 @@ bpy.ops.import_scene.fbx(filepath=D+"Male_Adult_02.fbx")
 arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0]
 me=[o for o in bpy.data.objects if o.type=='MESH'][0]
 mw=me.matrix_world; mwi=mw.inverted()
+P0=[v.co.copy() for v in me.data.vertices]   # import positions: whatever moves later gets new normals
 def g(p,c,r):
     d=(p-V(c)).length/r; return math.exp(-d*d*2.0)
 def ge(p,c,r):  # ellipsoid radius (rx,ry,rz)
@@ -131,12 +132,12 @@ print("FACEFIT moved",moved)
 # Gaussian RBF moves every face vertex so each point lands exactly on its photo position; anchors at the forehead,
 # temples, ears and neck stay put. Symmetric (the photo's small head tilt is not copied).
 # (model X from the midline, Y below the pupils) -> (photo X, Y) in render px
-LM=[('eye_out',(241,-6),(256,3)),('eye_in',(97.5,0),(97,8)),('lid_up',(169.5,-18.5),(169.5,-9)),('lid_lo',(169.5,18),(169.5,21)),
+LM=[('eye_out',(241,-6),(272,8)),('eye_in',(97.5,0),(97,8)),('lid_up',(169.5,-18.5),(169.5,-9)),('lid_lo',(169.5,18),(169.5,21)),
     ('brow_bot',(169.5,-32),(169.5,-25)),('brow_top',(169.5,-65),(169.5,-57)),('brow_in',(92.5,-48.5),(86,-32)),('brow_out',(288,-38.5),(289,-20)),
-    ('alar',(82.5,201.5),(89,232)),('subnasale',(0,226.5),(0,258)),('lip_top',(0,291.5),(0,321)),('lip_line',(0,314),(0,358)),
+    ('alar',(82.5,201.5),(89,232)),('subnasale',(0,226.5),(0,258)),('lip_top',(0,291.5),(0,321)),('lip_line',(0,314),(0,358)),('lip_line_u',(0,311),(0,355)),('lip_line_l',(0,317),(0,361)),
     ('corner',(145,313.5),(155,348)),('lip_bot',(0,366.5),(0,427)),('chin',(0,557),(0,590)),('chin_side',(70,544),(116,570)),
     ('jaw794',(326,393),(312,393)),('face696',(336,295),(330,295)),('jaw868',(318,467),(278,467)),
-    ('lip_top2',(75,294),(75,325)),('lip_line2',(75,314),(75,356)),('lip_bot2',(75,364),(75,421)),('chin_mid',(40,554),(45,588)),
+    ('lip_top2',(75,294),(75,325)),('lip_line2',(75,314),(75,356)),('lip_line2u',(75,311),(75,353)),('lip_line2l',(75,317),(75,359)),('lip_bot2',(75,364),(75,421)),('chin_mid',(40,554),(45,588)),
     ('brow_mid2',(230,-31),(230,-24)),('chin_mid2',(85,544),(85,580)),('chin_flat',(25,556),(25,590))]
 import numpy as _np
 from mathutils.bvhtree import BVHTree as _BVH
@@ -222,6 +223,88 @@ for v in me.data.vertices:
     if w>1e-3: v.co=mwi@(p+V((0,0,-0.008*w))); nf+=1
 print("CHINFLAT",nf)
 
+
+# ---------- bone structure from the side reference (Diogo, 3 Dec: "focus on the bone structure") ----------
+# His side photo: a long, sharp jaw line rising to a high, defined angle under the ear, a tight clean angle under the
+# jaw (no soft sag into the neck), a strong forward chin, a fuller brow ridge over deep-set eyes. RBF on 3D points:
+# under-jaw points lifted and pulled back, jaw angle out and up, chin and brow ridge forward; neck, ears, cheeks still.
+_bm4=_bm.new(); _bm4.from_mesh(me.data); _bm4.transform(mw)
+_bm.ops.delete(_bm4,geom=[f for f in _bm4.faces if any(v.index in _skip for v in f.verts)],context='FACES')
+_t4=_BVH.FromBMesh(_bm4)
+C4=[];D4=[]
+def put(org,dirn,dv):
+    h=_t4.ray_cast(V(org),V(dirn))
+    if h[0] is None: print("JAW miss",org); return
+    C4.append(tuple(h[0])); D4.append(dv)
+def zT(y): return 1.568+(y+0.107)*0.465          # his jaw border: chin bottom (y -0.107, 1.568) rising to the angle (-0.021, 1.608)
+for sx in (1,-1):
+    for x,y in ((0.052,-0.050),(0.056,-0.035),(0.058,-0.020),(0.060,-0.008)):   # back half only: the chin keeps its broad bottom
+        h=_t4.ray_cast(V((sx*x,y,1.545)),V((0,0,1)),0.10)
+        if h[0] is None: print("JAW miss",x,y); continue
+        dz=0.6*max(0.0,zT(y)-h[0].z); C4.append(tuple(h[0])); D4.append((sx*0.002,0.0015,dz))   # 60%: a defined angle, not a ledge   # lift the jaw border to his line, angle a touch out
+    for x,y,z in ((0.036,-0.040,1.515),(0.040,-0.020,1.525),(0.042,0.000,1.535),(0.030,-0.060,1.510)):
+        h=_t4.ray_cast(V((sx*0.2,y,z)),V((-sx,0,0)))
+        if h[0] is not None: C4.append(tuple(h[0])); D4.append((0,0,0))                     # neck under the angle stays: the step is the angle
+    put((sx*0.2,0.0,1.64),(-sx,0,0),(0,0,0))                         # cheek/ear front stays
+    put((sx*0.03,-0.5,1.705),(0,1,0),(0,-0.005,0))                   # brow ridge over the eyes (deep-set look)
+    put((sx*0.045,-0.5,1.702),(0,1,0),(0,-0.004,0))
+put((0,-0.5,1.597),(0,1,0),(0,0.005,0))                                                      # deep groove under the lower lip
+put((0,-0.5,1.608),(0,1,0),(0,0,0)); put((0,-0.5,1.618),(0,1,0),(0,0,0))                     # both lips held: mouth stays closed
+put((0.015,-0.5,1.609),(0,1,0),(0,0,0)); put((-0.015,-0.5,1.609),(0,1,0),(0,0,0))
+put((0,-0.5,1.583),(0,1,0),(0,0.003,0))                                                      # chin front back a little (it was pushed too far)
+put((0,-0.5,1.707),(0,1,0),(0,-0.004,0))                                                     # glabella
+put((0,-0.5,1.672),(0,1,0),(0,-0.0025,0)); put((0,-0.5,1.660),(0,1,0),(0,-0.002,0))          # straight, higher bridge
+put((0,-0.5,1.649),(0,1,0),(0,0.003,0)); put((0.007,-0.5,1.646),(0,1,0),(0,0.002,0)); put((-0.007,-0.5,1.646),(0,1,0),(0,0.002,0))   # finer tip, a little less projection
+for a in [(0.0319,-0.094,1.686),(-0.0319,-0.094,1.686),(0,-0.04,1.50),(0.04,-0.02,1.50),(-0.04,-0.02,1.50),(0,-0.065,1.515),
+          (0.075,0.0,1.62),(-0.075,0.0,1.62),(0.06,0.03,1.56),(-0.06,0.03,1.56),(0,-0.135,1.62)]:
+    C4.append(a); D4.append((0,0,0))
+C4=_np.array(C4);D4=_np.array(D4);SJ=0.016
+K4=_np.exp(-(((C4[:,None,:]-C4[None,:,:])**2).sum(-1))/SJ**2)
+W4=_np.linalg.solve(K4+1e-4*_np.eye(len(C4)),D4)
+n4=0
+for v in me.data.vertices:
+    if v.index in eyeball or v.index in hairv: continue
+    p=mw@v.co
+    if p.z<1.46 or p.z>1.78: continue
+    d=_np.exp(-((C4-_np.array((p.x,p.y,p.z)))**2).sum(-1)/SJ**2)@W4
+    if abs(d).max()<1e-5: continue
+    v.co=mwi@(p+V((float(d[0]),float(d[1]),float(d[2])))); n4+=1
+print("JAW moved",n4); _bm4.free()
+
+# ---------- smooth the whole reshaping as one field (no creases) ----------
+# The face went through several warps; their sum had local kinks that showed as creases on the nose sides, eye
+# corners and under the chin. The displacement (not the shape) is relaxed over the mesh, seams welded by position,
+# eyeballs held; the fitted landmarks barely move because their neighbours moved the same way.
+_md=me.data; _key=lambda co:(round(co.x,5),round(co.y,5),round(co.z,5))
+_kid={}; _vk=[]
+for v in _md.vertices:
+    k=_key(P0[v.index]) if v.index<len(P0) else None
+    _vk.append(_kid.setdefault(k,len(_kid)) if k is not None else -1)
+_nb=[set() for _ in range(len(_kid))]
+for e in _md.edges:
+    a,b=_vk[e.vertices[0]],_vk[e.vertices[1]]
+    if a>=0 and b>=0 and a!=b: _nb[a].add(b); _nb[b].add(a)
+_D=[V((0,0,0)) for _ in range(len(_kid))]; _cnt=[0]*len(_kid)
+for v in _md.vertices:
+    k=_vk[v.index]
+    if k>=0: _D[k]+= (v.co-P0[v.index]); _cnt[k]+=1
+_D=[d/max(c,1) for d,c in zip(_D,_cnt)]
+_hold=set(_vk[i] for i in eyeball)
+_act=set(k for k,d in enumerate(_D) if d.length>1e-6)
+_zone=set()
+for k in _act: _zone.add(k); _zone.update(_nb[k])
+for it,lam in enumerate((0.5,-0.53,0.5,-0.53,0.5,-0.53)):   # Taubin: removes kinks without shrinking the fit
+    nd=list(_D)
+    for k in _zone:
+        if k in _hold or not _nb[k]: continue
+        avg=sum((_D[j] for j in _nb[k]),V((0,0,0)))/len(_nb[k])
+        nd[k]=_D[k]+(avg-_D[k])*lam
+    _D=nd
+for v in _md.vertices:
+    k=_vk[v.index]
+    if k>=0 and k in _zone and v.index not in hairv: v.co=P0[v.index]+_D[k]
+print("SMOOTHED",len(_zone))
+
 # ---------- aesthetic frame: V-taper, chest, delts, traps, arms, neck (weights blend it, no seams) ----------
 gname={g.index:g.name for g in me.vertex_groups}
 bw=lambda b: (arm.matrix_world@arm.data.bones[b].head_local)
@@ -274,6 +357,37 @@ groom(me, arm)
 me=[o for o in bpy.data.objects if o.type=='MESH'][0]
 hv_=[ (me.matrix_world@v.co).z for v in me.data.vertices]
 print("TOPS hair",max(hv_))
+# ---------- normals for everything that moved (Diogo, 3 Dec: "buggy" nose/chin/eye folds) ----------
+# The FBX carries custom normals from the stock face; after reshaping they still pointed the old way, so the moved
+# areas lit as triangle patches. Moved vertices get area-weighted face normals, averaged over every copy of the vertex
+# at the same spot (UV seams), so no seam shows; untouched vertices keep their original normals.
+me=[o for o in bpy.data.objects if o.type=='MESH'][0]
+if len(me.data.vertices)>=len(P0):
+    md=me.data; N=len(P0)
+    moved=[ i<N and (md.vertices[i].co-P0[i]).length>1e-7 for i in range(len(md.vertices)) ]   # hair cards (appended by hair.py) keep theirs
+    key=lambda co:(round(co.x,5),round(co.y,5),round(co.z,5))
+    # geometric vertex normals before (import positions) and after the reshape, welded over seams by position
+    g0={}; g1={}
+    for pl in md.polygons:
+        vs=list(pl.vertices)
+        if any(i>=N for i in vs): continue
+        a0,b0,c0=P0[vs[0]],P0[vs[1]],P0[vs[2]]; n0=(b0-a0).cross(c0-a0)
+        a1,b1,c1=md.vertices[vs[0]].co,md.vertices[vs[1]].co,md.vertices[vs[2]].co; n1=(b1-a1).cross(c1-a1)
+        for i in vs:
+            k=key(P0[i]); g0[k]=g0.get(k,V((0,0,0)))+n0; g1[k]=g1.get(k,V((0,0,0)))+n1
+    old_n=[V((0,0,0)) for _ in md.vertices]
+    for li,l in enumerate(md.loops): old_n[l.vertex_index]+=V(md.corner_normals[li].vector)
+    newn=[]
+    for i,v in enumerate(md.vertices):
+        o=old_n[i].normalized() if old_n[i].length>0 else V((0,0,1))
+        if moved[i]:
+            k=key(P0[i]); a_=g0.get(k); b_=g1.get(k)
+            if a_ is not None and a_.length>0 and b_.length>0:
+                o=a_.normalized().rotation_difference(b_.normalized())@o   # the stock normal, turned as far as its surface turned
+        newn.append(o)
+    md.normals_split_custom_set_from_vertices([tuple(n) for n in newn])
+    print("NORMALS turned with the surface for",sum(moved),"moved verts")
+else: print("NORMALS skipped: vertex count changed",len(me.data.vertices),len(P0))
 def mat(name,col,nrm,alpha=False):
     m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree; b=nt.nodes["Principled BSDF"]
     t=nt.nodes.new("ShaderNodeTexImage"); t.image=bpy.data.images.load(O+col); nt.links.new(t.outputs[0],b.inputs["Base Color"])

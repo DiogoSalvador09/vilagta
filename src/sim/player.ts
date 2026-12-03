@@ -114,6 +114,7 @@ async function loadCharacter() {
     const clip = a.animations[0];
     clip.name = names[i];
     clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale') && !t.name.startsWith('MotionExtractionHelper') && !t.name.startsWith('Bip01_Footsteps'));
+    scaleBlinks(model, clip);
     raw[clip.name] = clip;
   });
   const arms = buildArms(model);   // measured on the bind pose, before any clip touches the bones
@@ -137,6 +138,21 @@ async function loadCharacter() {
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
   return { model, clips, meta, arms };
+}
+
+/** The face was refitted to Diogo's reference (tools/hero/build.py): the eyes are hooded, the opening ~28% narrower
+ *  than the Rocketbox face the mocap was made for. The clips move the eyelid bones by fixed distances (a full blink
+ *  is ~11 mm), so on the narrower eye a blink overshot and the lids crossed. Scale only the lid travel to fit. */
+const LID_TRAVEL = 0.72;
+function scaleBlinks(model: THREE.Object3D, clip: THREE.AnimationClip) {
+  for (const t of clip.tracks) {
+    const m = /^(Bip01_[LR]EyeBlink(?:Top|Bottom))\.position$/.exec(t.name);
+    if (!m) continue;
+    const rest = model.getObjectByName(m[1])?.position;
+    if (!rest) continue;
+    const r = [rest.x, rest.y, rest.z];
+    for (let i = 0; i < t.values.length; i++) t.values[i] = r[i % 3] + (t.values[i] - r[i % 3]) * LID_TRAVEL;
+  }
 }
 
 /**
