@@ -485,10 +485,10 @@ function rotW(o: THREE.Object3D, axis: THREE.Vector3, ang: number) {
 }
 
 // ---- Traversal (vault / step / mantle) data and helpers ----
-type Key = number[];
+type TKey = number[];
 interface TravHand { side: 'L' | 'R'; at: THREE.Vector3; w: number; off: number }
 interface TravK {
-  dur: number; pel: Key[]; pitch: Key[]; roll: Key[]; feet: Record<'L' | 'R', Key[]>; plant: Record<'L' | 'R', number[][]>;
+  dur: number; pel: TKey[]; pitch: TKey[]; roll: TKey[]; feet: Record<'L' | 'R', TKey[]>; plant: Record<'L' | 'R', number[][]>;
   tuck: Record<'L' | 'R', number[]>; side: Record<'L' | 'R', number>; hand: number[]; release: Record<'L' | 'R', number>; lead: 'L' | 'R'; exitU: number;
 }
 interface Trav {
@@ -502,7 +502,7 @@ const WRIST_UP = 0.04;
 const C_FLAT: Curl = [[0.12, 0.1, 0.05], [0.12, 0.1, 0.05], [0.14, 0.1, 0.05], [0.16, 0.1, 0.05]];
 const s2arm = (ik: Arms, s: 'L' | 'R') => (s === 'L' ? ik.L : ik.R);
 /** Keys [time, ...values]: Catmull-Rom through them (non-uniform times), clamped at the ends. */
-function spline(keys: Key[], t: number): number[] {
+function spline(keys: TKey[], t: number): number[] {
   const n = keys.length, dim = keys[0].length - 1;
   if (t <= keys[0][0]) return keys[0].slice(1);
   if (t >= keys[n - 1][0]) return keys[n - 1].slice(1);
@@ -1481,13 +1481,13 @@ export class Player {
       const land = 0.5 * k, endU = D + 0.8 + v * 0.92 * (0.1 * k + 0.02);
       return {
         dur: 0.6 * k + 0.02,
-        pel: [[0, -PRE.vault, g + H - 0.07, 0], [0.1 * k, -0.17, t + 0.13, -0.08], [0.24 * k, D * 0.5 + 0.02, t + 0.2, -0.18], [0.38 * k, D + 0.4, Math.max(t + 0.02, gE + H - 0.04), -0.1], [land, D + 0.8, gE + H - 0.1, 0], [0.6 * k + 0.02, endU, gE + H - 0.03, 0]] as Key[],
-        pitch: [[0, 0.12], [0.12 * k, 0.55], [0.24 * k, 0.6], [0.38 * k, 0.25], [land, 0.25], [0.6 * k, 0.14]] as Key[],
-        roll: [[0, 0], [0.12 * k, -0.2], [0.24 * k, -0.5], [0.38 * k, -0.2], [land, 0], [0.6 * k, 0]] as Key[],
+        pel: [[0, -PRE.vault, g + H - 0.07, 0], [0.1 * k, -0.17, t + 0.13, -0.08], [0.24 * k, D * 0.5 + 0.02, t + 0.2, -0.18], [0.38 * k, D + 0.4, Math.max(t + 0.02, gE + H - 0.04), -0.1], [land, D + 0.8, gE + H - 0.1, 0], [0.6 * k + 0.02, endU, gE + H - 0.03, 0]] as TKey[],
+        pitch: [[0, 0.12], [0.12 * k, 0.55], [0.24 * k, 0.6], [0.38 * k, 0.25], [land, 0.25], [0.6 * k, 0.14]] as TKey[],
+        roll: [[0, 0], [0.12 * k, -0.2], [0.24 * k, -0.5], [0.38 * k, -0.2], [land, 0], [0.6 * k, 0]] as TKey[],
         feet: {
           // the right foot pushes off last, swings over wide and lands first; the left tucks over and steps through
-          R: [[0, -PRE.vault - 0.02, g + A, 0.11], [0.06 * k, -PRE.vault - 0.02, g + A + 0.02, 0.11], [0.15 * k, -0.14, t + 0.26, 0.4], [0.26 * k, D * 0.5 + 0.12, t + 0.24, 0.48], [0.4 * k, D + 0.45, gE + 0.22 + Math.max(0, t - gE - 0.6) * 0.3, 0.25], [land, D + 0.72, gE + A, 0.12], [9, D + 0.72, gE + A, 0.12]] as Key[],
-          L: [[0, -PRE.vault + 0.25, g + A + 0.25, -0.1], [0.06 * k, -0.42, Math.max(g + A + 0.35, t - 0.3), 0.04], [0.13 * k, -0.3, t + 0.3, 0.3], [0.28 * k, D * 0.5 + 0.08, t + 0.28, 0.4], [0.42 * k, D + 0.5, gE + 0.4, 0.05], [0.6 * k, D + 1.2, gE + A + 0.06, -0.1], [0.62 * k + 0.04, D + 1.25, gE + A, -0.1]] as Key[],
+          R: [[0, -PRE.vault - 0.02, g + A, 0.11], [0.06 * k, -PRE.vault - 0.02, g + A + 0.02, 0.11], [0.15 * k, -0.14, t + 0.26, 0.4], [0.26 * k, D * 0.5 + 0.12, t + 0.24, 0.48], [0.4 * k, D + 0.45, gE + 0.22 + Math.max(0, t - gE - 0.6) * 0.3, 0.25], [land, D + 0.72, gE + A, 0.12], [9, D + 0.72, gE + A, 0.12]] as TKey[],
+          L: [[0, -PRE.vault + 0.25, g + A + 0.25, -0.1], [0.06 * k, -0.42, Math.max(g + A + 0.35, t - 0.3), 0.04], [0.13 * k, -0.3, t + 0.3, 0.3], [0.28 * k, D * 0.5 + 0.08, t + 0.28, 0.4], [0.42 * k, D + 0.5, gE + 0.4, 0.05], [0.6 * k, D + 1.2, gE + A + 0.06, -0.1], [0.62 * k + 0.04, D + 1.25, gE + A, -0.1]] as TKey[],
         },
         plant: { R: [[-1, 0.06 * k], [land, 9]], L: [[0.6 * k + 0.04, 9]] } as Record<'L' | 'R', number[][]>,
         tuck: { R: [0.06 * k, land], L: [0.08 * k, 0.6 * k] } as Record<'L' | 'R', number[]>,
@@ -1502,12 +1502,12 @@ export class Player {
       const c = 0.5 + 0.2 * h;
       return {
         dur: c,
-        pel: [[0, -PRE.step, g + H - 0.05, 0], [0.22 * c, -0.3, Math.max(g + H - 0.08, t + 0.05), 0], [0.42 * c, -0.12, Math.max(g + H - 0.02, t + 0.26), 0], [0.7 * c, 0.16, t + H - 0.18, 0], [c, 0.36, t + H - 0.03, 0]] as Key[],
-        pitch: [[0, 0.15], [0.22 * c, 0.5], [0.42 * c, 0.55], [0.7 * c, 0.3], [c, 0.08]] as Key[],
-        roll: [[0, 0], [c, 0]] as Key[],
+        pel: [[0, -PRE.step, g + H - 0.05, 0], [0.22 * c, -0.3, Math.max(g + H - 0.08, t + 0.05), 0], [0.42 * c, -0.12, Math.max(g + H - 0.02, t + 0.26), 0], [0.7 * c, 0.16, t + H - 0.18, 0], [c, 0.36, t + H - 0.03, 0]] as TKey[],
+        pitch: [[0, 0.15], [0.22 * c, 0.5], [0.42 * c, 0.55], [0.7 * c, 0.3], [c, 0.08]] as TKey[],
+        roll: [[0, 0], [c, 0]] as TKey[],
         feet: {
-          R: [[0, -PRE.step + 0.1, g + A + 0.12, 0.11], [0.12 * c, -0.22, Math.max(g + A + 0.22, t - 0.2), 0.12], [0.24 * c, 0.0, t + 0.15, 0.12], [0.34 * c, 0.24, t + A + 0.02, 0.11], [9, 0.24, t + A, 0.11]] as Key[],
-          L: [[0, -PRE.step - 0.02, g + A, -0.11], [0.22 * c, -PRE.step - 0.02, g + A + 0.04, -0.11], [0.45 * c, -0.4, Math.max(g + A + 0.12, t - 0.6), -0.12], [0.64 * c, -0.22, t + 0.12, -0.12], [0.74 * c, 0.05, t + 0.22, -0.12], [0.86 * c, 0.44, t + A, -0.12], [9, 0.44, t + A, -0.12]] as Key[],
+          R: [[0, -PRE.step + 0.1, g + A + 0.12, 0.11], [0.12 * c, -0.22, Math.max(g + A + 0.22, t - 0.2), 0.12], [0.24 * c, 0.0, t + 0.15, 0.12], [0.34 * c, 0.24, t + A + 0.02, 0.11], [9, 0.24, t + A, 0.11]] as TKey[],
+          L: [[0, -PRE.step - 0.02, g + A, -0.11], [0.22 * c, -PRE.step - 0.02, g + A + 0.04, -0.11], [0.45 * c, -0.4, Math.max(g + A + 0.12, t - 0.6), -0.12], [0.64 * c, -0.22, t + 0.12, -0.12], [0.74 * c, 0.05, t + 0.22, -0.12], [0.86 * c, 0.44, t + A, -0.12], [9, 0.44, t + A, -0.12]] as TKey[],
         },
         plant: { R: [[0.34 * c, 9]], L: [[-1, 0.22 * c], [0.86 * c, 9]] } as Record<'L' | 'R', number[][]>,
         tuck: { R: [0, 0.34 * c], L: [0.22 * c, 0.86 * c] } as Record<'L' | 'R', number[]>,
@@ -1522,14 +1522,14 @@ export class Player {
     const hang = t - 0.2 - Math.max(0, 1.6 - h) * 0.25;
     return {
       dur: c,
-      pel: [[0, -PRE.mantle, g + H - 0.1, 0], [0.14 * c, -0.33, Math.min(hang, g + H + 0.02 + hop * 0.7), 0], [0.36 * c, -0.33, hang + 0.05, 0], [0.56 * c, -0.02, t + 0.3, 0], [0.8 * c, 0.24, t + H - 0.18, 0], [c, 0.4, t + H - 0.03, 0]] as Key[],
-      pitch: [[0, 0.12], [0.14 * c, 0.3], [0.36 * c, 0.38], [0.56 * c, 0.75], [0.8 * c, 0.35], [c, 0.08]] as Key[],
-      roll: [[0, 0], [c, 0]] as Key[],
+      pel: [[0, -PRE.mantle, g + H - 0.1, 0], [0.14 * c, -0.33, Math.min(hang, g + H + 0.02 + hop * 0.7), 0], [0.36 * c, -0.33, hang + 0.05, 0], [0.56 * c, -0.02, t + 0.3, 0], [0.8 * c, 0.24, t + H - 0.18, 0], [c, 0.4, t + H - 0.03, 0]] as TKey[],
+      pitch: [[0, 0.12], [0.14 * c, 0.3], [0.36 * c, 0.38], [0.56 * c, 0.75], [0.8 * c, 0.35], [c, 0.08]] as TKey[],
+      roll: [[0, 0], [c, 0]] as TKey[],
       feet: {
         // right foot: off the ground, onto the wall face, then up onto the top (the knee comes up first)
-        R: [[0, -PRE.mantle + 0.05, g + A + 0.05, 0.11], [0.07 * c, -PRE.mantle + 0.05, g + A + 0.15, 0.11], [0.17 * c, -0.19, g + Math.min(0.62, h * 0.38), 0.12], [0.45 * c, -0.19, g + Math.min(0.62, h * 0.38), 0.12], [0.55 * c, -0.36, t - 0.02, 0.12], [0.61 * c, -0.06, t + 0.22, 0.12], [0.68 * c, 0.18, t + A + 0.02, 0.12], [9, 0.18, t + A, 0.12]] as Key[],
+        R: [[0, -PRE.mantle + 0.05, g + A + 0.05, 0.11], [0.07 * c, -PRE.mantle + 0.05, g + A + 0.15, 0.11], [0.17 * c, -0.19, g + Math.min(0.62, h * 0.38), 0.12], [0.45 * c, -0.19, g + Math.min(0.62, h * 0.38), 0.12], [0.55 * c, -0.36, t - 0.02, 0.12], [0.61 * c, -0.06, t + 0.22, 0.12], [0.68 * c, 0.18, t + A + 0.02, 0.12], [9, 0.18, t + A, 0.12]] as TKey[],
         // left foot: pushes off, hangs, scuffs the face, comes over last
-        L: [[0, -PRE.mantle - 0.02, g + A, -0.11], [0.18 * c, -PRE.mantle - 0.02, g + A + 0.07, -0.11], [0.3 * c, -0.3, hang - rig.leg * 0.9, -0.12], [0.6 * c, -0.32, t - 0.45, -0.13], [0.68 * c, -0.33, t + 0.0, -0.13], [0.76 * c, -0.04, t + 0.22, -0.13], [0.9 * c, 0.42, t + A, -0.12], [9, 0.42, t + A, -0.12]] as Key[],
+        L: [[0, -PRE.mantle - 0.02, g + A, -0.11], [0.18 * c, -PRE.mantle - 0.02, g + A + 0.07, -0.11], [0.3 * c, -0.3, hang - rig.leg * 0.9, -0.12], [0.6 * c, -0.32, t - 0.45, -0.13], [0.68 * c, -0.33, t + 0.0, -0.13], [0.76 * c, -0.04, t + 0.22, -0.13], [0.9 * c, 0.42, t + A, -0.12], [9, 0.42, t + A, -0.12]] as TKey[],
       },
       plant: { R: [[-1, 0.07 * c], [0.17 * c, 0.45 * c], [0.68 * c, 9]], L: [[-1, 0.18 * c], [0.9 * c, 9]] } as Record<'L' | 'R', number[][]>,
       tuck: { R: [0.07 * c, 0.68 * c], L: [0.18 * c, 0.9 * c] } as Record<'L' | 'R', number[]>,
