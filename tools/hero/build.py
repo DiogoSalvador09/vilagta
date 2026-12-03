@@ -124,6 +124,104 @@ for v in me.data.vertices:
     if d.length>0: v.co=mwi@(p+d); moved+=1
 print("FACEFIT moved",moved)
 
+
+# ---------- landmark warp to the reference (Diogo, 3 Dec, pass 2) ----------
+# Points marked on the reference photo and on an ortho front render of the model (0.2 mm/px), the photo scaled by the
+# VISIBLE pupil distance (339 px on the render). Each point is ray-cast onto the face to get its 3D spot, then a
+# Gaussian RBF moves every face vertex so each point lands exactly on its photo position; anchors at the forehead,
+# temples, ears and neck stay put. Symmetric (the photo's small head tilt is not copied).
+# (model X from the midline, Y below the pupils) -> (photo X, Y) in render px
+LM=[('eye_out',(241,-6),(256,3)),('eye_in',(97.5,0),(97,8)),('lid_up',(169.5,-18.5),(169.5,-9)),('lid_lo',(169.5,18),(169.5,21)),
+    ('brow_bot',(169.5,-32),(169.5,-25)),('brow_top',(169.5,-65),(169.5,-57)),('brow_in',(92.5,-48.5),(86,-32)),('brow_out',(288,-38.5),(289,-20)),
+    ('alar',(82.5,201.5),(89,232)),('subnasale',(0,226.5),(0,258)),('lip_top',(0,291.5),(0,321)),('lip_line',(0,314),(0,358)),
+    ('corner',(145,313.5),(155,348)),('lip_bot',(0,366.5),(0,427)),('chin',(0,557),(0,590)),('chin_side',(70,544),(116,570)),
+    ('jaw794',(326,393),(312,393)),('face696',(336,295),(330,295)),('jaw868',(318,467),(278,467)),
+    ('lip_top2',(75,294),(75,325)),('lip_line2',(75,314),(75,356)),('lip_bot2',(75,364),(75,421)),('chin_mid',(40,554),(45,588)),
+    ('brow_mid2',(230,-31),(230,-24)),('chin_mid2',(85,544),(85,580)),('chin_flat',(25,556),(25,590))]
+import numpy as _np
+from mathutils.bvhtree import BVHTree as _BVH
+_bm2=_bm.new(); _bm2.from_mesh(me.data); _bm2.transform(mw); _bm2.verts.ensure_lookup_table()
+_skip=set(eyeball)|set(i for pl in me.data.polygons if pl.material_index==opac for i in pl.vertices)
+_bm.ops.delete(_bm2,geom=[f for f in _bm2.faces if any(v.index in _skip for v in f.verts)],context='FACES')
+_tree=_BVH.FromBMesh(_bm2)
+def px2w(X,Y): return 0.0001+X*0.0002, 1.6848-Y*0.0002
+C=[];Dv=[]
+for name,(mx,my),(tx,ty) in LM:
+    for sg in ((1,-1) if mx>0 else (1,)):
+        x,z=px2w(mx,my); hit=None; xx=x
+        for k in range(12):
+            h=_tree.ray_cast(V((sg*xx,-0.5,z)),V((0,1,0)))
+            if h[0] is not None: hit=h[0]; break
+            xx-=0.0004
+        if hit is None: print("LM miss",name); continue
+        C.append((hit.x,hit.y,hit.z)); Dv.append((sg*(tx-mx)*0.0002,0.0,-(ty-my)*0.0002))
+ANCH=[(0,-0.112,1.745),(0.035,-0.105,1.745),(-0.035,-0.105,1.745),(0.066,-0.075,1.715),(-0.066,-0.075,1.715),
+      (0.078,0.005,1.665),(-0.078,0.005,1.665),(0.075,0.010,1.625),(-0.075,0.010,1.625),(0.0319,-0.094,1.686),(-0.0319,-0.094,1.686),
+      (0,-0.055,1.50),(0.045,-0.030,1.50),(-0.045,-0.030,1.50),(0,0.06,1.65),(0.06,0.04,1.58),(-0.06,0.04,1.58)]
+for a in ANCH: C.append(a); Dv.append((0,0,0))
+C=_np.array(C);Dv=_np.array(Dv);SIG=0.013
+K=_np.exp(-(((C[:,None,:]-C[None,:,:])**2).sum(-1))/SIG**2)
+Wt=_np.linalg.solve(K+1e-4*_np.eye(len(C)),Dv)
+print("RBF points",len(C),"max move mm",round(float(_np.abs(Dv).max())*1000,1))
+nmv=0
+for v in me.data.vertices:
+    if v.index in eyeball or v.index in hairv: continue
+    p=mw@v.co
+    if p.z<1.47 or p.z>1.78: continue
+    P=_np.array((p.x,p.y,p.z)); ph=_np.exp(-((C-P)**2).sum(-1)/SIG**2); d=ph@Wt
+    if abs(d).max()<1e-5: continue
+    q=p+V((float(d[0]),float(d[1]),float(d[2])))
+    for c in EYE.values():   # lids never sink into the eyeball
+        r=(q-c).length
+        if r<0.0186 and q.y<c.y: q=c+(q-c).normalized()*0.0186
+    v.co=mwi@q; nmv+=1
+print("RBF moved",nmv)
+_bm2.free()
+
+
+# ---------- profile to the side reference (Diogo, 3 Dec) ----------
+# Measured from the side photo relative to the base of the nose (pupil->chin scale): nose tip +6.5 mm forward,
+# higher bridge, lips ~3 mm forward, chin 7-8 mm forward (strong chin). Depth-only moves on the midline, RBF-spread.
+_bm3=_bm.new(); _bm3.from_mesh(me.data); _bm3.transform(mw)
+_bm.ops.delete(_bm3,geom=[f for f in _bm3.faces if any(v.index in _skip for v in f.verts)],context='FACES')
+_tree3=_BVH.FromBMesh(_bm3)
+SIDE=[(0,1.705,-0.003),(0,1.690,-0.005),(0,1.670,-0.006),(0,1.655,-0.0065),(0,1.645,-0.0065),(0.008,1.645,-0.005),(-0.008,1.645,-0.005),
+      (0.018,1.640,-0.002),(-0.018,1.640,-0.002),(0,1.623,-0.005),(0,1.615,-0.005),(0.012,1.617,-0.004),(-0.012,1.617,-0.004),(0,1.603,-0.0025),(0,1.5895,-0.002),
+      (0,1.576,-0.007),(0.015,1.576,-0.006),(-0.015,1.576,-0.006),(0,1.567,-0.008),(0.015,1.568,-0.007),(-0.015,1.568,-0.007),(0.025,1.571,-0.005),(-0.025,1.571,-0.005)]
+SANC=[(0.045,1.62),(-0.045,1.62),(0.038,1.66),(-0.038,1.66),(0,1.745),(0.03,1.74),(-0.03,1.74),(0.058,1.59),(-0.058,1.59),(0.062,1.64),(-0.062,1.64)]
+C2=[];D2=[]
+for x,z,dy in SIDE+[(a,b,0.0) for a,b in SANC]:
+    h=_tree3.ray_cast(V((x,-0.5,z)),V((0,1,0)))
+    if h[0] is None: print("SIDE miss",x,z); continue
+    C2.append(tuple(h[0])); D2.append((0,dy,0))
+for a in [(0.0319,-0.094,1.686),(-0.0319,-0.094,1.686),(0,-0.05,1.52),(0.05,-0.02,1.55),(-0.05,-0.02,1.55),(0.075,0.0,1.62),(-0.075,0.0,1.62)]:
+    C2.append(a); D2.append((0,0,0))
+C2=_np.array(C2);D2=_np.array(D2)
+K2=_np.exp(-(((C2[:,None,:]-C2[None,:,:])**2).sum(-1))/SIG**2)
+W2=_np.linalg.solve(K2+1e-4*_np.eye(len(C2)),D2)
+n2=0
+for v in me.data.vertices:
+    if v.index in eyeball or v.index in hairv: continue
+    p=mw@v.co
+    if p.z<1.47 or p.z>1.78: continue
+    P=_np.array((p.x,p.y,p.z)); d=_np.exp(-((C2-P)**2).sum(-1)/SIG**2)@W2
+    if abs(d).max()<1e-5: continue
+    v.co=mwi@(p+V((float(d[0]),float(d[1]),float(d[2])))); n2+=1
+print("SIDE moved",n2)
+_bm3.free()
+
+
+# chin bottom flat like the reference (the V came from the underside of the chin): lower it either side of the middle
+nf=0
+for v in me.data.vertices:
+    if v.index in eyeball or v.index in hairv: continue
+    p=mw@v.co
+    if not (p.z<1.59 and p.z>1.54 and p.y<-0.045 and abs(p.x)<0.06): continue
+    ax=abs(p.x)
+    w=math.exp(-((ax-0.026)/0.018)**2)*sstep(1.59,1.572,p.z)*sstep(-0.045,-0.08,p.y)
+    if w>1e-3: v.co=mwi@(p+V((0,0,-0.008*w))); nf+=1
+print("CHINFLAT",nf)
+
 # ---------- aesthetic frame: V-taper, chest, delts, traps, arms, neck (weights blend it, no seams) ----------
 gname={g.index:g.name for g in me.vertex_groups}
 bw=lambda b: (arm.matrix_world@arm.data.bones[b].head_local)
