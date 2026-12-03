@@ -95,7 +95,7 @@ export const PROFILES = {
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
-    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.25, leanCapDeg: 10,
+    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [8, 25],   // dirt: the BIKE leans (8 deg slow -> 25 at 60+), the rider stays upright
     gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
     susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.4, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
@@ -340,7 +340,7 @@ export class Bike {
     else {
       // slow: the rider keeps the bike close to upright (counterweighting); shown lean ~40% of the physics one
       let tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, P.leanShowSlow, slow);
-      if (P.leanCapDeg) tgt = THREE.MathUtils.clamp(tgt, -P.leanCapDeg / 57.3, P.leanCapDeg / 57.3);   // dirt: the bike barely leans
+      if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 10, 60)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
       const om = 9.0 / (1 + av / 38), zeta = 0.62, rateMax = 3.2 / (1 + av / 32);   // superbike flick: rate cap 10 km/h ~170 deg/s, 100 ~95, 150 ~70
