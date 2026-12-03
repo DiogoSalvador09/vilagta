@@ -281,7 +281,15 @@ export class Rider {
         // squash (the tall dirt seat used to sink him into the seat; there the feet go to the balls instead)
         drop = THREE.MathUtils.clamp(Math.hypot(dy, lat, 0.08) - legLen * 0.88, 0.01, dirt ? 0.03 : 0.2);   // knees ~150 deg
       }
-      const wp1 = K.W(rootB).addScaledVector(up, -drop * R.rev); rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true);
+      if (dirt) { const wp1 = K.W(rootB).addScaledVector(up, -drop * R.rev); rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true); }
+      else if (th && ca && fo) {
+        // sport: walking it back he STANDS, straddling the bike, legs nearly straight, hands still on the bars
+        // (Diogo: no need to stay hugged down on the tank)
+        const legLen = K.W(th).distanceTo(K.W(ca)) + K.W(ca).distanceTo(K.W(fo));
+        const standY = (b.root.position.y + (b.groundOff || 0)) + 0.087 + legLen * 0.88;   // knees a little bent: the low clip-ons stay in reach
+        const rise = THREE.MathUtils.clamp(standY - K.W(th).y, 0, 0.3) * R.rev;
+        const wp1 = K.W(rootB); wp1.y += rise; rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true);
+      }
     }
     const whS = dirt ? 0 : R.wh;   // sport: wheelie = weight over the front; dirt handled below (weight back)
     if (rootB && (R.hug > 0.01 || whS > 0.01)) { const wp2 = K.W(rootB).addScaledVector(up, -0.02 * R.hug - 0.02 * whS).addScaledVector(fw, 0.05 * whS); rootB.position.copy(rootB.parent.worldToLocal(wp2)); rootB.updateMatrixWorld(true); }
@@ -341,7 +349,7 @@ export class Rider {
       K.rotW(neck, up, lookYaw * 0.33);
       for (const s of ['L', 'R']) { const c = K.bone('Bip01_' + s + '_Clavicle'); if (c && c.parent === neck) K.rotW(c, up, -lookYaw * 0.33); }
     }
-    if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * 0.08 * R.rev);   // sits up a little to look behind
+    if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * (dirt ? 0.08 : 0.55) * R.rev);   // sits up to look behind; sport: torso up, standing (the reach fold then leans him just enough to keep the bars)
     if (head) {
       K.rotW(head, side, -fold * ((0.2 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0)));   // eyes up the road when tucked
       K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) * (1 - R.rev) + lookYaw * 0.67);   // looks into the turn / at the apex
@@ -357,7 +365,7 @@ export class Rider {
       if (sL && fL && hL && sR && spineLow) {
         const arm = K.W(sL).distanceTo(K.W(fL)) + K.W(fL).distanceTo(K.W(hL));
         const far = () => Math.max(K.W(sL).distanceTo(K.W(gL)), K.W(sR).distanceTo(K.W(gR)));
-        for (let k = 0; k < 24 && far() > arm * 0.95; k++) { K.rotW(spineLow, side, 0.03 * fold); if (head) K.rotW(head, side, -0.022 * fold); }
+        for (let k = 0; k < 40 && far() > arm * 0.95; k++) { K.rotW(spineLow, side, 0.03 * fold); if (head) K.rotW(head, side, -0.022 * fold); }
       }
     }
     const out = (s) => side.clone().multiplyScalar(s);
