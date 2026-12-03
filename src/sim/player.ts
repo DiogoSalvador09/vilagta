@@ -392,6 +392,8 @@ function reachArm(arm: Arm, wrist: THREE.Vector3, pole: THREE.Vector3, q: THREE.
 }
 /** The pistol in the right hand: bore tilted GRIP_A above the hand's long axis, grip GRIP (m) into the palm. */
 const GRIP_A = 0.3;
+/** Draw / holster time (s) and the point of it where the hand is on the holster (the gun shows / hides). */
+const DRAW_TIME = 0.3, DRAW_SHOW = 0.4;
 const GRIP = { f: 0.06, n: 0.03, u: 0.0 };
 /**
  * The punch combo. Each click throws the next blow; a click while one is still out is kept and thrown as soon as the
@@ -704,6 +706,7 @@ export class Player {
     const dir = f.multiplyScalar(inp.forward).addScaledVector(r, inp.right);
     const has = dir.lengthSq() > 0.01; if (has) dir.normalize();
     const gait = inp.sprint ? 'sprint' : 'walk';
+    this.sprintNow = inp.sprint && has;
     // Jump: one press = one jump, with coyote time and a short input buffer.
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;
@@ -1113,6 +1116,13 @@ export class Player {
   private aimDir = new THREE.Vector3(0, 0, 1);
   private aimPoint = new THREE.Vector3();
   private aimW = 0;
+  private sprintNow = false;
+  /** Draw / holster: 0 = in the holster, 1 = in the hand (carry); the gun appears at DRAW_SHOW (the hand on the holster). */
+  private drawT = 0;
+  private sprintW = 0;
+  /** Weight: the gun hand's lagging aim direction (damped spring) and its velocity. */
+  private swayDir = new THREE.Vector3(0, 0, 1);
+  private swayV = new THREE.Vector3();
   private hipT = 0;
   private trigger = 0;
   private cool = 0;
@@ -1141,7 +1151,7 @@ export class Player {
   }
   /** Every frame: right mouse held, the camera's direction and the point under the aim dot. */
   aim(held: boolean, dir: THREE.Vector3, point: THREE.Vector3) {
-    const armed = this.active && !this.down && this.weapon === 'pistol' && !!this.gunM && !!this.ik && !this.act;
+    const armed = this.active && !this.down && this.weapon === 'pistol' && !!this.gunM && !!this.ik && !this.act && this.drawT > 0.9;
     this.aimHeld = armed && held;
     this.aimingNow = this.aimHeld || (armed && this.hipT > 0);
     this.aimDir.copy(dir).normalize(); this.aimPoint.copy(point);
@@ -1229,13 +1239,29 @@ export class Player {
     if (this.slideT > 0) this.slideT -= dt;
     const gm = this.gunM, ik = this.ik, armed = this.active && this.weapon === 'pistol';
     if (this.act && (!armed || !gm || !ik)) this.endAct(true);
-    if (gm) gm.root.visible = armed && !!ik;
+    // draw / holster over DRAW_TIME; the gun only exists in the hand once the hand reached the holster
+    this.drawT = THREE.MathUtils.clamp(this.drawT + (armed ? 1 : -1) * dt / DRAW_TIME, 0, 1);
+    if (!this.active) this.drawT = 0;
+    this.sprintW += ((this.sprintNow && armed ? 1 : 0) - this.sprintW) * Math.min(1, dt * 6);
+    // aim sway: a damped spring (w 14 rad/s, zeta 0.55: ~0.12 s lag, a small overshoot) chasing the aim direction
+    const W = 14, Z = 0.55;
+    this.swayV.addScaledVector(this.aimDir.clone().sub(this.swayDir), W * W * dt).multiplyScalar(Math.max(0, 1 - 2 * Z * W * dt));
+    this.swayDir.addScaledVector(this.swayV, dt);
+    if (this.swayDir.angleTo(this.aimDir) > 0.6) { this.swayDir.copy(this.aimDir); this.swayV.set(0, 0, 0); }
+    this.swayDir.normalize();
+    const holstering = !armed && this.drawT > 0 && this.active && !this.down;
+    if (gm) gm.root.visible = !!ik && (armed || holstering) && this.drawT >= DRAW_SHOW;
     this.aimW += ((this.aimingNow && armed && !this.act ? 1 : 0) - this.aimW) * Math.min(1, dt * 15);
     if (!ik || !this.model || !this.active) return;
     this.mesh.updateMatrixWorld(true);
-    if (this.weapon === 'fists') { this.fists(ik); return; }
+    if (this.weapon === 'fists') {
+      this.fists(ik);
+      if (holstering && gm) { this.carryArms(ik, 1 - this.aimW); curlFingers(ik.R, 1, C_GRIP); this.placeGun(gm, ik); }
+      return;
+    }
     if (!armed || !gm) return;
     this.tickAct(dt);
+    if (!this.act && this.aimW < 0.995) this.carryArms(ik, 1 - this.aimW);
     if (this.aimW > 0.005) this.raiseArms(ik, this.aimW);
     const left = this.act ? this.workArms(ik, gm) : null;
     curlFingers(ik.R, 1, C_GRIP);
@@ -1268,6 +1294,8 @@ export class Player {
     if (G.lengthSq() < 1) G.copy(fwd);
     G.normalize();
     const P = base.clone().addScaledVector(fwd, r);
+    const lag = new THREE.Quaternion().setFromUnitVectors(this.aimDir, this.swayDir);
+    G.applyQuaternion(lag); P.sub(SR).applyQuaternion(lag).add(SR);
     const rc = this.recoil;
     G.addScaledVector(up, 0.3 * rc).normalize();
     P.addScaledVector(up, 0.022 * rc).addScaledVector(G, -0.04 * rc);
@@ -1275,6 +1303,41 @@ export class Player {
     const h = this.rightHandFor(P, G, Yg);
     const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
     reachArm(ik.R, h.wrist, poleR, handQuat(ik.R, h.F, h.U), w);
+  }
+  /**
+   * The pistol out but not aimed: low ready, the gun hand by the right thigh, elbow a little bent, muzzle at the ground
+   * ahead; sprinting it comes up close to the chest. Drawing (drawT 0 -> DRAW_SHOW) the hand first goes to the holster
+   * at the right hip, then up to the carry. The chest leans ~3 deg forward and the free arm swings less. w: how much.
+   */
+  private carryArms(ik: Arms, w: number) {
+    if (w <= 0.005) return;
+    const up = new THREE.Vector3(0, 1, 0), mq = this.mesh.getWorldQuaternion(new THREE.Quaternion());
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(mq); fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const d = this.drawT, inHand = THREE.MathUtils.smoothstep(d, DRAW_SHOW, 1);
+    const cw = w * inHand;
+    for (const b of ik.spine) rotW(b, right, -0.026 * cw * (1 - this.sprintW));   // ~3 deg over the two bones
+    const SR = ik.R.up.getWorldPosition(new THREE.Vector3());
+    const at = (x: number, y: number, z: number) => SR.clone().addScaledVector(right, x).addScaledVector(up, y).addScaledVector(fwd, z);
+    // [grip point, muzzle direction] for holster, carry, sprint-carry
+    const hip = { P: at(0.02, -0.6, 0.02), G: fwd.clone().multiplyScalar(0.15).addScaledVector(up, -1) };
+    const sw = this.sprintW;
+    const carry = { P: at(0.0, -0.52, 0.2).lerp(at(-0.16, -0.3, 0.24), sw), G: fwd.clone().multiplyScalar(0.55 + 0.1 * sw).addScaledVector(up, -0.85).addScaledVector(right, -0.15 - 0.35 * sw) };
+    const P = hip.P.clone().lerp(carry.P, inHand), G = hip.G.clone().lerp(carry.G, inHand).normalize();
+    // the lag of the aim spring swings the carried gun a little too (weight)
+    const lag = new THREE.Quaternion().setFromUnitVectors(this.aimDir, this.swayDir);
+    G.applyQuaternion(new THREE.Quaternion().slerp(lag, 0.5)).normalize();
+    const Yg = fwd.clone().addScaledVector(G, -fwd.dot(G)).normalize();
+    const h = this.rightHandFor(P, G, Yg);
+    const poleR = right.clone().multiplyScalar(0.6).addScaledVector(fwd, -1).addScaledVector(up, -0.3);
+    reachArm(ik.R, h.wrist, poleR, handQuat(ik.R, h.F, h.U), w * THREE.MathUtils.smoothstep(d, 0, DRAW_SHOW * 0.8));
+    // the free (left) arm: its swing pulled 40% (sprint 50%) toward a hang beside the thigh
+    if (this.puffArm === ik.L || cw < 0.01) return;
+    const L = ik.L, SL = L.up.getWorldPosition(new THREE.Vector3());
+    const cur = L.hand.getWorldPosition(new THREE.Vector3());
+    const hang = SL.clone().addScaledVector(up, -0.5).addScaledVector(fwd, 0.04).addScaledVector(right, -0.04);
+    const poleL = right.clone().multiplyScalar(-0.6).addScaledVector(fwd, -1);
+    reachArm(L, cur.lerp(hang, 0.4 + 0.1 * sw), poleL, L.hand.getWorldQuaternion(new THREE.Quaternion()), cw);
   }
   /** Where the right wrist goes, and the hand's frame, to hold the gun at P (grip) with the muzzle along G, top Yg. */
   private rightHandFor(P: THREE.Vector3, G: THREE.Vector3, Yg: THREE.Vector3) {
