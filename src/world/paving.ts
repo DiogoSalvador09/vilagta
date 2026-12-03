@@ -9,6 +9,8 @@ import { LAMP_GLSL, bindNight } from './lighting';
 
 const NAME = /Te[oó]filo Braga/i;
 const MAX_HALF = 7.5;
+/** Asphalt half-width + kerb + 2.4 m sidewalk slab + 0.9 m ramp (ground/kerbs.ts), plus a little air. */
+const ROAD_CLEAR = 3.6;
 
 export function buildPaving(world: World, terrain: Terrain, inside: (x: number, z: number) => unknown): THREE.Mesh | null {
   // Only the pedestrian stretch (the west end of the street is an ordinary road with kerbs).
@@ -16,6 +18,21 @@ export function buildPaving(world: World, terrain: Terrain, inside: (x: number, 
   if (!ways.length) return null;
   const pos: number[] = [], uv: number[] = [], ind: number[] = [];
   const ACROSS = [-1, -0.5, 0, 0.5, 1];
+  // Where the pedestrian street starts or ends on a road junction (the west end, where the street becomes a
+  // road again), the tiles stop short of that road's asphalt and sidewalks instead of running in under them.
+  const ends: number[] = [];
+  for (const w of ways) ends.push(w.pts[0], w.pts[1], w.pts[w.pts.length - 2], w.pts[w.pts.length - 1]);
+  const segs: number[][] = [];
+  for (const r of world.roads) {
+    if (!r.drivable) continue;
+    for (let i = 0; i + 3 < r.pts.length; i += 2) {
+      const ax = r.pts[i], az = r.pts[i + 1], bx = r.pts[i + 2], bz = r.pts[i + 3];
+      let near = false;
+      for (let e = 0; e < ends.length && !near; e += 2) near = segDist(ax, az, bx, bz, ends[e], ends[e + 1]) < 40;
+      if (near) segs.push([ax, az, bx, bz, r.width / 2]);
+    }
+  }
+  const nearRoad = (x: number, z: number) => segs.some(([ax, az, bx, bz, hw]) => segDist(ax, az, bx, bz, x, z) < hw + ROAD_CLEAR);
   let sCarry = 0, lastEnd: [number, number] | null = null;
   for (const w of ways) {
     const p = w.pts, n = p.length / 2;
@@ -54,18 +71,27 @@ export function buildPaving(world: World, terrain: Terrain, inside: (x: number, 
       return out.map((v, i) => Math.min(v, out[Math.max(0, i - 1)] + 0.4, out[Math.min(out.length - 1, i + 1)] + 0.4));
     };
     const L = fill(wl), R = fill(wr);
+    // trim the ends back to the first cross-section that is clear of every road's footprint
+    const clear = (i: number) => {
+      const q = S[i], nx = -q.tz, nz = q.tx;
+      return !nearRoad(q.x, q.z) && !nearRoad(q.x + nx * L[i], q.z + nz * L[i]) && !nearRoad(q.x - nx * R[i], q.z - nz * R[i]);
+    };
+    let i0 = 0, i1 = S.length - 1;
+    while (i0 < i1 && !clear(i0)) i0++;
+    while (i1 > i0 && !clear(i1)) i1--;
+    if (i1 - i0 < 1) continue;
     const base = pos.length / 3;
-    S.forEach((q, i) => {
-      const nx = -q.tz, nz = q.tx;
+    for (let i = i0; i <= i1; i++) {
+      const q = S[i], nx = -q.tz, nz = q.tx;
       for (const a of ACROSS) {
         const t = a < 0 ? a * R[i] : a * L[i];
         const x = q.x + nx * t, z = q.z + nz * t;
         pos.push(x, terrain.heightAt(x, z) + 0.022, z);
         uv.push(q.s, t);
       }
-    });
+    }
     const C = ACROSS.length;
-    for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < C - 1; j++) {
+    for (let i = 0; i < i1 - i0; i++) for (let j = 0; j < C - 1; j++) {
       const a = base + i * C + j, b = a + C;
       ind.push(a, a + 1, b, a + 1, b + 1, b);
     }
@@ -85,6 +111,12 @@ export function buildPaving(world: World, terrain: Terrain, inside: (x: number, 
   mesh.name = 'teofilo-paving';
   mesh.receiveShadow = true;
   return mesh;
+}
+
+function segDist(ax: number, az: number, bx: number, bz: number, x: number, z: number): number {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
+  return Math.hypot(ax + dx * u - x, az + dz * u - z);
 }
 
 function pavingMaterial(): THREE.MeshStandardMaterial {

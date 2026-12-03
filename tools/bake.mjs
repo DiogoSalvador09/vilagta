@@ -140,6 +140,24 @@ const MOVED_NODES = new Map([
   [5751196701, [-15.92, -18.47]], [5751196702, [11.81, -25.74]], [5751196703, [30.26, -15.22]],
   [5751196704, [37.65, 12.28]], [5751196705, [27.19, 29.11]],
 ]);
+// Roads that OSM runs on past where the real road ends: way id -> metres cut off the end of the way.
+//  - 120602584 Rua Camilo Castelo Branco is joined to the centreline of the pedestrian Rua Dr. Teófilo Braga, so
+//    its asphalt, kerbs and sidewalks covered the north half of the avenida's paving. The real road stops at the
+//    avenida's north building line (2023 ortho), 4.6 m short of that node; the paving runs on unbroken.
+const TRIM_END = new Map([[120602584, 4.6]]);
+// One road in reality, two ways in OSM only because the pedestrian street starts at the bend: joined so the
+// asphalt, kerbs and sidewalks bend round as one road instead of two flat road ends with a notch between them.
+//  - 77389496 + 618771267, Rua Dr. Teófilo Braga where it turns south at the west end of the pedestrian street.
+const JOIN_WAYS = [[77389496, 618771267]];
+function trimEnd(pts, m) {
+  const out = pts.slice();
+  while (out.length > 2 && m > 0) {
+    const [ax, az] = out[out.length - 2], [bx, bz] = out[out.length - 1], L = Math.hypot(bx - ax, bz - az);
+    if (L > m + 0.5) { out[out.length - 1] = [bx - ((bx - ax) * m) / L, bz - ((bz - az) * m) / L]; break; }
+    out.pop(); m -= L;
+  }
+  return out;
+}
 
 // ---------- collect ----------
 const roads = [];
@@ -177,6 +195,11 @@ for (const r of rels) {
   }
 }
 
+for (const [a, b] of JOIN_WAYS) {
+  const wa = ways.get(a), wb = ways.get(b);
+  if (wa && wb && wa.nodes[wa.nodes.length - 1] === wb.nodes[0]) { ways.set(a, { ...wa, nodes: wa.nodes.concat(wb.nodes.slice(1)) }); ways.delete(b); }
+}
+
 for (const w of ways.values()) {
   const t = w.tags;
   if (!t) continue;
@@ -203,7 +226,7 @@ for (const w of ways.values()) {
       ra: t.junction === 'roundabout' ? 1 : 0,
       br: t.bridge && t.bridge !== 'no' ? 1 : 0,
       s: t.surface || null,
-      p: flat(pts),
+      p: flat(TRIM_END.has(w.id) ? trimEnd(pts, TRIM_END.get(w.id)) : pts),
     });
   }
   if (t.highway === 'pedestrian' || t.place === 'square' || !t.highway) {
