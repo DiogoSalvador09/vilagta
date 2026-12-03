@@ -36,6 +36,8 @@ export class Bike {
   pitch: number;
   roll?: number;
   crash: number;
+  /** Tyre grip multiplier at the bike (1 = dry asphalt), sim/surface.ts. */
+  gripMul: number;
   readonly pos: THREE.Vector3;
   speed(): number;
   /** Engine sound (src/audio/bikeEngine.ts): bike.js calls update() every physics step and shift() on gear changes. */

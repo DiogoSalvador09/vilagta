@@ -12,6 +12,7 @@ import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
 import { Player, FootCam } from './sim/player';
 import { Bike } from './vrsa/bike.js';
+import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
 import { Peds } from './sim/peds';
@@ -51,7 +52,7 @@ async function boot() {
   setLoading(0.04, 'A acordar o motor de física');
   const physP = Physics.create();
   setLoading(0.1, 'A desenrolar o mapa da vila');
-  const world = await loadWorld();
+  const world = await loadWorld(); initSurface(world);
   const phys = await physP;
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;

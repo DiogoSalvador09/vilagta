@@ -1,6 +1,7 @@
 // A drivable car: Rapier ray-cast vehicle + the procedural hatchback visual (carModel.ts). The Kenney model
 // passed in is only a fallback if the procedural build fails.
 import * as THREE from 'three';
+import { gripAt } from './surface';
 import { mergeChildren } from '../core/mergeChildren';
 import { buildCarVisual, type CarVisual } from './carModel';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -45,6 +46,8 @@ const REST = 0.32;
 const GROUND_Y = CONNECT_Y - 0.252 - WHEEL_RADIUS;
 
 export class Car {
+  /** Mean tyre grip multiplier under the wheels (1 = dry asphalt), sim/surface.ts. */
+  gripMul = 1;
   readonly root = new THREE.Group();
   readonly body: RAPIER.RigidBody;
   readonly ctrl: RAPIER.DynamicRayCastVehicleController;
@@ -200,8 +203,18 @@ export class Car {
     const hb = inp.handbrake ? 1 : 0;
     const coast = throttle === 0 && brake === 0 && !hb ? 3 : 0; // engine braking
     for (let i = 0; i < 4; i++) this.ctrl.setWheelBrake(i, i < 2 ? brake * s.brake + coast : brake * s.brake * 0.45 + hb * s.handbrake);
-    this.ctrl.setWheelFrictionSlip(2, hb ? s.handbrakeGrip : s.rearGrip);
-    this.ctrl.setWheelFrictionSlip(3, hb ? s.handbrakeGrip : s.rearGrip);
+    // Surface + rain grip (sim/surface.ts): each wheel's friction slip x the multiplier under it.
+    const ct = this.body.translation(), cr = this.body.rotation();
+    const qv = new THREE.Vector3(), qq = new THREE.Quaternion(cr.x, cr.y, cr.z, cr.w);
+    let gm = 0;
+    for (let i = 0; i < 4; i++) {
+      qv.set(i % 2 === 0 ? s.track : -s.track, 0, i < 2 ? s.wheelbase : -s.wheelbase).applyQuaternion(qq);
+      const m = gripAt(ct.x + qv.x, ct.z + qv.z);
+      gm += m / 4;
+      const base = i < 2 ? s.grip : hb ? s.handbrakeGrip : s.rearGrip;
+      this.ctrl.setWheelFrictionSlip(i, base * m);
+    }
+    this.gripMul = gm;
     this.brakeLights = brake > 0 ? 1 : 0;
 
     // Aero drag + a touch of downforce for stability.

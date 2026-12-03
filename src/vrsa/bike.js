@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gripAt } from '../sim/surface';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeSubtree, optimizerReady } from './optimize.js';
@@ -280,7 +281,7 @@ export class Bike {
     // (a downed bike slides on through bodies: its own rider's ragdoll starts overlapping it and used to stop it dead)
     this.moveFilter = (c) => !this.wheelCols.includes(c) && !(this.downed && ((c.collisionGroups() >>> 16) & 0x0008));
     this.h = heading; this.vel = new THREE.Vector2(0, 0); // world-space horizontal velocity (x,z)
-    this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.spin = 0;
+    this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.gripMul = 1; this.spin = 0;
     this.sync();
   }
   get pos() { const t = this.body.translation(); return new THREE.Vector3(t.x, t.y, t.z); }
@@ -297,6 +298,7 @@ export class Bike {
     const t0 = this.nextPos || this.body.translation();
     this.prevVis = { x: t0.x, y: this.visY ?? t0.y, z: t0.z, h: this.h };
     const { thr = 0, brk = 0, st = 0, back = 0, frontLean = 0, hand = 0 } = input || {};
+    this.gripMul = gripAt(t0.x, t0.z);   // surface + rain grip (sim/surface.ts): scales lean grip, braking, traction
     const f = this.fwd(), r = new THREE.Vector2(f.y, -f.x);
     let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
@@ -353,7 +355,7 @@ export class Bike {
     // then a gradual hand-over to leaning, complete by ~80 km/h. Yaw rate in bar mode tops out ~1.15 rad/s.
     // GRIP: in leaned turns the tyres hold ~1.5x what the lean alone gives (Diogo: 'better grip, turns faster'),
     // so the same lean makes a tighter circle without laying the bike any further over.
-    const GRIP = P.grip;   // sport: superbike on sticky tyres (Diogo: turning at 100 km/h was far too slow)
+    const GRIP = P.grip * this.gripMul;   // sport: superbike on sticky tyres (Diogo: turning at 100 km/h was far too slow)
     const wBar = Math.min(av / R_BAR, P.wBarMax), wLean = GRIP * g * Math.tan(MAXB) / Math.max(av, 0.5);
     const slow = P.barTo ? 1 - THREE.MathUtils.smoothstep(kmh, P.barTo[0], P.barTo[1]) : 1;   // sport: bars to 55, lean by 80; dirt: bars always
     const wLock = THREE.MathUtils.lerp(wLean, wBar, slow);                      // bars set it slow, lean+grip set it fast
@@ -612,7 +614,7 @@ export class Bike {
     const cut = this.shiftT > 0 ? 0.12 : 1;
     // Panigale V4 S: 215 hp, 198 kg + rider ~283 kg -> ~480 W/kg at the wheel. Grip/wheelie-limited to ~0.98 g off the line,
     // power-limited above ~50 m/s; drag balances power at 299 km/h. 0-100 ~2.8 s, 0-200 ~6.5 s.
-    const PM = this.P.pm, AG = this.P.ag;
+    const PM = this.P.pm, AG = this.P.ag * Math.min(1, this.gripMul);   // traction limit scales with grip
     let a = 0;
     if (thr && vF >= -0.5) a += Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1);
     // brakes: full bite at once and all the way down to a stop (sport ~1.5 g, dirt ~1.4 g on knobblies)
@@ -623,7 +625,7 @@ export class Bike {
     if (!brk && still) this._relStill = true;
     this._brkStillT = brk && still ? (this._brkStillT || 0) + dt : 0;
     const revOK = brk && !thr && vF <= 0.3 && (this._relStill || this._brkStillT > 0.6 || vF < -0.05);   // once rolling back, keep going while S is held
-    if (brk) { if (vF > 0.5) a -= frontLean ? this.P.brake + 1.5 : this.P.brake; else if (vF > 0.05) a -= this.P.brake * 0.6; }
+    if (brk) { const bm = this.gripMul; if (vF > 0.5) a -= (frontLean ? this.P.brake + 1.5 : this.P.brake) * bm; else if (vF > 0.05) a -= this.P.brake * 0.6 * bm; }
     if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
     if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
