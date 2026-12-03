@@ -462,6 +462,22 @@ function rotW(o: THREE.Object3D, axis: THREE.Vector3, ang: number) {
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+const locoMeta = (l: Locomotion) => (l as unknown as { meta: Record<string, { dur: number; speed?: number }> }).meta;
+/** What the get-in / get-out needs from the car (main.ts wires it to Car). Car-root frame: +x = the car's left. */
+export interface CarSeqHost {
+  root: THREE.Object3D;
+  /** The ground under the wheels, car frame y. */
+  groundY: number;
+  heading(): number;
+  /** Driver's door open by `a` rad (0 = shut). */
+  openDoor(a: number): void;
+  /** The driver's door handle, world. */
+  handle(out: THREE.Vector3): THREE.Vector3;
+}
+/** Get-in timings (s) and places (car frame): standing behind the door (ax, az), in its opening (bx), the seat
+ *  (sx, sz, cushion height seatY above the root). Exit = the same backwards, outScale as long, then a turn away. */
+const CS = { open: 0.42, sit: 0.42, swing: 0.3, total: 1.42, outScale: 0.72, turnOut: 0.25, doorA: 1.05, ax: 1.4, az: -0.2, bx: 1.02, sx: 0.38, sz: -0.22, seatY: 0.68 };
+
 export class Player {
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
@@ -592,14 +608,156 @@ export class Player {
   }
 
   /** Get in a car: the driver is hidden inside (no on-foot body while driving). */
-  seatIn(_car: THREE.Object3D) { this.hide(); }
+  seatIn(_car: THREE.Object3D) { if (this.cs) { this.cs.car.openDoor(0); this.cs = null; } this.hide(); }
   /** The character and its animation controller (null while still loading), for the motorbike rider. */
   get rig(): { model: THREE.Object3D; loco: Locomotion } | null {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
   ride() { this.endAct(true); this.endPuff(); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
-  tickSeated(_dt: number) { /* nothing to animate while hidden */ }
+  /** Getting into / out of the car (GTA): walk to the driver's door, open it, sit in, swing the legs in, shut it.
+   *  Procedural: the walk / idle clips under it, the sitting legs, the hand on the handle and the door by IK. */
+  private cs: {
+    car: CarSeqHost; out: boolean; t: number; path: THREE.Vector3[]; walkDur: number; gait?: string; v?: number; dur: number;
+    seat: number; legSign: number; done: () => void;
+  } | null = null;
+  get inCarSeq() { return !!this.cs; }
+  /** Start getting in: `done` fires once seated with the door shut (then drive). */
+  enterCar(car: CarSeqHost, done: () => void) {
+    if (!this.model || !this.loco) { this.seatIn(car.root); done(); return; }
+    const from = car.root.worldToLocal(this.position());
+    this.endAct(true); this.endPuff(); this.aimingNow = false; this.aimW = 0; this.blow = -1;
+    if (this.gunM) this.gunM.root.visible = false;
+    this.active = false; this.body.setEnabled(false); this.mesh.visible = true;
+    // the way to the door, round the front or the back if he's on the other side (never through the car)
+    const g = car.groundY, A = new THREE.Vector3(CS.ax, g, CS.az);
+    const path = [new THREE.Vector3(from.x, g, from.z)];
+    if (from.x < 0.95) {
+      const zc = from.z >= 0 ? 2.9 : -2.9;
+      if (from.x < -0.6) path.push(new THREE.Vector3(Math.max(from.x, -1.5), g, zc));
+      path.push(new THREE.Vector3(1.45, g, zc));
+    }
+    path.push(A);
+    let len = 0; for (let i = 1; i < path.length; i++) len += path[i].distanceTo(path[i - 1]);
+    // a brisk walk to a close door, a jog round the car (clip sped up 1.2x, the body moves to match: no sliding)
+    const gait = len > 2.6 && this.loco.act.Jog ? 'Jog' : 'Walk';
+    const v = (locoMeta(this.loco)[gait]?.speed ?? 1.4) * 1.2;
+    this.cs = { car, out: false, t: 0, path, walkDur: len < 0.05 ? 0 : len / v, gait, v, dur: CS.total, seat: 0, legSign: 0, done };
+    this.loco.setTarget({ Idle: 1 }, 0.2);
+  }
+  /** Start getting out (the reverse); `done(pos, heading)` once standing beside the door, facing away from the car. */
+  exitCar(car: CarSeqHost, done: () => void) {
+    if (!this.model || !this.loco) { done(); return; }
+    this.mesh.visible = true; this.active = false; this.body.setEnabled(false);
+    if (this.gunM) this.gunM.root.visible = false;
+    this.cs = { car, out: true, t: 0, path: [], walkDur: 0, dur: CS.total * CS.outScale, seat: 1, legSign: 0, done };
+    this.loco.setTarget({ Idle: 1 }, 0);
+  }
+  /** W / S during the entry: straight into the seat (GTA lets you cut it short). */
+  skipCarSeq() {
+    const c = this.cs; if (!c || c.out) return;
+    c.car.openDoor(0); this.cs = null; this.hide(); c.done();
+  }
+  /** Plays the get-in / get-out (called every frame). */
+  tickSeated(dt: number) {
+    const c = this.cs; if (!c || !this.loco || !this.model) return;
+    const loco = this.loco, car = c.car;
+    c.t += dt;
+    const S = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
+    // local timeline u (seconds of the in-car part, entry order); exit plays it backwards, sped up
+    let walking = false, u = 0, lp = new THREE.Vector3(), yaw = 0;
+    const A = new THREE.Vector3(CS.ax, car.groundY, CS.az);
+    if (!c.out && c.t < c.walkDur) {
+      walking = true;
+      let d = c.t / c.walkDur, i = 1, len = 0;
+      const segs: number[] = []; for (let k = 1; k < c.path.length; k++) { segs.push(c.path[k].distanceTo(c.path[k - 1])); len += segs[k - 1]; }
+      d *= len;
+      for (; i < c.path.length - 1 && d > segs[i - 1]; i++) d -= segs[i - 1];
+      const a = c.path[i - 1], b = c.path[i];
+      lp.lerpVectors(a, b, segs[i - 1] > 1e-4 ? d / segs[i - 1] : 1);
+      yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      // ease into facing forward over the last 0.4 m
+      const left = c.walkDur > 0 ? (c.walkDur - c.t) * (c.v ?? 1.4) : 0;
+      if (i === c.path.length - 1 && left < 0.4) yaw = yaw + wrap(0 - yaw) * (1 - left / 0.4);
+    } else {
+      u = c.out ? Math.max(0, CS.total - (c.t / CS.outScale)) : c.t - c.walkDur;
+      if (c.out && c.t / CS.outScale > CS.total) u = 0;
+    }
+    const endT = c.out ? CS.total * CS.outScale + CS.turnOut : c.walkDur + CS.total;
+    // phases (entry order): open [0, O], step + sit [O, O+Si], swing in [.., +Sw], shut [.., +C]
+    const O = CS.open, Si = O + CS.sit, Sw = Si + CS.swing;
+    let door = 0, handW = 0, sit = 0;
+    if (!walking) {
+      // the door: opens with the pull (O*0.3..O), stays open while he sits, shuts after the swing
+      door = S(O * 0.3, O, u) * (1 - S(Sw + 0.02, CS.total - 0.02, u));
+      handW = S(0, O * 0.35, u) * (1 - S(O, O + 0.18, u));
+      sit = S(O + 0.1, Si, u);
+      // where the body is (car frame): behind the door, then into the opening, onto the seat, slid across
+      const B = new THREE.Vector3(CS.bx, car.groundY, CS.sz), seat = new THREE.Vector3(CS.sx, car.groundY, CS.sz);
+      const k1 = S(O - 0.05, O + 0.25, u), k3 = S(Si, Sw, u);
+      lp.lerpVectors(A, B, k1).lerp(seat, k3);
+      // facing: forward at the handle, turned out (back to the seat) to sit, then forward again as the legs swing in
+      yaw = Math.PI / 2 * S(O - 0.05, O + 0.3, u) * (1 - k3);
+      if (c.out) {   // getting out ends with a turn away from the car
+        const tt = THREE.MathUtils.clamp((c.t - CS.total * CS.outScale) / CS.turnOut, 0, 1);
+        yaw += (Math.PI / 2) * THREE.MathUtils.smoothstep(tt, 0, 1);
+      }
+    }
+    car.openDoor(door * CS.doorA);
+    // base pose: the walk cycle while walking, standing still otherwise
+    const meta = locoMeta(loco);
+    if (walking) {
+      const g = c.gait ?? 'Walk', a = loco.act[g];
+      loco.setTarget({ [g]: 1 }, 0.2);
+      if (a) a.time = (a.time + dt * 1.2) % meta[g].dur;
+    } else loco.setTarget({ Idle: 1 }, 0.25);
+    if (loco.act.Idle) loco.act.Idle.time = (loco.act.Idle.time + dt) % meta.Idle.dur;
+    loco.applyWeights(dt);
+    loco.mixer.update(0);
+    // place the body: car frame -> world
+    const cq = car.root.getWorldQuaternion(new THREE.Quaternion());
+    const yq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    this.mesh.quaternion.copy(cq).multiply(yq);
+    this.mesh.position.copy(car.root.localToWorld(lp.clone()));
+    this.mesh.updateMatrixWorld(true);
+    // sitting: thighs forward, shins down, pelvis lowered onto the cushion
+    const L = this.legs;
+    if (sit > 0.001 && L.LT && L.RT && L.LC && L.RC) {
+      const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(this.mesh.quaternion);
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.mesh.quaternion);
+      if (!c.legSign) {   // which way round 'side' lifts the knee forward
+        const k0 = L.LC.getWorldPosition(new THREE.Vector3()).dot(fw);
+        rotW(L.LT, side, 0.3); const k1 = L.LC.getWorldPosition(new THREE.Vector3()).dot(fw); rotW(L.LT, side, -0.3);
+        c.legSign = k1 > k0 ? 1 : -1;
+      }
+      for (const [T, C] of [[L.LT, L.LC], [L.RT, L.RC]]) {
+        rotW(T, side, c.legSign * 1.45 * sit);
+        rotW(C, side, -c.legSign * 1.35 * sit);
+      }
+      const pel = this.model.getObjectByName('Bip01_Pelvis');
+      if (pel) {
+        const pw = pel.getWorldPosition(new THREE.Vector3());
+        const want = car.root.localToWorld(new THREE.Vector3(lp.x, CS.seatY, lp.z));
+        this.mesh.position.y += (want.y - pw.y) * sit;
+        // and back a little, so he sits in the seat, not on its front edge
+        this.mesh.position.addScaledVector(fw, -0.12 * sit);
+        this.mesh.updateMatrixWorld(true);
+      }
+    }
+    // the right hand on the handle while the door is pulled
+    if (handW > 0.001 && this.ik) {
+      const h = car.handle(new THREE.Vector3());
+      const pole = new THREE.Vector3(0, -1, 0).applyQuaternion(cq).add(new THREE.Vector3(0, 0, -0.5).applyQuaternion(this.mesh.quaternion));
+      reachArm(this.ik.R, h, pole, this.ik.R.hand.getWorldQuaternion(new THREE.Quaternion()), handW);
+    }
+    if (c.t >= endT) {
+      this.cs = null;
+      car.openDoor(0);
+      if (c.out) { const p = car.root.localToWorld(A.clone()); this.mesh.visible = true; this.spawnAt(p, car.heading() + Math.PI / 2); }
+      else this.hide();
+      c.done();
+    }
+  }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
     this.active = true;

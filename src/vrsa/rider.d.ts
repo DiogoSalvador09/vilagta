@@ -14,7 +14,12 @@ export class Rider {
   look(dx: number): void;
   nextView(dir?: number): void;
   resetCam(): void;
-  mountBike(b: Bike): void;
+  /** Seat the rider; animate = play the get-on (GTA, ~0.9 s) into the riding pose. */
+  mountBike(b: Bike, animate?: boolean): void;
+  /** Getting on / off is playing. */
+  readonly busy: boolean;
+  /** Play the get-off; groundY = the road beside the bike (world y); done once standing (call dismount() then). */
+  startDismount(b: Bike, groundY: number, done: (stand: THREE.Vector3) => void): void;
   dismount(): void;
   animateRider(b: Bike, dt: number, input: BikeInput): void;
   bikeCam(dt: number, b: Bike, speed: number): void;

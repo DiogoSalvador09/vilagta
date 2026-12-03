@@ -10,7 +10,7 @@ import { SkySystem } from './world/sky';
 import { Physics } from './sim/physics';
 import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
-import { Player, FootCam } from './sim/player';
+import { Player, FootCam, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
@@ -327,10 +327,26 @@ async function boot() {
   let riding: Bike | null = null;
   let rider: Rider | null = null;
   let bikeSafe: { pos: THREE.Vector3; h: number } | null = null;
+  // the bike being got off (the get-off plays on it; riding is already null)
+  let offBike: Bike | null = null;
   const leaveBike = (b: Bike, thrown: boolean) => {
     if (riding !== b) return;
     riding = null;
     b.audio?.setRunning(false);
+    // a calm get-off (GTA): left foot down, right leg over the seat, stand beside it
+    if (!thrown && rider && rider.mounted === b && !rider.busy && Math.abs(b.speed()) < 2) {
+      const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(-0.62));
+      p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
+      offBike = b;
+      rider.startDismount(b, p.y, (s) => {
+        offBike = null;
+        rider?.dismount();
+        player.spawnAt(s, b.h);
+        footCam.behind(b.h, player.camTarget());
+      });
+      return;
+    }
+    offBike = null;
     rider?.dismount();
     // A crash: the rider is thrown off along the bike's path as a ragdoll (a little lift, most of the speed),
     // tumbles, and gets up; the bike slides on alone and stays on its side.
@@ -358,6 +374,10 @@ async function boot() {
     });
   }).catch((e) => console.warn('bikes failed', e));
 
+  const carSeq: CarSeqHost = {
+    root: car.root, groundY: Car.GROUND_Y, heading: () => car.heading,
+    openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o),
+  };
   const bootMark = (l: string) => ((window as unknown as { __bootLog?: string[] }).__bootLog ??= []).push(`${(performance.now() / 1000).toFixed(2)} · ${l}`);
   // The character must be in before the wall comes down (it loaded in the background and you could start
   // invisible for a few seconds). Capped so a broken model can never keep the game from starting.
@@ -535,13 +555,21 @@ async function boot() {
         rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
         riding = near; player.ride(); rider.resetCam(); near.audio?.setRunning(true);
         hud.say(near.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
+      } else if (player.inCarSeq || rider?.busy) {
+        // getting in / out already: F does nothing until it's done
       } else if (!player.active) {
-        const cp = car.position;
-        player.spawnAt(new THREE.Vector3(cp.x + 1.8, cp.y, cp.z), car.heading);
-        footCam.behind(car.heading, player.camTarget());
+        if (Math.abs(car.speed) < 3 && car.upright) {
+          // GTA: open the door, swing the legs out, stand up beside it, turn away from the car
+          player.exitCar(carSeq, () => footCam.behind(player.heading, player.camTarget()));
+          footCam.behind(car.heading, player.camTarget());
+        } else {
+          const cp = car.position;
+          player.spawnAt(new THREE.Vector3(cp.x + 1.8, cp.y, cp.z), car.heading);
+          footCam.behind(car.heading, player.camTarget());
+        }
       } else {
         if (pp.distanceTo(car.position) < 4.5) {
-          player.seatIn(car.root);
+          player.enterCar(carSeq, () => {});
         } else {
           // Steal nearest traffic car if close
           const near = traffic.cars.find((tc) => tc.pos.distanceTo(pp) < 4.5);
@@ -564,7 +592,9 @@ async function boot() {
       hud.say(fly.on ? 'Voo livre · WASD · rato · Espaço/C subir/descer · Shift rápido · G sair' : 'Voo livre desligado');
     }
 
-    const drive = (hud.wheelOpen || player.active || fly.on || riding)
+    // W / S while getting in: straight into the seat
+    if (player.inCarSeq && !player.active && input.held('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown')) player.skipCarSeq();
+    const drive = (hud.wheelOpen || player.active || player.inCarSeq || fly.on || riding)
       ? { throttle: 0, brake: 0, steer: 0, handbrake: false, tuck: false }
       : {
           throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0,
@@ -607,7 +637,7 @@ async function boot() {
           camYaw: footCam.lookYaw,
         }
       : null;
-    const bikeIn = riding && !hud.wheelOpen && !fly.on
+    const bikeIn = riding && !hud.wheelOpen && !fly.on && !rider?.busy
       ? {
           thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'),
           st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
@@ -661,6 +691,9 @@ async function boot() {
       if (rider.mounted !== riding) rider.mountBike(riding);
       riding.root.updateMatrixWorld(true);
       rider.animateRider(riding, dt, bikeIn);
+    } else if (offBike && rider) {
+      offBike.root.updateMatrixWorld(true);
+      rider.animateRider(offBike, dt, {});
     }
     skids.update(car, dt, camera);
     player.tickSeated(dt);
@@ -732,7 +765,10 @@ async function boot() {
       rider.look(hud.wheelOpen ? 0 : input.mouseDX);
       if (input.wheel && !hud.wheelOpen) rider.nextView(input.wheel);
       rider.bikeCam(dt, riding, riding.speed());
-    } else if (player.active && !debug.cam) {
+    } else if (offBike && rider && !debug.cam) {
+      footCam.look(input.mouseDX, input.mouseDY, 0);
+      footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);
+    } else if ((player.active || player.inCarSeq) && !debug.cam) {
       if (hud.weaponWheelOpen) footCam.look(0, 0, 0);
       else footCam.look(input.mouseDX, input.mouseDY, hud.wheelOpen ? 0 : input.wheel);
       footCam.update(player.camTarget(), dt);

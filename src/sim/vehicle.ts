@@ -359,6 +359,27 @@ export class Car {
     }
   }
 
+  /** The ground under the wheels in the car-root frame (y). */
+  static readonly GROUND_Y = GROUND_Y;
+  private doorBaseY: number | null = null;
+  /** Swing the driver's door (front left, +x) open by `a` radians (0 = shut, back to how it hung). False when it's gone. */
+  openDriverDoor(a: number): boolean {
+    const p = this.visual?.panels?.find((q) => q.name === 'doorFL');
+    if (!p || this.detached.has('doorFL')) return false;
+    if (this.doorBaseY === null) this.doorBaseY = p.pivot.rotation.y;
+    p.pivot.rotation.y = this.doorBaseY - a;
+    if (a <= 0) this.doorBaseY = null;
+    return true;
+  }
+  /** The driver's door handle (world), wherever the door is swung to. */
+  driverHandle(out = new THREE.Vector3()): THREE.Vector3 {
+    const p = this.visual?.panels?.find((q) => q.name === 'doorFL');
+    if (!p || this.detached.has('doorFL')) return this.root.localToWorld(out.set(0.92, GROUND_Y + 0.925, 0.12));
+    // the handle sits on the door skin at (0.9, 0.925, 0.12) in the shell frame; the hinge is at (0.86, 0.65, 0.86)
+    p.pivot.updateWorldMatrix(true, false);
+    return p.pivot.localToWorld(out.set(0.92 - 0.86, 0.925 - 0.65, 0.12 - 0.86));
+  }
+
   /** Test hook: set a panel's damage (0..1); hard = also let it come off past 0.8. */
   damagePanel(name: PanelName, amount: number, hard = true) {
     const p = this.visual?.panels?.find((q) => q.name === name);
