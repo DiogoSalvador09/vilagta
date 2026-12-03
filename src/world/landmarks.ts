@@ -16,6 +16,7 @@ import { buildGalp } from './landmarks/galp';
 import { buildNautico } from './landmarks/nautico';
 import { buildPlaces } from './landmarks/places';
 import { buildRiverfront } from './landmarks/riverfront';
+import { buildMercado } from './landmarks/mercado';
 
 export interface Landmarks { group: THREE.Group; update(time: number): void }
 
@@ -48,6 +49,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   const pl = safe('places', () => buildPlaces(_world, terrain, phys));
   if (pl) group.add(pl);
   const rf = safe('riverfront', () => buildRiverfront(terrain, phys)); if (rf) group.add(rf);
+  const me = safe('mercado', () => buildMercado(terrain, phys));
+  if (me) group.add(me);
   return {
     group,
     update(time: number) { for (const p of parts) p.update(time); },

@@ -4,6 +4,7 @@ import { insideLusitano } from './landmarks/lusitano';
 import { GALP_BUILDINGS, insideGalpSite } from './landmarks/galp';
 import { insideComplexo } from './landmarks/complexo';
 import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
+import { MERCADO_BUILDINGS } from './landmarks/mercado';
 
 export interface Road {
   name: string | null;
@@ -47,6 +48,7 @@ LANDMARK_BUILDINGS.add(285873597);
 for (const id of [286064032, 286064038, 286064039, 286064040, 286064041, 287027066, 287027069]) LANDMARK_BUILDINGS.add(id);
 for (const id of GALP_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Galp canopy + Burger Ranch (landmarks/galp.ts)
 for (const id of RIVERFRONT_BUILDINGS) LANDMARK_BUILDINGS.add(id); // riverfront one-offs (landmarks/riverfront.ts)
+for (const id of MERCADO_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // the old market, Centro Cultural António Aleixo (landmarks/mercado.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
 for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
