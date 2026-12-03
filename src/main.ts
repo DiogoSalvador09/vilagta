@@ -172,7 +172,7 @@ async function boot() {
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
   const walkGround = walkSurface(terrain, solids);
   const life = await buildStreetLife(world, terrain, walkGround, phys, trees.trunks);
-  scene.add(life.group);
+  scene.add(life.group); life.camera = camera;
   // Street trees standing in calçada get their pit (caldeira), on the sidewalk slab tops.
   scene.add(buildTreePits(trees.pits, walkGround));
   // Rua Teófilo Braga's tiled paving lies 2 cm over the terrain: solid like the roads, so feet stand on it.

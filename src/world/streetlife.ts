@@ -487,6 +487,8 @@ class Batch {
 export interface StreetLife {
   group: THREE.Group;
   update(camera: THREE.Vector3): void;
+  /** The view camera (set by main.ts): parked-car chunks off screen are not drawn. */
+  camera?: THREE.Camera;
   counts: Record<string, number>;
   /** Placements of one kind as x,z pairs (tests and debugging). */
   where(kind: string): number[];
@@ -864,13 +866,15 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
   for (const [k, b] of Object.entries(all)) { b.finish(group, k); counts['n_' + k] = b.size; }
   let lx = Infinity, lz = Infinity;
   const update = (cam: THREE.Vector3) => {
+    // parked cars: every frame (cheap chunk frustum test; buffers rewritten only when the visible set changes)
+    extra?.update(cam.x, cam.z, life.camera);
     if (Math.hypot(cam.x - lx, cam.z - lz) < 6) return;
     lx = cam.x; lz = cam.z;
     for (const b of Object.values(all)) b.cull(cam.x, cam.z);
-    extra?.update(cam.x, cam.z);
   };
   console.info('[streetlife]', JSON.stringify(counts));
-  return { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [], seats, breakables };
+  const life: StreetLife = { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [], seats, breakables };
+  return life;
 }
 
 /** The summer "toldos": white fabric panels with blue dots stretched across Rua Teófilo Braga at ~6 m. */
