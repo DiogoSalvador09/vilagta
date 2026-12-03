@@ -9,16 +9,18 @@ import { WATER_LEVEL } from './ground';
 
 export const waterUniforms = { uTime: { value: 0 } };
 
-export function buildWater(world: World): Water {
+/** `extra`: more water polygons on the same surface (x, z pairs): the sea (sea.ts). */
+export function buildWater(world: World, extra: Float32Array[] = []): Water {
   const shapes: THREE.Shape[] = [];
+  const ring = (path: THREE.Path, p: Float32Array) => { path.moveTo(p[0], -p[1]); for (let i = 2; i < p.length; i += 2) path.lineTo(p[i], -p[i + 1]); };
   for (const a of world.areas) {
     if (a.kind !== 'water') continue;
     const s = new THREE.Shape();
-    const ring = (path: THREE.Path, p: Float32Array) => { path.moveTo(p[0], -p[1]); for (let i = 2; i < p.length; i += 2) path.lineTo(p[i], -p[i + 1]); };
     ring(s, a.pts);
     for (const h of a.holes) { const hp = new THREE.Path(); ring(hp, h); s.holes.push(hp); }
     shapes.push(s);
   }
+  for (const p of extra) { const s = new THREE.Shape(); ring(s, p); shapes.push(s); }
   // Shapes are in x/-z; the mesh is turned -90° about x so they lie flat (the mirror normal is the mesh's +z).
   const geo = new THREE.ShapeGeometry(shapes, 1);
   const waterNormals = new THREE.TextureLoader().load('/assets/tex/vrsa/waternormals.jpg', (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });

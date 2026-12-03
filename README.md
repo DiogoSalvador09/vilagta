@@ -63,6 +63,7 @@ src/
     landmarks.ts + landmarks/  obelisk, lighthouse, marina (243 boats from the photo), ferry, quays, church
     sky.ts           real HDR skies (Poly Haven), sun found in the HDR, fog
     water.ts         Guadiana / marina water
+    sea.ts           the Atlantic: beach-shaped far ground, sea, surf, wet sand, the breakwaters (OSM coastline)
     lighting.ts      shared night-lighting uniforms + GLSL (lampLight)
   sim/
     physics.ts       Rapier world, terrain heightfield, building trimesh

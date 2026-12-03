@@ -6,6 +6,7 @@ import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, makeGroundMa
 import { buildRoads } from './world/roads';
 import { buildBuildings } from './world/buildings';
 import { buildWater, waterUniforms, limitReflection, updateWaterSun } from './world/water';
+import { loadCoast, shapeCoast, seaPolygons, buildShore, buildJetties } from './world/sea';
 import { SkySystem } from './world/sky';
 import { Physics } from './sim/physics';
 import { Car } from './sim/vehicle';
@@ -136,8 +137,16 @@ async function boot() {
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
   scene.add(built.relief.group);
-  const water = buildWater(world);
+  // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
+  // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
+  const coast = await loadCoast();
+  if (coast) shapeCoast(far, farMesh, coast);
+  const water = buildWater(world, coast ? seaPolygons(coast) : []);
   scene.add(water);
+  const shore = coast ? buildShore(coast, far) : null;
+  if (shore) scene.add(shore.mesh);
+  const jetties = coast ? buildJetties(coast) : null;
+  if (jetties) scene.add(jetties);
   const clutter = await buildClutter(world, terrain);
   scene.add(clutter);
   const lamps = buildLamps(world, terrain);
@@ -318,7 +327,7 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -790,6 +799,7 @@ async function boot() {
     }
     sky.follow(fly.on ? fly.pos : activePos);
     waterUniforms.uTime.value = now / 1000 * 0.3;   // slow, lazy river
+    shore?.update(now / 1000);
     updateWaterSun(water, sky.sun);
     trees.update(now / 1000, camera);
     // What presses on the grass and the bushes: feet, wheels and car bodies near the player.
