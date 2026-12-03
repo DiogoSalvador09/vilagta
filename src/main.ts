@@ -409,6 +409,21 @@ async function boot() {
     player.spawnAt(p, b.h);
     footCam.behind(b.h, player.camTarget());
   };
+  // Getting on: where to stand (beside the left footpeg, world, on the ground) and the switch to riding.
+  let bikeWalk: { b: Bike; spot: THREE.Vector3; t: number; best: number; stall: number } | null = null;
+  const bikeSpot = (b: Bike) => {
+    b.root.updateMatrixWorld(true);
+    const s = b.seat.getWorldPosition(new THREE.Vector3());
+    s.addScaledVector(new THREE.Vector3(-Math.cos(b.h), 0, Math.sin(b.h)), 0.72).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), -0.05);
+    s.y = phys.groundY(s.x, s.z, s.y + 2) ?? terrain.heightAt(s.x, s.z);
+    return s;
+  };
+  const getOnBike = (b: Bike) => {
+    if (!player.rig) return;
+    rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
+    riding = b; player.ride(); rider.resetCam(); b.audio?.setRunning(true);
+    hud.say(b.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
+  };
   const bikeGame = { phys: phys.world, scene, toast: (m: string) => hud.say(m), onBikeCrash: (b: Bike) => leaveBike(b, true) };
   // Awaited before the shader compile + texture upload below: when the bikes arrived after it, their materials
   // (glass, paint) compiled and their textures uploaded in the first gameplay frames (a 150-300 ms hitch).
@@ -540,7 +555,7 @@ async function boot() {
   bootMark('skies ready');
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
-  const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null; aimAt?: number[] | null } = { cam: null };
+  const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null; aimAt?: number[] | null; timeScale?: number } = { cam: null };   // timeScale: slow motion for frame-by-frame tests
   // Free camera (G): fly over the town to look around; the car and the player wait where they are.
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.3 };
 
@@ -567,6 +582,7 @@ async function boot() {
     // 3 frames in a row under 30 ms
     if (smoothResolve) { if (now - (last || now) < 30) { if (++smoothRun >= 3) { smoothResolve(); smoothResolve = null; } } else smoothRun = 0; }
     let dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
+    if (debug.timeScale) dt *= debug.timeScale;
     if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }            // a punch connecting: the world nearly stops for a beat
     last = now;
     fps.frames++; fps.acc += dt;
@@ -642,10 +658,12 @@ async function boot() {
       let near: Bike | null = null, nd = 3;
       if (player.active) for (const b of bikes) { const d = b.pos.distanceTo(pp); if (d < nd) { nd = d; near = b; } }
       if (riding) leaveBike(riding, false);
+      else if (bikeWalk) { /* already walking up to a bike */ }
       else if (near && nd < pp.distanceTo(car.position) && player.rig) {
-        rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
-        riding = near; player.ride(); rider.resetCam(); near.audio?.setRunning(true);
-        hud.say(near.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
+        // walk up to the bike's left side first (beside the left footpeg); the get-on starts once there
+        const spot = bikeSpot(near);
+        if (Math.hypot(spot.x - pp.x, spot.z - pp.z) > 0.3) bikeWalk = { b: near, spot, t: 0, best: 1e9, stall: 0 };
+        else getOnBike(near);
       } else if (player.inCarSeq || rider?.busy) {
         // getting in / out already: F does nothing until it's done
       } else if (!player.active) {
@@ -736,6 +754,18 @@ async function boot() {
           camYaw: footCam.lookYaw,
         }
       : null;
+    // walking up to a bike: steer the on-foot walk to its left side (a slower walk for the last metre); turning
+    // away / backing off (S, A, D) or anything knocking him over cancels it; stuck or there -> get on
+    if (bikeWalk) {
+      const bw = bikeWalk, me = player.position();
+      const d = new THREE.Vector3(bw.spot.x - me.x, 0, bw.spot.z - me.z), dist = d.length();
+      bw.t += dt;
+      if (dist < bw.best - 0.01) { bw.best = dist; bw.stall = 0; } else bw.stall += dt;
+      const cancel = !player.active || player.downed || riding || (walk && (walk.forward < 0 || walk.right !== 0));
+      if (cancel) bikeWalk = null;
+      else if (dist < 0.22 || bw.stall > 0.35 || bw.t > 4) { bikeWalk = null; getOnBike(bw.b); }
+      else if (walk) { walk.forward = 1; walk.right = 0; walk.sprint = false; walk.jump = false; walk.walk = dist < 1.2; walk.camYaw = Math.atan2(d.x, d.z); }
+    }
     const bikeIn = riding && !hud.wheelOpen && !fly.on && !rider?.busy
       ? {
           thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'),
@@ -995,7 +1025,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, wfx, sfx, game, dealer,
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

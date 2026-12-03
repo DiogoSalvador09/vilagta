@@ -4,6 +4,7 @@
 // speed, weight over the front in wheelies, the left foot down at a standstill, paddling backwards in reverse.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { tickMount } from './mount.js';
 
 function spring(s, target, dt, w, z) {
   const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
@@ -78,6 +79,11 @@ export class Rider {
   mountBike(b, animate = true) {
     if (this.mounted) this.dismount();
     this.trans = null;
+    // where the walk up to the bike ended (world): the get-on starts from there, not from a fixed spot
+    this.player.updateMatrixWorld(true);
+    const startPos = this.player.position.clone(), startQ = this.player.quaternion.clone();
+    const fL = this.player.getObjectByName('Bip01_L_Foot'), fR = this.player.getObjectByName('Bip01_R_Foot');
+    const startFeet = fL && fR ? { L: fL.getWorldPosition(new THREE.Vector3()), R: fR.getWorldPosition(new THREE.Vector3()) } : null;
     const lean = b.leanA, pitch = b.pitch, steer = b.steer;
     b.leanA = 0; b.pitch = 0; b.steer = 0; b.sync(); b.root.updateMatrixWorld(true);
     this.loco.mixer.stopAllAction();
@@ -96,9 +102,10 @@ export class Rider {
     this.player.quaternion.copy(sq); this.player.position.copy(sp);
     this.poseRider(b, sp);
     b.model.attach(this.player);                 // rider becomes part of the bike
+    { const pb = this.player.getObjectByName('Bip01_Pelvis'); if (pb) this._ridePelL = b.model.worldToLocal(pb.getWorldPosition(new THREE.Vector3())); }
     this.mounted = b; this.riderLocked = true;
     b.leanA = lean; b.pitch = pitch; b.steer = steer; b.sync();
-    this.trans = animate ? { t: 0, dur: 0.9, out: false, standPose, standRoot, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() } : null;
+    this.trans = animate ? { t: 0, dur: 1.12, out: false, standPose, standRoot, groundY, startPos, startQ, startFeet, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() } : null;
     if (this.trans) this.tickTrans(b, 0);
   }
   /** Getting on / off (GTA): playing; the bike shouldn't take input meanwhile. */
@@ -119,44 +126,17 @@ export class Rider {
     if (!this.riderBase || this.mounted !== b) { done(); return; }
     const standPose = this._standPose;
     if (!standPose) { done(); return; }
-    this.trans = { t: 0, dur: 0.85, out: true, done, standPose, standRoot: this._standRoot, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() };
+    this.trans = { t: 0, dur: 1.05, out: true, done, standPose, standRoot: this._standRoot, groundY, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() };
   }
-  /** The mount / dismount: bones slerp standing -> riding, the body travels from beside the bike onto the seat,
-   *  and the right leg is lifted out and over the seat on the way. Ends on Rider's own riding pose. */
+  /** The mount / dismount (src/vrsa/mount.js): keyed body moves on the standing pose with IK (planted feet, the
+   *  right leg swung over the tail, hands to the grips), blended into Rider's own riding pose at the end. */
   tickTrans(b, dt) {
     const T = this.trans;
-    T.t += dt;
-    const p = Math.min(1, T.t / T.dur), u = T.out ? 1 - p : p;   // u: 0 standing .. 1 riding
     this._standPose = T.standPose; this._standRoot = T.standRoot;
-    const S = THREE.MathUtils.smoothstep;
-    const wPose = S(u, 0.12, 0.92), wPos = S(u, 0.2, 0.8);
-    for (const [bn, q0] of this.riderBase) { const qs = T.standPose.get(bn); if (qs) bn.quaternion.copy(qs).slerp(q0, wPose); else bn.quaternion.copy(q0); }
-    const root = this.player.getObjectByName('Bip01');
-    if (root && this.riderRootPos && T.standRoot) root.position.copy(T.standRoot).lerp(this.riderRootPos, wPose);
-    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) this.player.getObjectByName(n)?.scale.setScalar(1 + 0.06 * wPose);
-    // body: across onto the seat, rising a little above it mid-swing (the leg has to clear the seat)
-    this.player.position.copy(T.standPos).lerp(T.ridePos, wPos);
-    this.player.position.y += Math.sin(Math.PI * wPos) * 0.08;
-    this.player.quaternion.copy(T.standQuat).slerp(T.rideQuat, wPose);
-    this.player.updateMatrixWorld(true);
-    // the right leg swings out to the side and over (its peak at mid-mount), the knee bent
-    const swing = Math.sin(Math.PI * S(u, 0.15, 0.85));
-    const K = riderKit(this.player);
-    const th = K.bone('Bip01_R_Thigh'), ca = K.bone('Bip01_R_Calf'), ft = K.bone('Bip01_R_Foot');
-    if (th && ca && ft && swing > 0.001) {
-      const fw = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h));
-      if (!this._swSign) {   // which way round fw lifts the right foot
-        const y0 = K.W(ft).y; K.rotW(th, fw, 0.3); const y1 = K.W(ft).y; K.rotW(th, fw, -0.3);
-        this._swSign = y1 > y0 ? 1 : -1;
-      }
-      const side = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h));
-      K.rotW(th, fw, this._swSign * 1.25 * swing);
-      K.rotW(th, side, -0.35 * swing * (this._fold || 1));
-      K.rotW(ca, side, 0.6 * swing * (this._fold || 1));
-    }
-    if (p >= 1) {
+    const r = tickMount(this, b, T, dt);
+    if (r.done) {
       this.trans = null;
-      if (T.out) T.done?.(b.model.localToWorld(T.standPos.clone()));
+      if (T.out) T.done?.(r.stand);
     }
   }
   dismount() {
