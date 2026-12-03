@@ -11,6 +11,7 @@
 // shader still paints all of it.
 import * as THREE from 'three';
 import { LAMP_GLSL, bindNight } from './lighting';
+import { storeyGrid, bayGrid, hasBalcony, isShop, NO_SPEC, type WallSpec } from './facadeLayout';
 
 const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6 } as const;
 const fract = (x: number) => x - Math.floor(x);
@@ -26,28 +27,28 @@ interface Opening { u: number; base: number; kind: 0 | 1 | 2; hw: number; sill: 
 const WIN = 0, DOOR = 1, SHOP = 2;
 
 /** The shader's bay grid along a run (buildings.ts, "window grid along the run"). */
-function layout(runLen: number, height: number, seed: number, style: number, shop: boolean, out: Opening[]) {
+function layout(runLen: number, height: number, seed: number, style: number, shopIn: boolean, out: Opening[], spec: WallSpec = NO_SPEC) {
   out.length = 0;
   if (style === S.Industrial) return;
   const pomb = style === S.Pombaline;
-  const sp = pomb ? 3.15 + fract(seed * 13.7) * 0.35 : 2.9 + fract(seed * 13.7) * 0.9;
-  const count = Math.floor((runLen - (pomb ? 1.4 : 0.7)) / sp);
+  const shop = isShop(shopIn, spec[3]);
+  const { sp, count, marg } = bayGrid(runLen, pomb, false, seed, spec[0]);
   if (count < 1) return;
-  const marg = (runLen - count * sp) * 0.5;
-  const gH = Math.min(shop || pomb ? 3.8 : 3.3, Math.max(2.8, height - 0.25));
+  const { gH, storey, nUp } = storeyGrid(height, pomb, shop, spec[1]);
+  const upTop = Math.min(pomb ? 2.55 : 2.4, storey - 0.4);
   for (let k = 0; k < count; k++) {
     const u = marg + (k + 0.5) * sp;
-    for (let fl = 0; fl < 14; fl++) {
-      const base = fl === 0 ? 0 : gH + (fl - 1) * 3.1;
-      if (base + (fl === 0 ? gH : 3.1) > height - (fl === 0 ? 0.15 : pomb ? 0.45 : 0.15)) break;
+    for (let fl = 0; fl <= nUp; fl++) {
+      const base = fl === 0 ? 0 : gH + (fl - 1) * storey;
+      if (fl === 0 && gH > height - 0.15) break;
       if (fl === 0) {
         const isDoor = fract(seed * 91.3 + k * 0.37) <= (shop ? 0.4 : pomb ? 0.3 : 0.22);
         if (shop) out.push({ u, base, kind: SHOP, hw: sp / 2 - 0.3, sill: 0, top: 2.75, fw: 0.12 });
         else if (isDoor) out.push({ u, base, kind: DOOR, hw: 0.55, sill: 0, top: 2.5, fw: 0.17 });
         else out.push({ u, base, kind: WIN, hw: pomb ? 0.6 : 0.55, sill: pomb ? 1.05 : 1.0, top: 2.45, fw: 0.15 });
       } else {
-        const french = pomb ? fl < 2 || fract(seed * 7.1) > 0.6 : style > 0.5 && fract(seed * 7.1) > 0.55;
-        out.push({ u, base, kind: WIN, hw: pomb ? 0.6 : 0.55, sill: french ? 0.12 : 0.95, top: pomb ? 2.55 : 2.4, fw: pomb ? 0.17 : 0.12 });
+        const french = hasBalcony(fl, pomb, style, seed, spec[2]);
+        out.push({ u, base, kind: WIN, hw: pomb ? 0.6 : 0.55, sill: french ? 0.12 : 0.95, top: upTop, fw: pomb ? 0.17 : 0.12 });
       }
     }
   }
@@ -298,7 +299,7 @@ export class ReliefBuilder {
    */
   wall(ax: number, az: number, bx: number, bz: number, ground: number, nx: number, nz: number, tx: number, tz: number,
     u0: number, runLen: number, height: number, seed: number, style: number, trim: THREE.Color, shop: boolean, eave: boolean,
-    extS: boolean, extE: boolean) {
+    extS: boolean, extE: boolean, spec: WallSpec = NO_SPEC) {
     if (style === S.Party || style === S.Canopy || style === S.Industrial || height < 2.4) return;
     const len = Math.hypot(bx - ax, bz - az);
     if (len < 0.6) return;
@@ -324,7 +325,7 @@ export class ReliefBuilder {
     const full = (y0: number, y1: number, d: number, c: ArrayLike<number>) => run(-eS * d, len + eE * d, y0, y1, d, c);
 
     // openings on this edge (doors and shopfronts break the plinth / barra)
-    layout(runLen, height, seed, style, shop, this.ops);
+    layout(runLen, height, seed, style, shop, this.ops, spec);
     const cuts: [number, number][] = [];
     for (const o of this.ops) {
       if (o.u < u0 || o.u >= u0 + len) continue;
@@ -351,8 +352,9 @@ export class ReliefBuilder {
     if (pomb) {
       base(ground + 1.0, 0.05, STONE);                                          // soco
       corners(0.55, ground + 1.0, top - 0.5, 0.05, STONE);                      // cunhais
-      for (let k = 1; k < 7; k++) {                                             // cordões between the floors
-        const y = 3.8 + (k - 1) * 3.1 - 0.08;
+      const sg = storeyGrid(height, true, isShop(shop, spec[3]), spec[1]);
+      for (let k = 1; k <= sg.nUp; k++) {                                       // cordões between the floors
+        const y = sg.gH + (k - 1) * sg.storey - 0.08;
         if (y < height - 0.6) full(ground + y, ground + y + 0.18, 0.06, STONE);
       }
       if (eave) {

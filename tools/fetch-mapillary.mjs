@@ -108,7 +108,9 @@ export function selectImages(arr, opts = {}) {
 
 async function thumbs() {
   const arr = JSON.parse(fs.readFileSync(path.join(OUT, 'meta.json'), 'utf8'));
-  const sel = selectImages(arr);
+  // --spacing=0 keeps every frame (more angles per wall); default thins sequences to one frame per 10 m.
+  const sp = process.argv.find((a) => a.startsWith('--spacing='));
+  const sel = selectImages(arr, sp ? { spacing: Number(sp.split('=')[1]) } : {});
   const todo = sel.filter((r) => !fs.existsSync(path.join(IMG, `${r.id}.jpg`)));
   console.log(`selected ${sel.length}, to download ${todo.length}`);
   let done = 0, fail = 0, refreshed = 0;

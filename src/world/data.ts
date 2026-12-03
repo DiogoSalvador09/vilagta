@@ -100,6 +100,10 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       }));
     }
   } catch { /* optional */ }
+  // OSM footprints where the 2024 LiDAR sees nothing standing (tools/bake-lidar.mjs), e.g. café terrace enclosures
+  // mapped as houses on the riverfront pavement: drawn as boxes they hid the real facades behind them.
+  let ghosts = new Set<number>();
+  try { const g = await fetch('/world/ghosts.json'); if (g.ok) ghosts = new Set((await g.json()) as number[]); } catch { /* optional */ }
   return {
     origin: r.origin,
     attribution: r.attribution,
@@ -109,7 +113,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       name: name(x.n), cls: x.c, width: x.w, lanes: x.l, oneway: x.o, drivable: x.d === 1,
       roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
     })),
-    buildings: r.buildings.map((b): Building => ({
+    buildings: r.buildings.filter((b) => !ghosts.has(b.id)).map((b): Building => ({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
       ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),

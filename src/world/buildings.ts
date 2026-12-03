@@ -8,6 +8,7 @@ import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
+import { storeyGrid, bayGrid, hasBalcony, isShop, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, GROUND_SHOP, GROUND_HOUSE, type WallSpec } from './facadeLayout';
 
 export const facadeUniforms = { uNight: nightUniforms.uNight };
 
@@ -18,7 +19,9 @@ const PITCH = Math.tan((26 * Math.PI) / 180);
 const WALLS: [string, number][] = [
   ['#f3efe6', 46], ['#ece5d5', 14], ['#efdaa4', 12], ['#e2bb72', 6], ['#ecc8b6', 5], ['#d5e0e4', 3], ['#d6d1c6', 6], ['#d9a483', 4], ['#c9d8c4', 2],
 ];
-const TRIMS_FOR_WHITE = ['#d6a13c', '#3a6aa0', '#8b8b88', '#5d8a5a', '#b06a42', '#2f5e8e', '#c99a3a', '#6f8fa6'];
+// Barra / corner / surround paint on whitewashed houses. VRSA's streets (Mapillary photos) are mostly a mid
+// grey, some stone beige; ochre and blue exist but are the exception.
+const TRIMS_FOR_WHITE = ['#8f9396', '#8f9396', '#8f9396', '#868b8f', '#9b9a95', '#a39d90', '#8f9396', '#c99a3a', '#3a6aa0', '#9a958a'];
 const POMBALINE_WALL = ['#f0e6cc', '#ecdcb3', '#f3ebd8', '#e8d29f', '#f1e2c6', '#e9d6c0'];
 
 // Facade styles (fac.w). Roof styles start at 10.
@@ -39,6 +42,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   ]);
   // Real wall colours from Mapillary street photos (only confident ones; blue-ish hues are often sky leaking in).
   const facades = await json<Record<string, { c: string; conf: number; trim?: string }>>('/world/facades.json');
+  // What each reviewed building really looks like, read off the street photos (tools/facade-review.mjs).
+  const specs = await json<Record<string, FacadeSpec>>('/world/facade-specs.json');
   const shopBuildings = assignShops(world);
   const index = new FootprintIndex(world.buildings);
   const material = facadeMaterial();
@@ -73,8 +78,12 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     }
 
     // Roof: from the aerial photo when we have it.
+    const spec = specs?.[b.id];
+    const sure = (spec?.conf ?? 0) >= 0.5;
+    if (spec && sure) { if (spec.wall_colour) col.set(spec.wall_colour); if (spec.trim_colour) trim.set(spec.trim_colour); }
     const r = roofs?.[b.id] ?? b.roof;
     let roofKind: RoofInfo['k'] = r ? r.k : style === S.House && seed < 0.6 ? 'tile' : 'flat';
+    if (spec && (spec.conf ?? 0) >= 0.6 && (spec.roof === 'tile' || spec.roof === 'flat') && roofKind !== 'metal') roofKind = spec.roof;
     if (style === S.Industrial && roofKind === 'tile' && (r?.t ?? 0) < 0.6) roofKind = 'metal';
     if (r) setRoofColour(roofCol, r.c, roofKind);
     else roofCol.set(roofKind === 'tile' ? '#b4643f' : roofKind === 'metal' ? '#9ea4a6' : '#d8d2c6');
@@ -115,8 +124,12 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       const nx = tz * sgn, nz = -tx * sgn;
       const st = style === S.Canopy ? S.Canopy : party[i] ? S.Party : style;
       const ya = style === S.Canopy ? roofY - 0.6 : y0;
-      acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI);
-      if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j]);
+      const main = !!(spec && sure && spec.edges?.includes(i));
+      const ws = wallSpec(spec && sure ? spec : null, main);
+      acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
+      if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
+      const want = spec && sure ? (main ? spec.dormers ?? -1 : 0) : -1;
+      if (st === S.Pombaline && tile && height >= 5.5 && want !== 0) placeDormers(ax, az, bx, bz, nx, nz, runs.u0[i], runs.len[i], roofY, seed, tileRoofPitch(b.pts, ridgeRise), b.pts, col, roofCol, ws[0], want);
     }
 
     if (style === S.Canopy) {
@@ -160,6 +173,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     for (const m of [sm, rm]) { m.castShadow = true; m.receiveShadow = true; m.name = 'balconies'; meshes.push(m); }
     balconies.length = 0;
   }
+  meshes.push(...dormerMeshes());
   for (const acc of tiles.values()) {
     const m = new THREE.Mesh(acc.geometry(), material);
     m.castShadow = true; m.receiveShadow = true;
@@ -352,19 +366,103 @@ function isRectish(p: Float32Array): boolean {
 
 const POST = new THREE.Color('#8e9294');
 
+/** One building's facade as seen in the street photos (public/world/facade-specs.json). */
+interface FacadeSpec {
+  edges?: number[]; floors?: number; bays?: number; balc?: number[]; ground?: 'shop' | 'house' | 'mixed'; dormers?: number;
+  roof?: 'tile' | 'flat' | 'unknown'; wall_colour?: string; trim_colour?: string; conf?: number;
+}
+function wallSpec(s: FacadeSpec | null, main: boolean): WallSpec {
+  if (!s) return NO_SPEC;
+  let mask = 0;
+  if (Array.isArray(s.balc)) { mask = BALC_EXPLICIT; for (const f of s.balc) if (f >= 1 && f <= 6) mask |= 1 << f; }
+  const ground = !main ? 0 : s.ground === 'shop' ? GROUND_SHOP : s.ground === 'house' ? GROUND_HOUSE : 0;
+  return [main && s.bays ? s.bays : 0, s.floors ?? 0, mask, ground];
+}
+
 /** Real balcony geometry for Pombaline French windows (same layout maths as the facade shader). */
 const balconies: THREE.Matrix4[] = [];
-const fract = (x: number) => x - Math.floor(x);
+
+/** The tile roof's pitch, exactly as Acc.tileRoof works it out (LiDAR ridge rise over the footprint's half width). */
+function tileRoofPitch(p: Float32Array, ridgeRise: number): number {
+  let nA = 0, nP = 0; const nn = p.length / 2;
+  for (let i = 0; i < nn; i++) { const j = (i + 1) % nn; nA += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; nP += Math.hypot(p[j * 2] - p[i * 2], p[j * 2 + 1] - p[i * 2 + 1]); }
+  const halfW = Math.abs(nA) / nP;
+  return Number.isFinite(ridgeRise) && ridgeRise > 0.3 ? THREE.MathUtils.clamp(ridgeRise / Math.max(1.5, halfW * 1.6), 0.25, 0.7) : PITCH;
+}
+
+/**
+ * Dormers ("trapeiras"): the row of small roof windows every Pombaline front in VRSA has on its tiled roof
+ * (riverfront, praça, the grid). Placed on the facade's own bay grid, every other bay, centred on the front;
+ * each one set back from the eave, its body running into the slope until it meets the tiles. Shallow roofs and
+ * fronts too short for two bays get none (real low-pitch roofs don't have them).
+ */
+const dormers: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = [];
+const DORMER_H = 1.35, DORMER_SET = 0.45;
+function placeDormers(ax: number, az: number, bx: number, bz: number, nx: number, nz: number, u0: number, runLen: number,
+  roofY: number, seed: number, pitch: number, pts: Float32Array, wall: THREE.Color, roof: THREE.Color, bays = 0, want = -1) {
+  if ((pitch < 0.32 && want < 0) || runLen < 4) return;
+  const { sp, count, marg } = bayGrid(runLen, true, false, seed, bays);   // the facade's own bay grid
+  if (count < 2 && want < 0) return;
+  // explicit count (from the photos): spread evenly over the bays
+  const chosen = new Set<number>();
+  if (want > 0) for (let q = 0; q < want; q++) chosen.add(Math.min(count - 1, Math.round(((q + 0.5) * count) / want - 0.5)));
+  const len = Math.hypot(bx - ax, bz - az);
+  const depth = DORMER_H / Math.max(pitch, 0.32) + 0.35;                   // until the body meets the slope (plus a buried margin)
+  const mid = (count - 1) / 2;
+  const tmp = new THREE.Object3D();
+  for (let k = 0; k < count; k++) {
+    if (want > 0 ? !chosen.has(k) : Math.round(Math.abs(k - mid) * 2) % 4 !== (count % 2 ? 0 : 1)) continue; // every other bay, symmetric
+    const uc = marg + (k + 0.5) * sp;
+    if (uc < u0 + 0.8 || uc >= u0 + len - 0.8) continue;
+    const t = (uc - u0) / len;
+    const px = ax + (bx - ax) * t - nx * DORMER_SET, pz = az + (bz - az) * t - nz * DORMER_SET;
+    // the whole body must stay over the footprint (narrow blocks: it would poke out of the far slope)
+    if (!pip(px - nx * depth, pz - nz * depth, pts)) continue;
+    tmp.position.set(px, roofY + DORMER_SET * pitch - 0.04, pz);
+    tmp.rotation.set(0, Math.atan2(nx, nz), 0);
+    tmp.scale.set(1, 1, depth);
+    tmp.updateMatrix();
+    dormers.push({ m: tmp.matrix.clone(), wall: wall.clone(), roof: roof.clone() });
+  }
+}
+
+/** Dormer meshes in unit depth (front at z = 0, running back to z = -1; scaled per instance): plaster body, tile cap, glass. */
+function dormerMeshes(): THREE.InstancedMesh[] {
+  if (!dormers.length) return [];
+  const W = 0.62;
+  const body = new THREE.BoxGeometry(W * 2, DORMER_H, 1); body.translate(0, DORMER_H / 2, -0.5);
+  // the cap: a small gable, a triangular prism along the depth with a little overhang at the front
+  const capShape = new THREE.Shape([new THREE.Vector2(-W - 0.1, 0), new THREE.Vector2(W + 0.1, 0), new THREE.Vector2(0, 0.42)]);
+  const cap = new THREE.ExtrudeGeometry(capShape, { depth: 1.04, bevelEnabled: false });
+  cap.translate(0, DORMER_H - 0.02, -1.0);
+  const glass = new THREE.PlaneGeometry(0.62, 0.8); glass.translate(0, 0.3 + 0.4, 0.004);
+  const frame = new THREE.BoxGeometry(0.78, 0.96, 0.02); frame.translate(0, 0.7, 0.012);
+  const mk = (g: THREE.BufferGeometry, mat: THREE.Material, colour?: (d: typeof dormers[number]) => THREE.Color) => {
+    const m = new THREE.InstancedMesh(g, mat, dormers.length);
+    dormers.forEach((d, i) => { m.setMatrixAt(i, d.m); if (colour) m.setColorAt(i, colour(d)); });
+    m.castShadow = true; m.receiveShadow = true; m.name = 'dormers';
+    return m;
+  };
+  const out = [
+    mk(body, new THREE.MeshStandardMaterial({ roughness: 0.92 }), (d) => d.wall),
+    mk(cap, new THREE.MeshStandardMaterial({ roughness: 0.8 }), (d) => d.roof),
+    mk(frame, new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.7 })),
+    mk(glass, new THREE.MeshStandardMaterial({ color: '#1d2328', roughness: 0.12, metalness: 0.2 })),
+  ];
+  out[3].castShadow = false;
+  dormers.length = 0;
+  return out;
+}
 
 class Acc {
   pitch = PITCH;
-  pos: number[] = []; nor: number[] = []; uv: number[] = []; colr: number[] = []; trim: number[] = []; fac: number[] = []; w2: number[] = []; idx: number[] = [];
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; colr: number[] = []; trim: number[] = []; fac: number[] = []; w2: number[] = []; spc: number[] = []; idx: number[] = [];
 
-  private v(x: number, y: number, z: number, n: THREE.Vector3Like, u: number, vv: number, c: THREE.Color, t: THREE.Color | number[], f: number[], w: number[]) {
+  private v(x: number, y: number, z: number, n: THREE.Vector3Like, u: number, vv: number, c: THREE.Color, t: THREE.Color | number[], f: number[], w: number[], sp: WallSpec = NO_SPEC) {
     this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, vv);
     this.colr.push(c.r, c.g, c.b);
     if (Array.isArray(t)) this.trim.push(t[0], t[1], t[2]); else this.trim.push(t.r, t.g, t.b);
-    this.fac.push(f[0], f[1], f[2], f[3]); this.w2.push(w[0], w[1], w[2], w[3]);
+    this.fac.push(f[0], f[1], f[2], f[3]); this.w2.push(w[0], w[1], w[2], w[3]); this.spc.push(sp[0], sp[1], sp[2], sp[3]);
     return this.pos.length / 3 - 1;
   }
 
@@ -379,22 +477,19 @@ class Acc {
   }
 
   wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, ground: number, nx: number, nz: number, tx: number, tz: number,
-    u0: number, runLen: number, height: number, seed: number, style: number, c: THREE.Color, t: THREE.Color, shop: boolean, eave: boolean, cv: number[], ci: number[]) {
+    u0: number, runLen: number, height: number, seed: number, style: number, c: THREE.Color, t: THREE.Color, shop: boolean, eave: boolean, cv: number[], ci: number[], spec: WallSpec = NO_SPEC) {
     if (style === S.Pombaline && runLen > 4) {
-      const sp = 3.15 + fract(seed * 13.7) * 0.35;
-      const count = Math.floor((runLen - 1.4) / sp);
-      const marg = (runLen - count * sp) * 0.5;
+      const { sp, count, marg } = bayGrid(runLen, true, false, seed, spec[0]);
+      const { gH, storey, nUp } = storeyGrid(height, true, isShop(shop, spec[3]), spec[1]);
       const len = Math.hypot(bx - ax, bz - az);
       const tmp = new THREE.Object3D();
       for (let k = 0; k < count; k++) {
         const uc = marg + (k + 0.5) * sp; // bay centre along the run
         if (uc < u0 || uc >= u0 + len) continue;
         const t = (uc - u0) / len;
-        for (let fl = 1; fl < 7; fl++) {
-          const floorBase = 3.8 + (fl - 1) * 3.1;
-          if (floorBase + 3.1 > height - 0.45) break;
-          const french = fl < 2 || fract(seed * 7.1) > 0.6;
-          if (!french) continue;
+        for (let fl = 1; fl <= nUp; fl++) {
+          const floorBase = gH + (fl - 1) * storey;
+          if (!hasBalcony(fl, true, style, seed, spec[2])) continue;
           tmp.position.set(ax + (bx - ax) * t + nx * 0.2, ground + floorBase, az + (bz - az) * t + nz * 0.2);
           tmp.rotation.set(0, Math.atan2(nx, nz), 0);
           tmp.updateMatrix();
@@ -407,10 +502,10 @@ class Acc {
     const w = [tx, tz, shop ? 1 : 0, eave ? 1 : 0];
     const n = { x: nx, y: 0, z: nz };
     const v0 = y0 - ground, v1 = y1 - ground;
-    const a = this.v(ax, y0, az, n, u0, v0, c, t, f, w);
-    const b = this.v(bx, y0, bz, n, u0 + len, v0, c, t, f, w);
-    const d = this.v(bx, y1, bz, n, u0 + len, v1, c, t, f, w);
-    const e = this.v(ax, y1, az, n, u0, v1, c, t, f, w);
+    const a = this.v(ax, y0, az, n, u0, v0, c, t, f, w, spec);
+    const b = this.v(bx, y0, bz, n, u0 + len, v0, c, t, f, w, spec);
+    const d = this.v(bx, y1, bz, n, u0 + len, v1, c, t, f, w, spec);
+    const e = this.v(ax, y1, az, n, u0, v1, c, t, f, w, spec);
     // (a,b,d) faces (-tz, 0, tx); flip if that points inward.
     if (-tz * nx + tx * nz >= 0) this.quad([a, b, d, e], cv, ci); else this.quad([a, e, d, b], cv, ci);
   }
@@ -554,6 +649,7 @@ class Acc {
     g.setAttribute('trim', new THREE.Float32BufferAttribute(this.trim, 3));
     g.setAttribute('fac', new THREE.Float32BufferAttribute(this.fac, 4));
     g.setAttribute('wall2', new THREE.Float32BufferAttribute(this.w2, 4));
+    g.setAttribute('spec', new THREE.Float32BufferAttribute(this.spc, 4));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     return g;
@@ -601,15 +697,16 @@ function facadeMaterial(): THREE.MeshStandardMaterial {
     s.uniforms.tRoofN = { value: tRoofN };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec3 trim; attribute vec4 fac; attribute vec4 wall2;
-varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2;`)
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = trim; vFac = fac; vF = uv; vW2 = wall2; vWn = normalize(mat3(modelMatrix) * normal);')
+attribute vec3 trim; attribute vec4 fac; attribute vec4 wall2; attribute vec4 spec;
+varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpec;`)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = trim; vFac = fac; vF = uv; vW2 = wall2; vSpec = spec; vWn = normalize(mat3(modelMatrix) * normal);')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBwp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 ${LAMP_GLSL}
 uniform sampler2D tPlaster; uniform sampler2D tPlasterN; uniform sampler2D tPlasterA; uniform sampler2D tRoof; uniform sampler2D tRoofN;
-varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2;
+varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpec;
+${LAYOUT_GLSL}
 float gRoofN = 0.0; vec2 gRoofUv = vec2(0.0);
 // Wall plaster relief: uv (metres / tile), strength (0 on glass), roughness from the ARM map.
 float gWallN = 0.0; vec2 gWallUv = vec2(0.0); float gWallNs = 1.0; float gWallR = -1.0;
@@ -667,8 +764,9 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     bool industrial = style > 2.5 && style < 3.5;
     bool canopy = style > 3.5 && style < 4.5;
     bool pomb = style > 4.5 && style < 5.5;
-    bool shop = vW2.z > 0.5;
+    bool shop = vSpec.w > 1.5 ? false : vSpec.w > 0.5 ? true : vW2.z > 0.5;
     bool eave = vW2.w > 0.5;
+    vec3 sg = storeyGrid(height, pomb, shop, vSpec.y);
     vec3 wall = diffuseColor.rgb;
     // Lime plaster: the photographed texture's light/shade around its mean (keeps each building's own
     // colour), its micro-occlusion, and its relief (normal map, below). 2.4 m per tile, offset per building.
@@ -702,7 +800,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         float pil = 1.0 - smoothstep(0.55 - dF.x, 0.55 + dF.x, min(u, len - u));
         col = mix(col, stone, pil);                                                                // pilasters at the ends
         float sc = 0.0;
-        for (int k = 1; k < 7; k++) { float y = 3.8 + float(k - 1) * 3.1 - 0.08; if (y < top - 0.6) sc = max(sc, aab(vec2(0.5, v), vec2(0.0, y), vec2(1.0, y + 0.18), dF)); }
+        for (int k = 1; k < 16; k++) { if (float(k) > sg.z + 0.5) break; float y = sg.x + float(k - 1) * sg.y - 0.08; if (y < top - 0.6) sc = max(sc, aab(vec2(0.5, v), vec2(0.0, y), vec2(1.0, y + 0.18), dF)); }
         col = mix(col, stone, sc);                                                                 // string courses
         col = mix(col, stone * 1.03, aab(vec2(0.5, v), vec2(0.0, top - 0.5), vec2(1.0, top + 1.0), dF));   // cornice
         col *= 1.0 - 0.35 * aab(vec2(0.5, v), vec2(0.0, top - 0.62), vec2(1.0, top - 0.5), dF);         // its shadow line
@@ -716,19 +814,17 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       if (!eave) col = mix(col, vec3(0.9, 0.89, 0.85), aab(vec2(0.5, v), vec2(0.0, top + 0.48), vec2(1.0, top + 1.0), dF)); // parapet coping
 
       // ---- window grid along the run ----
-      float sp = industrial ? 6.0 : pomb ? 3.15 + fract(seed * 13.7) * 0.35 : 2.9 + fract(seed * 13.7) * 0.9;
-      float count = floor((len - (pomb ? 1.4 : 0.7)) / sp);
-      float marg = (len - count * sp) * 0.5;
+      vec3 bg = bayGrid(len, pomb, industrial, seed, vSpec.x);
+      float sp = bg.x, count = bg.y, marg = bg.z;
       float uu = u - marg;
       float colI = floor(uu / sp);
       float fu = uu - colI * sp;
       bool inRange = count >= 1.0 && uu > 0.0 && uu < count * sp;
-      float gH = min((shop || pomb) ? 3.8 : 3.3, max(2.8, height - 0.25));
-      float storey = 3.1;
+      float gH = sg.x, storey = sg.y;
       float fl = v < gH ? 0.0 : 1.0 + floor((v - gH) / storey);
       float floorBase = v < gH ? 0.0 : gH + (fl - 1.0) * storey;
       float fv = v - floorBase;
-      bool below = floorBase + (fl < 0.5 ? gH : storey) <= height - (fl < 0.5 ? 0.15 : (pomb ? 0.45 : 0.15));
+      bool below = fl < 0.5 ? gH <= height - 0.15 : fl < sg.z + 0.5;
       float cxw = sp * 0.5;
       float frame = 0.0, rail = 0.0, sign = 0.0, slab = 0.0;
       float hw = 0.55, sill = 1.0, wtop = 2.35;
@@ -756,8 +852,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             frame = aab(vec2(fu, fv), vec2(cxw - hw - 0.15, sill - 0.12), vec2(cxw + hw + 0.15, wtop + 0.15), dF);
           }
         } else {
-          french = pomb ? (fl < 1.5 || fract(seed * 7.1) > 0.6) : (style > 0.5 && fract(seed * 7.1) > 0.55);
-          hw = pomb ? 0.6 : 0.55; sill = french ? 0.12 : 0.95; wtop = pomb ? 2.55 : 2.4;
+          french = hasBalcony(fl, pomb, style, seed, vSpec.z);
+          hw = pomb ? 0.6 : 0.55; sill = french ? 0.12 : 0.95; wtop = min(pomb ? 2.55 : 2.4, storey - 0.4);
           opR = vec4(cxw - hw, sill, cxw + hw, wtop); opD = pomb ? 0.24 : 0.16; opK = 1.0;
           float fw = pomb ? 0.17 : 0.12;
           frame = aab(vec2(fu, fv), vec2(cxw - hw - fw, sill - fw), vec2(cxw + hw + fw, wtop + fw), dF);

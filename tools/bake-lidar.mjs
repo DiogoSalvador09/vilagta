@@ -62,6 +62,8 @@ function edgeDist(x, z, p) {
 // ---------- buildings ----------
 const near = { minx: world.play[0] - 200, minz: world.play[1] - 200, maxx: world.play[2] + 200, maxz: world.play[3] + 200 };
 const heights = {};
+const ghosts = [];
+const polyArea = (p) => { let a = 0; for (let i = 0, n = p.length / 2; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } return Math.abs(a) / 2; };
 let done = 0, tall = 0;
 for (const b of world.buildings) {
   const p = b.p.map((v) => v / 10);
@@ -76,8 +78,20 @@ for (const b of world.buildings) {
     if (Number.isNaN(s) || Number.isNaN(t)) continue;
     vals.push(s - t); grounds.push(t);
   }
+  // Small OSM footprints where the LiDAR sees nothing standing (e.g. café terrace enclosures mapped as 1-floor
+  // "houses" on the riverfront pavement): the game must not draw them as boxes, nor let them blank the real
+  // facade they touch.
+  if (vals.length >= 3 && polyArea(p) < 30) {
+    const s = [...vals].sort((a, c) => a - c);
+    if (pct(s, 0.9) < 1.2) { ghosts.push(b.id); continue; }
+  }
   if (vals.length < 8) continue;
   vals.sort((a, c) => a - c);
+  // Pombaline blocks (and many others) have a courtyard inside the footprint: those samples are ground level and
+  // dragged the eave percentile under 2 m, so the whole block lost its height (e.g. the riverfront row). Measure
+  // the roof surface only, when it is a fair share of the footprint.
+  const roofVals = vals.filter((v) => v > 2);
+  if (roofVals.length >= Math.max(8, vals.length * 0.25) && roofVals.length < vals.length) { vals.length = 0; vals.push(...roofVals); }
   const kind = roofs[b.id]?.k ?? 'flat';
   // Tiled: walls end at the eaves (low percentile of the roof surface); the ridge is the top.
   // Flat: the terrace surface (median; the parapet is added by the renderer).
@@ -89,6 +103,8 @@ for (const b of world.buildings) {
   done++; if (h > 12) tall++;
 }
 writeFileSync('public/world/heights.json', JSON.stringify(heights));
+writeFileSync('public/world/ghosts.json', JSON.stringify(ghosts));
+console.log(`ghost footprints (LiDAR sees nothing): ${ghosts.length}`);
 console.log(`heights for ${done} buildings (${tall} over 12 m)`);
 
 // ---------- terrain ----------
