@@ -23,6 +23,18 @@ const G = 0.16, VY = 5.35, TA = VY / 9.81, SPOT = 0.66;
 /** The right shoulder in the body frame (forward, right, up from the feet), the arm + hand to the ball's centre. */
 const SH = { f: 0.0, r: 0.2, u: 1.45 }, ARM = 0.68;
 const SLAM0 = TA + 0.03, SLAM1 = TA + 0.15;
+/** The windmill's circle round the right shoulder, the arm straight: not flat front-to-back (that went through his
+ *  back) but tilted out to his side, like a real arm's swing: at the bottom the ball passes outside the hip
+ *  (tilted out by PSI), behind him it is out to the side (swung out by PHI), over the top it comes over the head. */
+const PSI = 0.36, PHI = 0.62;
+const WM = (() => {
+  const e1 = new THREE.Vector3(0, Math.sin(PSI), -Math.cos(PSI));   // (forward, right, up): down and out
+  const e2 = new THREE.Vector3(-Math.cos(PHI), Math.sin(PHI), 0);     // back and out
+  e2.addScaledVector(e1, -e2.dot(e1)).normalize();
+  return { e1, e2 };
+})();
+/** The windmill ball at angle th (0 down, pi/2 behind, pi over the head) in the body frame (x forward, y right, z up). */
+const windmillAt = (th: number) => new THREE.Vector3(SH.f, SH.r, SH.u).addScaledVector(WM.e1, Math.cos(th) * ARM).addScaledVector(WM.e2, Math.sin(th) * ARM);
 
 type K = 'rh' | 'rk' | 'lh' | 'lk' | 'w' | 'lean' | 'twist' | 'tilt' | 'crouch';
 /** The body in the air, from the take-off (s): the right knee driving up, the left leg hanging, arched back as the
@@ -156,14 +168,15 @@ export class Dunk {
           if (ta < 0.08) { ball = B(0.32, 0.08, 0.86 + ta * 3); hands = { ball, r, mode: 'hold', w: 1 }; }
           else {
             const th0 = -0.75, th = th0 + (Math.PI - th0) * sm((ta - 0.08) / (SLAM0 - 0.08));
-            ball = B(SH.f - Math.sin(th) * ARM, SH.r + 0.04, SH.u - Math.cos(th) * ARM);
+            const w = windmillAt(th);
+            ball = B(w.x, w.y, w.z);
             hands = palm(ball, offHand(), sm((ta - 0.08) / 0.15));
           }
         }
       } else {
         // the slam: from over / behind the head down onto the rim, quicker and quicker
         if (!this.slamFrom) {
-          this.slamFrom = this.kind === 'power' ? (() => { const p = POWER_BALL.at(SLAM0); return new THREE.Vector3(p.f, p.r, p.u); })() : new THREE.Vector3(SH.f, SH.r + 0.04, SH.u + ARM);
+          this.slamFrom = this.kind === 'power' ? (() => { const p = POWER_BALL.at(SLAM0); return new THREE.Vector3(p.f, p.r, p.u); })() : windmillAt(Math.PI);
         }
         const u = Math.min(1, (ta - SLAM0) / (SLAM1 - SLAM0)), e = u * u;
         const from = B(this.slamFrom.x, this.slamFrom.y, this.slamFrom.z), at = rim.clone().addScaledVector(UP, 0.1).addScaledVector(f, -0.02);
