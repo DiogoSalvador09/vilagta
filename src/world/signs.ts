@@ -4,7 +4,8 @@
 // Sign faces follow the Portuguese Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98) and are drawn
 // here in code onto one canvas atlas: B1 cedência de passagem, B2 STOP, B7 aproximação de rotunda, C1 sentido
 // proibido, C13 limite de velocidade (50), C16 paragem e estacionamento proibidos, D4 rotunda, H1 estacionamento, H7 passagem para peões, A14 crianças,
-// N1/N2 início/fim de localidade, "zona" parking signs, an additional plate and urban direction panels. The street-name
+// N1/N2 início/fim de localidade, the "cais ou margem" warning, "zona" parking signs, an additional plate, the
+// yellow chevron board of a central island and urban direction panels. The street-name
 // plates are the municipal ones: dark slate with white serif capitals ("RUA / DR. SOUSA / MARTINS").
 //
 // Three draw calls for all of it: galvanised poles and brackets, sign faces (their metal backs come from the same
@@ -94,6 +95,27 @@ const DRAW: Record<string, (g: G, ox: number, oy: number) => void> = {
     g.lineWidth = 8; g.beginPath(); g.moveTo(bx, cy - 9); g.lineTo(bx - 1, cy + 8); g.stroke();
     g.lineWidth = 5.5; g.beginPath(); g.moveTo(bx - 1, cy + 8); g.lineTo(bx - 7, by); g.moveTo(bx - 1, cy + 8); g.lineTo(bx + 7, by); g.stroke();
     g.lineWidth = 4.5; g.beginPath(); g.moveTo(bx - 1, cy - 5); g.lineTo(gx + 17, cy - 4); g.stroke();
+  },
+  // "cais ou margem": a car going off the quay edge into the water
+  CAIS: (g, ox, oy) => {
+    const [cx, cy] = triangle(g, ox, oy, false);
+    g.fillStyle = BLACK; g.strokeStyle = BLACK; g.lineCap = 'round';
+    g.fillRect(cx - 50, cy - 2, 34, 40); // the quay
+    g.lineWidth = 5;
+    for (const dy of [21, 32]) {
+      g.beginPath(); g.moveTo(cx - 12, cy + dy);
+      for (let k = 1; k <= 6; k++) g.quadraticCurveTo(cx - 12 + k * 9 - 4.5, cy + dy + (k % 2 ? -5 : 5), cx - 12 + k * 9, cy + dy);
+      g.stroke();
+    }
+    g.save(); g.translate(cx + 4, cy - 14); g.rotate(0.62);
+    rrect(g, -22, -8, 44, 14, 4, BLACK); rrect(g, -12, -16, 22, 10, 3, BLACK); disc(g, -12, 7, 6, BLACK); disc(g, 13, 7, 6, BLACK);
+    g.restore();
+  },
+  // yellow-and-black chevron board under the roundabout sign on a central island (traffic goes round to the right)
+  CHV: (g, ox, oy) => {
+    rrect(g, ox + 4, oy + 4, 248, 152, 10, BLACK); rrect(g, ox + 10, oy + 10, 236, 140, 7, '#f2c200');
+    g.fillStyle = BLACK;
+    g.beginPath(); g.moveTo(ox + 70, oy + 26); g.lineTo(ox + 132, oy + 26); g.lineTo(ox + 190, oy + 80); g.lineTo(ox + 132, oy + 134); g.lineTo(ox + 70, oy + 134); g.lineTo(ox + 128, oy + 80); g.closePath(); g.fill();
   },
   B2: (g, ox, oy) => {
     const cx = ox + 128, cy = oy + 128;
@@ -186,10 +208,11 @@ const SIGN_CELLS: Record<string, { at: [number, number]; size?: [number, number]
   B1: { at: [0, 0], w: 0.72 }, B2: { at: [256, 0], w: 0.64 }, B7: { at: [512, 0], w: 0.72 }, C1: { at: [768, 0], w: 0.64 },
   C16: { at: [1024, 0], w: 0.64 }, D4: { at: [1280, 0], w: 0.64 }, H1: { at: [1536, 0], w: 0.62 }, H7: { at: [1792, 0], w: 0.62 },
   A14: { at: [0, 256], w: 0.72 }, H1Z: { at: [256, 256], w: 0.7 }, XCD: { at: [512, 256], size: [256, 220], w: 0.46 },
-  C13_50: { at: [768, 256], w: 0.64 },
+  C13_50: { at: [768, 256], w: 0.64 }, CAIS: { at: [1024, 256], w: 0.72 }, CHV: { at: [1280, 256], size: [256, 160], w: 0.5 },
   N1: { at: [0, 768], size: [768, 256], w: 1.5 }, N2: { at: [768, 768], size: [768, 256], w: 1.5 },
 };
-const PANEL_AT = (i: number): [number, number] => [(i % 4) * 512, 512 + Math.floor(i / 4) * 128];
+/** Direction panels: two rows of four, then two beside the town-name plates (10 in all). */
+const PANEL_AT = (i: number): [number, number] => (i < 8 ? [(i % 4) * 512, 512 + Math.floor(i / 4) * 128] : [1536, 768 + (i - 8) * 128]);
 
 function buildAtlas(panels: Panel[]): { tex: THREE.CanvasTexture; faces: Record<string, Face> } {
   const c = document.createElement('canvas');
@@ -201,7 +224,7 @@ function buildAtlas(panels: Panel[]): { tex: THREE.CanvasTexture; faces: Record<
     g.save(); DRAW[code](g, x, y); g.restore();
     faces[code] = { rect: [x, y, pw, ph], w: d.w, h: (d.w * ph) / pw };
   }
-  panels.slice(0, 8).forEach((p, i) => {
+  panels.slice(0, 10).forEach((p, i) => {
     const [x, y] = PANEL_AT(i);
     g.save(); drawPanel(g, x, y, p); g.restore();
     faces['DIR' + i] = { rect: [x, y, 512, 128], w: 1.25, h: 0.3125, panel: p };
@@ -354,7 +377,8 @@ export async function buildSigns(_world: World, terrain: Terrain): Promise<Signs
     const shared = wall === null ? poleAt.get(k) : undefined;
     // A second stack on the same pole (facing another street) goes above the first one.
     const base = shared !== undefined ? poles[shared].top - y0 + 0.05
-      : wall !== null ? 2.35 : list[0].panel ? 2.15 : front.includes('N1') ? 1.2 : 2.0; // town-name plate: low, as seen
+      : wall !== null ? 2.35 : list[0].panel ? 2.15 : front.includes('N1') ? 1.2 // town-name plate: low, as seen
+      : front.includes('CHV') ? 0.6 : 2.0; // central-island sign + chevron board: low, at the drivers' eye line
     const total = list.reduce((s, f) => s + f.h, 0) + gap * (list.length - 1);
     const off = wall !== null ? 0 : POLE_R + 0.012;
     const yTop = base + total;

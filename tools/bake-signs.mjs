@@ -10,7 +10,8 @@
 //    goes straight into it, otherwise the left-hand one. That matched all 8 arms checked (R. José Barão, R. Cons.
 //    Frederico Ramirez, R. Gen. Humberto Delgado, R. Dom Pedro V, R. 1º de Maio, Av. Min. Duarte Pacheco, R. 25 de Abril).
 //  - Roundabout entries: D4 "rotunda" over B1 "cedência de passagem" on one post, on the right; B7 "aproximação de
-//    rotunda" at the Praça de Touros roundabout.
+//    rotunda" at the Praça de Touros roundabout; at the Rotunda do Encalhe the D4 stands on the central island, over a
+//    yellow chevron board, facing each entry.
 //  - H7 "passagem para peões" at the zebra crossings of the avenues and of the newer streets, on the right of each
 //    approach. None on the narrow cobbled grid streets.
 //  - Street names: dark slate plates with white serif capitals ("RUA / DR. SOUSA / MARTINS") on corner buildings, ~3 m up.
@@ -296,6 +297,17 @@ const MANUAL = [
   // south sidewalk beyond the cycle lane, ~11 m before the zebra's H7 (the OSM city_limit node is ~15 m further west).
   // The end-of-town plate is on its back.
   { at: [-962.5, 243.2], travel: 74.9, s: 'C13_50+N1/N2', why: 'manual-city-limit' },
+  // Rotunda dos Atúns, same approach: the "cais ou margem" warning on its own pole just in front of the direction stack.
+  { at: [261.0, 737.3], travel: 87, s: 'CAIS', gap: 0.4, why: 'manual' },
+  // Rotunda junto ao Auchan (R. Prof. Egas Moniz, northbound): the white direction stack on the corner by the
+  // supermarket. Four panels read on the street-level view; the fifth (faded, "... industrial") can't be read and is
+  // left out, as are the small pictograms.
+  { at: [-455, 85], travel: 15, s: 'DIR5+DIR6+DIR7+DIR8', why: 'manual-direction' },
+  // C1 the street-level views show where the corner rule found no room (kerb-edge posts):
+  { j: [114.3, 766.3], hdg: 64, side: -1, along: 1.0, off: 0.35, s: 'C1', why: 'manual-C1' }, // Av. Eng. Sebastião Ramirez, left corner by the fence
+  // R. da Princesa, ~11 m in where the old wall starts: on the narrow strip between the kerb and the wall (the wall is
+  // only 0.55 m behind the kerb on the map).
+  { j: [147.0, 274.2], hdg: 345, side: 1, along: 8, off: 0.2, s: 'C1', why: 'manual-C1' },
 ];
 const PANELS = [
   { t: 'terminal rodoviário', a: 'L', c: 'w', i: 'bus' },
@@ -303,6 +315,10 @@ const PANELS = [
   { t: 'capitania', a: 'L', c: 'w' },
   { t: 'Av. República|marina', a: 'L', c: 'b' },
   { t: 'hotel', a: 'L', c: 'b', i: 'bed' },
+  { t: 'estação|ferroviária', a: 'L', c: 'w' },
+  { t: 'escola|secundária', a: 'L', c: 'w' },
+  { t: 'repartição de|finanças', a: 'L', c: 'w' },
+  { t: 'Instituto do Emprego|Formação Profissional', a: 'L', c: 'w' },
 ];
 function findJunction(x, z, r = 3) {
   let best = null, bd = r;
@@ -313,7 +329,7 @@ for (const m of MANUAL) {
   if (m.at) {
     const t = (m.travel * Math.PI) / 180, n = [-Math.sin(t), Math.cos(t)], rgt = [Math.cos(t), Math.sin(t)];
     let ok = false;
-    for (const o of [0, 0.5, 1.0, 1.6, 2.4]) if (!ok) ok = post(m.at[0] + rgt[0] * o, m.at[1] + rgt[1] * o, n, m.s, m.why);
+    for (const o of [0, 0.5, 1.0, 1.6, 2.4]) if (!ok) ok = post(m.at[0] + rgt[0] * o, m.at[1] + rgt[1] * o, n, m.s, m.why, { minGap: m.gap ?? 1.1 });
     if (!ok) console.warn('manual: no room at', m.at);
   } else if (m.j) {
     const J = findJunction(m.j[0], m.j[1]);
@@ -350,13 +366,49 @@ for (const m of MANUAL) {
 
 // ------------------------------------------------------------------------------------------------- roundabouts
 const ringName = (J) => { const a = J.arms.find((v) => v.r.ra && v.r.name); return a ? a.r.name : null; };
+// Roundabouts whose D4 stands on the central island, facing each entry, over a yellow chevron board, with nothing at
+// the right of the entry (street-level views of all four entries of the Rotunda do Encalhe).
+const ISLAND_D4 = new Set(['Rotunda do Encalhe']);
+const ringShape = new Map(); // name -> { cx, cz, r, hw }
+for (const name of ISLAND_D4) {
+  const pts = [];
+  let hw = 0;
+  for (const r of roads) if (r.ra && r.name === name) { hw = Math.max(hw, r.w / 2); for (let i = 0; i < r.p.length; i += 2) pts.push([r.p[i], r.p[i + 1]]); }
+  if (pts.length < 4) continue;
+  // Least-squares circle (the named way may be only part of the ring): x² + z² + D x + E z + F = 0.
+  const ox = pts[0][0], oz = pts[0][1];
+  let sxx = 0, sxz = 0, szz = 0, sx = 0, sz = 0, sxw = 0, szw = 0, sw = 0;
+  for (const [px, pz] of pts) {
+    const x = px - ox, z = pz - oz, w = x * x + z * z;
+    sxx += x * x; sxz += x * z; szz += z * z; sx += x; sz += z; sxw += x * w; szw += z * w; sw += w;
+  }
+  const n = pts.length, A = [[sxx, sxz, sx], [sxz, szz, sz], [sx, sz, n]], b = [-sxw, -szw, -sw];
+  const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D0 = det(A), col = (k) => A.map((row, i) => row.map((v, j) => (j === k ? b[i] : v)));
+  const D = det(col(0)) / D0, E = det(col(1)) / D0, F = det(col(2)) / D0;
+  const cx = ox - D / 2, cz = oz - E / 2;
+  ringShape.set(name, { cx, cz, r: Math.sqrt((D * D + E * E) / 4 - F), hw });
+}
 const ringEntries = [];
 for (const J of junctions) {
   const ring = J.arms.find((a) => a.r.ra);
   if (!ring) continue;
   const b7 = /Praça de Touros/.test(ringName(J) || '');
+  const island = ringShape.get(ringName(J));
   for (const arm of J.arms) {
     if (arm.r.ra || !arm.r.d || !TRAFFIC.has(arm.r.cls) || arm.flow === 'out' || arm.len < 8) continue;
+    if (island) {
+      // On the island edge straight ahead of the entering traffic, facing it.
+      const d = norm(J.x - island.cx, J.z - island.cz);
+      let ok = false;
+      for (const back of [0.9, 1.4, 2.0]) {
+        if (ok) break;
+        const rr = island.r - island.hw - back;
+        ok = post(island.cx + d[0] * rr, island.cz + d[1] * rr, d, 'D4+CHV', 'roundabout-island');
+      }
+      if (ok) ringEntries.push([J.x + arm.u[0] * (ring.hw + 3), J.z + arm.u[1] * (ring.hw + 3)]);
+      continue;
+    }
     const side = [-right(arm.u)[0], -right(arm.u)[1]];
     // 3 m back from the ring; nearer or farther when a slip road or a narrow island leaves no room there.
     for (const extra of [3, 1.5, 5]) {
@@ -384,6 +436,8 @@ for (const J of junctions) {
     if (!rightTurn && !leftTurn) continue;
     count('C1 wanted');
     const cross = Math.max(0, ...J.arms.filter((a) => a.ri !== X.ri && a.r.d).map((a) => a.hw));
+    const mouth = [J.x + X.u[0] * (cross + 1), J.z + X.u[1] * (cross + 1)];
+    if (posts.some((p) => p.why === 'manual-C1' && Math.hypot(p.x - mouth[0], p.z - mouth[1]) < X.hw + 3)) { count('C1 placed by hand'); continue; }
     const rr = right(X.u), sd = rightTurn ? 1 : -1, side = [rr[0] * sd, rr[1] * sd], face = [-X.u[0], -X.u[1]];
     let ok = false;
     for (const along of [cross + 1.0, cross + 2.2]) {
