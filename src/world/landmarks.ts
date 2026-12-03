@@ -63,9 +63,44 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (me) group.add(me);
   const cv = safe('civic', () => buildCivic(terrain, phys));
   if (cv) group.add(cv);
+
+  // Screen-size culling: ~650 landmark meshes (each a draw call, twice with the river's mirror) were all drawn from
+  // anywhere, even 2.5 km off on the Ponta's beach (40 fps there, 100 without them). A mesh is drawn while it is
+  // over ~4 px tall on screen (distance < radius * CULL_K); the church (its interior shows itself) and the lighthouse
+  // (its beams) keep their own visibility.
+  const CULL_K = 170, NEAR = 40;
+  const own = new Set<THREE.Object3D>();
+  for (const o of [ch?.group, lh?.group]) o?.traverse((c) => own.add(c));
+  let cullList: { m: THREE.Mesh; s: THREE.Sphere; k: number }[] | null = null;
+  let cullT = -1;
+  const cam = new THREE.Vector3(), c = new THREE.Vector3(), sc = new THREE.Vector3();
+  const cull = (time: number, camera?: THREE.Camera) => {
+    if (!camera || time - cullT < 0.2) return;
+    cullT = time;
+    if (!cullList) {
+      const list: { m: THREE.Mesh; s: THREE.Sphere; k: number }[] = (cullList = []);
+      group.updateMatrixWorld(true);
+      group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || own.has(m) || !m.geometry) return;
+        const im = m as THREE.InstancedMesh;
+        if (im.isInstancedMesh && !im.boundingSphere) im.computeBoundingSphere();
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        const s = im.isInstancedMesh ? im.boundingSphere! : m.geometry.boundingSphere!;
+        m.matrixWorld.decompose(c, new THREE.Quaternion(), sc);
+        list.push({ m, s, k: Math.max(Math.abs(sc.x), Math.abs(sc.y), Math.abs(sc.z)) });
+      });
+    }
+    camera.getWorldPosition(cam);
+    for (const e of cullList) {
+      c.copy(e.s.center).applyMatrix4(e.m.matrixWorld);   // boats and the ferry move: their centre each time
+      const r = e.s.radius * e.k;
+      e.m.visible = cam.distanceTo(c) - r < Math.max(NEAR, r * CULL_K);
+    }
+  };
   return {
     group,
     church: ch,
-    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time); ch?.update(time, ctx); },
+    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time); ch?.update(time, ctx); cull(time, ctx?.camera); },
   };
 }
