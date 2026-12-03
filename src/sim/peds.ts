@@ -8,7 +8,7 @@ import { loadCrowd, makeCrowdPerson } from './crowd';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 import { buildingIndex, type Seat } from '../world/streetlife';
-import { Ragdoll } from './ragdoll';
+import { Ragdoll, type HitOpts } from './ragdoll';
 import type { Physics } from './physics';
 
 interface Ped {
@@ -34,6 +34,11 @@ interface Ped {
   flinch: THREE.AnimationAction[];
   /** Physics ragdoll while knocked down (null: the old Death01 fall). */
   rag: Ragdoll | null;
+  /** Getting up from a non-fatal knockdown: the lying pose (bone locals) blended into crouch, then standing. */
+  gu: { t: number; snap: { b: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[]; dur: number; feet: THREE.Object3D[]; base: number } | null;
+  crouch: THREE.AnimationAction | null; idle: THREE.AnimationAction | null;
+  /** > 0: off the pavement line (after getting up), running away along `heading` until out of sight. */
+  free: number;
 }
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
@@ -65,9 +70,13 @@ export class Peds {
   /** Set by main: knocked-down people become physics ragdolls (at most MAX_RAGS simulating at once). */
   phys: Physics | null = null;
   private rags: Ragdoll[] = [];
+  private bidx: ReturnType<typeof buildingIndex> | null = null;
+  /** The muscles of every simulating ragdoll: called by main on each 60 Hz physics step. */
+  prePhysics(h: number) { for (const r of this.rags) r.control(h); }
   private urban: Road[];
   private rnd = 1;
   private tmp = new THREE.Vector3();
+  private tq = new THREE.Quaternion();
   /** Per road segment and physical side (+normal, -normal): how far from the centreline people can walk
    *  without touching a building (NaN = no pavement room there: they turn back instead of walking through). */
   private safe = new Map<Road, Float32Array>();
@@ -82,6 +91,7 @@ export class Peds {
     this.urban = world.roads.filter((r) => r.drivable && r.pts.length >= 4 && r.cls !== 'trunk' && r.cls !== 'primary');
     if (!this.urban.length) return;
     const idx = buildingIndex(world.buildings);
+    this.bidx = idx;
     for (const r of this.urban) {
       const n = r.pts.length / 2 - 1, a = new Float32Array(n * 2).fill(NaN), hw = r.width / 2;
       for (let sg = 0; sg < n; sg++) {
@@ -111,7 +121,7 @@ export class Peds {
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0, off: 0,
         parts: [], shadow: true, animAcc: 0, animK: i % 4, clipSpeed: 1.3,
-        stun: 0, hurt: 0, scared: 0, flinch: [], rag: null,
+        stun: 0, hurt: 0, scared: 0, flinch: [], rag: null, gu: null, crouch: null, idle: null, free: 0,
       };
       this.list.push(ped);
     }
@@ -130,6 +140,7 @@ export class Peds {
         p.death = h.action('Death01'); if (p.death) { p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
         p.flinch = ['Hit_Head', 'Hit_Chest'].map((n) => h.action(n)).filter((x): x is THREE.AnimationAction => !!x);
         for (const f of p.flinch) { f.setLoop(THREE.LoopOnce, 1); f.clampWhenFinished = true; }
+        p.crouch = h.action('Crouch_Idle_Loop'); p.idle = h.action('Idle_Loop');
         this.group.add(h.object);
       });
       // People standing and chatting in pairs outside real cafés and shops.
@@ -274,7 +285,7 @@ export class Peds {
     for (const p of this.list) {
       if (p.down > 0) continue;
       if (Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) {
-        if (knock || p.hurt >= 2 || !p.flinch.length) this.hit(p, push); else this.rock(p, push);
+        if (knock || p.hurt >= 2 || !p.flinch.length) this.hit(p, push, { kind: 'punch', lethal: false, at }); else this.rock(p, push);
         return true;
       }
     }
@@ -307,11 +318,13 @@ export class Peds {
     return best;
   }
   /** A bullet: down they go, pushed along it. True if it dropped someone standing (a kill). */
-  shoot(i: number, dir: THREE.Vector3): boolean {
+  shoot(i: number, dir: THREE.Vector3, at?: THREE.Vector3): boolean {
     const p = this.list[i];
     if (!p || p.down > 0) return false;
-    this.hit(p, dir.clone().multiplyScalar(3).setY(0.4));
-    return true;
+    // a leg wound is not fatal: down, clutching it, then up and away (no kill)
+    const leg = !!at && at.y - p.pos.y < 0.85;
+    this.hit(p, dir.clone().multiplyScalar(3).setY(0.4), { kind: 'shot', lethal: !leg, at });
+    return !leg;
   }
   /** Shots fired: everyone within `r` runs off. */
   panic(at: THREE.Vector3, r: number) {
@@ -343,7 +356,9 @@ export class Peds {
     p.flinch[p.hurt % p.flinch.length].reset().setEffectiveWeight(1).play();
   }
 
-  private hit(p: Ped, carVel: THREE.Vector3) {
+  private hit(p: Ped, carVel: THREE.Vector3, opts: HitOpts = {}) {
+    if (p.gu) this.endGetUp(p);
+    p.free = 0;
     p.down = 12; p.stun = 0;
     p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
     p.walk?.stop(); p.run?.stop();
@@ -354,10 +369,12 @@ export class Peds {
         // Realistic, not film physics: a vehicle carries the body along with little lift (wrap / forward
         // projection, ~0.1 g of the impact speed upward); a shot or a punch barely pushes, the person collapses.
         const sp = carVel.length();
-        const v = hard ? carVel.clone().multiplyScalar(0.75).setY(Math.min(2.2, sp * 0.12))
+        const v = hard ? carVel.clone().multiplyScalar(0.75).setY(sp < 7 ? 0 : Math.min(2.2, sp * 0.12))
           : carVel.clone().setY(0).setLength(Math.min(1.6, Math.max(0.8, sp * 0.45))).setY(0.1);
         if (this.rags.length >= MAX_RAGS) this.rags.shift()!.freeze();
-        p.rag = new Ragdoll(this.phys, p.mesh, v, hard);
+        // A car: fatal from ~40 km/h (pedestrian fatality risk climbs steeply past 40-50 km/h), else they get up.
+        const o: HitOpts = hard ? { kind: 'car', lethal: sp > 11, at: p.pos.clone().setY(p.pos.y + 0.6) } : opts;
+        p.rag = new Ragdoll(this.phys, p.mesh, v, hard, o);
         p.down = 30;                                                   // lies there 30 s (a body you can still hit)
         this.rags.push(p.rag);
         this.onHit?.();
@@ -366,6 +383,88 @@ export class Peds {
     }
     p.death?.reset().play();
     this.onHit?.();
+  }
+
+  /** From the lying ragdoll to the crouch: freeze the bodies, stand the root up at the pelvis facing the feet
+   *  (on the back: they sit up toward them) or the head (face down: they push up), keep the pose exactly, then
+   *  blend it into the crouch, and the crouch into standing. */
+  private startGetUp(p: Ped, playerPos: THREE.Vector3) {
+    const rag = p.rag!;
+    const up = rag.faceUp(), pel = rag.partPos('pelvis');
+    const to = up ? rag.partPos('calf_l').add(rag.partPos('calf_r')).multiplyScalar(0.5) : rag.partPos('head');
+    let hd = Math.atan2(to.x - pel.x, to.z - pel.z);
+    if (!isFinite(hd)) hd = p.heading;
+    rag.freeze();
+    this.rags = this.rags.filter((r) => r !== rag);
+    // re-root without moving anything: keep every bone's world transform
+    const pb = rag.pelvis; pb.updateWorldMatrix(true, false);
+    const mw = pb.matrixWorld.clone();
+    p.pos.set(pel.x, this.terrain.heightAt(pel.x, pel.z) + 0.13, pel.z);
+    p.mesh.position.copy(p.pos); p.mesh.rotation.set(0, hd, 0); p.heading = hd;
+    p.mesh.updateMatrixWorld(true);
+    pb.parent!.updateWorldMatrix(true, false);
+    const loc = new THREE.Matrix4().copy(pb.parent!.matrixWorld).invert().multiply(mw);
+    loc.decompose(pb.position, pb.quaternion, new THREE.Vector3());
+    const snap: { b: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
+    p.mesh.traverse((o) => { if ((o as THREE.Bone).isBone) snap.push({ b: o, q: o.quaternion.clone(), p: o.position.clone() }); });
+    for (const m of p.parts) m.frustumCulled = true;
+    p.rag = null;
+    p.mixer!.stopAllAction();
+    for (const a of [p.crouch!, p.idle!]) { a.reset().play(); }
+    p.crouch!.setEffectiveWeight(1); p.idle!.setEffectiveWeight(0);
+    const feet = ['Bip01_L_Foot', 'Bip01_R_Foot'].map((n) => p.mesh.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o);
+    p.gu = { t: 0, snap, dur: up ? 1.25 : 1.05, feet, base: p.pos.y };
+    p.down = 0;
+    void playerPos;
+  }
+  private tickGetUp(p: Ped, dt: number) {
+    const g = p.gu!;
+    g.t += dt;
+    const D2 = 0.75;                                     // crouch -> standing
+    const e = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    const a = e((g.t - g.dur * 0.85) / D2);            // standing weight (starts just before the crouch is reached)
+    p.crouch!.setEffectiveWeight(1 - a); p.idle!.setEffectiveWeight(a);
+    p.mixer!.update(dt);
+    const w = e(g.t / g.dur);                          // lying pose -> animation
+    // feet planted: the retargeted crouch carries the hips lower than these avatars' legs, so lift the root until
+    // the lower foot (ankle ~8 cm up) rests on the ground; blended in with the animation's weight
+    p.mesh.position.y = g.base; p.mesh.updateMatrixWorld(true);
+    if (g.feet.length) {
+      let lo = Infinity; for (const f of g.feet) lo = Math.min(lo, f.getWorldPosition(this.tmp).y);
+      p.mesh.position.y = g.base + (g.base - 0.13 + 0.08 - lo) * w;
+    }
+    if (w < 1) for (const s of g.snap) {
+      this.tq.copy(s.b.quaternion); s.b.quaternion.copy(s.q).slerp(this.tq, w);   // (slerpQuaternions into its own operand would alias)
+      if (s.b === g.snap[0].b || /Pelvis|Bip01$/.test(s.b.name)) s.b.position.lerpVectors(s.p, s.b.position, w);
+    }
+    if (g.t > g.dur * 0.85 + D2) this.endGetUp(p);
+  }
+  private endGetUp(p: Ped) {
+    p.gu = null;
+    p.crouch?.stop(); p.idle?.stop();
+    p.walk?.reset().play(); p.run?.reset().play();
+    p.walk?.setEffectiveWeight(0); p.run?.setEffectiveWeight(1);
+    p.running = true; p.scared = 10; p.hurt = 0;
+    p.free = 8;
+  }
+  /** Back on their feet: run off (away from where they were facing the danger) until out of sight, then rejoin. */
+  private tickFree(p: Ped, dt: number, playerPos: THREE.Vector3) {
+    p.free -= dt;
+    // away from the player, turning off walls
+    const away = Math.atan2(p.pos.x - playerPos.x, p.pos.z - playerPos.z);
+    let dh = Math.atan2(Math.sin(away - p.heading), Math.cos(away - p.heading));
+    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+    if (this.bidx?.inside(p.pos.x + fx * 1.4, p.pos.z + fz * 1.4)) dh = 1.2;
+    p.heading += THREE.MathUtils.clamp(dh, -3 * dt, 3 * dt);
+    const sp = Math.min(3.6, 1.2 + (8 - p.free) * 2.5);  // accelerating into the run
+    const nx = p.pos.x + Math.sin(p.heading) * sp * dt, nz = p.pos.z + Math.cos(p.heading) * sp * dt;
+    if (!this.bidx?.inside(nx, nz)) { p.pos.x = nx; p.pos.z = nz; }
+    p.pos.y = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.13;
+    p.mesh.position.copy(p.pos); p.mesh.rotation.y = p.heading;
+    p.mixer?.update(dt * Math.max(0.6, sp / 3.2));
+    const vis = p.pos.distanceTo(playerPos) < DRAW_DIST && this.onScreen(p.pos);
+    if (p.mesh.visible !== vis) p.mesh.visible = vis;
+    if (p.free <= 0) { if (vis) p.free = 1; else { p.free = 0; this.respawn(p, playerPos); } }
   }
 
   private frame = 0;
@@ -394,10 +493,14 @@ export class Peds {
       if (vis) { st.acc = (st.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { st.mixer.update(st.acc); st.acc = 0; } }
     }
     for (const p of this.list) {
+      if (p.gu) { this.tickGetUp(p, dt); continue; }
+      if (p.free > 0) { this.tickFree(p, dt, playerPos); continue; }
       if (p.down > 0 && p.rag) {
         // Ragdoll: physics until it comes to rest, then it lies there until recycled.
         p.down -= dt;
         if (p.rag.alive && !p.rag.update(dt)) this.rags = this.rags.filter((r) => r !== p.rag);
+        // not fatal: once they've lain still a moment (and writhed a little), they get up
+        if (p.rag.alive && !p.rag.lethal && p.rag.mode === 'ground' && p.rag.modeT > 2.2 && p.rag.calm > 0.6 && p.crouch && p.idle) { this.startGetUp(p, playerPos); continue; }
         { const pel = p.rag.pelvis.getWorldPosition(this.tmp), d = pel.distanceTo(playerPos);
           const vis = d < DRAW_DIST && this.onScreen(pel);
           if (p.mesh.visible !== vis) p.mesh.visible = vis; }

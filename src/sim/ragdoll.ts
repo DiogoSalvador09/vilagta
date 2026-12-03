@@ -34,7 +34,21 @@ const BIPED: Record<string, string> = {
 export const RAGDOLL_BIT = 0x0008;
 const GROUPS = (RAGDOLL_BIT << 16) | (0xffff & ~RAGDOLL_BIT);
 
-interface Part { def: PartDef; bone: THREE.Bone; body: RB; qOff: THREE.Quaternion; pOff: THREE.Vector3; q0: THREE.Quaternion; p0: THREE.Vector3 }
+interface Part {
+  def: PartDef; bone: THREE.Bone; body: RB; qOff: THREE.Quaternion; pOff: THREE.Vector3; q0: THREE.Quaternion; p0: THREE.Vector3;
+  /** Active ragdoll: the parent part, this segment's axis in the parent's frame at the hit (the pose the muscles
+   *  hold), rough inertia about the joint (kg m^2) and the joint's peak torque (N m). */
+  parent: Part | null; rest: THREE.Vector3; I: number; maxT: number;
+}
+
+/** What hit them, where, and whether it was fatal (fatal: the muscles let go; otherwise they fight it and get up). */
+export interface HitOpts { at?: THREE.Vector3; lethal?: boolean; kind?: 'car' | 'shot' | 'punch' }
+
+/** Peak joint torques (N m), from adult isometric strength data (knee extension ~200, hip ~150-250, trunk ~200,
+ *  shoulder ~50-60, elbow ~40-60, neck ~20-30), a little under the maxima: people reacting, not lifting. */
+const MAX_T: Record<string, number> = { chest: 170, head: 22, thigh: 150, calf: 110, upperarm: 45, lowerarm: 28 };
+const Y = new THREE.Vector3(0, 1, 0);
+type Mode = 'stagger' | 'air' | 'fall' | 'ground';
 
 export class Ragdoll {
   parts: Part[] = [];
@@ -42,9 +56,27 @@ export class Ragdoll {
   still = 0;
   alive = true;
   private skinned: THREE.SkinnedMesh[] = [];
+  /** Behaviour (Euphoria-style): stagger (muscles + balance fight the blow) -> air (thrown: arms and legs flail)
+   *  -> fall (arms reach out to break it, chin tucked on a backward fall) -> ground (fatal: limp; else writhing,
+   *  holding the hurt part, until they get up). */
+  mode: Mode = 'stagger';
+  modeT = 0;
+  readonly lethal: boolean;
+  /** Muscle tone 0..1 (eased), pelvis height over the ground, seconds the body has lain still. */
+  tone = 0.85;
+  clear = 1;
+  calm = 0;
+  private tStag: number;
+  private buckle: 'l' | 'r' | null = null;
+  private hitPart = '';
+  private seed = Math.random() * 10;
 
   /** `hard`: the blow lands on the legs (a car) instead of the chest/head. */
-  constructor(private phys: Physics, root: THREE.Object3D, vel: THREE.Vector3, hard: boolean) {
+  constructor(private phys: Physics, root: THREE.Object3D, vel: THREE.Vector3, hard: boolean, opts: HitOpts = {}) {
+    const kind = opts.kind ?? (hard ? 'car' : 'punch');
+    this.lethal = !!opts.lethal;
+    // a slow car shoves (they stagger, fighting for balance); a fast one takes the legs at once
+    this.tStag = kind === 'punch' ? 0.4 : kind === 'shot' ? (this.lethal ? 0.14 : 0.3) : vel.length() < 6 ? 0.35 : 0.1;
     const R = phys.R, W = phys.world;
     const bones = new Map<string, THREE.Bone>();
     root.traverse((o) => {
@@ -112,7 +144,12 @@ export class Ragdoll {
       const bq = bone.getWorldQuaternion(new THREE.Quaternion());
       const qOff = q.clone().invert().multiply(bq);
       const pOff = wp(d.bone).sub(mid).applyQuaternion(q.clone().invert());
-      const part: Part = { def: d, bone, body, qOff, pOff, q0: bone.quaternion.clone(), p0: bone.position.clone() };
+      const parent = d.parent ? byName.get(d.parent)! : null;
+      const rest = y.clone();
+      if (parent) { const r = parent.body.rotation(); rest.applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w).invert()); }
+      const kids = PARTS.filter((c) => c.parent === d.name).reduce((m, c) => m + c.mass, 0) + (d.name === 'chest' ? 7.2 : d.name === 'thigh_l' || d.name === 'thigh_r' ? 1.2 : 0);
+      const part: Part = { def: d, bone, body, qOff, pOff, q0: bone.quaternion.clone(), p0: bone.position.clone(),
+        parent, rest, I: Math.max(0.03, (d.mass + kids) * len * len * 0.35), maxT: MAX_T[d.name.replace(/_[lr]$/, '')] ?? 40 };
       this.parts.push(part); byName.set(d.name, part);
       // Joint at the segment's start, anchored in both bodies' frames.
       if (d.parent) {
@@ -149,14 +186,149 @@ export class Ragdoll {
         if (/calf/.test(n)) p.body.setLinvel({ x: -vel.x * 0.25, y: -0.3, z: -vel.z * 0.25 }, true);   // knees buckle forward
       }
     }
+    // Where it landed: the struck part takes an extra shove; a leg shot buckles that leg, a shoulder hit spins them.
+    if (opts.at) {
+      let best: Part | null = null, bd = Infinity;
+      for (const p of this.parts) { const t = p.body.translation(); const d = opts.at.distanceToSquared(new THREE.Vector3(t.x, t.y, t.z)); if (d < bd) { bd = d; best = p; } }
+      if (best) {
+        this.hitPart = best.def.name;
+        const dir = vel.clone().setY(0); if (dir.lengthSq() > 1e-6) dir.normalize();
+        const J = kind === 'shot' ? 3 : kind === 'punch' ? 4 : 0;   // a 9 mm round carries ~4 N s; a heavy punch ~3-5 N s at the head
+        if (J) best.body.applyImpulse({ x: dir.x * J, y: 0, z: dir.z * J }, true);
+        const m = /^(thigh|calf)_([lr])$/.exec(this.hitPart);
+        if (m && kind === 'shot') {
+          this.buckle = m[2] as 'l' | 'r';
+          // the leg goes, the trunk barely moves: they drop onto that knee instead of being thrown back
+          for (const p of this.parts) if (!/thigh|calf/.test(p.def.name)) { const v = p.body.linvel(); p.body.setLinvel({ x: v.x * 0.25, y: v.y, z: v.z * 0.25 }, true); }
+        }
+        if (/upperarm|lowerarm/.test(this.hitPart) || (this.hitPart === 'chest' && kind === 'shot')) {
+          const ch = this.parts[1].body, t = ch.translation();
+          const side = Math.sign((opts.at.x - t.x) * right.x + (opts.at.z - t.z) * right.z) || 1;   // hit on the right: spun clockwise
+          ch.applyTorqueImpulse({ x: 0, y: -side * (kind === 'shot' ? 3.5 : 2.5), z: 0 }, true);
+        }
+      }
+    }
+    if (kind === 'car' && vel.length() > 8) this.mode = 'air';
     for (const m of this.skinned) m.frustumCulled = false;
   }
+
+  private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3();
+  private qa = new THREE.Quaternion(); private qb = new THREE.Quaternion();
+  private q(b: RB, out: THREE.Quaternion) { const r = b.rotation(); return out.set(r.x, r.y, r.z, r.w); }
+
+  /**
+   * The muscles, run on every 60 Hz physics step: each joint is a strength-limited PD controller (stiffness from
+   * the tone, peak torque from MAX_T) pulling its segment toward a target direction, the reaction going to the
+   * parent. Targets come from the behaviour: the pose at the hit (stagger), flailing (thrown), arms reaching to
+   * where the body is falling (catch-fall), a curled, clutching writhe on the ground. Cheap: ~10 torques a body.
+   */
+  control(h: number) {
+    if (!this.alive) return;
+    this.modeT += h;
+    const P = this.parts;
+    const pel = P[0].body, ch = P[1].body;
+    // transitions
+    if (this.mode === 'stagger' && this.modeT > this.tStag) this.go('fall');
+    else if (this.mode === 'air' && this.modeT > 0.15 && this.clear < 0.75) this.go('fall');
+    else if (this.mode === 'fall' && (this.clear < 0.3 || this.modeT > 2.5)) this.go('ground');
+    if (this.mode === 'ground' && this.lethal && this.modeT > 1.2) return;   // limp: let it sleep
+    const want = this.mode === 'stagger' ? (this.lethal ? 0.5 : 0.85) : this.mode === 'air' ? 0.45 : this.mode === 'fall' ? (this.lethal ? 0.22 : 0.55)
+      : this.lethal ? 0.02 : 0.36;
+    this.tone += (want - this.tone) * Math.min(1, h * (this.mode === 'ground' ? 3 : 8));
+    // body frames: pelvis (legs) and chest (arms); x = right, chest y = up, pelvis y = down, z = forward
+    const qp = this.q(pel, this.qa), qc = this.q(ch, this.qb);
+    const Rp = new THREE.Vector3(1, 0, 0).applyQuaternion(qp), Up = new THREE.Vector3(0, -1, 0).applyQuaternion(qp), Fp = new THREE.Vector3().crossVectors(Rp, Up);
+    const Rc = new THREE.Vector3(1, 0, 0).applyQuaternion(qc), Uc = new THREE.Vector3(0, 1, 0).applyQuaternion(qc), Fc = new THREE.Vector3(0, 0, 1).applyQuaternion(qc);
+    const t = this.modeT + this.seed;
+    for (const p of P) {
+      if (!p.parent) continue;
+      const n = p.def.name, side = n.endsWith('_l') ? -1 : 1;
+      let des: THREE.Vector3 | null = null;
+      let k = 1;
+      if (this.mode === 'fall' && /arm/.test(n)) {
+        // catch-fall: hands out toward where the head is going, down, a little wide
+        const tip = this.v1.set(Uc.x, 0, Uc.z);
+        if (tip.lengthSq() < 0.04) { const v = ch.linvel(); tip.set(v.x, 0, v.z); }
+        if (tip.lengthSq() > 1e-6) tip.normalize();
+        des = this.v2.copy(tip).multiplyScalar(0.75).add(this.v3.set(0, -0.65, 0)).addScaledVector(Rc, side * 0.3).normalize();
+        if (n.startsWith('lower')) des.addScaledVector(Fc, 0.2).normalize();
+        k = 0.6;                                         // braced, not pushing the body back up off the ground
+      } else if (this.mode === 'fall' && n === 'head') {
+        const tip = Uc.x * Fc.x + Uc.z * Fc.z;
+        if (tip < -0.25) des = this.v2.copy(Uc).addScaledVector(Fc, 0.7).normalize();          // backward: chin to chest
+      } else if (this.mode === 'air') {
+        if (/upperarm|lowerarm/.test(n)) { const a = t * 9 + (side > 0 ? 0 : Math.PI); des = this.v2.copy(Uc).multiplyScalar(Math.cos(a) * 0.8).addScaledVector(Fc, Math.sin(a)).addScaledVector(Rc, side * 0.7).normalize(); }
+        else if (/thigh/.test(n)) { const a = 0.45 + 0.4 * Math.sin(t * 7 + (side > 0 ? 0 : Math.PI)); des = this.v2.copy(Up).multiplyScalar(-Math.cos(a)).addScaledVector(Fp, Math.sin(a)).normalize(); }
+      } else if (this.mode === 'ground' && !this.lethal) {
+        // writhing: knees drawn up a little and rocking, hands to the belly (or to the hurt leg), trunk curled
+        const s = Math.sin(t * 1.6);
+        if (/thigh/.test(n)) { const a = 0.75 + 0.3 * s * side; des = this.v2.copy(Up).multiplyScalar(-Math.cos(a)).addScaledVector(Fp, Math.sin(a)).normalize(); }
+        else if (/calf/.test(n)) { const a = 0.75 + 0.3 * s * side; const td = this.v1.copy(Up).multiplyScalar(-Math.cos(a)).addScaledVector(Fp, Math.sin(a)); const tf = this.v3.copy(Fp).multiplyScalar(Math.cos(a)).addScaledVector(Up, Math.sin(a)); des = this.v2.copy(td).multiplyScalar(Math.cos(1.2)).addScaledVector(tf, -Math.sin(1.2)).normalize(); }
+        else if (/upperarm/.test(n)) des = this.v2.copy(Uc).multiplyScalar(-0.8).addScaledVector(Fc, 0.55).addScaledVector(Rc, -side * 0.05).normalize();
+        else if (/lowerarm/.test(n)) des = this.v2.copy(Fc).multiplyScalar(0.45).addScaledVector(Rc, -side * 0.85).addScaledVector(Uc, 0.25 + 0.1 * s).normalize();
+        else if (n === 'chest') des = this.v2.copy(Up).addScaledVector(Fp, 0.5 + 0.1 * s).normalize();
+        else if (n === 'head') des = this.v2.copy(Uc).addScaledVector(Fc, 0.45).normalize();
+      }
+      // a shot leg gives way: no strength in it, the knee folds
+      if (this.buckle && n.endsWith('_' + this.buckle) && /thigh|calf/.test(n) && this.mode !== 'ground') {
+        k = 0.12;
+        if (/calf/.test(n)) { const pd = this.v1.set(0, 1, 0).applyQuaternion(this.q(p.parent.body, new THREE.Quaternion())); des = this.v2.copy(pd).multiplyScalar(Math.cos(1.4)).addScaledVector(Fp, -Math.sin(1.4)).normalize(); k = 0.5; }
+      }
+      this.muscle(p, des, k, h);
+    }
+    // balance (stagger only): the trunk is held up against the blow, giving way over tStag
+    if (this.mode === 'stagger' && !this.lethal && !this.buckle) {
+      const bal = 1 - this.modeT / this.tStag;
+      for (const [b, u] of [[pel, Up], [ch, Uc]] as [RB, THREE.Vector3][]) {
+        const ax = new THREE.Vector3().crossVectors(u, Y), s = ax.length(), th = Math.atan2(s, u.dot(Y));
+        if (s > 1e-5) ax.multiplyScalar(1 / s);
+        const w = b.angvel(), I = 9, wn = 7;
+        const tq = ax.multiplyScalar(I * wn * wn * th).addScaledVector(new THREE.Vector3(w.x, w.y, w.z), -I * 2 * 0.9 * wn);
+        if (tq.length() > 90) tq.setLength(90);   // a nudge toward upright, never a hand lifting them
+        tq.multiplyScalar(bal * h);
+        b.applyTorqueImpulse({ x: tq.x, y: tq.y, z: tq.z }, true);
+      }
+    }
+  }
+  private go(m: Mode) { this.mode = m; this.modeT = 0; }
+
+  /** One joint: a strength-limited PD torque turning `p`'s segment toward `des` (world; null = the held pose). */
+  private muscle(p: Part, des: THREE.Vector3 | null, k: number, h: number) {
+    const tone = this.tone * k;
+    if (tone < 0.01) return;
+    const cq = this.q(p.body, new THREE.Quaternion()), pq = this.q(p.parent!.body, new THREE.Quaternion());
+    const cur = new THREE.Vector3(0, 1, 0).applyQuaternion(cq);
+    const tgt = des ? des : new THREE.Vector3().copy(p.rest).applyQuaternion(pq);
+    const ax = new THREE.Vector3().crossVectors(cur, tgt), s = ax.length(), th = Math.atan2(s, cur.dot(tgt));
+    if (s > 1e-6) ax.multiplyScalar(1 / s); else ax.set(0, 0, 0);
+    const wn = 15 * Math.sqrt(tone), ze = 0.9;
+    const wc = p.body.angvel(), wp = p.parent!.body.angvel();
+    const tq = ax.multiplyScalar(p.I * wn * wn * th).add(new THREE.Vector3(wc.x - wp.x, wc.y - wp.y, wc.z - wp.z).multiplyScalar(-p.I * 2 * ze * wn));
+    const lim = p.maxT * tone + 2, L = tq.length();
+    if (L > lim) tq.multiplyScalar(lim / L);
+    tq.multiplyScalar(h);
+    p.body.applyTorqueImpulse({ x: tq.x, y: tq.y, z: tq.z }, true);
+    p.parent!.body.applyTorqueImpulse({ x: -tq.x, y: -tq.y, z: -tq.z }, true);
+  }
+
+  /** Lying on its back (chest facing the sky)? */
+  faceUp() { const q = this.q(this.parts[1].body, new THREE.Quaternion()); return new THREE.Vector3(0, 0, 1).applyQuaternion(q).y > 0; }
+  /** World position of a part's body (pelvis, chest, head, calf_l...). */
+  partPos(name: string) { const p = this.parts.find((x) => x.def.name === name)!; const t = p.body.translation(); return new THREE.Vector3(t.x, t.y, t.z); }
 
   /** Copy the bodies onto the bones. The body stays physical after it lands (Rapier puts it to sleep, which
    *  costs nothing): a wheel, a car or the player hitting it wakes it again. */
   update(dt: number): boolean {
     if (!this.alive) return false;
     this.age += dt;
+    {
+      const pb = this.parts[0].body, t = pb.translation(), v = pb.linvel();
+      const W = this.phys.world, R = this.phys.R;
+      const hit = W.castRay(new R.Ray({ x: t.x, y: t.y, z: t.z }, { x: 0, y: -1, z: 0 }), 4, true, undefined, undefined, undefined, undefined, ((c: { parent(): { isFixed(): boolean } | null }) => { const p = c.parent(); return !p || p.isFixed(); }) as never);
+      this.clear = hit ? hit.timeOfImpact : 4;
+      const sp = Math.hypot(v.x, v.y, v.z);
+      this.calm = sp < 0.35 ? this.calm + dt : 0;
+    }
     if (this.parts[0].body.isSleeping() && this.parts[1].body.isSleeping()) return true;
     const q = new THREE.Quaternion(), pq = new THREE.Quaternion(), v = new THREE.Vector3();
     for (const p of this.parts) {
