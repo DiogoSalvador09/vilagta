@@ -317,7 +317,10 @@ export class Peds {
     const off = p.off * p.side;
     p.kickOff.multiplyScalar(Math.max(0, 1 - 0.02));       // a stagger drifts back onto the walking line
     const wx = x + rx * off + p.kickOff.x, wz = z + rz * off + p.kickOff.z;
-    p.pos.set(wx, this.terrain.heightAt(wx, wz) + 0.13, wz);
+    // feet on the real surface (road, kerb, paving slab) for people near the camera; the LiDAR terrain + 13 cm
+    // guess left some floating ~19 cm over the road (QA). Eased so a kerb is a step, not a pop.
+    const ty = this.surfaceY(wx, wz, p.mesh.visible);
+    p.pos.set(wx, p.pos.lengthSq() === 0 || Math.abs(ty - p.pos.y) > 0.6 ? ty : p.pos.y + (ty - p.pos.y) * 0.35, wz);
     const want = Math.atan2(dx, dz);
     let dh = want - p.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     p.heading += dh * 0.2;
@@ -395,7 +398,7 @@ export class Peds {
     e.obj.rotation.set(0, e.flee.heading, 0);
     if ('seat' in e) {                                  // off the chair: the cafe pool may refill the seat later
       (e as Extra & { seat: number }).seat = -1;
-      P.y = this.terrain.heightAt(P.x, P.z) + 0.13;
+      P.y = this.surfaceY(P.x, P.z, true);
     }
   }
   /** Running off: away, turning off walls, until out of sight; then back home (pairs) or into the cafe pool. */
@@ -404,7 +407,7 @@ export class Peds {
     f.t -= dt; f.sp = Math.min(3.6, f.sp + dt * 5);
     if (this.bidx?.inside(P.x + Math.sin(f.heading) * 1.4, P.z + Math.cos(f.heading) * 1.4)) f.heading += 3 * dt;
     const nx = P.x + Math.sin(f.heading) * f.sp * dt, nz = P.z + Math.cos(f.heading) * f.sp * dt;
-    if (!this.bidx?.inside(nx, nz)) P.set(nx, this.terrain.heightAt(nx, nz) + 0.13, nz);
+    if (!this.bidx?.inside(nx, nz)) P.set(nx, this.surfaceY(nx, nz, true), nz);
     e.obj.rotation.y = f.heading;
     const vis = P.distanceTo(playerPos) < DRAW_DIST && this.onScreen(P);
     if (e.obj.visible !== vis) e.obj.visible = vis;
@@ -608,7 +611,7 @@ export class Peds {
     const rag = p.rag!;
     this.rags = this.rags.filter((r) => r !== rag);
     p.mixer!.stopAllAction();
-    p.gu = new GetUp(p.mesh, rag, p.crouch!, p.idle!, (x, z) => this.terrain.heightAt(x, z), 0.13);
+    p.gu = new GetUp(p.mesh, rag, p.crouch!, p.idle!, (x, z) => this.surfaceY(x, z, true), 0);
     p.heading = p.gu.heading; p.pos.copy(p.mesh.position);
     for (const m of p.parts) m.frustumCulled = true;
     p.rag = null;
@@ -619,7 +622,7 @@ export class Peds {
   }
   private endGetUp(p: Ped) {
     p.gu?.end(); p.gu = null;
-    p.pos.y = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.13;
+    p.pos.y = this.surfaceY(p.pos.x, p.pos.z, true);
     p.walk?.reset().play(); p.run?.reset().play();
     p.walk?.setEffectiveWeight(0); p.run?.setEffectiveWeight(1);
     p.running = true; p.scared = 10; p.hurt = 0;
@@ -637,7 +640,7 @@ export class Peds {
     const sp = Math.min(3.6, 1.2 + (8 - p.free) * 2.5);  // accelerating into the run
     const nx = p.pos.x + Math.sin(p.heading) * sp * dt, nz = p.pos.z + Math.cos(p.heading) * sp * dt;
     if (!this.bidx?.inside(nx, nz)) { p.pos.x = nx; p.pos.z = nz; }
-    p.pos.y = this.terrain.heightAt(p.pos.x, p.pos.z) + 0.13;
+    p.pos.y = this.surfaceY(p.pos.x, p.pos.z, true);
     p.mesh.position.copy(p.pos); p.mesh.rotation.y = p.heading;
     p.mixer?.update(dt * Math.max(0.6, sp / 3.2));
     const vis = p.pos.distanceTo(playerPos) < DRAW_DIST && this.onScreen(p.pos);
@@ -692,7 +695,7 @@ export class Peds {
   /** Off the pavement line, keeping clear of buildings: move toward / away along `heading` at `sp`. */
   private stepFree(p: Ped, sp: number, dt: number) {
     const nx = p.mesh.position.x + Math.sin(p.heading) * sp * dt, nz = p.mesh.position.z + Math.cos(p.heading) * sp * dt;
-    if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.terrain.heightAt(nx, nz) + 0.13, nz);
+    if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.surfaceY(nx, nz, true), nz);
   }
   private leaveLine(p: Ped, from?: THREE.Vector3) {
     p.pos.copy(p.mesh.position); p.kickOff.set(0, 0, 0);
@@ -756,7 +759,7 @@ export class Peds {
     else {
       dg.t += dt;
       const nx = p.mesh.position.x + dg.dx * 4.5 * dt, nz = p.mesh.position.z + dg.dz * 4.5 * dt;
-      if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.terrain.heightAt(nx, nz) + 0.13, nz);
+      if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.surfaceY(nx, nz, true), nz);
       this.setW(p, { run: 1 });
     }
     if (carPos) dg.face = Math.atan2(carPos.x - p.mesh.position.x, carPos.z - p.mesh.position.z);
@@ -769,6 +772,17 @@ export class Peds {
       this.leaveLine(p, carPos); this.setW(p, { run: 1 }); p.running = true; p.scared = 8; p.free = 6;
     }
   }
+
+  /** Height of what someone standing at (x, z) stands on: a ray onto the town's fixed colliders when they're on
+   *  screen (cheap: ~60 rays a frame at most), else the terrain + 13 cm. */
+  private surfaceY(x: number, z: number, near: boolean) {
+    const t = this.terrain.heightAt(x, z);
+    if (!near || !this.phys) return t + 0.13;
+    const R = this.phys.R;
+    const hit = this.phys.world.castRay(new R.Ray({ x, y: t + 1.2, z }, { x: 0, y: -1, z: 0 }), 1.8, true, undefined, undefined, undefined, undefined, this.fixedOnly as never);
+    return hit ? t + 1.2 - hit.timeOfImpact : t + 0.13;
+  }
+  private fixedOnly = (c: { parent(): { isFixed(): boolean } | null }) => { const b = c.parent(); return !b || b.isFixed(); };
 
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {

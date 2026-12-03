@@ -32,6 +32,13 @@ await p.evaluate(() => window.__qaBike.fall());
 await p.keyboard.up('KeyW');
 const t0 = Date.now();
 for (let i = 0; i < 26; i++) { await snap(); await p.waitForTimeout(Math.max(0, (i + 1) * 190 - (Date.now() - t0))); }
+// standing again: lowest foot vs the ground under it (fixed colliders), and the body's root
+console.log('after get-up:', await p.evaluate(() => { const v = window.__vila, m = v.player.mesh, R = v.phys.R, W = v.phys.world;
+  const f = ['Bip01_L_Foot', 'Bip01_R_Foot'].map((n) => m.getObjectByName(n).getWorldPosition(m.position.clone()));
+  const lo = f[0].y < f[1].y ? f[0] : f[1];
+  const hit = W.castRay(new R.Ray({ x: lo.x, y: lo.y + 1, z: lo.z }, { x: 0, y: -1, z: 0 }), 3, true, undefined, undefined, v.player.collider, undefined, (c) => { const b = c.parent(); return !b || b.isFixed(); });
+  const g = hit ? lo.y + 1 - hit.timeOfImpact : NaN;
+  return JSON.stringify({ downed: v.player.downed, footAboveGround: +(lo.y - g).toFixed(3), root: +m.position.y.toFixed(3), ground: +g.toFixed(3), body: +(v.player.body.translation().y).toFixed(3) }); }));
 // pick the bike up: stand next to it, F
 await p.evaluate(() => { const v = window.__vila, bk = window.__qaBike, q = bk.pos; if (!v.player.downed) v.player.spawnAt(q.clone().add(new q.constructor(Math.cos(bk.h) * 1.2, 0, -Math.sin(bk.h) * 1.2)), bk.h); });
 await p.waitForTimeout(400);
