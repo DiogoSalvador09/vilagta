@@ -47,6 +47,12 @@ col 0 = minx. Praça = 3.70 m. The game uses `y = altitude - 3.7`; river surface
 `{ trees: [[x_dm, z_dm, crownRadius_dm, inPineForest 0|1, height_dm]] }`, ~34k crowns.
 height 0 = LiDAR saw nothing above 1.5 m → probably lawn/bush, not a tree.
 
+### `street-trees.json` (aerial infrared, `tools/bake-street-trees.mjs`)
+`{ trees: [[x_dm, z_dm, crownRadius_dm]] }`, ~290 small street trees the crown detector misses (the orange
+trees round the praça, young trees in sidewalk pits): compact infrared blobs on paved ground only (plazas,
+sidewalks, pedestrian streets), never where trees.json already has a crown. No LiDAR height: the game sizes
+them by species. Street rows (one species per street) and tree pits: `src/world/trees/streets.ts`, `pits.ts`.
+
 ### `ortho.jpg`
 The 2023 aerial photo resampled to 1 m/px over the near box (`play` ± 200 m); row 0 = minz.
 
@@ -61,7 +67,7 @@ The 2023 aerial photo resampled to 1 m/px over the near box (`play` ± 200 m); r
 ## Rebuild everything from scratch
 ```
 node tools/fetch-osm.mjs && node tools/bake.mjs
-node tools/fetch-ortho.mjs && node --max-old-space-size=6000 tools/bake-ortho.mjs
+node tools/fetch-ortho.mjs && node --max-old-space-size=6000 tools/bake-ortho.mjs && node tools/bake-street-trees.mjs
 node tools/fetch-lidar.mjs && node --max-old-space-size=8000 tools/bake-lidar.mjs   # needs ~/.dgt
 ```
 To extend the map (e.g. Monte Gordo), widen the bboxes in `fetch-osm.mjs`, `fetch-ortho.mjs`,

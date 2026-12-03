@@ -7,25 +7,38 @@
 // from a spatial grid whenever the camera has moved a few metres. Every tree also has a camera-facing
 // impostor (one instanced draw for all 34k) baked from the real models into an atlas on the first frame;
 // the two crossfade with a screen-door dither over the fade band. Far forest is thinned with distance.
+//
+// Street trees (trees/streets.ts): a planted row is one species per street, like the real ones, with its
+// trunks on the pavement clear of the asphalt and a pit (caldeira) where they stand in calçada. The small
+// street trees the crown detector missed (the orange trees round the praça, young trees in sidewalk pits)
+// come from public/world/street-trees.json (tools/bake-street-trees.mjs, same 2023 infrared photo).
 import * as THREE from 'three';
 import type { World } from './data';
 import type { Terrain } from './ground';
+import { sampleField, type GroundMasks } from './ground/masks';
 import { buildArchetypes, Kind, KIND_COUNT, type Archetype } from './trees/models';
 import { foliageAtlas, barkTextures, type BarkKind, type BarkTex } from './trees/textures';
 import { treeMaterial, treeDepthMaterial, impostorMaterial, bakeMaterial, treeUniforms } from './trees/materials';
 import { hash2, clamp, lerp } from './trees/util';
+import { streetRows, type StreetRows } from './trees/streets';
 
 export interface Trees {
   group: THREE.Group;
   update(time: number, camera: THREE.Camera): void;
   /** Trunk positions (street furniture keeps clear of them). */
   trunks: { n: number; x: Float32Array; z: Float32Array };
+  /** Street trees standing in calçada: x, z, pit side (m), yaw per tree, for the pits (trees/pits.ts). */
+  pits: Float32Array;
+  /** The street rows and their species ("street: species (median height)"), for checking. */
+  rows: string[];
 }
 
 const IMP_COLS = 4;
 const IMP_SIZE = 2048;
 const GRID = 64; // spatial grid cell (m)
 const REBUILD_MOVE = 6; // m of camera travel before the near set is refilled
+/** LiDAR field of the street-trees.json entries: no LiDAR verdict, height from the species. */
+const EXTRA = -20;
 
 interface Placed {
   n: number;
@@ -36,17 +49,25 @@ interface Placed {
   sxz: Float32Array; sy: Float32Array;
   forest: Uint8Array;
   hash: Float32Array;
+  pits: Float32Array;
+  /** "street: species (median height)" per street row, for debugging. */
+  rows: string[];
 }
 
-export async function buildTrees(world: World, terrain: Terrain): Promise<Trees> {
+export async function buildTrees(world: World, terrain: Terrain, masks?: GroundMasks): Promise<Trees> {
   const group = new THREE.Group();
   group.name = 'trees';
   const res = await fetch('/world/trees.json');
   if (!res.ok) throw new Error(`trees.json: ${res.status}`);
   const raw: { trees: number[][] } = await res.json();
+  // Small street trees from the infrared photo (optional file): [x, z, r] dm, no LiDAR verdict (-1).
+  try {
+    const s = await fetch('/world/street-trees.json');
+    if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push([t[0], t[1], t[2], 0, EXTRA]);
+  } catch { /* optional */ }
 
   const archetypes = buildArchetypes();
-  const placed = place(raw.trees, world, terrain, archetypes);
+  const placed = place(raw.trees, world, terrain, archetypes, masks);
 
   // ---- materials
   const aniso = 8;
@@ -206,6 +227,8 @@ export async function buildTrees(world: World, terrain: Terrain): Promise<Trees>
   return {
     group,
     trunks: { n: placed.n, x: placed.x, z: placed.z },
+    pits: placed.pits,
+    rows: placed.rows,
     update(time: number, camera: THREE.Camera) {
       treeUniforms.uTime.value = time;
       treeUniforms.uWind.value.z = 0.85 + 0.25 * Math.sin(time * 0.05) + 0.1 * Math.sin(time * 0.13);
@@ -253,7 +276,7 @@ function segDist(s: Seg, x: number, z: number): [number, number, number] {
   return [Math.hypot(x - qx, z - qz), qx, qz];
 }
 
-function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetype[]): Placed {
+function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetype[], masks?: GroundMasks): Placed {
   // Riverfront avenue (palms), plazas (ornamental orange trees), roads (keep trunks off the asphalt),
   // buildings (no trees growing through roofs), and a coarse "is this town?" density map.
   const avenue: Seg[] = [], roads: Seg[] = [];
@@ -297,12 +320,46 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     for (let i = 0; i < list.length; i++) { const b = boxes[i]; if (x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inPoly(list[i].pts, x, z)) return true; }
     return false;
   };
+  // The Praça Marquês de Pombal (the plaza round the origin): its ring of clipped orange trees.
+  const praca = plazas.find((p) => inPoly(p.pts, 0, 0)) ?? null;
+  // the praça's own axes (its longest side), for its pits
+  let pracaYaw = 0;
+  if (praca) {
+    let best = 0;
+    for (let i = 0; i < praca.pts.length; i += 2) {
+      const j = (i + 2) % praca.pts.length, dx = praca.pts[j] - praca.pts[i], dz = praca.pts[j + 1] - praca.pts[i + 1], L = Math.hypot(dx, dz);
+      if (L > best) { best = L; pracaYaw = -Math.atan2(dz, dx); }
+    }
+  }
+  // Pine-forest crowns per 30 m cell: rows along the Mata are pines like their neighbours.
+  const FC = 30, forestCount = new Map<number, number>();
+  for (const t of rawTrees) if (t[3] === 1) { const k = bkey(Math.floor(t[0] / 10 / FC), Math.floor(t[1] / 10 / FC)); forestCount.set(k, (forestCount.get(k) ?? 0) + 1); }
+  const forestNear = (x: number, z: number) => {
+    const cx = Math.floor(x / FC), cz = Math.floor(z / FC); let n = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) n += forestCount.get(bkey(cx + dx, cz + dz)) ?? 0;
+    return n / 9;
+  };
+  const nearPines = (x: number, z: number) => forestNear(x, z) >= 6;
+  const rows: StreetRows = streetRows(world, rawTrees, nearPines);
+  // Asphalt SDF of the near ground (metres beyond the drivable ribbons' edges; negative on the asphalt) and
+  // the calçada / lawn weights: where a trunk may stand, and whether it stands in a pit.
+  const sdfAt = masks ? (x: number, z: number) => sampleField(masks.sdf, masks.w, masks.h, masks.box, x, z) : null;
+  const inMasks = (x: number, z: number) => !!masks && x > masks.box.minx + 2 && x < masks.box.maxx - 2 && z > masks.box.minz + 2 && z < masks.box.maxz - 2;
+  const maskA = masks ? (masks.maskA.image.data as Uint8Array) : null;
+  const paved = (x: number, z: number) => {
+    if (!masks || !maskA) return false;
+    const ix = Math.floor(x - masks.box.minx), iz = Math.floor(z - masks.box.minz);
+    if (ix < 0 || iz < 0 || ix >= masks.w || iz >= masks.h) return false;
+    const j = (iz * masks.w + ix) * 4;
+    return maskA[j] > 115 && maskA[j + 1] < 80;
+  };
+  const pits: number[] = [];
 
   const n0 = rawTrees.length;
   const out: Placed = {
     n: 0, kind: new Uint8Array(n0), x: new Float32Array(n0), y: new Float32Array(n0), z: new Float32Array(n0),
     mat: new Float32Array(n0 * 16), tint: new Float32Array(n0 * 3), sxz: new Float32Array(n0), sy: new Float32Array(n0),
-    forest: new Uint8Array(n0), hash: new Float32Array(n0),
+    forest: new Uint8Array(n0), hash: new Float32Array(n0), pits: new Float32Array(0), rows: [],
   };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const pickW = (h: number, opts: [number, number][]) => { let s = 0; for (const [, w] of opts) s += w; let x = h * s; for (const [k, w] of opts) { x -= w; if (x <= 0) return k; } return opts[opts.length - 1][0]; };
@@ -310,7 +367,9 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
   for (const t of rawTrees) {
     const [xd, zd, rd, inForest] = t;
     // 5th field (if present): LiDAR canopy height in dm; 0 = nothing above 1.5 m (lawn / bush false positive).
-    const lidar = t.length > 4 ? t[4] / 10 : -1;
+    // EXTRA: a small street tree from street-trees.json (no LiDAR verdict).
+    const extra = t.length > 4 && t[4] === EXTRA;
+    const lidar = extra ? -1 : t.length > 4 ? t[4] / 10 : -1;
     let x = xd / 10, z = zd / 10;
     const r = rd / 10;
     const h1 = hash2(x, z, 1), h2 = hash2(x, z, 2), h3 = hash2(x, z, 3), h4 = hash2(x, z, 4);
@@ -324,11 +383,29 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     const palmRow = onAvenue && r < 4 && !forest;
     if (!palmRow && (lidar === 0 || (lidar > 0 && lidar < 1.8))) continue;
     const town = isTown(x, z);
-    const tallThin = lidar >= 7 && r <= 2.4 && lidar / Math.max(r, 0.6) > 3.4;
+    // tall and thin in town = a palm, except along the Mata, where tall narrow crowns are young pines
+    const tallThin = lidar >= 7 && r <= 2.4 && lidar / Math.max(r, 0.6) > 3.4 && (forest || forestNear(x, z) < 3);
+    const inPraca = !forest && !!praca && inPoly(praca.pts, x, z);
+    const byPines = !forest && !palmRow && !inPraca && nearPines(x, z) && !inAreas(parks, parkB, x, z);
+    const row = !forest && !palmRow && !inPraca && !byPines && town ? rows.rowOf(x, z, lidar) : null;
+    // a tall narrow crown stays a palm unless its street's row was checked by eye
+    const rowMember = !!row && (row.checked || !tallThin) && !inAreas(parks, parkB, x, z);
+    let pit = 0;
     if (forest) {
       kind = (r <= 2.4 || (lidar > 0 && lidar < 6)) ? Kind.StoneYoung : pickW(h1, [[Kind.StoneA, 0.38], [Kind.StoneB, 0.34], [Kind.Maritime, 0.28]]);
     } else if (palmRow) {
       kind = lidar > 10 ? Kind.Washingtonia : lidar > 0 && lidar < 8.5 ? Kind.Phoenix : (h1 < 0.55 ? Kind.Washingtonia : Kind.Phoenix);
+    } else if (inPraca && (r < 3.2 || extra)) {
+      kind = Kind.Orange; pit = 0.9;
+    } else if (byPines) {
+      // along the Mata, just outside its outline: the same stone pines as the forest next to them
+      kind = (r <= 2.4 || (lidar > 0 && lidar < 6)) ? Kind.StoneYoung : (h1 < 0.5 ? Kind.StoneA : Kind.StoneB);
+    } else if (rowMember && row) {
+      kind = row.kind;
+      pit = row.pit;
+    } else if (extra) {
+      // a young street tree in a sidewalk pit, on a street without a measured row: the town's usual citrus
+      kind = Kind.Orange; pit = 1.0;
     } else if (town && tallThin) {
       kind = lidar > 10 || h1 < 0.55 ? Kind.Washingtonia : Kind.Phoenix;
     } else if (lidar > 0 && lidar < 3.2 && !forest) {
@@ -346,18 +423,50 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
       kind = pickW(h1, [[Kind.Plane, 0.22], [Kind.Broad, 0.24], [Kind.Jacaranda, 0.2], [Kind.Ficus, 0.16], [Kind.Olive, 0.06], [Kind.Carob, 0.06], [Kind.StoneA, 0.06]]);
     }
 
-    // Street trees: crown centres often hang over the road; their trunks stand on the pavement.
+    // Street trees: crown centres often hang over the road; their trunks stand on the pavement, clear of
+    // the asphalt the game draws (its exact SDF in the near box, the street centrelines beyond it).
     if (!forest) {
-      for (const s of roadQuery(x, z)) {
-        const [d, qx, qz] = segDist(s, x, z);
-        const need = s.hw + 0.9;
-        if (d < need) {
-          if (need - d > 4) continue;
-          const nx = d > 1e-3 ? (x - qx) / d : 1, nz = d > 1e-3 ? (z - qz) / d : 0;
-          x = qx + nx * need; z = qz + nz * need;
+      const palm = kind === Kind.Phoenix || kind === Kind.Washingtonia;
+      const NEED = palm ? 0.85 : 0.7;
+      if (sdfAt && inMasks(x, z)) {
+        let d = sdfAt(x, z), moved = 0;
+        for (let k = 0; k < 6 && d < NEED; k++) {
+          let gx = sdfAt(x + 0.6, z) - sdfAt(x - 0.6, z), gz = sdfAt(x, z + 0.6) - sdfAt(x, z - 0.6);
+          let gl = Math.hypot(gx, gz);
+          if (gl < 0.15) {
+            // on a centreline the field is flat: step away from the nearest street segment instead
+            let best: Seg | null = null, bd = Infinity;
+            for (const s of roadQuery(x, z)) { const sd = segDist(s, x, z)[0]; if (sd < bd) { bd = sd; best = s; } }
+            if (!best) break;
+            const [, qx, qz] = segDist(best, x, z);
+            gx = x - qx; gz = z - qz; gl = Math.hypot(gx, gz);
+            if (gl < 1e-3) { gx = -(best.bz - best.az); gz = best.bx - best.ax; gl = Math.hypot(gx, gz) || 1; }
+          }
+          const step = NEED - d + 0.05;
+          x += (gx / gl) * step; z += (gz / gl) * step; moved += step;
+          d = sdfAt(x, z);
         }
+        if (d < NEED - 0.15 || moved > 4.6) continue;   // deep in the road: a crown we can't stand anywhere
+      } else {
+        let skip = false;
+        for (const s of roadQuery(x, z)) {
+          const [d, qx, qz] = segDist(s, x, z);
+          const need = s.hw + 0.9;
+          if (d < need) {
+            if (need - d > 4) { skip = true; break; }
+            const nx = d > 1e-3 ? (x - qx) / d : 1, nz = d > 1e-3 ? (z - qz) / d : 0;
+            x = qx + nx * need; z = qz + nz * need;
+          }
+        }
+        if (skip) continue;
       }
       if (inBuilding(x, z)) continue;
+      // a pit where the trunk stands in calçada (sidewalk, plaza, pedestrian street), square to the street
+      if (pit > 0 && paved(x, z)) {
+        let yaw = pracaYaw, bd = Infinity;
+        if (!inPraca) for (const s of roadQuery(x, z)) { const sd = segDist(s, x, z)[0]; if (sd < bd) { bd = sd; yaw = -Math.atan2(s.bz - s.az, s.bx - s.ax); } }
+        pits.push(x, z, pit, yaw);
+      }
     }
 
     const Ak = A[kind];
@@ -371,10 +480,17 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
       if (kind === Kind.StoneA || kind === Kind.StoneB) { crownR = r >= 6 ? lerp(3.8, 6.6, h2) : Math.max(r, 3.2); height = lerp(9, 14, h3) * (0.75 + 0.25 * crownR / 6); }
       else if (kind === Kind.StoneYoung) { crownR = Math.max(r, 1.6) * lerp(0.9, 1.3, h2); height = lerp(4.5, 8, h3); }
       else if (kind === Kind.Maritime) { crownR = Math.min(r, 4.2) * lerp(0.75, 1, h2); height = lerp(11, 17, h3); }
-      else if (kind === Kind.Orange) { crownR = clamp(r, 1.3, 2.2); height = lerp(3, 4.5, h3); }
+      else if (kind === Kind.Orange) {
+        // clipped town citrus: a round crown on a clear trunk, ~3-4 m (the praça's are kept smaller)
+        crownR = inPraca ? clamp(r, 1.1, 1.5) : clamp(r, 1.2, 2.0);
+        height = inPraca ? lerp(3.0, 3.6, h3) : lerp(3, 4.3, h3);
+      }
       else if (kind === Kind.Olive) { crownR = clamp(r, 1.6, 4); height = lerp(3.8, 6.5, h3); }
       else { if (r >= 6) crownR = lerp(4, 6.6, h2); height = clamp(2.2 + crownR * 1.7, 3.2, 15) * lerp(0.86, 1.12, h3); }
-      if (lidar > 0) height = lidar;
+      if (lidar > 0) height = kind === Kind.Orange && inPraca ? Math.min(lidar, 4.2) : lidar;
+      if (extra && kind !== Kind.Orange) { crownR = clamp(r, 1.1, 2.4); height = clamp(2.4 + crownR * 1.8, 3.2, 6.5); }
+      // a planted row: the street's own crown proportions, not a random spread
+      if (rowMember && row) crownR = Math.min(crownR, Math.max(1.4, height * 0.42));
       sxz = crownR / Ak.radius;
       sy = height / Ak.height;
       // keep proportions believable: squash at most a little
@@ -389,10 +505,24 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     q.setFromAxisAngle(up, h4 * Math.PI * 2);
     m4.compose(pos.set(x, y, z), q, sc.set(sxz * (h2 < 0.5 ? 1 : 1), sy, sxz));
     out.mat.set(m4.elements, i * 16);
-    // Per-tree colour: a little brightness + hue drift, pines slightly darker inland.
-    const b = lerp(0.84, 1.1, h3);
-    const warm = (h2 - 0.5) * 0.12;
-    out.tint.set([b * (1 + warm), b, b * (1 - warm * 1.4)], i * 3);
+    // Per-tree colour: a little brightness + hue drift, pines slightly darker inland. Rows share their
+    // street's tint with only a small spread (same nursery, same pruning).
+    if (rowMember && row) {
+      const b = lerp(0.95, 1.05, h3);
+      out.tint.set([row.tint[0] * b, row.tint[1] * b, row.tint[2] * b], i * 3);
+    } else {
+      const b = lerp(0.84, 1.1, h3);
+      const warm = (h2 - 0.5) * 0.12;
+      out.tint.set([b * (1 + warm), b, b * (1 - warm * 1.4)], i * 3);
+    }
   }
+  out.pits = Float32Array.from(pits);
+  const byKind: Record<string, number> = {};
+  for (const r of rows.rows.values()) {
+    const name = A[r.kind].name;
+    byKind[name] = (byKind[name] ?? 0) + 1;
+    out.rows.push(`${r.name}: ${name} (${r.hMed.toFixed(1)} m)`);
+  }
+  console.info(`[trees] ${out.n} placed; street rows ${rows.rows.size} ${JSON.stringify(byKind)}; pits ${pits.length / 4}`);
   return out;
 }

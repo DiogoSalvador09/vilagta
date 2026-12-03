@@ -28,6 +28,7 @@ import { Rain } from './world/rain';
 import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
 import { buildTrees } from './world/trees';
+import { buildTreePits } from './world/trees/pits';
 import type { GreenMap } from './world/vegetation/green';
 import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
@@ -133,7 +134,7 @@ async function boot() {
   try { stadium = buildStadium(terrain, phys).group; scene.add(stadium); } catch (e) { console.error('landmark stadium failed', e); }
   setLoading(0.55, 'A plantar as árvores');
   await tick();
-  const trees = await buildTrees(world, terrain);
+  const trees = await buildTrees(world, terrain, nearMat.userData.masks);
   scene.add(trees.group);
   // Vegetation on the ground: photoscanned grass (Poly Haven, CC0) on the real lawns (aerial + infrared), standing on the walkable
   // surface and pressed down by feet and wheels (world/vegetation/*).
@@ -143,8 +144,11 @@ async function boot() {
   if (grass) scene.add(grass.group);
   // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
-  const life = await buildStreetLife(world, terrain, walkSurface(terrain, solids), phys, trees.trunks);
+  const walkGround = walkSurface(terrain, solids);
+  const life = await buildStreetLife(world, terrain, walkGround, phys, trees.trunks);
   scene.add(life.group);
+  // Street trees standing in calçada get their pit (caldeira), on the sidewalk slab tops.
+  scene.add(buildTreePits(trees.pits, walkGround));
   // Rua Teófilo Braga's tiled paving lies 2 cm over the terrain: solid like the roads, so feet stand on it.
   solidify(life.group.getObjectByName('teofilo-paving'));
 
