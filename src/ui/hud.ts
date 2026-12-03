@@ -202,10 +202,16 @@ export class Hud {
       if ($('ammo-clip').textContent !== t) $('ammo-clip').textContent = t;
     }
   }
-  /** A shot dropped someone: the red X round the aim dot pops in and fades (restarts on a quick second kill). */
-  killMark() {
+  private killT = 0;
+  /** A bullet hit someone: `kill` = it dropped them (big yellow X, aim goes yellow ~1 s), else a small white X.
+   *  A new hit restarts the marker. */
+  hitMark(kill: boolean) {
     const k = $('killx');
-    k.classList.remove('pop'); void k.offsetWidth; k.classList.add('pop');
+    k.classList.remove('hit', 'kill'); void k.offsetWidth; k.classList.add(kill ? 'kill' : 'hit');
+    if (kill) {
+      const x = $('xhair'); x.classList.add('kill');
+      clearTimeout(this.killT); this.killT = window.setTimeout(() => x.classList.remove('kill'), 1000);
+    }
   }
   /** Leaving the street (car, bike): no aim dot, no rounds. */
   weaponHudOff() { $('xhair').classList.remove('on'); $('ammo').classList.remove('on'); this.ammoT = 0; }

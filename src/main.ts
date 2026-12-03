@@ -531,7 +531,7 @@ async function boot() {
         if (ax) wfx.eject(ax.port, ax.right, ax.up, ax.fwd.negate(), player.position().y);
         footCam.kick(0.016 + Math.random() * 0.008, (Math.random() - 0.5) * 0.01);
         const h = trace(shot.from, shot.dir, 150);
-        if (h) { wfx.impact(h, shot.dir); if (h.ped >= 0 && peds.shoot(h.ped, shot.dir)) hud.killMark(); }
+        if (h) { wfx.impact(h, shot.dir); if (h.ped >= 0) hud.hitMark(peds.shoot(h.ped, shot.dir)); }
         peds.panic(player.position(), 18);   // suppressed: only people close by hear it
         if (police.wanted === 0) police.crime(1);
       }
