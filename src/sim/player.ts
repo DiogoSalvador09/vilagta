@@ -780,6 +780,7 @@ export class Player {
   }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
+    if (this.cover) { this.cover = null; this.coverLift = 0; if (this.model) this.model.position.y = 0; }   // a teleport / getting out ends cover (QA: stuck in cover)
     this.active = true;
     this.facing = heading; this.speed = 0; this.vy = 0; this.airT = 0; this.footY = undefined;
     this.body.setEnabled(true);
@@ -1013,7 +1014,7 @@ export class Player {
       if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
     }
     if (this.trav) { this.tickTrav(dt, loco!, gait); return; }
-    if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco); return; }
+    if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); return; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0 && !this.dodgeS) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
     if (this.comboGrace > 0) this.comboGrace -= dt;
@@ -1310,6 +1311,7 @@ export class Player {
   // ---- Cover (Q on foot): crouched behind low cover, flush against a tall wall ----
   private cover: { n: THREE.Vector3; low: boolean; t: number; from: THREE.Vector3; to: THREE.Vector3; side: number; ph: number } | null = null;
   get inCover() { return !!this.cover; }
+  private coverLift = 0;
   /** Q: take cover at the nearest wall the camera / body points at (2.5 m), or leave cover. */
   toggleCover(camYaw: number) {
     if (this.cover) { this.exitCover(); return; }
@@ -1342,13 +1344,14 @@ export class Player {
   exitCover() {
     const loco = this.loco;
     this.cover = null;
+    if (this.model) this.model.position.y = 0;   // the low-cover foot plant
     if (!loco) return;
     for (const a of Object.values(loco.act)) loco.w.set(a, a.getEffectiveWeight());   // the stand-up blends from where we are
     loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.3);
   }
   /** In cover: slide in (0.3 s), then A/D along the wall (camera-relative), facing along it, shoulder to the cover;
    *  stops at the wall's end; a step away from the wall leaves cover. */
-  private tickCover(dir: THREE.Vector3, has: boolean, dt: number, loco: Locomotion) {
+  private tickCover(dir: THREE.Vector3, has: boolean, dt: number, loco: Locomotion, back = false) {
     const c = this.cover!, V = this.vis, R = this.phys.R, W = this.phys.world;
     c.t += dt;
     const ENTER = 0.3;
@@ -1359,7 +1362,7 @@ export class Player {
       const e = c.t / ENTER; pos = c.from.clone().lerp(c.to, e * e * (3 - 2 * e));
     } else {
       pos = c.to.clone();
-      if (has && dir.dot(c.n) > 0.7) { this.exitCover(); return; }
+      if (back || (has && dir.dot(c.n) > 0.45)) { this.exitCover(); return; }   // S, or any step away from the wall (QA: S at an angle didn't leave)
       const along = has ? dir.dot(T) : 0;
       if (Math.abs(along) > 0.3) {
         const sp = c.low ? 1.3 : 1.1, step = T.clone().multiplyScalar(Math.sign(along) * sp * dt);
@@ -1393,6 +1396,17 @@ export class Player {
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
     this.mesh.position.copy(pos); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
+    // the retargeted crouch carries the hips lower than these legs: lift the model so the lower ankle sits ~10 cm up
+    // (QA: feet 25 cm into the ground in low cover); eased, and back to 0 when the cover ends
+    if (this.model) {
+      const m = this.model;
+      m.position.y = 0; this.mesh.updateMatrixWorld(true);
+      let lo = Infinity;
+      for (const n of ['LFoot', 'RFoot']) { const f = this.legs[n]; if (f) lo = Math.min(lo, f.getWorldPosition(new THREE.Vector3()).y); }
+      const want = isFinite(lo) && c.low ? THREE.MathUtils.clamp(pos.y + 0.1 - lo, 0, 0.6) : 0;
+      this.coverLift += (want - this.coverLift) * Math.min(1, dt * 12);
+      m.position.y = this.coverLift;
+    }
     this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
     this.footY = pos.y; this.speed = 0; this.vy = 0;
     V.p1.copy(pos); V.f1 = this.facing; V.x1 = 0; V.z1 = 0;

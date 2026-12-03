@@ -355,6 +355,19 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - QA `node tools/fallhit-qa.mjs`: 12 m drop → goes limp at ~4 m, lands, down, gets up; car at 47 km/h → thrown, car
   carries on.
 
+### Tester round 2 (3 Dec) and fixes
+- Cover lock (HIGH): S at an angle to the wall didn't leave cover, F and teleports were ignored. Now S always leaves,
+  any step away from the wall leaves, spawnAt (teleports, getting out of vehicles) and F end cover first.
+  While fixing it I briefly broke F everywhere (`input.pressed()` consumes the key; I tested it before `inCover`) —
+  caught in the same test run before any push.
+- Low cover sank the feet 25 cm (the retargeted crouch clip's low hips): the model is lifted until the lower ankle
+  sits ~10 cm up, eased, reset on leaving. Measured ankle in low cover 0.097-0.114 m (was −0.253).
+- A one-frame flash of the lying pose right after an NPC got up: three.js restores a bone's ORIGINAL value when the
+  last action on it is deactivated; the get-up clips were stopped before the run started. Run first, then stop, then
+  pose (per-frame trace: first 'free' frame pelvis 0.13 → 0.82 m).
+- 'Player feet 10 cm under the ground': not real (measured ankles 0.103 m, toes 0.007 m; the tester's bone choice).
+- The 404 on load is `/favicon.ico` (browsers ask for it; index.html links favicon.png). Harmless.
+
 ## Approved by Diogo (3 Dec)
 - Q on foot = take cover (Q stays the radio in vehicles).
 - Left Ctrl = crouch / crouch-walk on foot.

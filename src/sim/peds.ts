@@ -654,10 +654,14 @@ export class Peds {
     if (p.gu!.tick(dt, p.mixer!)) this.endGetUp(p);
   }
   private endGetUp(p: Ped) {
-    p.gu?.end(); p.gu = null;
-    p.pos.y = this.surfaceY(p.pos.x, p.pos.z, true);
+    // the run goes on BEFORE the get-up clips stop (gu.end): when the last action on a bone is deactivated, three.js
+    // restores the bone's original value (the lying pose bound at the get-up's start): a one-frame flash of the body
+    // lying on the ground (QA round 2). Then pose at once.
     p.walk?.reset().play(); p.run?.reset().play();
     p.walk?.setEffectiveWeight(0); p.run?.setEffectiveWeight(1);
+    p.gu?.end(); p.gu = null;
+    p.mixer?.update(0);
+    p.pos.y = this.surfaceY(p.pos.x, p.pos.z, true);
     p.running = true; p.scared = 10; p.hurt = 0;
     p.free = 8;
   }

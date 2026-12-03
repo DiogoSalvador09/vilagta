@@ -593,6 +593,7 @@ async function boot() {
     player.holdCrouch(input.held('ControlLeft', 'ControlRight') && player.active && !riding && !player.downed && !fly.on && !hud.wheelOpen);
     dealer?.update(onFoot && !player.downed ? player.position() : null, () => input.pressed('KeyE'));   // E at SULDRIVE's door
     if (input.pressed('KeyF') && !player.downed) {
+      if (player.inCover) player.exitCover();   // F in cover: out of cover, then the car / bike as usual (QA: F did nothing)
       const pp = player.position();
       let near: Bike | null = null, nd = 3;
       if (player.active) for (const b of bikes) { const d = b.pos.distanceTo(pp); if (d < nd) { nd = d; near = b; } }
