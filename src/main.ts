@@ -206,7 +206,7 @@ async function boot() {
   const TRAFFIC_CARS = 0;
   const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], TRAFFIC_CARS);
   scene.add(traffic.group);
-  const peds = new Peds(world, terrain, 36);
+  const peds = new Peds(world, terrain, 40, life.seats);
   peds.camera = camera;
   scene.add(peds.group);
   post.skipInAO.push(peds.group, traffic.group);

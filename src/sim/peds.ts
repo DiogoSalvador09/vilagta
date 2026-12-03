@@ -2,9 +2,11 @@
 // their own clothes tint, height and pace; they run when a car comes fast. People far away are
 // recycled onto streets near the player so the town always feels busy around you.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadHumanAssets, makeHuman, randomOutfit } from './human';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
+import { buildingIndex, type Seat } from '../world/streetlife';
 
 interface Ped {
   mesh: THREE.Object3D;
@@ -17,6 +19,8 @@ interface Ped {
   down: number;
   vel: THREE.Vector3;
   road: Road; seg: number; dir: 1 | -1; side: 1 | -1; t: number; speed: number;
+  /** Current distance of the walking line from the road's centreline (eased toward the segment's safe one). */
+  off: number;
   pos: THREE.Vector3; heading: number;
   /** Level of detail: the meshes (shadow on/off), and animation time saved up between sparse updates. */
   parts: THREE.Mesh[]; shadow: boolean; animAcc: number; animK: number;
@@ -27,6 +31,9 @@ interface Ped {
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
 const DRAW_DIST = 85, SHADOW_DIST = 25;
+/** Café customers: pool size, how far round the player chairs get filled, and how the sitting clip is lined up
+ *  on a monobloc chair (seat ~0.45 m) and a café table top. */
+const SIT_N = 26, SIT_RANGE = 75, SIT_BACK = 0.0, SIT_DY = 0.0, TABLE_TOP = 0.73;
 
 const RADIUS = 170;
 
@@ -49,15 +56,48 @@ export class Peds {
   onHit?: () => void;
   private urban: Road[];
   private rnd = 1;
+  /** Per road segment and physical side (+normal, -normal): how far from the centreline people can walk
+   *  without touching a building (NaN = no pavement room there: they turn back instead of walking through). */
+  private safe = new Map<Road, Float32Array>();
+  /** Café customers: a pool of seated people moved onto the occupied terrace chairs nearest the player. */
+  private seats: Seat[] = [];
+  private occupied: number[] = [];
+  private sitters: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; seat: number; shadow?: boolean }[] = [];
+  private cups: THREE.InstancedMesh | null = null;
+  private seatTimer = 0;
 
-  constructor(world: World, private terrain: Terrain, count = 60) {
+  constructor(world: World, private terrain: Terrain, count = 60, seats: Seat[] = []) {
     this.urban = world.roads.filter((r) => r.drivable && r.pts.length >= 4 && r.cls !== 'trunk' && r.cls !== 'primary');
     if (!this.urban.length) return;
+    const idx = buildingIndex(world.buildings);
+    for (const r of this.urban) {
+      const n = r.pts.length / 2 - 1, a = new Float32Array(n * 2).fill(NaN), hw = r.width / 2;
+      for (let sg = 0; sg < n; sg++) {
+        const ax = r.pts[sg * 2], az = r.pts[sg * 2 + 1], bx = r.pts[sg * 2 + 2], bz = r.pts[sg * 2 + 3];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 0.01) continue;
+        const nx = -(bz - az) / len, nz = (bx - ax) / len;
+        for (let k = 0; k < 2; k++) {
+          const sgn = k ? -1 : 1;
+          for (let off = hw + 1.3; off >= hw + 0.5 - 1e-6; off -= 0.2) {
+            let ok = true;
+            for (let t = 0; t <= 1.0001 && ok; t += 0.25) {
+              const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+              for (const o of [off, off + 0.35]) if (idx.inside(x + nx * sgn * o, z + nz * sgn * o)) { ok = false; break; }
+            }
+            if (ok) { a[sg * 2 + k] = off; break; }
+          }
+        }
+      }
+      this.safe.set(r, a);
+    }
+    this.seats = seats;
+    seats.forEach((_, i) => { const h = Math.sin(i * 91.7 + 3.1) * 43758.5; if (h - Math.floor(h) < 0.42) this.occupied.push(i); });
     for (let i = 0; i < count; i++) {
       const ped: Ped = {
         mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false, death: null, down: 0, vel: new THREE.Vector3(),
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
-        t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0,
+        t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0, off: 0,
         parts: [], shadow: true, animAcc: 0, animK: i % 4,
         stun: 0, hurt: 0, scared: 0, flinch: [],
       };
@@ -94,6 +134,7 @@ export class Peds {
         for (const side of [-1, 1]) {
           const h = makeHuman(a, randomOutfit(500 + k * 2 + side), 1.6 + ((k * 13) % 20) / 100);
           const x = cx - nz * side * 0.5, z = cz + nx * side * 0.5;
+          if (idx.inside(x, z)) continue;
           h.object.position.set(x, this.terrain.heightAt(x, z) + 0.13, z);
           h.object.rotation.y = Math.atan2(nz * side, -nx * side) + Math.PI / 2;
           const talk = h.action(k % 3 === 0 ? 'Idle_Loop' : 'Idle_Talking_Loop');
@@ -102,20 +143,79 @@ export class Peds {
           this.group.add(h.object);
         }
       });
+      if (this.occupied.length) {
+        for (let k = 0; k < SIT_N; k++) {
+          const h = makeHuman(a, randomOutfit(900 + k * 7), 1.6 + ((k * 17) % 22) / 100);
+          const act = h.action(k % 3 === 0 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop');
+          act?.play(); if (act) act.time = (k * 0.9) % 4;
+          h.object.visible = false;
+          this.sitters.push({ obj: h.object, mixer: h.mixer, seat: -1 });
+          this.group.add(h.object);
+        }
+        // A coffee (cup on its saucer) on the table in front of most customers.
+        const cup = new THREE.CylinderGeometry(0.042, 0.033, 0.075, 12).translate(0, 0.0375 + 0.008, 0);
+        const saucer = new THREE.CylinderGeometry(0.075, 0.06, 0.008, 14).translate(0, 0.004, 0);
+        const g = mergeGeometries([cup, saucer]);
+        this.cups = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.35 }), SIT_N);
+        this.cups.count = 0; this.cups.frustumCulled = false;
+        this.group.add(this.cups);
+      }
     }).catch((e) => console.warn('peds', e));
+  }
+
+  /** Safe walking offset for segment `seg` on the side the ped walks (NaN = blocked). */
+  private offAt(r: Road, seg: number, physSide: number) { const a = this.safe.get(r); return a ? a[seg * 2 + (physSide > 0 ? 0 : 1)] : NaN; }
+  /** Turn round on the same pavement (flipping dir alone would teleport them across the street). */
+  private turn(p: Ped, t: number) { p.dir = -p.dir as 1 | -1; p.side = -p.side as 1 | -1; p.t = t; }
+
+  /** Move the seated pool onto the occupied chairs nearest the player (only people who leave range move). */
+  private seatPeople(near: THREE.Vector3) {
+    const want: { i: number; d: number }[] = [];
+    for (const i of this.occupied) {
+      const s = this.seats[i], d = Math.hypot(s.x - near.x, s.z - near.z);
+      if (d < SIT_RANGE) want.push({ i, d });
+    }
+    want.sort((a, b) => a.d - b.d);
+    const keep = new Set(want.slice(0, this.sitters.length).map((w) => w.i));
+    const used = new Set<number>();
+    for (const st of this.sitters) { if (keep.has(st.seat)) used.add(st.seat); else st.seat = -1; }
+    const free = this.sitters.filter((st) => st.seat < 0);
+    for (const w of want.slice(0, this.sitters.length)) {
+      if (used.has(w.i) || !free.length) continue;
+      const st = free.pop()!, s = this.seats[w.i];
+      st.seat = w.i;
+      // The clip sits the body over the origin: push it back a little so the hips land on the chair seat.
+      st.obj.position.set(s.x - Math.sin(s.yaw) * SIT_BACK, s.y + SIT_DY, s.z - Math.cos(s.yaw) * SIT_BACK);
+      st.obj.rotation.y = s.yaw;
+    }
+    for (const st of free) st.obj.visible = false;
+    if (this.cups) {
+      let n = 0;
+      const m = new THREE.Matrix4();
+      for (const st of this.sitters) {
+        if (st.seat < 0 || (st.seat * 7) % 5 === 0) continue;   // most have a coffee
+        const s = this.seats[st.seat], dx = s.x - s.tx, dz = s.z - s.tz, l = Math.hypot(dx, dz) || 1;
+        m.makeTranslation(s.tx + (dx / l) * 0.2, s.ty + TABLE_TOP, s.tz + (dz / l) * 0.2);
+        this.cups.setMatrixAt(n++, m);
+      }
+      this.cups.count = n; this.cups.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private random() { this.rnd = (this.rnd * 16807) % 2147483647; return this.rnd / 2147483647; }
 
   /** Put a ped on a random pavement within RADIUS of the player. */
   private respawn(p: Ped, near: THREE.Vector3) {
-    for (let tries = 0; tries < 40; tries++) {
+    for (let tries = 0; tries < 80; tries++) {
       const r = this.urban[Math.floor(this.random() * this.urban.length)];
       const segs = r.pts.length / 2 - 1;
       const s = Math.floor(this.random() * segs);
       const x = r.pts[s * 2], z = r.pts[s * 2 + 1];
       const d = Math.hypot(x - near.x, z - near.z);
-      if (d < RADIUS * 0.9 && d > 25) { p.road = r; p.seg = s; p.t = this.random(); return; }
+      if (!(d < RADIUS * 0.9 && d > 25)) continue;
+      const off = this.offAt(r, s, p.side * p.dir);
+      if (isNaN(off)) continue;
+      p.road = r; p.seg = s; p.t = this.random(); p.off = off; return;
     }
   }
 
@@ -127,7 +227,9 @@ export class Peds {
     const dx = (bx - ax) * p.dir, dz = (bz - az) * p.dir;
     const len = Math.hypot(dx, dz) || 1;
     const rx = -dz / len, rz = dx / len;
-    const off = (p.road.width * 0.5 + 1.3) * p.side;
+    const safe = this.offAt(p.road, p.seg, p.side * p.dir);
+    if (!isNaN(safe)) p.off += (safe - p.off) * 0.12;
+    const off = p.off * p.side;
     const wx = x + rx * off, wz = z + rz * off;
     p.pos.set(wx, this.terrain.heightAt(wx, wz) + 0.13, wz);
     const want = Math.atan2(dx, dz);
@@ -239,6 +341,16 @@ export class Peds {
       if (it.shadow !== sh) { it.shadow = sh; this.setShadow(it.obj, sh); }
       if (vis && d < 50) it.mixer.update(dt);
     }
+    if (this.sitters.length && (this.seatTimer -= dt) <= 0) { this.seatTimer = 0.8; this.seatPeople(playerPos); }
+    for (const st of this.sitters) {
+      if (st.seat < 0) continue;
+      const d = st.obj.position.distanceTo(playerPos);
+      const vis = d < DRAW_DIST && this.onScreen(st.obj.position);
+      if (st.obj.visible !== vis) st.obj.visible = vis;
+      const sh = d < SHADOW_DIST;
+      if (st.shadow !== sh) { st.shadow = sh; this.setShadow(st.obj, sh); }
+      if (vis && d < 40) st.mixer.update(dt);
+    }
     for (const p of this.list) {
       if (p.down > 0) {
         // Flying / lying on the road.
@@ -279,8 +391,9 @@ export class Peds {
       const segLen = Math.hypot(pts[i1] - pts[i0], pts[i1 + 1] - pts[i0 + 1]) || 1;
       p.t += (pace * dt * p.dir) / segLen;
       const segCount = pts.length / 2 - 1;
-      if (p.t > 1) { if (p.seg < segCount - 1) { p.seg++; p.t -= 1; } else { p.dir = -1; p.t = 1; } }
-      else if (p.t < 0) { if (p.seg > 0) { p.seg--; p.t += 1; } else { p.dir = 1; p.t = 0; } }
+      // Next segment has no room between kerb and facade (or the street ends): turn round on this pavement.
+      if (p.t > 1) { if (p.seg < segCount - 1 && !isNaN(this.offAt(p.road, p.seg + 1, p.side * p.dir))) { p.seg++; p.t -= 1; } else this.turn(p, 1); }
+      else if (p.t < 0) { if (p.seg > 0 && !isNaN(this.offAt(p.road, p.seg - 1, p.side * p.dir))) { p.seg--; p.t += 1; } else this.turn(p, 0); }
       this.place(p);
       // Cost control: nobody drawn far away, only the closest cast shadows, and sparser animation with distance.
       const vis = dist < DRAW_DIST && this.onScreen(p.pos);

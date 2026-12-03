@@ -457,7 +457,10 @@ export interface StreetLife {
   counts: Record<string, number>;
   /** Placements of one kind as x,z pairs (tests and debugging). */
   where(kind: string): number[];
+  /** Every terrace chair: where to sit (y = ground), facing its table (yaw), and that table. */
+  seats: Seat[];
 }
+export interface Seat { x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number }
 
 type GroundAt = (x: number, z: number) => number;
 
@@ -679,6 +682,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
   }
 
   // ---- Terraces (esplanadas) in front of the real cafés, restaurants and bars ----
+  const seats: Seat[] = [];
   const TERRACE = new Set(['cafe', 'restaurant', 'bar', 'pub', 'ice_cream', 'pastry', 'fast_food', 'bakery', 'confectionery']);
   const taken = new Set<number>();
   const cellK = (x: number, z: number) => Math.floor(x / 0.9) * 73856093 ^ Math.floor(z / 0.9) * 19349663;
@@ -735,6 +739,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
             if (idx.inside(cx, cz) || onAsphalt(cx, cz, 0.3) || trees.near(cx, cz, 0.45)) continue;
             const face = Math.atan2(x - cx, z - cz) + (r() - 0.5) * 0.5;
             chair.add(cx, groundAt(cx, cz), cz, face, cTint);
+            seats.push({ x: cx, y: groundAt(cx, cz), z: cz, yaw: Math.atan2(x - cx, z - cz), tx: x, ty: y, tz: z });
           }
         }
         if (parasols && (placed % 2 === 1 || depth < 3)) {
@@ -813,7 +818,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     for (const b of Object.values(all)) b.cull(cam.x, cam.z);
   };
   console.info('[streetlife]', JSON.stringify(counts));
-  return { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [] };
+  return { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [], seats };
 }
 
 /** The summer "toldos": white fabric panels with blue dots stretched across Rua Teófilo Braga at ~6 m. */
