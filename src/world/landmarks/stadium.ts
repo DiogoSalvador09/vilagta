@@ -17,6 +17,7 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import type { Box } from '../data';
 import { Batch, beam, paintMat } from './kit';
+import { bindNight, nightUniforms } from '../lighting';
 
 export const STADIUM = { x: -286.1, z: 670.9, rot: (14.3 * Math.PI) / 180 };
 const HALF = 42.195;                     // half straight: the curve centres are at z = ±HALF
@@ -132,14 +133,34 @@ vec3 stadiumFloor(vec2 p, out float rough) {
   return col;
 }`;
 
+/** The four floodlights at night: illuminance on the floor from each mast head (35.6 m up), inverse square x
+ *  incidence cosine (E = I h / d^3), inside a beam aimed at the centre spot; ~1 at the centre spot. */
+const FLOOD_H = 35.6;
+const FLOOD_GLSL = /* glsl */ `
+uniform float uNight;
+float stadiumFlood(vec2 p) {
+  float e = 0.0;
+  ${FLOODS.map(([x, z]) => `{
+    vec3 L = vec3(${x.toFixed(2)}, ${FLOOD_H.toFixed(1)}, ${z.toFixed(2)});
+    vec3 d = vec3(p.x, 0.0, p.y) - L; float r = length(d);
+    vec3 aim = normalize(-L);
+    float cone = smoothstep(0.62, 0.86, dot(d / r, aim));
+    e += cone * ${FLOOD_H.toFixed(1)} / (r * r * r);
+  }`).join(' ')}
+  return min(e * 7600.0, 2.2);
+}`;
+
 function floorMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (s) => {
+    bindNight(s);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vSt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSt = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FLOOR_GLSL)
+      .replace('#include <common>', '#include <common>\n' + FLOOR_GLSL + FLOOD_GLSL)
+      // floodlit at night: cool-white light on the albedo, on top of the scene's own lighting
+      .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(1.0, 0.97, 0.92) * stadiumFlood(vSt) * uNight * 0.9;\n#include <opaque_fragment>')
       .replace('#include <map_fragment>', 'float stRough; diffuseColor.rgb = stadiumFloor(vSt, stRough);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = stRough;');
   };
@@ -172,6 +193,17 @@ function floorGeometry(ground: (x: number, z: number) => number): THREE.BufferGe
 }
 
 // ---------------------------------------------------------------- helpers
+let haloTex: THREE.Texture | null = null;
+function haloMat() {
+  if (!haloTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d')!, gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,250,240,1)'); gr.addColorStop(0.12, 'rgba(255,248,235,0.75)'); gr.addColorStop(0.4, 'rgba(255,245,230,0.18)'); gr.addColorStop(1, 'rgba(255,245,230,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    haloTex = new THREE.CanvasTexture(c); haloTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.SpriteMaterial({ map: haloTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
+}
 /** The stepped section of the main stand (x/y), extruded along z. `vom` cuts rows VOM_K0..VOM_K1 down to a landing. */
 function standSection(vom: boolean): THREE.Shape {
   const s = new THREE.Shape();
@@ -272,6 +304,14 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
   const dark = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 });
   const lampHouse = paintMat('#5c6166', 0.5, 0.6);
   const lens = new THREE.MeshStandardMaterial({ color: '#e4e9ec', roughness: 0.15, metalness: 0.2 });
+  // the 120 floodlight lenses blaze at night
+  lens.onBeforeCompile = (s) => {
+    bindNight(s);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vec3(1.0, 0.97, 0.9) * 7.0 * uNight;');
+  };
+  lens.customProgramCacheKey = () => 'stadium-flood-lens';
   const matBlue = paintMat('#2b63c4', 0.85, 0.0);
 
   const b = new Batch();
@@ -579,6 +619,12 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
       add(lens, new THREE.CircleGeometry(0.3, 10), x, y, 0.27);
     }
     phys.world.createCollider(phys.R.ColliderDesc.cylinder(H / 2, 0.55).setTranslation(...worldXYZ(M, fx, gy + H / 2, fz)));
+    // night glow around the lamp head (additive halo)
+    const halo = new THREE.Sprite(haloMat());
+    halo.position.set(fx, gy + H + 1.6, fz); halo.scale.setScalar(22);
+    halo.onBeforeRender = () => { (halo.material as THREE.SpriteMaterial).opacity = 0.75 * nightUniforms.uNight.value; };
+    halo.renderOrder = 5;
+    group.add(halo);
   }
 
   // ---- goals and the high-jump mats
