@@ -131,9 +131,11 @@
     /* the aim: a small dot, red over a person */
     #xhair { left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; opacity: 0; transition: opacity .08s ease; text-shadow: none; }
     #xhair.on { opacity: 1; }
-    /* kill marker, matched to GTA 6 footage frame by frame (px at 1080p): a red X of four strokes, ~3.3 to ~12.2 px out
-       from the aim, 3 px thick, plain red (no outline: the player's call). Pops in 1.2x for ~2 frames, holds ~0.38 s,
-       gone in one frame. Only on a kill; the aim dot itself doesn't change. A quick second kill restarts it. */
+    /* kill marker (the player's reference, a bit smaller, the blades closer in): four crimson blades round the aim,
+       each widening toward the middle (~2.7 px half-width out at 28.5 px, ~4.7 px at 7.8 px in, inner end cut square
+       to the diagonal), a 1.2 px near-black edge, darker at the top, brighter red at the bottom (~44 px across at 1080p).
+       Pops in 1.2x for ~2 frames, holds ~0.38 s, gone in one frame (Diogo's timing). Only on a kill; the aim dot
+       itself doesn't change. A quick second kill restarts it. */
     #killx { left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; opacity: 0; pointer-events: none; text-shadow: none; }
     #killx svg { width: 100%; height: 100%; display: block; overflow: visible; }
     #killx.pop { animation: killx .38s linear forwards; }
@@ -199,7 +201,7 @@
   <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>
   <div id="wwheel" class="hud"><svg id="ww-svg" viewBox="-100 -100 200 200"></svg><div id="ww-centre"></div></div>
   <img id="xhair" class="hud" alt="">
-  <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><path d="M-3.3-3.3L-12.2-12.2M3.3-3.3L12.2-12.2M-3.3 3.3L-12.2 12.2M3.3 3.3L12.2 12.2" stroke="#e0222d" stroke-width="3"/></svg></div>
+  <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><defs><linearGradient id="killx-g" gradientUnits="userSpaceOnUse" x1="0" y1="-21" x2="0" y2="21"><stop offset="0" stop-color="#860e24"/><stop offset="1" stop-color="#ab0f20"/></linearGradient></defs><path d="M-8.84-3.89L-20.37-18.24L-18.24-20.37L-3.89-8.84ZM8.84-3.89L20.37-18.24L18.24-20.37L3.89-8.84ZM-8.84 3.89L-20.37 18.24L-18.24 20.37L-3.89 8.84ZM8.84 3.89L20.37 18.24L18.24 20.37L3.89 8.84Z" fill="url(#killx-g)" stroke="#1a0205" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg></div>
   <div id="ammo" class="hud"><img id="ammo-icon" alt=""><b id="ammo-clip">12</b><span id="ammo-res">/ ∞</span></div>
   <div id="pause" class="hud">
     <h2>Vila Real de Santo António<span>Algarve</span></h2>

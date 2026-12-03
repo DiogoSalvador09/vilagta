@@ -140,14 +140,15 @@ async function loadCharacter() {
 }
 
 /**
- * An athletic V-taper on the avatar's bind pose: wider clavicles (the shoulder joints sit further out along the
- * collarbones, every clip included, so the skinning carries the shoulders and arms out), then a torso that widens
- * steadily from the hips up to the lats under the armpits: hips and waist a touch narrower together (no pinched
- * waist with the hips flaring back out under it), the lats and upper back a little broader, a flatter stomach.
+ * An athletic V-taper on the avatar's bind pose. Broad shoulders: the shoulder joints sit further out along the
+ * collarbones (every clip included) AND the skin over the collarbones stretches out with them (otherwise the arms
+ * move out but the shoulder line stays narrow and sloped), with rounder, fuller deltoid caps and a little more arm.
+ * Then the torso: narrowest at the belt, widening steadily up to the lats under the armpits (more on the back than
+ * the chest), hips narrowed a touch so they don't flare out under the waist; a flatter stomach, a fuller chest.
  * Smooth falloffs over the skin weights (thighs included where they meet the hips): no seams.
  */
 function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
-  const CLAV = 1.21;
+  const CLAV = 1.36;
   for (const s of ['L', 'R']) model.getObjectByName(`Bip01_${s}_UpperArm`)?.position.multiplyScalar(CLAV);
   for (const c of clips) for (const t of c.tracks) {
     if (/^Bip01_[LR]_UpperArm\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= CLAV;
@@ -168,24 +169,57 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   const torso = new Set(['Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_L_Thigh', 'Bip01_R_Thigh'].map(idx).filter((i) => i >= 0));
   const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   if (!si || !sw) return;
-  const B = mesh.bindMatrix, Bi = B.clone().invert(), v = new THREE.Vector3(), d = new THREE.Vector3();
-  const bell = (x: number, c: number, r: number) => Math.exp(-(((x - c) / r) ** 2));
+  const B = mesh.bindMatrix, Bi = B.clone().invert(), v = new THREE.Vector3(), d = new THREE.Vector3(), r = new THREE.Vector3();
+  const bell = (x: number, c: number, w: number) => Math.exp(-(((x - c) / w) ** 2));
   const ss = THREE.MathUtils.smoothstep;
+  // Each shoulder: the collarbone (joint, direction, length), the upper arm's axis and which way faces the body.
+  const chestC = pel.clone().lerp(neck, 0.75);
+  const sides = (['L', 'R'] as const).map((s) => {
+    const c = J(`Bip01_${s}_Clavicle`), a = J(`Bip01_${s}_UpperArm`), f = J(`Bip01_${s}_Forearm`);
+    if (!c || !a || !f) return null;
+    const cd = a.clone().sub(c), cl = cd.length(); cd.normalize();
+    const ad = f.clone().sub(a), al = ad.length(); ad.normalize();
+    const inw = chestC.clone().sub(a); inw.addScaledVector(ad, -inw.dot(ad)).normalize();
+    return { ci: idx(`Bip01_${s}_Clavicle`), ai: idx(`Bip01_${s}_UpperArm`), c, cd, cl, a, ad, al, inw };
+  });
+  // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the belt narrowest,
+  // then one steady widening to the lats under the armpits, back to the original toward the neck (the collarbones
+  // carry the shoulders from there).
+  const HIP = 0.91, WAIST = 0.86, LAT_F = 1.08, LAT_B = 1.15;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
-    if (w <= 0) continue;
     v.fromBufferAttribute(pos, i).applyMatrix4(B);
-    d.copy(v).sub(pel);
-    const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
-    // h: 0 at the hip joints, 1 at the neck. Below the navel one even narrowing (hips and waist together, fading
-    // out down the thighs); from there up the width grows steadily to the lats under the armpits (more on the back
-    // than the chest, blended round the sides), fading out toward the neck where the clavicles take over.
-    const upK = ss(h, 0.12, 0.7), top = 1 - ss(h, 0.8, 1.0), low = ss(h, -0.5, -0.12);
-    const lats = 0.055 - 0.015 * Math.tanh(z / 0.04);
-    const sx = 1 - 0.06 * (1 - upK) * low + lats * upK * top;
-    const sz = 1 - 0.035 * bell(h, 0.25, 0.25) * (z > 0 ? 1 : 0.4);
-    v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w).applyMatrix4(Bi);
+    let moved = false;
+    if (w > 0) {
+      d.copy(v).sub(pel);
+      const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
+      const lats = LAT_F + (LAT_B - LAT_F) * (0.5 - 0.5 * Math.tanh(z / (0.07 * T)));
+      const sx = 1 + (HIP - 1) * ss(h, -0.5, -0.1) + (WAIST - HIP) * ss(h, -0.1, 0.14) + (lats - WAIST) * ss(h, 0.14, 0.72) + (1 - lats) * ss(h, 0.82, 1.02);
+      const sz = 1 - 0.06 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.07 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0);
+      v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w);
+      moved = true;
+    }
+    for (const S of sides) {
+      if (!S) continue;
+      let wc = 0, wa = 0;
+      for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k), ww = sw.getComponent(i, k); if (b === S.ci) wc += ww; else if (b === S.ai) wa += ww; }
+      // the skin over the collarbone stretches out as far along it as the vertex sits (the joint moved CLAV - 1)
+      if (wc > 0) { const s = THREE.MathUtils.clamp(d.copy(v).sub(S.c).dot(S.cd), 0, S.cl); v.addScaledVector(S.cd, (CLAV - 1) * s * wc); moved = true; }
+      // deltoid cap and upper arm: pushed out from the arm's axis, never on the side facing the body
+      if (wa > 0) {
+        d.copy(v).sub(S.a); const t = d.dot(S.ad) / S.al;
+        r.copy(d).addScaledVector(S.ad, -d.dot(S.ad));
+        const rl = r.length();
+        if (rl > 1e-6) {
+          const out = ss(-r.dot(S.inw) / rl, -0.35, 0.35);
+          const k = 0.27 * bell(t, 0.12, 0.2) * out + 0.07 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
+          v.addScaledVector(r, k * wa); moved = true;
+        }
+      }
+    }
+    if (!moved) continue;
+    v.applyMatrix4(Bi);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   pos.needsUpdate = true;
