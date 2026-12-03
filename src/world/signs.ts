@@ -3,7 +3,7 @@
 //
 // Sign faces follow the Portuguese Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98) and are drawn
 // here in code onto one canvas atlas: B1 cedência de passagem, B2 STOP, B7 aproximação de rotunda, C1 sentido
-// proibido, C16 paragem e estacionamento proibidos, D4 rotunda, H1 estacionamento, H7 passagem para peões, A14 crianças,
+// proibido, C13 limite de velocidade (50), C16 paragem e estacionamento proibidos, D4 rotunda, H1 estacionamento, H7 passagem para peões, A14 crianças,
 // N1/N2 início/fim de localidade, "zona" parking signs, an additional plate and urban direction panels. The street-name
 // plates are the municipal ones: dark slate with white serif capitals ("RUA / DR. SOUSA / MARTINS").
 //
@@ -103,6 +103,7 @@ const DRAW: Record<string, (g: G, ox: number, oy: number) => void> = {
     text(g, 'STOP', cx, cy + 3, 78, WHITE, 196);
   },
   C1: (g, ox, oy) => { const cx = ox + 128, cy = oy + 128; disc(g, cx, cy, 122, WHITE); disc(g, cx, cy, 117, RED); g.fillStyle = WHITE; g.fillRect(cx - 84, cy - 21, 168, 42); },
+  C13_50: (g, ox, oy) => { const cx = ox + 128, cy = oy + 128; disc(g, cx, cy, 122, WHITE); disc(g, cx, cy, 117, RED); disc(g, cx, cy, 92, WHITE); text(g, '50', cx, cy + 5, 116, BLACK, 140); },
   C16: (g, ox, oy) => {
     const cx = ox + 128, cy = oy + 128;
     disc(g, cx, cy, 122, WHITE); disc(g, cx, cy, 117, RED); disc(g, cx, cy, 90, BLUE);
@@ -135,7 +136,7 @@ const DRAW: Record<string, (g: G, ox: number, oy: number) => void> = {
     rrect(g, ox + 4, oy + 4, 248, 212, 10, BLACK); rrect(g, ox + 9, oy + 9, 238, 202, 7, WHITE);
     ['EXCEPTO CARGAS', 'E DESCARGAS', 'MÁX: 30 MIN.', '1 LUGAR'].forEach((s, k) => text(g, s, ox + 128, oy + 42 + k * 46, 34, BLACK, 222));
   },
-  N1: (g, ox, oy) => { rrect(g, ox + 6, oy + 6, 756, 244, 18, BLACK); rrect(g, ox + 15, oy + 15, 738, 226, 12, WHITE); text(g, 'VILA REAL DE', ox + 384, oy + 84, 86, BLACK, 690); text(g, 'SANTO ANTÓNIO', ox + 384, oy + 176, 86, BLACK, 690); },
+  N1: (g, ox, oy) => { rrect(g, ox + 6, oy + 6, 756, 244, 18, BLACK); rrect(g, ox + 15, oy + 15, 738, 226, 12, WHITE); text(g, 'Vila Real de', ox + 384, oy + 84, 96, BLACK, 690); text(g, 'Santo António', ox + 384, oy + 176, 96, BLACK, 690); },
   N2: (g, ox, oy) => {
     DRAW.N1(g, ox, oy);
     g.save(); g.beginPath(); g.rect(ox + 15, oy + 15, 738, 226); g.clip();
@@ -185,6 +186,7 @@ const SIGN_CELLS: Record<string, { at: [number, number]; size?: [number, number]
   B1: { at: [0, 0], w: 0.72 }, B2: { at: [256, 0], w: 0.64 }, B7: { at: [512, 0], w: 0.72 }, C1: { at: [768, 0], w: 0.64 },
   C16: { at: [1024, 0], w: 0.64 }, D4: { at: [1280, 0], w: 0.64 }, H1: { at: [1536, 0], w: 0.62 }, H7: { at: [1792, 0], w: 0.62 },
   A14: { at: [0, 256], w: 0.72 }, H1Z: { at: [256, 256], w: 0.7 }, XCD: { at: [512, 256], size: [256, 220], w: 0.46 },
+  C13_50: { at: [768, 256], w: 0.64 },
   N1: { at: [0, 768], size: [768, 256], w: 1.5 }, N2: { at: [768, 768], size: [768, 256], w: 1.5 },
 };
 const PANEL_AT = (i: number): [number, number] => [(i % 4) * 512, 512 + Math.floor(i / 4) * 128];
@@ -352,7 +354,7 @@ export async function buildSigns(_world: World, terrain: Terrain): Promise<Signs
     const shared = wall === null ? poleAt.get(k) : undefined;
     // A second stack on the same pole (facing another street) goes above the first one.
     const base = shared !== undefined ? poles[shared].top - y0 + 0.05
-      : wall !== null ? 2.35 : list[0].panel ? 2.15 : front.startsWith('N') ? 1.5 : 2.0;
+      : wall !== null ? 2.35 : list[0].panel ? 2.15 : front.includes('N1') ? 1.2 : 2.0; // town-name plate: low, as seen
     const total = list.reduce((s, f) => s + f.h, 0) + gap * (list.length - 1);
     const off = wall !== null ? 0 : POLE_R + 0.012;
     const yTop = base + total;
@@ -363,8 +365,9 @@ export async function buildSigns(_world: World, terrain: Terrain): Promise<Signs
       y -= f.h + gap;
     }
     if (back && FACES[back]) {
+      // On the back of the bottom sign (the end-of-town plate behind the town-name plate).
       const f = FACES[back];
-      faces.push({ x: x - nx * off, y: y0 + base + total - f.h / 2, z: z - nz * off, yaw: yaw + Math.PI, w: f.w, h: f.h, rect: f.rect });
+      faces.push({ x: x - nx * off, y: y0 + base + f.h / 2, z: z - nz * off, yaw: yaw + Math.PI, w: f.w, h: f.h, rect: f.rect });
     }
     if (wall !== null) {
       // Bracket from the facade to the sign, just behind its face.

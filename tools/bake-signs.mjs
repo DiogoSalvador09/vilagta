@@ -2,7 +2,7 @@
 // Street signs and street-name plates where they really stand -> public/world/signs.json (read by src/world/signs.ts).
 //
 // Portuguese Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98) sign codes. Positions come from
-// OpenStreetMap (one-way roads, roundabouts, crossings, the city-limit node, parking areas, schools), through
+// OpenStreetMap (one-way roads, roundabouts, crossings, parking areas), through
 // world.json + data/raw/osm.json. The placement rules were checked against street-level views and Wikimedia Commons
 // photos of VRSA. Those were only looked at; no imagery is copied. What the views showed:
 //  - Pombaline grid: every one-way street has a C1 "sentido proibido" at the end where traffic leaves it. It stands on
@@ -263,6 +263,14 @@ const MANUAL = [
   // Rotunda dos Atúns, west approach (Av. Eng. Sebastião Ramirez): the direction-sign stack on the right-hand verge,
   // ~8.7 m from the street-level camera at heading 109° (panel size vs. focal length), for traffic heading 87°.
   { at: [261.6, 737.1], travel: 87, s: 'DIR0+DIR1+DIR2+DIR3+DIR4', why: 'manual-direction' },
+  // Av. Min. Duarte Pacheco northbound, ~25 m before R. São Gonçalo de Lagos / R. de Santo António de Arenilha: A14
+  // "crianças" on the right-hand sidewalk at the café corner (bearing + size from the street-level view, registered on
+  // the C1 and H7 ahead).
+  { at: [-164.2, 450], travel: 347.5, s: 'A14', why: 'manual' },
+  // Town entrance on Av. Fernando Salgueiro Maia (eastbound): "50" over the "Vila Real de / Santo António" plate on the
+  // south sidewalk beyond the cycle lane, ~11 m before the zebra's H7 (the OSM city_limit node is ~15 m further west).
+  // The end-of-town plate is on its back.
+  { at: [-962.5, 243.2], travel: 74.9, s: 'C13_50+N1/N2', why: 'manual-city-limit' },
 ];
 const PANELS = [
   { t: 'terminal rodoviário', a: 'L', c: 'w', i: 'bus' },
@@ -324,9 +332,12 @@ for (const J of junctions) {
   const b7 = /Praça de Touros/.test(ringName(J) || '');
   for (const arm of J.arms) {
     if (arm.r.ra || !arm.r.d || !TRAFFIC.has(arm.r.cls) || arm.flow === 'out' || arm.len < 8) continue;
-    const along = ring.hw + 3, side = [-right(arm.u)[0], -right(arm.u)[1]];
-    const cx = J.x + arm.u[0] * along, cz = J.z + arm.u[1] * along;
-    if (postAtKerb(cx, cz, side, arm.hw, arm.u, b7 ? 'B7' : 'D4+B1', 'roundabout', [0.7, 0.45, 1.1])) ringEntries.push([cx, cz]);
+    const side = [-right(arm.u)[0], -right(arm.u)[1]];
+    // 3 m back from the ring; nearer or farther when a slip road or a narrow island leaves no room there.
+    for (const extra of [3, 1.5, 5]) {
+      const along = ring.hw + extra, cx = J.x + arm.u[0] * along, cz = J.z + arm.u[1] * along;
+      if (postAtKerb(cx, cz, side, arm.hw, arm.u, b7 ? 'B7' : 'D4+B1', 'roundabout', [0.7, 0.45, 1.1])) { ringEntries.push([cx, cz]); break; }
+    }
   }
 }
 
@@ -387,25 +398,23 @@ for (const e of nodes.values()) {
       postAtKerb(bx, bz, right(d), s.hw, [-d[0], -d[1]], 'H7', 'H7', [0.6, 0.35, 1.0]);
     }
   } else if (t.traffic_sign === 'city_limit') {
-    const s = nearestSeg(x, z, 25, (r) => TRAFFIC.has(r.cls));
-    if (!s) continue;
-    const u = norm(s.bx - s.ax, s.bz - s.az);
-    const cx = s.ax + (s.bx - s.ax) * s.t, cz = s.az + (s.bz - s.az) * s.t;
-    // Entering the town = heading toward the praça.
-    const d = u[0] * -cx + u[1] * -cz > 0 ? u : [-u[0], -u[1]];
-    postAtKerb(cx, cz, right(d), s.hw, [-d[0], -d[1]], 'N1/N2', 'city_limit', [1.2, 0.8, 1.8]);
+    // The only one in the play area (Av. Fernando Salgueiro Maia) stands ~15 m east of its OSM node: placed by MANUAL.
+    count('city_limit node (post placed by hand)');
   }
 }
 // The OSM give_way nodes in town are all roundabout entries: check they agree with the roundabout rule.
 let gwNear = 0, gwAll = 0;
+const gwMiss = [];
 for (const e of nodes.values()) {
   if (!e.tags || e.tags.highway !== 'give_way') continue;
   const [x, z] = proj(e.lat, e.lon);
   if (!inBox(x, z)) continue;
   gwAll++;
   if (ringEntries.some(([a, b]) => Math.hypot(a - x, b - z) < 14)) gwNear++;
+  else gwMiss.push(`${x.toFixed(0)},${z.toFixed(0)}`);
 }
 stats['osm give_way matched by a roundabout entry'] = `${gwNear}/${gwAll}`;
+if (gwMiss.length) stats['osm give_way unmatched at'] = gwMiss.join(' ');
 
 // ------------------------------------------------------------------------------------------------- parking + schools
 const ringPts = [];
@@ -438,25 +447,8 @@ for (const a of W.areas) {
   const nf = norm(toRoad[0] - dNear[0], toRoad[1] - dNear[1]);
   post(px, pz, nf, 'H1', 'parking', { minGap: 6 });
 }
-for (const poi of W.pois) {
-  if (poi.k !== 'school' && poi.k !== 'kindergarten') continue;
-  const x = poi.x / 10, z = poi.z / 10;
-  if (!inBox(x, z)) continue;
-  const s = nearestSeg(x, z, 70, (r) => TRAFFIC.has(r.cls) && !r.ra);
-  if (!s) continue;
-  const r = roads[s.ri];
-  const u = norm(s.bx - s.ax, s.bz - s.az);
-  const cx = s.ax + (s.bx - s.ax) * s.t, cz = s.az + (s.bz - s.az) * s.t;
-  const dirs = r.o === 0 ? [u, [-u[0], -u[1]]] : [r.o > 0 ? u : [-u[0], -u[1]]];
-  for (const d of dirs) {
-    // 30 m before the school frontage, on the right.
-    const bx = cx - d[0] * 30, bz = cz - d[1] * 30;
-    const q = nearestSeg(bx, bz, 6, (rr) => rr === r);
-    if (!q) continue;
-    const qx = q.ax + (q.bx - q.ax) * q.t, qz = q.az + (q.bz - q.az) * q.t;
-    postAtKerb(qx, qz, right(d), q.hw, [-d[0], -d[1]], 'A14', 'school', [0.6, 0.35, 1.0]);
-  }
-}
+// No rule for A14 "crianças": none of the school approaches checked on street-level views has one (Escola Secundária,
+// EB 2,3 D. José I, EB Prof. Caldeira Alexandre, EB Santo António). The one seen is placed by hand (MANUAL).
 
 // ------------------------------------------------------------------------------------------------- street-name plates
 const TYPES = new Set(['Rua', 'Avenida', 'Largo', 'Praça', 'Travessa', 'Beco', 'Estrada', 'Caminho', 'Alameda', 'Urbanização', 'Calçada', 'Praceta', 'Bairro', 'Cais', 'Escadinhas', 'Passeio', 'Jardim', 'Parque']);
