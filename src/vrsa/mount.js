@@ -13,14 +13,21 @@ import { sample, sample1, win, S, twoBone, rotW, setWorldQ, wpos, FootRest } fro
 // keys in the bike's flat frame: l = metres to the bike's left, h = above the road, f = forward of the seat;
 // pelvis keys: t, l, f, seat (0 standing .. 1 on the seat), lift (m, over the straight line between the two)
 // feet: t, l, h, f; lean: torso forward (rad); ride: blend into the riding pose
+// Timed on real mounts (YouTube "How to get on and off a motorcycle (like a horse)" side view, a CBR500 mount /
+// dismount from behind, Georgia DDS / ACTS manuals): ~2 s. Step in, left hand then right hand to the grips (front brake),
+// weight onto the near leg (knee soft), torso pitched ~35 deg over the tank, hips turning in; the far leg lifts back
+// with the knee bent, arcs HIGH behind the tail (~1 m back) and comes down the far side; hips drop onto the seat,
+// the torso comes up, feet find the road.
 const MOUNT = {
-  dur: 1.12,
-  pel: [[0, 0.55, -0.05, 0, 0], [0.22, 0.55, -0.05, 0, 0], [0.34, 0.5, -0.06, 0, 0.04], [0.52, 0.3, -0.08, 0.35, 0.08], [0.7, 0.04, -0.03, 0.9, 0.03], [0.84, 0, 0, 1, 0]],
-  lean: [[0, 0], [0.2, 0.12], [0.45, 0.32], [0.7, 0.22], [0.9, 0.1]],
-  L: [[0, 0.65, 0, -0.05], [0.12, 0.65, 0, -0.05], [0.72, 0.65, 0, -0.05], [0.8, 0.48, 0.06, 0.0], [0.9, 0.3, 0, 0.05]],
-  R: [[0, 0.45, 0, -0.05], [0.24, 0.45, 0, -0.05], [0.34, 0.4, 0.3, -0.42], [0.46, 0.12, 1.0, -0.62], [0.56, -0.16, 0.95, -0.5], [0.66, -0.3, 0.3, -0.2], [0.76, -0.3, 0, -0.05]],
-  hL: [0.06, 0.24, 2, 3], hR: [0.42, 0.66, 2, 3],
-  ride: [0.86, 1.12],
+  dur: 2.0,
+  pel: [[0, 0.55, -0.05, 0, 0], [0.28, 0.55, -0.05, 0, 0], [0.5, 0.5, -0.1, 0, -0.06], [0.78, 0.45, -0.14, 0.06, -0.04], [0.98, 0.36, -0.12, 0.3, 0.08], [1.14, 0.2, -0.08, 0.62, 0.1], [1.3, 0.06, -0.04, 0.9, 0.05], [1.46, 0, 0, 1, 0]],   // the hips travel over the seat WITH the leg (they lagged and dropped in at the end)
+  lean: [[0, 0], [0.28, 0.1], [0.55, 0.42], [0.82, 0.74], [1.12, 0.76], [1.36, 0.45], [1.65, 0.2], [2.0, 0.1]],
+  roll: [[0, 0], [0.5, 0.05], [0.9, 0.18], [1.2, 0.15], [1.5, 0.04], [1.8, 0]],
+  yaw: [[0, 0], [0.6, 0.1], [0.95, 0.35], [1.2, 0.3], [1.5, 0.08], [1.8, 0]],
+  L: [[0, 0.65, 0, -0.05], [0.3, 0.65, 0, -0.05], [0.85, 0.65, 0, -0.05], [1.1, 0.66, 0.03, -0.03], [1.4, 0.62, 0.03, -0.02], [1.62, 0.48, 0.06, 0.02], [1.8, 0.32, 0, 0.05]],
+  R: [[0, 0.45, 0, -0.05], [0.5, 0.45, 0, -0.05], [0.68, 0.5, 0.12, -0.35], [0.86, 0.45, 0.55, -0.85], [1.0, 0.2, 0.95, -1.05], [1.12, -0.1, 1.0, -0.95], [1.24, -0.4, 0.7, -0.55], [1.38, -0.45, 0.2, -0.15], [1.5, -0.32, 0, -0.05]],
+  hL: [0.08, 0.34, 2, 3], hR: [0.28, 0.6, 2, 3],
+  ride: [1.45, 2.0],
 };
 const DISMOUNT = {
   dur: 1.05,
@@ -46,6 +53,8 @@ export function tickMount(rider, b, T, dt) {
   // 2. the body: yaw (from where he arrived to along the bike), pelvis on its path
   const yawW = T.out ? 0 : 1 - S(0.0, 0.34, u);
   const q = K.bikeQ.clone().slerp(K.startQ, yawW);
+  // hips turn in toward the bike while the leg goes over (the bike is on his inner side: -sideK)
+  if (clip.yaw) q.multiply(new THREE.Quaternion().setFromAxisAngle(K.up, -K.sideK * sample1(clip.yaw, u)));
   const pel = sample(clip.pel, u);
   const seatPel = K.ridePelW();
   const standPel = K.at(pel[0], K.nat, pel[1]);
@@ -59,7 +68,11 @@ export function tickMount(rider, b, T, dt) {
   // 3. torso lean, legs, hands
   const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q), fwdB = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
   const lean = sample1(clip.lean, u);
-  if (K.spine) rotW(K.spine, side, K.fold * lean);
+  // pitch spread down the spine (one bone bent 35 deg read as a kink), and a lean in over the bike
+  const roll = clip.roll ? sample1(clip.roll, u) : 0;
+  const sp = [[K.spine, 0.4], [K.spine1, 0.35], [K.spine2, 0.25]].filter(([bn]) => bn);
+  const tot = sp.reduce((a, [, w]) => a + w, 0) || 1;
+  for (const [bn, w] of sp) { rotW(bn, side, K.fold * lean * w / tot); if (roll) rotW(bn, fwdB, K.sideK * roll * w / tot); }
   if (K.head) rotW(K.head, side, -K.fold * lean * 0.6);
   for (const [n, keys] of [[K.near, clip.L], [K.far, clip.R]]) {   // clip.L = the near (planted) leg, clip.R = the one swung over
     const th = K.b(`Bip01_${n}_Thigh`), ca = K.b(`Bip01_${n}_Calf`), fo = K.b(`Bip01_${n}_Foot`);
@@ -70,9 +83,13 @@ export function tickMount(rider, b, T, dt) {
       const s = S(n === K.near ? 0.0 : 0.1, n === K.near ? 0.14 : 0.24, u), lf = K.startFeet[n];
       k = [lf[0] + (k[0] - lf[0]) * s, k[1] + Math.sin(Math.PI * s) * 0.07, lf[2] + (k[2] - lf[2]) * s];
     }
-    const tgt = K.at(k[0], K.ankle + k[1], k[2]);
-    // knee forward and out to its own side (over the seat the swinging knee points up / back)
+    // the swinging foot clears the tail: a taller bike (dirt, ~0.95 m seat) lifts the arc
+    const hk = n === K.far ? k[1] + K.tallE * S(0.25, 0.8, k[1]) : k[1];
+    const tgt = K.at(k[0], K.ankle + hk, k[2]);
+    // knee forward and out to its own side; while the leg is up behind, the bent knee points DOWN (hip extended)
     const pole = fwdB.clone().addScaledVector(K.up, 0.3).addScaledVector(K.left, n === K.near ? 0.25 : -0.25);
+    const sw = n === K.far ? S(0.08, 0.35, k[1]) : 0;
+    if (sw > 0) pole.lerp(K.up.clone().negate().addScaledVector(fwdB, 0.35), sw);
     twoBone(th, ca, fo, tgt, pole);
     const fq = K.feet.flat(fo, K.bikeQ);
     if (fq) setWorldQ(fo, fq);
@@ -138,7 +155,7 @@ function setup(rider, b, T) {
   const lf = B('Bip01_L_Foot'), rf = B('Bip01_R_Foot');
   const groundAt = (v) => v.y - base.y;
   const K = {
-    fw, left, up, O, at, bikeQ, pelB, b: B, near: sideK > 0 ? 'L' : 'R', far: sideK > 0 ? 'R' : 'L',
+    fw, left, up, O, at, bikeQ, pelB, b: B, sideK, tallE: THREE.MathUtils.clamp(sp.y - T.groundY - 0.84, 0, 0.3), spine1: B('Bip01_Spine1'), spine2: B('Bip01_Spine2'), near: sideK > 0 ? 'L' : 'R', far: sideK > 0 ? 'R' : 'L',
     nat: groundAt(wpos(pelB)), ankle: Math.min(groundAt(wpos(lf)), groundAt(wpos(rf))),
     spine: B('Bip01_Spine'), head: B('Bip01_Head'), fold: rider._fold || 1,
     gripL: (rider._lSide ?? 1) > 0 ? b.gripL : b.gripR, gripR: (rider._lSide ?? 1) > 0 ? b.gripR : b.gripL,

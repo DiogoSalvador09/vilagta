@@ -1227,7 +1227,10 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           if (french && !(vSpec.z > 127.5 && mod(vSpec.z, 2.0) > 0.5)) {
             float y1 = 1.05;
             slab = aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.05), vec2(cxw + hw + 0.35, 0.12), dF);
-            float bars = (1.0 - smoothstep(0.08, 0.14, abs(fract(fu * 8.0) - 0.5) * 2.0)) * aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.12), vec2(cxw + hw + 0.3, y1), dF);
+            // balusters, 8 a metre, ~2.7 cm: antialiased by their size on screen and faded to their average cover once
+            // thinner than a pixel (un-filtered they broke up into white / dark sparkle a few metres off: Diogo's clip, 3 Dec)
+            float bw = dF.x * 16.0, bx = abs(fract(fu * 8.0) - 0.5) * 2.0;
+            float bars = mix(1.0 - smoothstep(0.11 - bw, 0.11 + bw, bx), 0.22, smoothstep(0.06, 0.25, bw)) * aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.12), vec2(cxw + hw + 0.3, y1), dF);
             float rails = aab(vec2(fu, fv), vec2(cxw - hw - 0.3, y1 - 0.06), vec2(cxw + hw + 0.3, y1), dF) + aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.3), vec2(cxw + hw + 0.3, 0.34), dF);
             rail = clamp(bars + rails, 0.0, 1.0);
           }
@@ -1362,7 +1365,11 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
             vec2 cr = pomb ? vec2(4.0, french ? 5.0 : 4.0) : vec2(2.0, 1.0);
             vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
-            bars = (1.0 - smoothstep(0.012, 0.02, g2.x)) + (cr.y > 1.5 ? 1.0 - smoothstep(0.012, 0.02, g2.y) : 0.0);
+            // glazing bars (~3 cm): antialiased by their on-screen size, their average cover once sub-pixel (they came
+            // out as broken dashes at a distance)
+            vec2 gw = dF, cov = clamp(0.032 * cr / sz, 0.0, 1.0);
+            vec2 gb = mix(1.0 - smoothstep(0.016 - gw, 0.016 + gw, g2), cov, smoothstep(0.008, 0.03, gw));
+            bars = gb.x + (cr.y > 1.5 ? gb.y : 0.0);
             if (!pomb) bars += 1.0 - smoothstep(0.015, 0.025, abs(q.y - (R.y + sz.y * 0.72)));
             bars = clamp(bars, 0.0, 1.0);
           }

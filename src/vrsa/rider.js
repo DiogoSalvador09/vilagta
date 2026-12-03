@@ -110,7 +110,7 @@ export class Rider {
     { const pb = this.player.getObjectByName('Bip01_Pelvis'); if (pb) this._ridePelL = b.model.worldToLocal(pb.getWorldPosition(new THREE.Vector3())); }
     this.mounted = b; this.riderLocked = true;
     b.leanA = lean; b.pitch = pitch; b.steer = steer; b.sync();
-    this.trans = animate ? { t: 0, dur: 1.12, out: false, standPose, standRoot, groundY, startPos, startQ, startFeet, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() } : null;
+    this.trans = animate ? { t: 0, dur: 2.0, out: false, standPose, standRoot, groundY, startPos, startQ, startFeet, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() } : null;
     if (this.trans) this.tickTrans(b, 0);
   }
   /** Getting on / off (GTA): playing; the bike shouldn't take input meanwhile. */
