@@ -29,7 +29,7 @@ const SITES = [
   { key: 'secundaria', name: 'Escola Secundária de Vila Real de Santo António', sign: 'ESCOLA SECUNDÁRIA', kind: 'school', named: true, grounds: null,   // its fence and gates: fence.ts
     blocks: { 686637422: 'modern', 686637424: 'modern', 686637426: 'modern', 9526006: 'classic', 686637417: 'classic', 686637421: 'classic' } },
   { key: 'domjose', name: 'Escola Básica Dom José I', sign: 'ESCOLA BÁSICA D. JOSÉ I', kind: 'school', named: true, grounds: null,   // fence + gatehouse: fence.ts
-    blocks: { 465114508: 'school80', 537764789: 'school80', 537765036: 'school80', 537765096: 'school80' } },
+    blocks: { 465114508: 'domjose', 537764789: 'domjose', 537765036: 'domjose', 537765096: 'domjose' } },
   { key: 'santoantonio', name: 'Escola Básica Santo António', sign: 'ESCOLA BÁSICA SANTO ANTÓNIO', kind: 'school', named: true, grounds: 705781926,
     blocks: { 705781925: 'school80y' } },
   { key: 'caldeira', name: 'Escola Básica Prof. Caldeira Alexandre', sign: null, kind: 'school', grounds: null,   // the main block, wall and gate are in civic.ts

@@ -23,16 +23,23 @@ interface Style {
   wall: string; base: string; baseH: number; band?: string; trim: string;
   win: 'ribbon' | 'punched' | 'high'; frame: string;
   fins?: boolean; portholes?: boolean; screen?: boolean;
+  /** A pitched roof edge on any footprint (this colour), instead of the parapet. */
+  pitched?: string;
 }
 const STYLES: Record<string, Style> = {
-  modern: { wall: '#efefec', base: '#8b9095', baseH: 0.9, band: '#9ba1a7', trim: '#dcdedf', win: 'ribbon', frame: '#59616a', fins: true },
+  // Parque Escolar's renovation (construcaopublica.gov.pt photo): white blocks, long dark-framed window strips, grey concrete base
+  modern: { wall: '#f1f1ee', base: '#8f9396', baseH: 0.6, trim: '#e9e9e6', win: 'ribbon', frame: '#3b4045' },
   classic: { wall: '#f1efe8', base: '#b8ab92', baseH: 0.7, trim: '#dcd3bc', win: 'punched', frame: '#f4f4f1' },
   school80: { wall: '#f2f0ea', base: '#b9573a', baseH: 0.9, band: '#b9573a', trim: '#e4dfd2', win: 'ribbon', frame: '#355a80' },
+  // D. José I after the 2026 renovation (barlavento / algarveprimeiro photos): white, green window frames and trim
+  domjose: { wall: '#f3f2ee', base: '#c9c7c0', baseH: 0.5, band: '#5d8a63', trim: '#e9e8e3', win: 'ribbon', frame: '#4f7d58' },
   school80y: { wall: '#f2f0ea', base: '#d9a21d', baseH: 0.9, band: '#d9a21d', trim: '#e4dfd2', win: 'ribbon', frame: '#2f5d8a' },
   caldeira: { wall: '#f2f0ea', base: '#2457b5', baseH: 0.8, trim: '#e3d7b8', win: 'punched', frame: '#f4f4f1', screen: true },
   hall: { wall: '#f2f1ee', base: '#c6c3bc', baseH: 0.5, trim: '#e6e4df', win: 'high', frame: '#4b5156' },
-  health: { wall: '#f5f5f3', base: '#1d5ea8', baseH: 0.6, band: '#1d5ea8', trim: '#e0e3e6', win: 'ribbon', frame: '#cfd4d9' },
-  care: { wall: '#f3f1ea', base: '#c99a3b', baseH: 0.7, trim: '#d9b15c', win: 'punched', frame: '#f4f4f1' },
+  // single storey under salmon pitched roofs (the ARS / Câmara renderings of the 2026 extension)
+  health: { wall: '#f5f5f3', base: '#1d5ea8', baseH: 0.6, band: '#1d5ea8', trim: '#e0e3e6', win: 'ribbon', frame: '#cfd4d9', pitched: '#c98a6e' },
+  // the Misericórdia's home (scmvrsa.pt photos): white, blue frames / eaves / corners, red-brown base, tiled roof
+  care: { wall: '#f4f3ee', base: '#8a4836', baseH: 0.55, trim: '#1f4f9c', win: 'punched', frame: '#1f4f9c', pitched: '#b5684a' },
   hotelaria: { wall: '#f4f3ef', base: '#e6e2d8', baseH: 0.6, trim: '#f4f3ef', win: 'punched', frame: '#f4f4f1', portholes: true, screen: true },
 };
 
@@ -163,7 +170,7 @@ function block(cb: CB, s: Civic3Site, b: { pts: P[]; h: number; ridge: number; r
       cb.plane(sm, F, doorS + doorW / 2 + 2.2, 0.06, g + 1.7, 3, 3);
     }
   }
-  roof(cb, b, pts, g, top);
+  roof(cb, b, pts, g, top, st);
   void dark;
 }
 
@@ -199,7 +206,7 @@ function entrance(cb: CB, s: Civic3Site, F: Fr, sc: number, w: number, g: number
   }
 }
 
-function roof(cb: CB, b: { roof: string; roofC: string; ridge: number; h: number }, pts: P[], g: number, top: number) {
+function roof(cb: CB, b: { roof: string; roofC: string; ridge: number; h: number }, pts: P[], g: number, top: number, st: Style) {
   const rect = pts.length === 4 && (() => {   // a near-rectangle: corners within 8 deg of square
     for (let i = 0; i < 4; i++) {
       const a = pts[(i + 3) % 4], p = pts[i], c = pts[(i + 1) % 4];
@@ -217,8 +224,45 @@ function roof(cb: CB, b: { roof: string; roofC: string; ridge: number; h: number
     cb.geo(mat, geo, F, w / 2, (inside * d) / 2, top, w >= d ? 0 : Math.PI / 2);
     return;
   }
+  if (st.pitched && b.roof !== 'flat') { rimRoof(cb, pts, top, st.pitched); return; }
   // flat (or an odd shape): parapet already up (the cornice band), a roof surface in the aerial colour
   cb.mass(paintMat(b.roofC, 0.95, 0), pts, top + 0.02, top + 0.06, false);
+}
+
+/** A pitched roof on any footprint: from the eaves (0.45 m out) a slope rises 1.6 m over 3 m inward on every side,
+ *  then a flat top over what's left (unseen from the street). Reads as a hipped tile roof from below. */
+function rimRoof(cb: CB, pts: P[], top: number, colour: string) {
+  const n = pts.length;
+  let sa = 0; for (let i = 0; i < n; i++) { const a = pts[i], c = pts[(i + 1) % n]; sa += a[0] * c[1] - c[0] * a[1]; }
+  const sgn = sa > 0 ? 1 : -1;   // inward normal of edge a->b is sgn * (-tz, tx)
+  const offset = (d: number): P[] => pts.map((p, i) => {
+    const a = pts[(i + n - 1) % n], c = pts[(i + 1) % n];
+    const t1 = [p[0] - a[0], p[1] - a[1]], l1 = Math.hypot(t1[0], t1[1]) || 1, t2 = [c[0] - p[0], c[1] - p[1]], l2 = Math.hypot(t2[0], t2[1]) || 1;
+    const n1 = [sgn * -t1[1] / l1, sgn * t1[0] / l1], n2 = [sgn * -t2[1] / l2, sgn * t2[0] / l2];
+    const bx = n1[0] + n2[0], bz = n1[1] + n2[1], bl = Math.hypot(bx, bz) || 1, cos = (bx / bl) * n1[0] + (bz / bl) * n1[1];
+    const k = d / Math.max(0.35, cos);   // mitre, capped on sharp corners
+    return [p[0] + (bx / bl) * k, p[1] + (bz / bl) * k];
+  });
+  const eave = offset(-0.45), inner = offset(3.0), rise = 1.6;
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, b0 = pos.length / 3;
+    pos.push(eave[i][0], top, eave[i][1], eave[j][0], top, eave[j][1], inner[j][0], top + rise, inner[j][1], inner[i][0], top + rise, inner[i][1]);
+    idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+  }
+  const tri = THREE.ShapeUtils.triangulateShape(inner.map((p) => new THREE.Vector2(p[0], p[1])), []);
+  const b0 = pos.length / 3;
+  for (const p of inner) pos.push(p[0], top + rise, p[1]);
+  for (const t of tri) idx.push(b0 + t[0], b0 + t[1], b0 + t[2]);
+  // every face turned to look up (the footprint can wind either way)
+  for (let t = 0; t < idx.length; t += 3) {
+    const A = idx[t] * 3, B = idx[t + 1] * 3, C = idx[t + 2] * 3;
+    const ux = pos[B] - pos[A], uz = pos[B + 2] - pos[A + 2], vx = pos[C] - pos[A], vz = pos[C + 2] - pos[A + 2];
+    if (uz * vx - ux * vz < 0) { const k = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = k; }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  cb.b.add(tileMat(colour), geo);
 }
 
 /** The grounds: a low wall with a mesh fence along the outline (not where a building stands on it), the gate. */
