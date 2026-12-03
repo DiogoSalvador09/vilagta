@@ -380,7 +380,7 @@ export function buildGalp(terrain: Terrain, phys: Physics): THREE.Group {
     }
   }
 
-  // ---------------- Pastelaria Guaditor, across the road ----------------
+  // ---------------- Pastelaria Guadiflor, across the road ----------------
   // A single-storey shop row (machine-detected footprint, 5.5 m) with a deep flat arcade on slim white posts along
   // the pavement, a cream fascia with the name, glazed shopfronts and a blue parking sign (Mapillary 2022).
   {
@@ -402,7 +402,7 @@ export function buildGalp(terrain: Terrain, phys: Physics): THREE.Group {
     }
     const sf = at(len / 2, 0.03);
     b.box(glass, len - 1.2, 2.4, 0.05, sf.x, gy + 0.25, sf.y, rot);                                      // shopfronts
-    const name = textTex(1024, 96, (x) => { x.fillStyle = '#efe7d2'; x.fillRect(0, 0, 1024, 96); x.fillStyle = '#6b3b1e'; x.font = '700 58px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PASTELARIA GUADITOR', 512, 52); });
+    const name = textTex(1024, 96, (x) => { x.fillStyle = '#efe7d2'; x.fillRect(0, 0, 1024, 96); x.fillStyle = '#6b3b1e'; x.font = '700 58px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PASTELARIA GUADIFLOR', 512, 52); });
     const nm = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.62, 0.42), new THREE.MeshStandardMaterial({ map: name, roughness: 0.7 }));
     const np = at(len / 2, DEEP + 0.09); nm.position.set(np.x, gy + H - 0.33, np.y); nm.rotation.y = face; extras.push(nm);
     // blue P sign on its post at the kerb

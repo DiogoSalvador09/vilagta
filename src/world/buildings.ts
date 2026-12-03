@@ -130,6 +130,16 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       const ws = wallSpec(spec && sure ? spec : null, main);
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
+      // shop / bank / café name read off the photos: a lettered fascia over the ground floor of the main wall
+      if (main && spec?.sign?.text && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
+        signed.add(b.id);
+        const w = Math.min(len * 0.72, Math.max(2.2, spec.sign.text.length * 0.32));
+        const yS = ground + Math.min(3.15, height - 0.6);
+        const mx = (ax + bx) / 2 + nx * 0.09, mz = (az + bz) / 2 + nz * 0.09;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, THREE.MathUtils.clamp(w / 7.3, 0.35, 0.7)), signMaterial(spec.sign.text, spec.sign.bg ?? '#1f2328', spec.sign.fg ?? '#ffffff'));
+        m.position.set(mx, yS, mz); m.rotation.y = Math.atan2(nx, nz); m.name = 'shop-sign';
+        signMeshes.push(m);
+      }
       const want = spec && sure ? (main ? spec.dormers ?? -1 : 0) : -1;
       if (st === S.Pombaline && tile && height >= 5.5 && want !== 0) placeDormers(ax, az, bx, bz, nx, nz, runs.u0[i], runs.len[i], roofY, seed, tileRoofPitch(b.pts, ridgeRise), b.pts, col, roofCol, ws[0], want);
     }
@@ -176,6 +186,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     balconies.length = 0;
   }
   meshes.push(...dormerMeshes());
+  for (const m of signMeshes.splice(0)) meshes.push(m);
+  signed.clear();
   if (parapets.length) {
     // slab (projecting 1.1 m), solid front parapet and short side returns; width 1 m, scaled per bay
     const parts: THREE.BufferGeometry[] = [];
@@ -388,6 +400,7 @@ interface FacadeSpec {
   edges?: number[]; floors?: number; bays?: number; balc?: number[]; ground?: 'shop' | 'house' | 'mixed'; dormers?: number;
   roof?: 'tile' | 'flat' | 'unknown'; wall_colour?: string; trim_colour?: string; conf?: number;
   balcType?: 'french' | 'continuous' | 'none';
+  sign?: { text: string; bg?: string; fg?: string };
 }
 function wallSpec(s: FacadeSpec | null, main: boolean): WallSpec {
   if (!s) return NO_SPEC;
@@ -418,6 +431,20 @@ function tileRoofPitch(p: Float32Array, ridgeRise: number): number {
  * fronts too short for two bays get none (real low-pitch roofs don't have them).
  */
 const dormers: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = [];
+/** Shop signs from facade-specs (one per building), drawn on canvases. */
+const signMeshes: THREE.Mesh[] = [];
+const signed = new Set<number>();
+function signMaterial(text: string, bg: string, fg: string): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 140;
+  const x = c.getContext('2d')!;
+  x.fillStyle = bg; x.fillRect(0, 0, 1024, 140);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  let px = 96; x.font = `800 ${px}px Arial, sans-serif`;
+  while (x.measureText(text).width > 960 && px > 30) { px -= 4; x.font = `800 ${px}px Arial, sans-serif`; }
+  x.fillText(text, 512, 74);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.15 });
+}
 const DORMER_H = 1.35, DORMER_SET = 0.45;
 function placeDormers(ax: number, az: number, bx: number, bz: number, nx: number, nz: number, u0: number, runLen: number,
   roofY: number, seed: number, pitch: number, pts: Float32Array, wall: THREE.Color, roof: THREE.Color, bays = 0, want = -1) {
