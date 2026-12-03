@@ -322,7 +322,7 @@ async function boot() {
   player.onSmoke = (p, v, exhale) => wfx.cigarSmoke(p, v, exhale);
   player.onCan = (on) => hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado');
   let lastWeapon: WeaponId = 'pistol';   // starts empty-handed, so a quick Tab tap draws the pistol
-  let wwDX = 0, wwDY = 0, wwT = 0;
+  let wwDX = 0, wwDY = 0, wwT = 0, wwMoved = false;
   /** Along a ray: the first person (capsule) or solid (with its surface normal) within `max`, the player excluded. */
   const trace = (o: THREE.Vector3, d: THREE.Vector3, max: number): (HitInfo & { ped: number }) | null => {
     const r = phys.world.castRayAndGetNormal(new phys.R.Ray(o, d), max, true, undefined, undefined, player.collider);
@@ -607,12 +607,16 @@ async function boot() {
       sfx.play('holster', { vol: 0.55 });
     };
     if (onFoot && input.held('Tab')) {
-      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading, player.suppressed); wwDX = wwDY = 0; wwT = 0; }
-      wwT += dt; wwDX += input.mouseDX; wwDY += input.mouseDY;
+      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading, player.suppressed); wwDX = wwDY = 0; wwT = 0; wwMoved = false; }
+      // a virtual stick held to a short radius: turning the mouse the other way swings it round at once
+      wwT += dt; wwDX += input.mouseDX; wwDY += input.mouseDY; wwMoved = wwMoved || Math.hypot(wwDX, wwDY) > 22;
+      const r = Math.hypot(wwDX, wwDY), R = 60;
+      if (r > R) { wwDX *= R / r; wwDY *= R / r; }
       hud.steerWeapons(wwDX, wwDY);
     } else if (hud.weaponWheelOpen) {
       const pick = hud.closeWeapons();
-      swap(wwT < 0.2 && Math.hypot(wwDX, wwDY) < 28 ? lastWeapon : pick);
+      if (wwT < 0.2 && !wwMoved) swap(lastWeapon);
+      else if (pick) swap(pick);
     }
     if (onFoot && !hud.weaponWheelOpen) {
       if (input.pressed('Digit1')) swap('fists');

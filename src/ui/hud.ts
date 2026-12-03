@@ -129,7 +129,6 @@ export class Hud {
 
   // ---- weapons: the wheel (hold Tab), the aim dot, the rounds left ----
   weaponWheelOpen = false;
-  private wPick: WeaponId = 'pistol';
   private wInfo = { ammo: 0, reloading: false, suppressed: true };
   private wGunImg: HTMLImageElement | null = null;
   private wCurrent: WeaponId = 'pistol';
@@ -169,7 +168,8 @@ export class Hud {
   }
   openWeapons(current: WeaponId, ammo: number, reloading: boolean, suppressed = true) {
     if (!this.wBuilt) this.buildWeapons();
-    this.weaponWheelOpen = true; this.wPick = current; this.wCurrent = current; this.wInfo = { ammo, reloading, suppressed };
+    this.weaponWheelOpen = true; this.wCurrent = current; this.wInfo = { ammo, reloading, suppressed };
+    this.wSlot = WEAPONS.find((x) => x.id === current)?.slot ?? 0;
     // the pistol's picture with or without its suppressor; its rounds on the strip
     const w = WEAPONS.find((x) => x.id === 'pistol');
     if (w?.wheelIcon && this.wGunImg) this.wGunImg.src = import.meta.env.BASE_URL + (suppressed && w.wheelIconSup ? w.wheelIconSup : w.wheelIcon);
@@ -177,27 +177,32 @@ export class Hud {
     if (clip) clip.textContent = reloading ? '—' : String(ammo);
     $('wwheel').classList.add('on'); this.markWeapons();
   }
-  /** dx,dy: accumulated mouse movement since the wheel opened; the wedge it points at is picked (empty ones keep the last). */
+  /** dx,dy: the wheel's virtual stick (mouse movement since it opened, held to a short radius by the caller): the
+   *  card it points at is picked, empty ones too (letting go on one keeps what's in hand). */
   steerWeapons(dx: number, dy: number) {
-    if (Math.hypot(dx, dy) < 28) return;
+    if (Math.hypot(dx, dy) < 22) return;
     const a = (Math.atan2(dx, -dy) + Math.PI * 2) % (Math.PI * 2);
     const slot = Math.round(a / (Math.PI / 4)) % 8;
-    const w = WEAPONS.find((x) => x.slot === slot);
-    if (w && w.id !== this.wPick) { this.wPick = w.id; this.markWeapons(); }
+    if (slot !== this.wSlot) { this.wSlot = slot; this.markWeapons(); }
   }
+  private wSlot = 0;
   private markWeapons() {
-    const slot = WEAPONS.find((x) => x.id === this.wPick)!.slot, eq = WEAPONS.find((x) => x.id === this.wCurrent)?.slot;
+    const eq = WEAPONS.find((x) => x.id === this.wCurrent)?.slot, w = WEAPONS.find((x) => x.slot === this.wSlot);
     $('ww-ring').querySelectorAll<HTMLElement>('.card').forEach((e) => {
-      e.classList.toggle('sel', e.dataset.slot === String(slot));
+      e.classList.toggle('sel', e.dataset.slot === String(this.wSlot));
       e.classList.toggle('eq', e.dataset.slot === String(eq));
     });
     // the name and the kind of weapon (pt-PT), as on the reference: big, then small under it
-    const [name, kind] = this.wPick === 'pistol'
-      ? [this.wInfo.suppressed ? 'Pistola 9 mm · silenciador' : 'Pistola 9 mm', this.wInfo.reloading ? 'A recarregar' : 'Arma de porte']
+    const [name, kind] = !w ? ['Vazio', 'Sem arma neste espaço']
+      : w.id === 'pistol' ? ['Pistola', this.wInfo.reloading ? 'A recarregar' : this.wInfo.suppressed ? 'Arma de porte · silenciador' : 'Arma de porte']
       : ['Desarmado', 'Corpo a corpo'];
     $('ww-centre').innerHTML = `<b>${name}</b><small>${kind}</small>`;
   }
-  closeWeapons(): WeaponId { this.weaponWheelOpen = false; $('wwheel').classList.remove('on'); return this.wPick; }
+  /** Closes the wheel: the weapon on the picked card, or null on an empty one. */
+  closeWeapons(): WeaponId | null {
+    this.weaponWheelOpen = false; $('wwheel').classList.remove('on');
+    return WEAPONS.find((x) => x.slot === this.wSlot)?.id ?? null;
+  }
   /** Each frame on foot: the aim dot (red over a person) and the rounds counter (stays a few seconds after use). */
   weaponHud(dt: number, o: { weapon: WeaponId; aiming: boolean; onPed: boolean; ammo: number; reloading: boolean; used: boolean }) {
     if (!this.wBuilt) this.buildWeapons();
