@@ -1,4 +1,4 @@
-import './core/base';
+import { assetsIdle, assetsPending } from './core/base';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, type World } from './world/data';
@@ -50,6 +50,7 @@ async function boot() {
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  (window as unknown as { __vilaR: THREE.WebGLRenderer }).__vilaR = renderer;   // test hook: boot-lag probes diff programs before/after the reveal
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true;
@@ -268,7 +269,9 @@ async function boot() {
     footCam.behind(b.h, player.camTarget());
   };
   const bikeGame = { phys: phys.world, scene, toast: (m: string) => hud.say(m), onBikeCrash: (b: Bike) => leaveBike(b, true) };
-  void Bike.preload().then(() => {
+  // Awaited before the shader compile + texture upload below: when the bikes arrived after it, their materials
+  // (glass, paint) compiled and their textures uploaded in the first gameplay frames (a 150-300 ms hitch).
+  const bikesReady = Bike.preload().then(() => {
     const f = new THREE.Vector3(Math.sin(spawn.heading), 0, Math.cos(spawn.heading));
     const start = new THREE.Vector3(spawn.pos.x + 2.2, 0, spawn.pos.z);
     // the red Panigale (sport physics) and the Yamaha YZ450F dirt bike (bars only, rider counterweights)
@@ -286,6 +289,8 @@ async function boot() {
   setLoading(0.93, 'A vestir a personagem');
   await Promise.race([player.ready, new Promise((r) => setTimeout(r, 90000))]);
   bootMark('character ready');
+  await Promise.race([bikesReady, new Promise((r) => setTimeout(r, 20000))]);
+  bootMark('bikes ready');
   setLoading(0.95, 'A compilar sombras');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
@@ -342,15 +347,21 @@ async function boot() {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       fast = performance.now() - a < 80 ? fast + 1 : 0;
     }
+    // ...and from the camera you actually start with (on foot, behind the character): its view, shadow
+    // cascade and LODs differ from the car camera's, and they used to warm up during the first seconds of play.
+    fast = 0;
+    const t1w = performance.now();
+    while (fast < 4 && performance.now() - t1w < 15000) {
+      const a = performance.now();
+      footCam.update(player.camTarget(), 0.016);
+      post.render(0.016);
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      post.checkBlack();   // black-frame safety check, here behind the wall (it stalls the GPU pipeline)
+      fast = performance.now() - a < 40 ? fast + 1 : 0;
+    }
   }
   await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 20000))]);
   bootMark('skies ready');
-  setLoading(1, 'Pronto');
-  const entered = hideLoading();
-  await entered;                     // the loading screen waits for Enter / a click
-  canvas.focus();
-  const loadSeconds = (performance.now() - t0) / 1000;
-  setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
   const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null; aimAt?: number[] | null } = { cam: null };
@@ -678,8 +689,30 @@ async function boot() {
     post.render(dt);
     input.endFrame();
     requestAnimationFrame(frame);
+    warmFrames++;
   };
+  // The REAL game loop starts behind the loading screen and runs ~60 frames before 'Pronto': shaders and
+  // buffers that only the running game touches (grass / trample / height painters, HUD, player + rider,
+  // physics first contacts) used to compile and upload synchronously on the first frames after you clicked in
+  // (75-360 ms each, ~5 s of stutter). Now they do it here, out of sight.
+  let warmFrames = 0;
   requestAnimationFrame(frame);
+  {
+    const tw = performance.now();
+    while (warmFrames < 60 && performance.now() - tw < 15000) await new Promise((r) => setTimeout(r, 50));
+    bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
+  }
+  // Every download finished (on a slow connection some textures / sounds arrived after the reveal and were
+  // decoded + uploaded in-game). Capped so a stuck file can never hold the game.
+  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 30000))]);
+  if (assetsPending() === 0) for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
+  bootMark('downloads idle (' + assetsPending() + ' pending)');
+  setLoading(1, 'Pronto');
+  const entered = hideLoading();
+  await entered;                     // the loading screen waits for Enter / a click
+  canvas.focus();
+  const loadSeconds = (performance.now() - t0) / 1000;
+  setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
 
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight, false);

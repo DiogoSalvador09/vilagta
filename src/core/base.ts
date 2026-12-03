@@ -12,8 +12,22 @@ const isAsset = (url: string) => /\/(world|assets)\//.test(url) && !/^blob:|^dat
 const plain = window.fetch.bind(window);
 const DEADLINES = [15000, 30000, 60000, 90000];   // per attempt: generous for big files on slow connections
 
+// Downloads still in flight. The loading screen waits for 0 before 'Pronto': on a slow connection files that
+// finished AFTER the reveal were decoded + uploaded mid-game (hitches a few seconds into play).
+let pending = 0;
+const idle: Array<() => void> = [];
+const begin = () => { pending++; };
+const end = () => { if (--pending <= 0) { pending = 0; idle.splice(0).forEach((f) => f()); } };
+/** Resolves when no game asset download is in flight. */
+export function assetsIdle(): Promise<void> { return pending === 0 ? Promise.resolve() : new Promise((r) => idle.push(r)); }
+export function assetsPending() { return pending; }
+
 /** fetch with a per-attempt deadline (headers AND body) and retries on network errors, timeouts and 5xx. */
 async function fetchRetry(url: string, init?: RequestInit): Promise<Response> {
+  begin();
+  try { return await fetchRetryInner(url, init); } finally { end(); }
+}
+async function fetchRetryInner(url: string, init?: RequestInit): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < DEADLINES.length; i++) {
     const ctl = new AbortController();

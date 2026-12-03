@@ -53,7 +53,7 @@ export class Post {
    * reflection is painted over a person or a car standing on the road.
    */
   readonly skipInAO: THREE.Object3D[] = [];
-  private frames = 0;
+  // (frame counter removed: the black-frame check runs only in the loading warm-up now)
   private blackFrames = 0;
   private _direct = false;
 
@@ -144,16 +144,24 @@ export class Post {
   render(_dt: number) {
     if (this._direct) { this.renderer.render(this.scene, this.camera); return; }
     this.composer.render();
-    if (this.frames++ < 240 && this.frames > 20 && this.frames % 10 === 0) {
-      const gl = this.renderer.getContext();
-      const px = new Uint8Array(4);
-      let sum = 0;
-      for (let i = 1; i <= 3; i++) for (let j = 1; j <= 3; j++) {
-        gl.readPixels((gl.drawingBufferWidth * i) >> 2, (gl.drawingBufferHeight * j) >> 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-        sum += px[0] + px[1] + px[2];
-      }
-      if (sum < 10) { if (++this.blackFrames >= 4) { console.warn('post: black frames, falling back to direct rendering'); this.directRender = true; } }
-      else this.blackFrames = 0;
+  }
+
+  /**
+   * Black-frame safety check (falls back to direct rendering if the post chain outputs black). gl.readPixels
+   * stalls the CPU until the GPU has finished everything queued, so this ran as 9 forced syncs every 10th frame
+   * for the first 240 frames: the ~4 s stutter right after entering the game. Now it is called only from the
+   * loading screen's warm-up frames (main.ts), where a stall costs nothing, and never during play.
+   */
+  checkBlack() {
+    if (this._direct) return;
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    let sum = 0;
+    for (let i = 1; i <= 3; i++) for (let j = 1; j <= 3; j++) {
+      gl.readPixels((gl.drawingBufferWidth * i) >> 2, (gl.drawingBufferHeight * j) >> 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      sum += px[0] + px[1] + px[2];
     }
+    if (sum < 10) { if (++this.blackFrames >= 4) { console.warn('post: black frames, falling back to direct rendering'); this.directRender = true; } }
+    else this.blackFrames = 0;
   }
 }

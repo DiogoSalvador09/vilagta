@@ -126,8 +126,12 @@ function enter() {
     if (k > 0) requestAnimationFrame(fade); else song.pause();
   };
   fade();
+  // Drop the heavy layers at once (big zooming artwork, blur-backed volume pill, tips): composited over the
+  // game for the whole fade they cost every early frame. Only a plain black sheet fades out, quickly.
+  for (const el of [stage, $('ld-shade'), $('ld-hud'), vol, $('credit')]) el.style.display = 'none';
+  root.style.transition = 'opacity .35s ease';
   root.classList.add('done');
-  setTimeout(() => root.remove(), 900);
+  setTimeout(() => root.remove(), 400);
   enterResolve?.();
 }
 

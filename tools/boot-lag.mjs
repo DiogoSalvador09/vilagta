@@ -6,6 +6,11 @@ const url = process.env.URL ?? 'http://localhost:5199/';
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'vila-boot-')), { headless: true, viewport: { width: 1600, height: 900 }, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 for (const run of (process.env.RUNS ?? 'cold,warm').split(',')) {
   const p = await ctx.newPage();
+  if (process.env.THROTTLE) {   // mimic GitHub Pages: ~20 Mbps down, 40 ms latency
+    const cdp = await ctx.newCDPSession(p);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 2.5e6, uploadThroughput: 1e6 });
+  }
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(url, { waitUntil: 'commit', timeout: 120000 });
   await p.waitForFunction(() => document.getElementById('loading')?.classList.contains('done') || !document.getElementById('loading'), null, { timeout: 240000 });
