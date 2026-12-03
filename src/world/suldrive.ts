@@ -575,10 +575,10 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   groundFloor(east, eastBays, [true, true]);
   groundFloor(cut, [{ u0: 0, u1: cut.L, k: 'corner' }], [false, false]);
   groundFloor(south, evenBays(0, south.L, ['show', 'door', 'show']), [true, true]);
-  // ...and on to the left into the west block: the big vehicle door, then one window (its east end shares the corner
-  // block's pier). West of the big door the ground floor is the flats' own (below).
-  const BIG = 5.0, uCut = southW.L - BIG - 4.7;
-  groundFloor(southW, [{ u0: uCut, u1: uCut + BIG, k: 'big' }, { u0: uCut + BIG, u1: southW.L, k: 'show' }], [true, false]);
+  // ...and on to the left into the west block: the big vehicle door (its east end shares the corner block's pier).
+  // West of the big door the ground floor is the flats' own (below).
+  const BIG = 5.0, uCut = southW.L - BIG;
+  groundFloor(southW, [{ u0: uCut, u1: southW.L, k: 'big' }], [true, false]);
   logos(east, 0, eastBays[3].u1);
   logos(cut, 0, cut.L);
   logos(south, 0, south.L);
@@ -676,7 +676,10 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   poly(inFloor, ringShow, IN_FLOOR, 1);
   poly(ceil, ringShow, IN_CEIL, -1);
   for (const pw of [out(P[0], P[1]), out(P[1], P[2])]) strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1);
-  strip(inWall, backW, backW.L * tCut, backW.L, IN_FLOOR, IN_CEIL, -0.08, -1);
+  // the showroom's stretch of the west block's back wall, cutB..P0 (out() may run backW either way)
+  const [bx0, bz0] = backW.pt(0, 0), bA = Math.hypot(cutB.x - bx0, cutB.y - bz0), bB = Math.hypot(P[0].x - bx0, P[0].y - bz0);
+  const bU0 = Math.min(bA, bB), bU1 = Math.max(bA, bB);
+  strip(inWall, backW, bU0, bU1, IN_FLOOR, IN_CEIL, -0.08, -1);
   { const pw = out(cutF, cutB, cen); strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1); }
   {
     const u = eastBays[4].u0, [nx, nz] = east.nrm(u);
@@ -687,7 +690,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.05, -1);
   }
   // the logo on the back walls facing each glass front, and a reception desk
-  for (const [pw, k] of [[backW, (tCut + 1) / 2], [out(P[0], P[1]), 0.45]] as [Path, number][]) {
+  for (const [pw, k] of [[backW, (bU0 + bU1) / 2 / backW.L], [out(P[0], P[1]), 0.45]] as [Path, number][]) {
     const [nx, nz] = pw.nrm(0), [mx, mz] = pw.pt(pw.L * k, -0.12);
     const f: Frame = { ox: mx, oz: mz, nx: -nx, nz: -nz, tx: -nz, tz: nx };
     fquad(sign, f, -1.55, 1.55, 2.45, 3.32, 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
@@ -723,11 +726,11 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     }
   }
 
-  // The banner by the corner (owner's reference picture): a navy flag on a dark pole on the pavement off the corner's
-  // south end, facing the junction, the logo reading upwards on both sides.
+  // The banner (owner's reference picture): a navy flag on a dark pole on the pavement at the showroom's left end,
+  // just west of the big door, flying west so nothing hangs in front of a door; the logo reads upwards on both sides.
   {
-    const kw = kerbW(cut, 0.2, 0), w = kw > 0 ? Math.min(3.0, Math.max(1.3, kw - 0.6)) : 2.0;
-    const [px, pz] = cut.pt(0.2, w), fc = frameAt(cut, 0.2);
+    const uF = uCut - 0.45, kw = kerbW(southW, uF, 0), w = kw > 0 ? Math.min(3.0, Math.max(1.3, kw - 0.6)) : 2.0;
+    const [px, pz] = southW.pt(uF, w), fc = frameAt(southW, uF);
     const F: Frame = { ...fc, ox: px, oz: pz };
     const base = terrain.heightAt(px, pz) + 0.16 - g, top = base + 6.6, b0 = base + 2.75, b1 = base + 6.25, bw = 0.9;
     fbox(bronze, F, -0.05, 0.05, base, top, -0.05, 0.05, true);                                   // the pole
@@ -854,8 +857,8 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     place('#eceae4', east, 3.3, -3.4, 0.62);
     place('#8f1d22', east, 8.6, -3.5, -0.6);
     place('#2e3238', south, 2.6, -4.6, 0.5);
-    place('#1f3d6b', southW, uCut + 2.6, -4.2, 0.55);   // the west block's part, behind the big door
-    place('#c9cbcc', southW, uCut + 7.0, -7.4, -0.5);
+    place('#1f3d6b', southW, uCut + 2.6, -3.9, 0.55);   // the west block's part, behind the big door
+    place('#c9cbcc', southW, uCut + 2.5, -9.2, -0.1);   // and behind it, by the back wall
     for (const [mat, list] of byMat) {
       const geo = mergeGeometries(list, false);
       if (geo) cars.add(new THREE.Mesh(geo, mat));
