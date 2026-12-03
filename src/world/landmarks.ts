@@ -19,6 +19,7 @@ import { buildRiverfront } from './landmarks/riverfront';
 import { buildMercado } from './landmarks/mercado';
 import { buildCivic } from './landmarks/civic';
 import { buildPraca } from './landmarks/praca';
+import { buildCandelabra } from './landmarks/candelabra';
 
 export interface Landmarks { group: THREE.Group; update(time: number): void }
 
@@ -46,6 +47,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (ga) group.add(ga);
   const pr = safe('praca', () => buildPraca(terrain, phys, new Map(_world.buildings.map((b) => [b.id, b.pts]))));
   if (pr) group.add(pr);
+  const cd = safe('candelabra', () => buildCandelabra(terrain, phys));
+  if (cd) group.add(cd);
   const ma = safe('marina', () => buildMarina(terrain, phys));
   if (ma) { group.add(ma.group); parts.push(ma); }
   const na = safe('nautico', () => buildNautico(terrain, phys));
