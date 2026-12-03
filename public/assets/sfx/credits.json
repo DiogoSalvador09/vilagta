@@ -1,0 +1,82 @@
+{
+  "pistol_shot": {
+    "id": 370220,
+    "name": "Pistol Shot (Close) (Mixed)",
+    "author": "EvanBoyerman",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/EvanBoyerman/sounds/370220/",
+    "seconds": 1.38
+  },
+  "casing_1": {
+    "id": 179006,
+    "name": "Bullet Casing On Concrete 1.wav",
+    "author": "CodyGudmundsen",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/CodyGudmundsen/sounds/179006/",
+    "seconds": 1.32
+  },
+  "casing_2": {
+    "id": 179005,
+    "name": "Bullet Casing On Concrete 2.wav",
+    "author": "CodyGudmundsen",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/CodyGudmundsen/sounds/179005/",
+    "seconds": 1.32
+  },
+  "ricochet": {
+    "id": 392975,
+    "name": "Ricochet 2.wav",
+    "author": "morganpurkis",
+    "license": "CC0",
+    "url": "https://freesound.org/people/morganpurkis/sounds/392975/",
+    "seconds": 0.75
+  },
+  "impact_1": {
+    "id": 423106,
+    "name": "Guns & Explosions Album - Bullet Impact 21.wav",
+    "author": "OGsoundFX",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/OGsoundFX/sounds/423106/",
+    "seconds": 1.2
+  },
+  "impact_2": {
+    "id": 423107,
+    "name": "Guns & Explosions Album - Bullet Impact 14.wav",
+    "author": "OGsoundFX",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/OGsoundFX/sounds/423107/",
+    "seconds": 0.75
+  },
+  "reload": {
+    "id": 396331,
+    "name": "1911 Reload",
+    "author": "nioczkus",
+    "license": "CC0",
+    "url": "https://freesound.org/people/nioczkus/sounds/396331/",
+    "seconds": 1.01
+  },
+  "dry_fire": {
+    "id": 674568,
+    "name": "9mm Handgun Being Dry Fired",
+    "author": "serøutōnin--deprivəd",
+    "license": "CC0",
+    "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674568/",
+    "seconds": 0.29
+  },
+  "holster": {
+    "id": 388819,
+    "name": "Holster Pistol",
+    "author": "nioczkus",
+    "license": "CC0",
+    "url": "https://freesound.org/people/nioczkus/sounds/388819/",
+    "seconds": 1.48
+  },
+  "body_hit": {
+    "id": 522091,
+    "name": "Pound of Flesh 1",
+    "author": "magnuswaker",
+    "license": "CC0",
+    "url": "https://freesound.org/people/magnuswaker/sounds/522091/",
+    "seconds": 0.62
+  }
+}

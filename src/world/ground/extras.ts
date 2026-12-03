@@ -7,6 +7,7 @@ import { roadNetwork } from '../roads';
 import { buildKerbs } from './kerbs';
 import { buildDecals } from './decals';
 import type { GroundMasks } from './masks';
+import type { GreenMap } from '../vegetation/green';
 
 /**
  * Is (x, z) inside a pedestrian area (praça, promenade, pedestrian street)? Those are calçada at
@@ -36,8 +37,9 @@ export function groundExtras(world: World, terrain: Terrain, nearMat: THREE.Mesh
   const t0 = performance.now();
   const masks = nearMat.userData.masks as GroundMasks;
   const ortho = nearMat.userData.ortho as THREE.Texture;
+  const green = (nearMat.userData.green ?? null) as GreenMap | null;
   const net = roadNetwork(world);
-  const k = buildKerbs(net, terrain, makeGroundMaterial(masks, ortho, true), pedestrianTest(world));
+  const k = buildKerbs(net, terrain, makeGroundMaterial(masks, ortho, true, green), pedestrianTest(world));
   const decals = buildDecals(world, terrain);
   k.slabs.userData.collider = k.collider;
   console.info(`[ground] kerbs ${k.kerbs.geometry.index!.count / 3} tris, sidewalks ${k.slabs.geometry.index!.count / 3} tris, decals ${decals.geometry.index ? decals.geometry.index.count / 3 : 0} tris, collider ${k.collider.idx.length / 3} tris, ${(performance.now() - t0).toFixed(0)} ms`);

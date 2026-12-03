@@ -93,7 +93,7 @@ if (ign(gl_FragCoord.xy) < vFade) discard;
 `;
 
 // Translucent leaves: sun seen through them, plus a soft wrap so the shaded side isn't dead.
-const LEAF_LIGHT = /* glsl */`
+export const LEAF_LIGHT = /* glsl */`
 void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   float nl = dot(geometryNormal, directLight.direction);

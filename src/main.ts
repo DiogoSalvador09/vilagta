@@ -15,6 +15,7 @@ import { Bike } from './vrsa/bike.js';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
 import { Peds } from './sim/peds';
+import { Sfx, WeaponFx, type HitInfo, type WeaponId } from './sim/weapons';
 import { GameLoop } from './game/loop';
 import { Input } from './core/input';
 import { Radio } from './audio/radio';
@@ -27,8 +28,12 @@ import { Rain } from './world/rain';
 import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
 import { buildTrees } from './world/trees';
+import type { GreenMap } from './world/vegetation/green';
+import { VegInteract, type Stamp } from './world/vegetation/interact';
+import { buildGrass } from './world/vegetation/grass';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
+import { buildStadium, flattenStadium } from './world/landmarks/stadium';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -77,6 +82,7 @@ async function boot() {
       fetch('/world/dtm.bin').then((r) => r.arrayBuffer()),
     ]);
     terrain.applyDtm(new Float32Array(bin), meta);
+    flattenStadium(terrain);
   } catch (e) { console.warn('[ground] no DTM, flat terrain', e); }
   far.follow(terrain, { minx: near.minx + 40, minz: near.minz + 40, maxx: near.maxx - 40, maxz: near.maxz - 40 });
   const nearMat = await nearGroundMaterial(world, near, maxAniso);
@@ -120,10 +126,19 @@ async function boot() {
   scene.add(lamps.group);
   const landmarks = buildLandmarks(world, terrain, phys);
   scene.add(landmarks.group);
+  // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
+  let stadium: THREE.Group | null = null;
+  try { stadium = buildStadium(terrain, phys).group; scene.add(stadium); } catch (e) { console.error('landmark stadium failed', e); }
   setLoading(0.55, 'A plantar as árvores');
   await tick();
   const trees = await buildTrees(world, terrain);
   scene.add(trees.group);
+  // Vegetation on the ground: photoscanned grass (Poly Haven, CC0) on the real lawns (aerial + infrared), standing on the walkable
+  // surface and pressed down by feet and wheels (world/vegetation/*).
+  const green = (nearMat.userData.green ?? null) as GreenMap | null;
+  const vegInteract = new VegInteract(renderer, { terrain: nearMesh, raised: extras.filter((o) => o.name === 'sidewalks' || o.name === 'kerbs') }, nearMat.userData.masks);
+  const grass = green ? buildGrass(green, terrain) : null;
+  if (grass) scene.add(grass.group);
   // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
   const life = await buildStreetLife(world, terrain, walkSurface(terrain, solids), phys, trees.trunks);
@@ -192,11 +207,27 @@ async function boot() {
   // recompiles every material (a freeze on the first shot).
   const muzzle = new THREE.PointLight(0xffc070, 0, 6);
   scene.add(muzzle);
+  // Weapons: real recorded sounds (Freesound) and the shot's effects (flash, sparks, dust, holes, casings).
+  const sfx = new Sfx();
+  sfx.listener = camera;
+  const wfx = new WeaponFx(muzzle, sfx);
+  scene.add(wfx.group);
+  player.onReload = () => sfx.play('reload', { vol: 0.75 });
+  let lastWeapon: WeaponId = 'fists';
+  let wwDX = 0, wwDY = 0, wwT = 0;
+  /** Along a ray: the first person (capsule) or solid (with its surface normal) within `max`, the player excluded. */
+  const trace = (o: THREE.Vector3, d: THREE.Vector3, max: number): (HitInfo & { ped: number }) | null => {
+    const r = phys.world.castRayAndGetNormal(new phys.R.Ray(o, d), max, true, undefined, undefined, player.collider);
+    const ph = peds.rayHit(o, d, r ? r.timeOfImpact : max);
+    if (ph) return { point: ph.point, normal: d.clone().negate(), kind: 'ped', ped: ph.i };
+    if (r) return { point: o.clone().addScaledVector(d, r.timeOfImpact), normal: new THREE.Vector3(r.normal.x, r.normal.y, r.normal.z), kind: 'world', ped: -1 };
+    return null;
+  };
   const skids = new Skids();
   car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -249,7 +280,7 @@ async function boot() {
   // Stream-in: compile only the core world before revealing the game; extras compile in the background.
   // (Not the lamps: their group carries the real PointLights of the nearest lamps, and adding lights later changes
   // the light count every material is compiled for: the whole town recompiled on the first frame, a ~9 s freeze.)
-  const deferred = [trees.group, peds.group, traffic.group, landmarks.group, clutter, life.group];
+  const deferred = [trees.group, peds.group, traffic.group, landmarks.group, clutter, life.group, ...(stadium ? [stadium] : [])];
   deferred.forEach((g) => (g.visible = false));
   // Compile shaders in parallel up front, as the variants actually drawn: the town is rendered into the
   // post chain's off-screen buffers (no tone mapping, linear colour), which is a different shader per material
@@ -309,7 +340,7 @@ async function boot() {
   setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
-  const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null } = { cam: null };
+  const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null; aimAt?: number[] | null } = { cam: null };
   // Free camera (G): fly over the town to look around; the car and the player wait where they are.
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.3 };
 
@@ -322,9 +353,11 @@ async function boot() {
   let radioStarted = false;
   let ssrCheck = 0;
   const fps = { frames: 0, acc: 0, value: 0 };
+  const stamps: Stamp[] = [];
+  const lastFoot = new THREE.Vector3();
 
   const frame = (now: number) => {
-    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
+    let dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
     last = now;
     fps.frames++; fps.acc += dt;
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
@@ -353,6 +386,28 @@ async function boot() {
       else hud.showStation(radio.station);
     }
     if (!radioStarted && inVehicle && (input.held('KeyW') || input.held('ArrowUp'))) { radioStarted = true; if (radio.index < 0) radio.tune(0); }
+
+    // Weapon wheel (hold Tab, on foot): the world slows down while it's open; a quick tap swaps to the last weapon.
+    // 1 and 2 pick fists / pistol directly.
+    const onFoot = player.active && !riding && !fly.on;
+    const swap = (w: WeaponId) => {
+      if (w === player.weapon) return;
+      lastWeapon = player.weapon; player.setWeapon(w);
+      sfx.play('holster', { vol: 0.55 });
+    };
+    if (onFoot && input.held('Tab')) {
+      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading); wwDX = wwDY = 0; wwT = 0; }
+      wwT += dt; wwDX += input.mouseDX; wwDY += input.mouseDY;
+      hud.steerWeapons(wwDX, wwDY);
+    } else if (hud.weaponWheelOpen) {
+      const pick = hud.closeWeapons();
+      swap(wwT < 0.2 && Math.hypot(wwDX, wwDY) < 28 ? lastWeapon : pick);
+    }
+    if (onFoot && !hud.weaponWheelOpen) {
+      if (input.pressed('Digit1')) swap('fists');
+      if (input.pressed('Digit2')) swap('pistol');
+    }
+    if (hud.weaponWheelOpen) dt *= 0.3;
 
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
     if (input.pressed('KeyR')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
@@ -408,25 +463,25 @@ async function boot() {
           handbrake: input.held('Space'),
           tuck: input.held('ShiftLeft', 'ShiftRight'),
         };
-    // Aim (right mouse) and shoot (left click while aiming); otherwise left click punches.
+    // Weapons. Pistol: right mouse aims over the shoulder (the dot in the middle of the screen is where the bullet
+    // goes), left mouse fires (from the hip when not aiming). Fists: left mouse punches.
+    const armed = onFoot && player.weapon === 'pistol' && !hud.weaponWheelOpen;
+    footCam.aiming = armed && input.aiming;
+    let onPed = false;
     {
-      const f = new THREE.Vector3(); camera.getWorldDirection(f);
-      player.aim(player.active && input.aiming, Math.atan2(f.x, f.z));
+      const cd = camera.getWorldDirection(new THREE.Vector3());
+      // the aim ray starts level with the player: nothing between the camera and the player counts
+      const pp = player.position();
+      const o = camera.position.clone().addScaledVector(cd, Math.max(0, pp.setY(pp.y + 1.4).sub(camera.position).dot(cd)));
+      const h = onFoot ? trace(o, cd, 300) : null;
+      onPed = h?.kind === 'ped';
+      if (debug.aimAt) {   // tests: aim at a fixed point whatever the camera does
+        const at = new THREE.Vector3().fromArray(debug.aimAt), from = player.position(); from.y += 1.45;
+        player.aim(armed && input.aiming, at.clone().sub(from).normalize(), at);
+      } else player.aim(armed && input.aiming, cd, h ? h.point : o.addScaledVector(cd, 300));
     }
-    if (player.active && input.mouseDown && player.aimingNow) {
-      const shot = player.shoot();
-      if (shot) {
-        muzzle.position.copy(shot.from); muzzle.intensity = 30; setTimeout(() => (muzzle.intensity = 0), 60);
-        // Bullet: step along the line; first person within reach goes down; world colliders stop it.
-        const hit = phys.world.castRay(new phys.R.Ray(shot.from, shot.dir), 80, true);
-        const range = hit ? hit.timeOfImpact : 80;
-        for (let d = 1; d < range; d += 0.7) {
-          const at = shot.from.clone().addScaledVector(shot.dir, d);
-          if (peds.strike(at, shot.dir.clone().multiplyScalar(4).setY(1.5), 0.6)) break;
-        }
-        police.crime(1);
-      }
-    } else if (player.active && input.mouseDown) {
+    if (armed && input.mouseDown) player.pull();
+    else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
       player.punch();   // the hit itself comes back through player.onStrike when the fist lands
     }
     const walk = player.active && !hud.wheelOpen && !fly.on
@@ -460,6 +515,28 @@ async function boot() {
     });
     car.sync(alpha);
     player.sync(alpha);
+    // The shot, once the arms are up: sound, flash, the case out of the port, the view kicks, the bullet goes from
+    // the muzzle to the aim point and stops at the first person or solid on the way. People nearby run.
+    let fired = false;
+    {
+      const shot = player.takeShot();
+      if (shot === 'dry') sfx.play('dry_fire', { vol: 0.7 });
+      else if (shot) {
+        fired = true;
+        sfx.play('pistol_shot', { vol: 0.9, rate: 0.95 + Math.random() * 0.1 });
+        wfx.muzzleFlash(shot.from, shot.dir);
+        const ax = player.gunAxes();
+        if (ax) wfx.eject(ax.port, ax.right, ax.up, ax.fwd.negate(), player.position().y);
+        footCam.kick(0.016 + Math.random() * 0.008, (Math.random() - 0.5) * 0.01);
+        const h = trace(shot.from, shot.dir, 150);
+        if (h) { wfx.impact(h, shot.dir); if (h.ped >= 0) peds.shoot(h.ped, shot.dir); }
+        peds.panic(player.position(), 40);
+        if (police.wanted === 0) police.crime(1);
+      }
+    }
+    wfx.update(dt);
+    if (onFoot) hud.weaponHud(dt, { weapon: player.weapon, aiming: player.aimingNow, onPed, ammo: player.ammo, reloading: player.reloading, used: fired });
+    else hud.weaponHudOff();
     for (const b of bikes) b.interp(alpha);
     if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding);
@@ -537,7 +614,8 @@ async function boot() {
       if (input.wheel && !hud.wheelOpen) rider.nextView(input.wheel);
       rider.bikeCam(dt, riding, riding.speed());
     } else if (player.active && !debug.cam) {
-      footCam.look(input.mouseDX, input.mouseDY, hud.wheelOpen ? 0 : input.wheel);
+      if (hud.weaponWheelOpen) footCam.look(0, 0, 0);
+      else footCam.look(input.mouseDX, input.mouseDY, hud.wheelOpen ? 0 : input.wheel);
       footCam.update(player.camTarget(), dt);
     } else {
       cam.look(input.mouseDX, input.mouseDY);
@@ -548,6 +626,30 @@ async function boot() {
     waterUniforms.uTime.value = now / 1000 * 0.3;   // slow, lazy river
     updateWaterSun(water, sky.sun);
     trees.update(now / 1000, camera);
+    // What presses on the grass and the bushes: feet, wheels and car bodies near the player.
+    {
+      stamps.length = 0;
+      const pp = player.active && !riding ? player.position() : null;
+      if (pp) {
+        const vx = (pp.x - lastFoot.x) / Math.max(dt, 1e-3), vz = (pp.z - lastFoot.z) / Math.max(dt, 1e-3), sp = Math.hypot(vx, vz);
+        stamps.push({ x: pp.x, z: pp.z, r: 0.55, s: 0.95, dx: sp > 0.3 ? (vx / sp) * Math.min(1, sp / 4) : 0, dz: sp > 0.3 ? (vz / sp) * Math.min(1, sp / 4) : 0 });
+        lastFoot.copy(pp);
+      }
+      const box = (x: number, z: number, h: number, speed: number, hw: number, hl: number) =>
+        stamps.push({ x, z, r: hw, hl, s: 1, dx: Math.sin(h) * (speed < 0 ? -1 : 1), dz: Math.cos(h) * (speed < 0 ? -1 : 1) });
+      box(car.position.x, car.position.z, car.heading, car.speed, 0.95, 2.25);
+      for (const b of bikes) box(b.pos.x, b.pos.z, b.h, b === riding ? riding.speed() : 0, 0.3, 1.0);
+      const ref = activePos;
+      for (const tc of traffic.cars) if (Math.abs(tc.pos.x - ref.x) < 22 && Math.abs(tc.pos.z - ref.z) < 22) box(tc.pos.x, tc.pos.z, tc.heading, tc.speed, 0.95, 2.25);
+      for (const p of peds.list) {
+        if (Math.abs(p.pos.x - ref.x) > 18 || Math.abs(p.pos.z - ref.z) > 18 || !p.mesh.visible) continue;
+        const sp = Math.hypot(p.vel.x, p.vel.z);
+        stamps.push({ x: p.pos.x, z: p.pos.z, r: 0.42, s: 0.85, dx: sp > 0.2 ? p.vel.x / sp * 0.6 : 0, dz: sp > 0.2 ? p.vel.z / sp * 0.6 : 0 });
+      }
+      stamps.sort((a, b) => Math.hypot(a.x - ref.x, a.z - ref.z) - Math.hypot(b.x - ref.x, b.z - ref.z));
+      vegInteract.update(dt, camera.position, ref, stamps);
+      grass?.update(camera);
+    }
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
     lamps.update(camera, sky.preset.night);
@@ -569,11 +671,12 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; },
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, wfx, sfx,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, landmarks, life,
+    green, grass, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
 }

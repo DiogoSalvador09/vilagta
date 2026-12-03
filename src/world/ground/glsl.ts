@@ -193,7 +193,8 @@ void calcadaProcedural(vec2 p, float fp, float decor, float ped, out vec3 alb, o
 /** Ground (terrain + sidewalk slabs): blends calçada, grass, photo-textured open land, asphalt and plain classes. */
 export const GROUND_SURFACE = /* glsl */ `
 uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tGColour; uniform sampler2D tOrtho;
-uniform vec4 uGBox; uniform float uSlab;
+uniform sampler2D tGreen;
+uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen;
 
 void surface() {
   vec2 p = vWp.xz;
@@ -205,9 +206,12 @@ void surface() {
   vec4 mB = texture2D(tMaskB, muv);
   vec3 cls = texture2D(tGColour, muv).rgb;
   vec3 ortho = texture2D(tOrtho, muv).rgb;
+  vec4 gr = texture2D(tGreen, muv);
   float sdf = (mB.g * 255.0 - 128.0) / 16.0;
   if (uSlab > 0.5 && sdf < 0.14) discard;
   bool inBox = muv.x > 0.0 && muv.y > 0.0 && muv.x < 1.0 && muv.y < 1.0;
+  // Real lawns (vegetation/green.ts): signed distance in metres, < 0 inside.
+  float lawnD = inBox && uHasGreen > 0.5 ? (gr.r * 255.0 - 128.0) / 32.0 : 4.0;
 
   float wC = mA.r, wG = mA.g, wO = mA.b, wA = mA.a;
   if (uSlab > 0.5) { wC = 1.0; wG = 0.0; wO = 0.0; wA = 0.0; }
@@ -215,9 +219,36 @@ void surface() {
   float sum = wC + wG + wO + wA;
   if (sum > 1.0) { wC /= sum; wG /= sum; wO /= sum; wA /= sum; sum = 1.0; }
   float wR = 1.0 - sum;
+  // With the real vegetation map, drawn parks and pitches only say "open ground": outside the real lawns they
+  // show what the photo shows (summer-dry grass, earth, gravel, turf). The lawns themselves are painted crisp
+  // over calçada, photo and class paint (a roundabout island, a verge behind the kerb), never over asphalt.
+  float wL = 0.0;
+  if (uHasGreen > 0.5 && inBox) {
+    // Parks go to the photo; pitches (class colour #4d8a3b, darker red than parks) stay turf.
+    float toPhoto = wG * smoothstep(0.1, 0.15, cls.r);
+    wO += toPhoto; wG -= toPhoto;
+    float aa = 0.035 + gFp * 0.75;
+    wL = (1.0 - smoothstep(-aa, aa, lawnD)) * (1.0 - wA);
+    float k = 1.0 - wL;
+    wC *= k; wO *= k; wR *= k;
+  }
 
   vec3 alb = vec3(0.0); vec2 nrm = vec2(0.0); float rough = 0.0;
   float macro = fbm3(p * 0.045);
+  if (wL > 0.003) {
+    // Watered municipal lawn (Bermuda / kikuyu), drier and patchier where the infrared says so. The colours are
+    // the photoscanned tufts' own (vegetation/grass.ts cards, mean albedo 0.098 0.119 0.031), a little darker:
+    // what shows between the tufts is the shaded thatch under them.
+    float lush = clamp(gr.g, 0.0, 1.0);
+    Det d = detAT(p, 1.3, L_GRASS);
+    Det d2 = detS(p, 0.45, L_GRASS);
+    vec3 lushC = vec3(0.068, 0.098, 0.022), dryC = vec3(0.118, 0.104, 0.034);
+    vec3 c = mix(dryC, lushC, smoothstep(0.0, 0.5, lush));
+    c *= 0.78 + 0.42 * fbm3(p * 0.42 + 3.0);
+    c = mix(c, dryC * 1.05, smoothstep(0.6, 0.85, fbm3(p * 0.09 + 21.0)) * (1.0 - lush) * 0.6);
+    vec3 a = c * mix(1.0, d.rel * mix(1.0, d2.rel, 0.6), 0.9);
+    alb += a * wL; nrm += (d.n * 0.6 + d2.n * 0.5) * wL; rough += mix(0.8, 0.97, d.rough) * wL;
+  }
 
   if (wC > 0.003) {
     vec3 a; vec2 n; float r;
@@ -248,6 +279,14 @@ void surface() {
     // Break the 1 m photo pixels with a little mid-frequency variation.
     float mid = 0.9 + 0.2 * vn(p * 0.6);
     vec3 a = ortho * 0.92 * mix(1.0, rel, 0.7) * mid;
+    // Under tree crowns the photo shows the canopy, not the ground: pine needles and leaf litter on sand there
+    // (green.ts G channel away from lawns = crown cover). Otherwise the Mata floor was a green carpet.
+    float under = uHasGreen > 0.5 ? smoothstep(0.3, 0.8, gr.g * smoothstep(1.2, 2.2, lawnD)) : 0.0;
+    if (under > 0.001) {
+      Det df = detAT(p, 2.4, L_FOREST);
+      vec3 fl = mix(detMean(L_FOREST), detMean(L_SAND) * 0.55, 0.35) * mix(1.0, df.rel, 0.85) * (0.85 + 0.3 * macro);
+      a = mix(a, fl, under); n = mix(n, df.n, under); r = mix(r, df.rough, under);
+    }
     alb += a * wO; nrm += n * wO; rough += mix(0.8, 1.0, r) * wO;
   }
   if (wA > 0.003) {

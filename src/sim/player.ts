@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Physics } from './physics';
 import { Locomotion, prepareClips } from '../vrsa/locomotion.js';
 import { retargetClips } from '../vrsa/retarget.js';
+import { loadPistol, PISTOL, type GunModel, type WeaponId } from './weapons';
 
 export interface WalkInput {
   forward: number;
@@ -91,21 +92,18 @@ async function loadCharacter() {
     clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale') && !t.name.startsWith('MotionExtractionHelper') && !t.name.startsWith('Bip01_Footsteps'));
     raw[clip.name] = clip;
   });
+  const arms = buildArms(model);   // measured on the bind pose, before any clip touches the bones
   const { clips, meta } = prepareClips(model, raw, KINDS);
   model.position.set(0, 0, 0); model.rotation.set(0, 0, 0);
-  // Diogo's pistol: the UAL aim and shot, retargeted like the jumps (kept out of the locomotion's clip set).
-  const pistol: { aim: THREE.AnimationClip | null; shoot: THREE.AnimationClip | null } = { aim: null, shoot: null };
   try {
     // Quaternius Universal Animation Library (CC0, already in this repo): jumps and a jab, retargeted.
     const ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
     // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
     // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
-    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Pistol_Aim_Neutral', 'Pistol_Shoot'], 30, {
+    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross'], 30, {
       root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace' },
       narrow: { Jump_Start: 0.3, Jump_Loop: 0.3, Jump_Land: 0.45 },
     });
-    pistol.aim = extra.Pistol_Aim_Neutral ?? null; pistol.shoot = extra.Pistol_Shoot ?? null;
-    delete extra.Pistol_Aim_Neutral; delete extra.Pistol_Shoot;
     // The combo's finisher: the cross thrown mirrored, a left power straight with the hips turning back through it
     // (the libraries' own hooks are sword-style lunges that fold the body to the ground).
     const power = retargetClips(ual.scene, ual.animations, model, ['Punch_Cross'], 30, { root: { Punch_Cross: 'inplace' }, mirror: { Punch_Cross: true } });
@@ -114,8 +112,95 @@ async function loadCharacter() {
     const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch', Punch_Cross: 'PunchCross' };
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
-  return { model, clips, meta, pistol };
+  return { model, clips, meta, arms };
 }
+
+/**
+ * An arm for the pistol IK: the bones, their lengths, the hand's own frame in the hand bone's space (f: wrist to
+ * the middle knuckle, u: pinky knuckle to index knuckle, so the palm is u x f on the right hand and f x u on the
+ * left) and each finger joint's bind rotation (straight) with how far it bends round a grip.
+ */
+interface Arm {
+  up: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D; a: number; b: number;
+  f: THREE.Vector3; u: THREE.Vector3; side: 1 | -1;
+  fingers: { bone: THREE.Object3D; q: THREE.Quaternion; k: number }[];
+}
+interface Arms { R: Arm; L: Arm; spine: THREE.Object3D[]; head: THREE.Object3D | null }
+
+function buildArms(model: THREE.Object3D): Arms | null {
+  model.updateMatrixWorld(true);
+  const B = (n: string) => model.getObjectByName(n);
+  const wp = (n: string) => B(n)!.getWorldPosition(new THREE.Vector3());
+  // How far each joint (base, middle, tip) bends: the right hand holds the grip with the index on the trigger,
+  // the left wraps the right hand's fingers.
+  const CURL: Record<'R' | 'L', number[][]> = {
+    R: [[0.25, 0.75, 0.4], [1.15, 1.25, 0.7], [1.2, 1.25, 0.7], [1.25, 1.2, 0.7]],
+    L: [[0.9, 0.9, 0.45], [0.95, 0.95, 0.5], [1.0, 1.0, 0.5], [1.05, 1.0, 0.5]],
+  };
+  const arm = (s: 'R' | 'L'): Arm | null => {
+    const up = B(`Bip01_${s}_UpperArm`), fore = B(`Bip01_${s}_Forearm`), hand = B(`Bip01_${s}_Hand`);
+    if (!up || !fore || !hand || !B(`Bip01_${s}_Finger2`) || !B(`Bip01_${s}_Finger1`) || !B(`Bip01_${s}_Finger4`)) return null;
+    const h = wp(`Bip01_${s}_Hand`);
+    const f = wp(`Bip01_${s}_Finger2`).sub(h).normalize();
+    const u = wp(`Bip01_${s}_Finger1`).sub(wp(`Bip01_${s}_Finger4`));
+    u.addScaledVector(f, -u.dot(f)).normalize();
+    const qi = hand.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const fingers: Arm['fingers'] = [];
+    for (let k = 1; k <= 4; k++) ['', '1', '2'].forEach((j, n) => {
+      const b = B(`Bip01_${s}_Finger${k}${j}`);
+      if (b) fingers.push({ bone: b, q: b.quaternion.clone(), k: CURL[s][k - 1][n] });
+    });
+    return {
+      up, fore, hand, a: wp(`Bip01_${s}_UpperArm`).distanceTo(wp(`Bip01_${s}_Forearm`)), b: wp(`Bip01_${s}_Forearm`).distanceTo(h),
+      f: f.applyQuaternion(qi), u: u.applyQuaternion(qi), side: s === 'R' ? 1 : -1, fingers,
+    };
+  };
+  const R = arm('R'), L = arm('L');
+  if (!R || !L) return null;
+  return { R, L, spine: ['Bip01_Spine1', 'Bip01_Spine2'].map(B).filter((b): b is THREE.Object3D => !!b), head: B('Bip01_Head') ?? null };
+}
+/** World rotation of a hand whose frame (f, u) should point along F, U (both unit, at right angles). */
+function handQuat(arm: Arm, F: THREE.Vector3, U: THREE.Vector3) {
+  const m = new THREE.Matrix4().makeBasis(F, U, F.clone().cross(U));
+  m.multiply(new THREE.Matrix4().makeBasis(arm.f, arm.u, arm.f.clone().cross(arm.u)).transpose());
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+/** Turn a bone (in the world) so its child direction `from` points along `to`. */
+function aimBone(o: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
+  const dq = new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+  const pq = o.parent!.getWorldQuaternion(new THREE.Quaternion());
+  const wq = pq.clone().multiply(o.quaternion);
+  o.quaternion.copy(pq.invert().multiply(dq.multiply(wq))); o.updateMatrixWorld(true);
+}
+/** Two-bone IK: wrist to `wrist`, elbow toward `pole`, hand turned to `handQ` (world). */
+function solveArm(arm: Arm, wrist: THREE.Vector3, pole: THREE.Vector3, handQ: THREE.Quaternion) {
+  const S = arm.up.getWorldPosition(new THREE.Vector3()), E0 = arm.fore.getWorldPosition(new THREE.Vector3()), H0 = arm.hand.getWorldPosition(new THREE.Vector3());
+  const a = S.distanceTo(E0), b = E0.distanceTo(H0);
+  const dir = wrist.clone().sub(S);
+  const d = THREE.MathUtils.clamp(dir.length(), Math.abs(a - b) + 0.01, (a + b) * 0.999);
+  dir.normalize();
+  const cosA = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+  const perp = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const E = S.clone().addScaledVector(dir, a * cosA).addScaledVector(perp, a * sinA);
+  aimBone(arm.up, E0.clone().sub(S), E.clone().sub(S));
+  const E1 = arm.fore.getWorldPosition(new THREE.Vector3()), H1 = arm.hand.getWorldPosition(new THREE.Vector3());
+  aimBone(arm.fore, H1.clone().sub(E1), S.clone().addScaledVector(dir, d).sub(E1));
+  const pq = arm.hand.parent!.getWorldQuaternion(new THREE.Quaternion());
+  arm.hand.quaternion.copy(pq.invert().multiply(handQ)); arm.hand.updateMatrixWorld(true);
+}
+/** Close the fingers round a grip: from straight, each joint bends toward the palm about the knuckle line. */
+function curlFingers(arm: Arm, w: number) {
+  const U = arm.u.clone().applyQuaternion(arm.hand.getWorldQuaternion(new THREE.Quaternion()));
+  for (const f of arm.fingers) {
+    const keep = f.bone.quaternion.clone();
+    f.bone.quaternion.copy(f.q);
+    rotW(f.bone, U, f.k * arm.side);
+    if (w < 0.999) { f.bone.quaternion.copy(keep.slerp(f.bone.quaternion, w)); f.bone.updateMatrixWorld(true); }
+  }
+}
+/** The pistol in the right hand: bore tilted GRIP_A above the hand's long axis, grip GRIP (m) into the palm. */
+const GRIP_A = 0.3;
+const GRIP = { f: 0.06, n: 0.03, u: 0.0 };
 /**
  * The punch combo. Each click throws the next blow; a click while one is still out is kept and thrown as soon as the
  * fist is back far enough (`chain`, seconds into the clip). `hit`: when the fist lands (measured on the clips: the
@@ -244,22 +329,28 @@ export class Player {
     this.kcc.setApplyImpulsesToDynamicBodies(true);
     this.body.setEnabled(false);
     this.mesh.visible = false;
-    this.ready = loadCharacter().then(({ model, clips, meta, pistol }) => {
+    this.ready = Promise.all([loadCharacter(), loadPistol().catch((e) => { console.warn('pistol model failed', e); return null; })]).then(([{ model, clips, meta, arms }, gun]) => {
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);
       for (const n of ['Bip01_Spine2', 'Bip01_Head', 'Bip01_Neck']) this.bones[n] = model.getObjectByName(n);
-      // Pistol pose tracks for the upper body (sampled directly: the legs stay on the locomotion).
-      const byBone = (c: THREE.AnimationClip | null) => new Map((c?.tracks ?? []).map((t) => [t.name.replace(/\.quaternion$/, ''), t]));
-      const A = byBone(pistol.aim), S = byBone(pistol.shoot);
-      this.aimLen = pistol.aim?.duration ?? 0; this.shootLen = pistol.shoot?.duration ?? 0;
-      model.traverse((o) => {
-        if (!UPPER_BODY.test(o.name)) return;
-        const ta = A.get(o.name), ts = S.get(o.name);
-        if (ta) this.aimTracks.push({ bone: o, aim: ta.InterpolantFactoryMethodLinear(), shoot: ts ? ts.InterpolantFactoryMethodLinear() : null });
-      });
-      this.hand = model.getObjectByName('Bip01_R_Hand') ?? null;
-      const bent = new Set<THREE.Object3D>(this.aimTracks.map((t) => t.bone));
+      this.ik = arms;
+      if (gun) {
+        // how far back the slide kicks (2.2 cm), in the slide's own parent space
+        gun.root.updateMatrixWorld(true);
+        const par = gun.slide?.parent;
+        if (par) this.slideKick.copy(par.worldToLocal(new THREE.Vector3(0, 0, -0.022))).sub(par.worldToLocal(new THREE.Vector3(0, 0, 0)));
+        gun.root.visible = false;
+        this.gunM = gun;
+        this.mesh.add(gun.root);   // placed in the right hand every step
+      }
+      // Every upper-body bone the code bends (lean, head look, the aim, the fingers) gets its clip pose back
+      // before the next step's animation.
+      const bent = new Set<THREE.Object3D>();
+      model.traverse((o) => { if (UPPER_BODY.test(o.name) || /_(Thigh|Calf|Foot)$/.test(o.name)) bent.add(o); });
+      for (const s of ['L', 'R']) {
+        for (const [k, n] of [['T', 'Thigh'], ['C', 'Calf'], ['Foot', 'Foot'], ['U', 'UpperArm'], ['F', 'Forearm'], ['H', 'Hand']]) this.legs[s + k] = model.getObjectByName(`Bip01_${s}_${n}`);
+      }
       for (const b of Object.values(this.bones)) if (b) bent.add(b);
       this.posed = [...bent].map((bone) => ({ bone, q: bone.quaternion.clone() }));
     }).catch((e) => console.warn('player model failed', e));
@@ -272,7 +363,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; }
+  ride() { this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; if (this.gunM) this.gunM.root.visible = false; }
   tickSeated(_dt: number) { /* nothing to animate while hidden */ }
 
   spawnAt(pos: THREE.Vector3, heading = 0) {
@@ -377,6 +468,7 @@ export class Player {
     }
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
+    this.jumpShape(dt);
     // Turn rate and acceleration for the body lean.
     const turnRate = wrap(this.facing - prevFacing) / Math.max(dt, 1e-4);
     this.turn += (turnRate - this.turn) * Math.min(1, dt * 7);
@@ -436,73 +528,225 @@ export class Player {
       if (nk) rotW(nk, up, this.headYaw * 0.35);
       if (hd) rotW(hd, up, this.headYaw * 0.55);
     }
-    this.updateAim(dt);
+    this.updateWeapon(dt);
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z;
   }
 
-  // ---- Diogo's pistol: hold right mouse to aim (over-the-shoulder), left click shoots ----
+  // ---- Jumps (GTA-style), shaped on top of the base pose ----
+  private legs: Record<string, THREE.Object3D | undefined> = {};
+  private jumpW = 0;
+  private landW = 0;
+  private leadLeg: 'L' | 'R' | null = null;
+  /**
+   * Standing hop: knees tucked, arms up and forward, elbows bent. Running leap: the trailing leg swings through
+   * into a tuck while the leading one reaches. Both ease out on the way down so the legs reach for the ground;
+   * a light landing takes the weight in the knees (the body drops a few cm).
+   */
+  private jumpShape(dt: number) {
+    const L = this.loco;
+    if (!L || !this.model) return;
+    const air = L.state === 'air' && (L.airPhase === 'hop' || L.airPhase === 'leap');
+    const leap = air && L.airPhase === 'leap';
+    const want = air ? Math.min(1, L.t / 0.1) : 0;
+    this.jumpW += (want - this.jumpW) * Math.min(1, dt * 18);
+    // 1 on the way up and at the top, easing to 0 as the fall speeds up: the legs gather for the landing
+    const rise = this.vy > 0 ? 1 : Math.max(0, 1 + this.vy / 4);
+    const land = L.state === 'land' && !L.landClip ? Math.sin(Math.PI * Math.min(1, L.t / 0.28)) : 0;
+    this.landW += (land - this.landW) * Math.min(1, dt * 25);
+    const w = this.jumpW, k = this.landW;
+    this.model.position.y = -0.05 * k;
+    if (w < 0.01 && k < 0.01) return;
+    this.mesh.updateMatrixWorld(true);
+    const F = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)), Y = new THREE.Vector3(0, 1, 0), R = F.clone().cross(Y);
+    // a bone's direction (to its child) in the body's side view: 0 = straight down, + = forward
+    const ang = (b: THREE.Object3D, c: THREE.Object3D) => { const v = c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())); return Math.atan2(v.dot(F), -v.dot(Y)); };
+    const swing = (b: THREE.Object3D | undefined, c: THREE.Object3D | undefined, to: (a: number) => number, ww: number) => { if (b && c) { const a = ang(b, c); rotW(b, R, (to(a) - a) * ww); } };
+    const B = this.legs;
+    if (w > 0.01) {
+      // the leading leg is latched at take-off (the one the run cycle had in front)
+      if (!this.leadLeg) this.leadLeg = B.LT && B.LC && B.RT && B.RC && ang(B.LT, B.LC) < ang(B.RT, B.RC) ? 'R' : 'L';
+      const mix = THREE.MathUtils.lerp;
+      for (const s of ['L', 'R']) {
+        const front = s === this.leadLeg;
+        // radians from straight down (+ = forward); knee = bend of the shin behind the thigh
+        const thigh = leap ? (front ? mix(0.45, 1.25, rise) : mix(0.15, -0.3, rise)) : mix(0.3, 0.85, rise);
+        const knee = leap ? (front ? mix(0.5, 1.45, rise) : mix(0.55, 1.3, rise)) : mix(0.45, 1.5, rise);
+        swing(B[s + 'T'], B[s + 'C'], () => thigh, w);
+        if (B[s + 'T'] && B[s + 'C']) swing(B[s + 'C'], B[s + 'Foot'], () => ang(B[s + 'T']!, B[s + 'C']!) - knee, w);
+        // arms: a hop lifts both forward; a leap swings them against the legs (the lead leg's arm goes back)
+        const arm = leap ? (front ? mix(0.1, -0.45, rise) : mix(0.35, 0.85, rise)) : mix(0.3, 0.5, rise);
+        const elbow = leap ? (front ? 0.55 : 1.1) : 1.15;
+        swing(B[s + 'U'], B[s + 'F'], () => arm, w * 0.85);
+        if (B[s + 'U'] && B[s + 'F']) swing(B[s + 'F'], B[s + 'H'], () => ang(B[s + 'U']!, B[s + 'F']!) + elbow, w * 0.8);
+      }
+    } else this.leadLeg = null;
+    if (k > 0.01) for (const s of ['L', 'R']) {
+      swing(B[s + 'T'], B[s + 'C'], () => 0.32, k);
+      if (B[s + 'T'] && B[s + 'C']) swing(B[s + 'C'], B[s + 'Foot'], () => ang(B[s + 'T']!, B[s + 'C']!) - 0.64, k);
+    }
+  }
+
+  // ---- Weapons (Tab wheel). The pistol: hold right mouse to aim over the shoulder (two-handed grip, IK on both
+  // arms), left mouse fires (from the hip the arms come up first); otherwise it's carried in the right hand. ----
+  weapon: WeaponId = 'pistol';
+  /** Rounds in the magazine. */
+  ammo = PISTOL.clip;
   aimingNow = false;
+  /** A reload started (the game plays its sound). */
+  onReload?: () => void;
   private aimYaw = 0;
+  private aimHeld = false;
+  private aimDir = new THREE.Vector3(0, 0, 1);
+  private aimPoint = new THREE.Vector3();
   private aimW = 0;
-  private aimT = 0;
-  private shootT = 0;
-  private aimLen = 0;
-  private shootLen = 0;
-  private aimTracks: { bone: THREE.Object3D; aim: THREE.Interpolant; shoot: THREE.Interpolant | null }[] = [];
-  private hand: THREE.Object3D | null = null;
-  private gun: THREE.Object3D | null = null;
-  /** Aim pose + pistol in the right hand; the body turns to face `yaw`. */
-  aim(on: boolean, yaw: number) {
-    if (!this.active) on = false;
-    this.aimingNow = on;
-    if (on) this.aimYaw = yaw;
-    if (!this.gun && this.hand) {
-      // Procedural pistol: slide, frame, angled grip, trigger guard, barrel (metres, +z = muzzle).
-      const gun = new THREE.Group();
-      const steel = new THREE.MeshStandardMaterial({ color: '#1a1c1f', roughness: 0.35, metalness: 0.8 });
-      const poly = new THREE.MeshStandardMaterial({ color: '#111214', roughness: 0.7, metalness: 0.1 });
-      const part = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; gun.add(b);
-      };
-      part(0.028, 0.03, 0.19, 0, 0.035, 0.02, steel);          // slide
-      part(0.026, 0.022, 0.15, 0, 0.008, 0.0, poly);            // frame
-      part(0.026, 0.1, 0.034, 0, -0.045, -0.045, poly, 0.28);   // grip
-      part(0.006, 0.006, 0.05, 0, -0.02, 0.02, poly);           // trigger guard
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 8), steel);
-      barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.035, 0.12); gun.add(barrel);
-      gun.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
-      gun.visible = false;
-      this.gun = gun;
-      this.mesh.add(gun);   // placed at the hand every frame, muzzle along the aim (the Biped hand's axes differ)
+  private hipT = 0;
+  private trigger = 0;
+  private cool = 0;
+  private reloadT = 0;
+  private autoReload = 0;
+  private recoil = 0;
+  private slideT = 0;
+  private ik: Arms | null = null;
+  private gunM: GunModel | null = null;
+  private slideKick = new THREE.Vector3();
+
+  get reloading() { return this.reloadT > 0; }
+  /** Pick a weapon (from the wheel). */
+  setWeapon(w: WeaponId) {
+    if (w === this.weapon) return;
+    this.weapon = w; this.reloadT = 0; this.autoReload = 0; this.trigger = 0; this.hipT = 0; this.aimingNow = false;
+    if (w === 'pistol' && this.ammo <= 0) this.autoReload = 0.4;
+  }
+  /** Every frame: right mouse held, the camera's direction and the point under the aim dot. */
+  aim(held: boolean, dir: THREE.Vector3, point: THREE.Vector3) {
+    const armed = this.active && this.weapon === 'pistol' && !!this.gunM && !!this.ik;
+    this.aimHeld = armed && held;
+    this.aimingNow = this.aimHeld || (armed && this.hipT > 0);
+    this.aimDir.copy(dir).normalize(); this.aimPoint.copy(point);
+    this.aimYaw = Math.atan2(dir.x, dir.z);
+  }
+  /** Left click with the pistol: fires as soon as the arms are up (from the hip they come up first). */
+  pull() {
+    if (!this.active || this.weapon !== 'pistol' || !this.gunM || !this.ik) return;
+    this.trigger = 0.35;
+    if (!this.aimHeld) { this.hipT = 1.1; this.aimingNow = true; }
+  }
+  /** Called each frame after the body moved: the shot when one is due ('dry': empty, a reload starts). */
+  takeShot(): { from: THREE.Vector3; dir: THREE.Vector3 } | 'dry' | null {
+    if (this.trigger <= 0 || !this.gunM || this.reloadT > 0 || this.cool > 0 || this.aimW < 0.75) return null;
+    this.trigger = 0;
+    if (this.ammo <= 0) { this.startReload(); return 'dry'; }
+    this.ammo--; this.cool = PISTOL.interval; this.recoil = 1; this.slideT = 0.08;
+    if (!this.aimHeld) this.hipT = 1.1;
+    if (this.ammo === 0) this.autoReload = 0.3;
+    const g = this.gunM.root;
+    g.updateMatrixWorld(true);
+    const from = g.localToWorld(this.gunM.muzzle.clone());
+    const dir = this.aimPoint.clone().sub(from);
+    if (dir.lengthSq() < 0.25) dir.copy(this.aimDir);
+    return { from, dir: dir.normalize() };
+  }
+  /** The gun in the world: its right, up and forward axes and the ejection port (for the casing). */
+  gunAxes(): { right: THREE.Vector3; up: THREE.Vector3; fwd: THREE.Vector3; port: THREE.Vector3 } | null {
+    const gm = this.gunM;
+    if (!gm) return null;
+    gm.root.updateMatrixWorld(true);
+    const q = gm.root.getWorldQuaternion(new THREE.Quaternion());
+    return { right: new THREE.Vector3(-1, 0, 0).applyQuaternion(q), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q), fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(q), port: gm.root.localToWorld(gm.port.clone()) };
+  }
+  startReload() {
+    if (this.reloadT > 0 || this.ammo >= PISTOL.clip || this.weapon !== 'pistol') return;
+    this.reloadT = PISTOL.reload; this.autoReload = 0; this.onReload?.();
+  }
+  /** Timers, then the arms (aim pose blended in), the fingers round the grip, the gun in the right hand. */
+  private updateWeapon(dt: number) {
+    if (this.cool > 0) this.cool -= dt;
+    if (this.trigger > 0) this.trigger -= dt;
+    if (this.hipT > 0) this.hipT -= dt;
+    if (this.autoReload > 0 && (this.autoReload -= dt) <= 0) this.startReload();
+    if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) { this.reloadT = 0; this.ammo = PISTOL.clip; }
+    this.recoil *= Math.exp(-dt * 13);
+    if (this.slideT > 0) this.slideT -= dt;
+    const gm = this.gunM, ik = this.ik, armed = this.active && this.weapon === 'pistol';
+    if (gm) gm.root.visible = armed && !!ik;
+    this.aimW += ((this.aimingNow && armed ? 1 : 0) - this.aimW) * Math.min(1, dt * 15);
+    if (!armed || !gm || !ik || !this.model) return;
+    this.mesh.updateMatrixWorld(true);
+    if (this.aimW > 0.005) this.raiseArms(ik, this.aimW);
+    curlFingers(ik.R, 1);
+    if (this.aimW > 0.005) curlFingers(ik.L, this.aimW);
+    this.placeGun(gm, ik);
+  }
+  /**
+   * The two-handed aim: chest and head take part of the pitch; the grip sits in front of the chest a little under
+   * the eyes with the right arm nearly straight, the bore on the aim point; the left hand closes round the right.
+   * Recoil flips the muzzle up and brings the hands back; a reload pulls the gun in, muzzle up, while the left hand
+   * goes down to the magazine well and back.
+   */
+  private raiseArms(ik: Arms, w: number) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const fwd = this.aimDir.clone();
+    const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize(), right = new THREE.Vector3(-flat.z, 0, flat.x);
+    const pitch = Math.asin(THREE.MathUtils.clamp(fwd.y, -0.95, 0.95));
+    for (const b of ik.spine) rotW(b, right, pitch * 0.2 * w);
+    if (ik.head) rotW(ik.head, right, pitch * 0.25 * w);
+    const SR = ik.R.up.getWorldPosition(new THREE.Vector3()), SL = ik.L.up.getWorldPosition(new THREE.Vector3());
+    const base = SR.clone().add(SL).multiplyScalar(0.5).addScaledVector(up, 0.1).addScaledVector(right, 0.09);
+    const reach = 0.93 * (ik.R.a + ik.R.b) + 0.07;
+    const D = base.clone().sub(SR), dd = D.dot(fwd);
+    let r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
+    let G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
+    if (G.lengthSq() < 1) G.copy(fwd);
+    G.normalize();
+    const rel = this.reloadT > 0 ? 1 - this.reloadT / PISTOL.reload : -1;
+    let ld = 0;
+    if (rel >= 0) {
+      ld = Math.sin(Math.min(1, rel / 0.18, (1 - rel) / 0.15) * Math.PI / 2);
+      r = THREE.MathUtils.lerp(r, 0.3, ld);
+      G = G.multiplyScalar(1 - ld * 0.5).addScaledVector(up, ld * 0.75).addScaledVector(right, -ld * 0.35).normalize();
+    }
+    const P = base.clone().addScaledVector(fwd, r).addScaledVector(up, -0.06 * ld);
+    const rc = this.recoil;
+    G.addScaledVector(up, 0.3 * rc).normalize();
+    P.addScaledVector(up, 0.022 * rc).addScaledVector(G, -0.04 * rc);
+    const Yg = up.clone().addScaledVector(G, -up.dot(G)).normalize(), Rg = G.clone().cross(Yg);
+    // right hand from the gun
+    const F = G.clone().multiplyScalar(Math.cos(GRIP_A)).addScaledVector(Yg, -Math.sin(GRIP_A));
+    const U = G.clone().multiplyScalar(Math.sin(GRIP_A)).addScaledVector(Yg, Math.cos(GRIP_A));
+    const N = U.clone().cross(F);
+    const wristR = P.clone().addScaledVector(F, -GRIP.f).addScaledVector(N, -GRIP.n).addScaledVector(U, -GRIP.u);
+    // left hand: palm on the grip's left side, knuckles slanting (forearm comes up from below), fingers round the front
+    const UL = Yg.clone().multiplyScalar(0.85).addScaledVector(G, -0.5).normalize();
+    const NL = Rg.clone().multiplyScalar(0.95).addScaledVector(Yg, 0.15);
+    NL.addScaledVector(UL, -NL.dot(UL)).normalize();
+    const FL = UL.clone().cross(NL);
+    const palmL = P.clone().addScaledVector(Rg, -0.034).addScaledVector(Yg, -0.025).addScaledVector(G, 0.005);
+    const wristL = palmL.clone().addScaledVector(FL, -0.055).addScaledVector(NL, -0.015);
+    if (ld > 0) {
+      const well = P.clone().addScaledVector(Yg, -0.13).addScaledVector(Rg, -0.02).addScaledVector(FL, -0.055);
+      const k = Math.sin(Math.max(0, Math.min(1, (rel - 0.15) / 0.25, (0.85 - rel) / 0.2)) * Math.PI / 2);
+      wristL.lerp(well, k);
+    }
+    const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
+    const poleL = right.clone().multiplyScalar(-0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
+    const legs: [Arm, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [[ik.R, wristR, poleR, F, U], [ik.L, wristL, poleL, FL, UL]];
+    for (const [arm, wrist, pole, f, u] of legs) {
+      const bones = [arm.up, arm.fore, arm.hand], keep = bones.map((b) => b.quaternion.clone());
+      solveArm(arm, wrist, pole, handQuat(arm, f, u));
+      if (w < 0.999) { bones.forEach((b, i) => b.quaternion.copy(keep[i].slerp(b.quaternion, w))); arm.up.updateMatrixWorld(true); }
     }
   }
-  /** Fire: returns muzzle position and forward direction for the hit test. */
-  shoot(): { from: THREE.Vector3; dir: THREE.Vector3 } | null {
-    if (!this.aimingNow || this.shootT > 0 || this.blow >= 0) return null;
-    this.shootT = this.shootLen > 0 ? Math.min(this.shootLen, 0.45) : 0.25;
-    const dir = new THREE.Vector3(Math.sin(this.aimYaw), 0, Math.cos(this.aimYaw));
-    return { from: this.position().add(new THREE.Vector3(0, 1.45, 0)).addScaledVector(dir, 0.6), dir };
-  }
-  /** Upper body into the pistol pose (the shot's recoil while it plays), the gun in the right hand. */
-  private updateAim(dt: number) {
-    this.aimW += ((this.aimingNow ? 1 : 0) - this.aimW) * Math.min(1, dt * 14);
-    if (this.shootT > 0) this.shootT -= dt;
-    if (this.gun) this.gun.visible = this.aimW > 0.5;
-    if (this.aimW < 0.01 || !this.aimTracks.length || !this.model) return;
-    this.aimT = this.aimLen > 0 ? (this.aimT + dt) % this.aimLen : 0;
-    const shooting = this.shootT > 0;
-    const ts = Math.min(this.shootLen, 0.45) - this.shootT;
-    const q = new THREE.Quaternion();
-    for (const t of this.aimTracks) {
-      const v = shooting && t.shoot ? t.shoot.evaluate(ts) : t.aim.evaluate(this.aimT);
-      t.bone.quaternion.slerp(q.set(v[0], v[1], v[2], v[3]), this.aimW);
-    }
-    if (this.gun && this.hand) {
-      this.mesh.updateMatrixWorld(true);
-      const hp = this.mesh.worldToLocal(this.hand.getWorldPosition(new THREE.Vector3()));
-      this.gun.position.set(hp.x, hp.y - 0.02, hp.z + 0.07);
-      this.gun.rotation.set(-this.mesh.rotation.x, 0, -this.mesh.rotation.z);
-    }
+  /** The gun follows the right hand (aiming or carried at the side); the slide kicks back on a shot. */
+  private placeGun(gm: GunModel, ik: Arms) {
+    const hq = ik.R.hand.getWorldQuaternion(new THREE.Quaternion());
+    const F = ik.R.f.clone().applyQuaternion(hq), U = ik.R.u.clone().applyQuaternion(hq), N = U.clone().cross(F);
+    const G = F.clone().multiplyScalar(Math.cos(GRIP_A)).addScaledVector(U, Math.sin(GRIP_A));
+    const Yg = F.clone().multiplyScalar(-Math.sin(GRIP_A)).addScaledVector(U, Math.cos(GRIP_A));
+    const P = ik.R.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(F, GRIP.f).addScaledVector(N, GRIP.n).addScaledVector(U, GRIP.u);
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Yg.clone().cross(G), Yg, G));
+    gm.root.position.copy(this.mesh.worldToLocal(P));
+    gm.root.quaternion.copy(this.mesh.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+    if (gm.slide) gm.slide.position.copy(gm.slideRest).addScaledVector(this.slideKick, Math.max(0, this.slideT / 0.08));
   }
 
   /**
@@ -511,7 +755,7 @@ export class Player {
    */
   punch(): boolean {
     const loco = this.loco;
-    if (!this.active || !loco?.act.Punch || this.aimingNow) return false;
+    if (!this.active || !loco?.act.Punch || this.aimingNow || this.weapon !== 'fists') return false;
     if (this.blow >= 0) { this.blowQueued = true; return true; }
     if (!this.grounded || loco.state === 'air') return false;
     this.startBlow(this.comboGrace > 0 ? this.comboNext : 0);
@@ -540,13 +784,21 @@ export class FootCam {
   yaw = 0;
   pitch = -0.12;
   dist = 4.2;
+  /** Set by the game each frame: aiming a gun (over-the-shoulder close-up). `aim` is the eased 0..1 blend. */
+  aiming = false;
+  aim = 0;
+  /** Recoil on the view: kicked up (and a little sideways) by a shot, settles back. */
+  private kickP = 0;
+  private kickY = 0;
   constructor(private camera: THREE.PerspectiveCamera, private phys: Physics) {}
 
   look(dx: number, dy: number, wheel: number) {
-    this.yaw -= dx * 0.0022;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0022, -0.9, 1.2);
-    this.dist = THREE.MathUtils.clamp(this.dist + wheel * 0.4, 1.8, 9);
+    const s = 0.0022 * (1 - 0.45 * this.aim);   // finer while aiming
+    this.yaw -= dx * s;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * s, -0.9, 1.2);
+    if (!this.aiming) this.dist = THREE.MathUtils.clamp(this.dist + wheel * 0.4, 1.8, 9);
   }
+  kick(up: number, side: number) { this.kickP += up; this.kickY += side; }
   /** Put the camera behind a heading (e.g. after leaving the car). */
   behind(heading: number, target: THREE.Vector3) {
     this.yaw = heading + Math.PI; this.pitch = -0.12;
@@ -558,17 +810,33 @@ export class FootCam {
     return new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
   }
   update(target: THREE.Vector3, dt: number) {
+    this.aim += ((this.aiming ? 1 : 0) - this.aim) * Math.min(1, dt * 11);
+    const e = this.aim * this.aim * (3 - 2 * this.aim);
+    // the shot's kick goes into the view for real (you pull it back down), the sideways part settles
+    if (this.kickP) { const s = this.kickP * Math.min(1, dt * 14); this.pitch = THREE.MathUtils.clamp(this.pitch + s, -0.9, 1.2); this.kickP -= s; }
+    if (this.kickY) { const s = this.kickY * Math.min(1, dt * 14); this.yaw += s; this.kickY -= s; }
     const dir = this.dir();
-    let d = this.dist;
-    const ray = new this.phys.R.Ray(target, dir);
+    // Aiming: the classic over-the-shoulder framing: the camera at eye level just behind the right shoulder,
+    // the player in the lower-left third (head ~30% from the left), the crosshair over the shoulder.
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const up = new THREE.Vector3(0, 1, 0);
+    let side = 0.4 * e;
+    const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, 0.1 * e);
+    if (side > 0.01) {
+      const sh = this.phys.world.castRay(new this.phys.R.Ray(target, right), side + 0.2, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.2); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, 0.1 * e); }
+    }
+    let d = THREE.MathUtils.lerp(this.dist, 1.15, e);
+    const ray = new this.phys.R.Ray(pivot, dir);
     const hit = this.phys.world.castRay(ray, d, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-    if (hit) d = Math.max(0.6, hit.timeOfImpact - 0.25);
-    const want = target.clone().addScaledVector(dir, d);
-    // Smooth follow; snap if the camera is far off (teleport, first frame) or invalid.
-    const k = THREE.MathUtils.clamp(1 - Math.exp(-25 * Math.max(dt, 0)), 0, 1);
+    if (hit) d = Math.max(0.6 - 0.35 * e, hit.timeOfImpact - 0.25);
+    const want = pivot.clone().addScaledVector(dir, d);
+    // Smooth follow; snap if the camera is far off (teleport, first frame) or invalid. Aiming: tight (no lag).
+    const k = THREE.MathUtils.clamp(1 - Math.exp(-(25 + 35 * e) * Math.max(dt, 0)), 0, 1);
     if (!(this.camera.position.distanceToSquared(want) < 900)) this.camera.position.copy(want);
     else this.camera.position.lerp(want, k);
-    this.camera.lookAt(target);
-    if (this.camera.fov !== 62) { this.camera.fov = 62; this.camera.updateProjectionMatrix(); }
+    this.camera.lookAt(pivot);
+    const fov = 62 - 11 * e;   // ~51° aiming: a light zoom, the street still wide around the target
+    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
 }

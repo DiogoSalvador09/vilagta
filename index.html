@@ -108,6 +108,38 @@
     #wheel-centre small { display: block; margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--barra); }
     .wl-off svg { width: 28px; height: 28px; fill: none; stroke: rgba(255,255,255,.85); stroke-width: 2.2; stroke-linecap: round; }
 
+    /* weapon wheel (hold Tab): the world blurred behind a light ring of eight wedges, each weapon drawn
+       side-on with its rounds; the picked wedge lit sky blue with an accent arc; name and details in the hub */
+    #wwheel { inset: 0; display: grid; place-items: center; background: rgba(22,26,30,.16); backdrop-filter: blur(9px) saturate(.72) brightness(1.04); -webkit-backdrop-filter: blur(9px) saturate(.72); opacity: 0; transition: opacity .12s ease; }
+    #wwheel.on { opacity: 1; }
+    #wwheel svg { width: min(80vh, 720px); height: min(80vh, 720px); overflow: visible; filter: drop-shadow(0 6px 18px rgba(0,0,0,.18)); }
+    #wwheel .hub { fill: rgba(238,238,234,.62); }
+    #wwheel .seg { fill: rgba(112,116,120,.6); stroke: rgba(236,236,232,.9); stroke-width: .9; transition: fill .08s ease; }
+    #wwheel .seg.empty { fill: rgba(112,116,120,.42); }
+    #wwheel .seg.sel { fill: rgba(172,214,234,.9); }
+    #wwheel .rim { fill: none; stroke: #3fa7e0; stroke-width: 2.6; opacity: 0; transition: opacity .08s ease; }
+    #wwheel .rim.sel { opacity: 1; }
+    #wwheel image.gun { filter: drop-shadow(0 0 .5px rgba(255,255,255,.95)) drop-shadow(0 1px 1.2px rgba(0,0,0,.35)); }
+    #wwheel image.glyph { filter: drop-shadow(0 0 .7px rgba(0,0,0,.95)) drop-shadow(0 0 .7px rgba(0,0,0,.6)); }
+    #wwheel .amm { font-size: 6.4px; font-weight: 700; fill: #fff; stroke: rgba(20,24,28,.75); stroke-width: 1.1px; paint-order: stroke; text-anchor: middle; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+    #ww-centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.65), 0 0 1px rgba(0,0,0,.9); }
+    #ww-centre b { display: block; font-size: 25px; font-weight: 700; }
+    #ww-centre .nav { display: block; margin: 6px 0 4px; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    #ww-centre .nav i { font-style: normal; color: #3fa7e0; margin: 0 12px; font-size: 24px; vertical-align: -1px; }
+    #ww-centre small { display: block; margin-top: 3px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* the aim: a small dot, red over a person */
+    #xhair { left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; opacity: 0; transition: opacity .08s ease; text-shadow: none; }
+    #xhair.on { opacity: 1; }
+
+    /* weapon + rounds (top right, under the stars), GTA-style: shows when it matters, then fades */
+    #ammo { right: 34px; top: 138px; display: flex; align-items: center; gap: 12px; opacity: 0; transition: opacity .4s ease; }
+    #ammo.on { opacity: 1; }
+    #ammo img { width: 46px; height: 46px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
+    #ammo b { font-size: 30px; font-variant-numeric: tabular-nums; }
+    #ammo span { font-size: 15px; opacity: .75; margin-left: 2px; }
+    #ammo.reload b { color: var(--barra); }
+
     /* pause map */
     #pause { inset: 0; background: var(--rio); opacity: 0; transition: opacity .2s ease; pointer-events: none; text-shadow: none; }
     #pause.on { opacity: 1; pointer-events: auto; }
@@ -148,9 +180,13 @@
   <div id="help" class="hud">
     <kbd>W A S D</kbd>conduzir · <kbd>Espaço</kbd>travão de mão<br />
     <kbd>Q</kbd>rádio · <kbd>−</kbd><kbd>+</kbd>volume · <kbd>V</kbd>câmara · <kbd>T</kbd>hora do dia<br />
-    <kbd>B</kbd>endireitar · <kbd>M</kbd>mapa · <kbd>R</kbd>chuva
+    <kbd>B</kbd>endireitar · <kbd>M</kbd>mapa · <kbd>R</kbd>chuva<br />
+    <kbd>Tab</kbd>armas · <kbd>botão direito</kbd>apontar · <kbd>botão esquerdo</kbd>disparar
   </div>
   <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>
+  <div id="wwheel" class="hud"><svg id="ww-svg" viewBox="-100 -100 200 200"></svg><div id="ww-centre"></div></div>
+  <img id="xhair" class="hud" alt="">
+  <div id="ammo" class="hud"><img id="ammo-icon" alt=""><b id="ammo-clip">12</b><span id="ammo-res">/ ∞</span></div>
   <div id="pause" class="hud">
     <h2>Vila Real de Santo António<span>Algarve</span></h2>
     <canvas id="pause-map"></canvas>

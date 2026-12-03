@@ -51,7 +51,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
 
   for (const b of world.buildings) {
     const n = b.pts.length / 2;
-    if (n < 3) continue;
+    if (n < 3 || b.landmark) continue;   // landmarks draw (and collide) themselves
     let cx = 0, cz = 0;
     for (let i = 0; i < n; i++) { cx += b.pts[i * 2]; cz += b.pts[i * 2 + 1]; }
     cx /= n; cz /= n;

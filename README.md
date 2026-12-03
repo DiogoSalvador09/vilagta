@@ -135,4 +135,15 @@ Known issues / next:
     Animation Library (CC0)
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
   - Water normal map: three.js examples (MIT)
+- Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
+- Weapons:
+  - Pistol: "9mm Pistol" by TORI106, https://sketchfab.com/3d-models/9mm-pistol-43bc09f5aace4346a8a2b6e1580fc03f
+    (CC BY 4.0); the weapon wheel's picture of it is a render of that model
+  - Icons: "Fist" by Lorc and "Pistol gun" by John Colburn, https://game-icons.net (CC BY 3.0)
+  - Sounds from Freesound (full list with links in `public/assets/sfx/credits.json`): "Pistol Shot (Close)
+    (Mixed)" by EvanBoyerman, "Bullet Casing On Concrete 1/2" by CodyGudmundsen and "Bullet Impact 21/14"
+    by OGsoundFX (CC BY); ricochet by morganpurkis, reload and holster by nioczkus, dry fire by
+    serøutōnin--deprivəd, body hit by magnuswaker (CC0)
+- Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
+  photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - Radio: live public streams of each station (no audio stored here)

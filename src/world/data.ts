@@ -28,7 +28,13 @@ export interface Building {
   /** Buildings OSM doesn't have (extra-buildings.json): roof from the aerial photo, [wall, ridge] heights. */
   roof?: { c: string; k: 'tile' | 'flat' | 'metal'; t: number; u: number };
   heights?: [number, number];
+  /** Drawn by a hand-made landmark instead of the generic extrusion (still on the map, masks and occlusion). */
+  landmark?: boolean;
 }
+
+/** OSM ways a landmark module draws itself: the Estádio Municipal's main stand and curved south stand
+ *  (with the Centro Médico in its west end), see src/world/landmarks/stadium.ts. */
+const LANDMARK_BUILDINGS = new Set([292210648, 686641189, 473305055]);
 
 export interface Area {
   kind: string;
@@ -106,6 +112,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
     buildings: r.buildings.map((b): Building => ({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
+      ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),
     })).concat(extra),
     areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm) })),
     pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),

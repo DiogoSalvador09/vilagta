@@ -48,7 +48,7 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
 
   for (const b of world.buildings) {
     const n = b.pts.length / 2;
-    if (n < 3) continue;
+    if (n < 3 || b.landmark) continue;
     const x0 = b.pts[0], z0 = b.pts[1];
     if (x0 < play.minx || x0 > play.maxx || z0 < play.minz || z0 > play.maxz) continue;
     if (b.type === 'carport' || b.type === 'tomb' || b.type === 'storage_tank' || b.type === 'wall') continue;

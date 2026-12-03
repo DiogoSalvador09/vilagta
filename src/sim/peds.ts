@@ -153,6 +153,38 @@ export class Peds {
     return false;
   }
 
+  /**
+   * The first standing person a ray passes through within `maxT`: each person is an upright capsule (0.28 m round,
+   * feet to 1.75 m). Returns their index, the distance along the ray and the point.
+   */
+  rayHit(o: THREE.Vector3, d: THREE.Vector3, maxT: number): { i: number; t: number; point: THREE.Vector3 } | null {
+    let best: { i: number; t: number; point: THREE.Vector3 } | null = null, bt = maxT;
+    const R = 0.28, a = d.x * d.x + d.z * d.z;
+    this.list.forEach((p, i) => {
+      if (p.down > 0 || !p.mesh.visible) return;
+      const ox = o.x - p.pos.x, oz = o.z - p.pos.z;
+      let t: number;
+      if (a < 1e-9) { if (ox * ox + oz * oz > R * R) return; t = 0; }
+      else {
+        const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - R * R, disc = b * b - a * c;
+        if (disc < 0) return;
+        t = (-b - Math.sqrt(disc)) / a;
+        if (t < 0) t = (-b + Math.sqrt(disc)) / a;   // starting inside: the far side
+      }
+      if (t < 0 || t >= bt) return;
+      const y = o.y + d.y * t - p.pos.y;
+      if (y < 0 || y > 1.75) return;
+      bt = t; best = { i, t, point: o.clone().addScaledVector(d, t) };
+    });
+    return best;
+  }
+  /** A bullet: down they go, pushed along it. */
+  shoot(i: number, dir: THREE.Vector3) { const p = this.list[i]; if (p && p.down <= 0) this.hit(p, dir.clone().multiplyScalar(3).setY(0.4)); }
+  /** Shots fired: everyone within `r` runs off. */
+  panic(at: THREE.Vector3, r: number) {
+    for (const p of this.list) if (p.down <= 0 && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) p.scared = Math.max(p.scared, 10);
+  }
+
   /** Who a punch turns to: the nearest person standing within `reach` of `from` and about 70° either side of `facing`. */
   target(from: THREE.Vector3, facing: number, reach = 2.3): THREE.Vector3 | null {
     let best: THREE.Vector3 | null = null, bd = reach;

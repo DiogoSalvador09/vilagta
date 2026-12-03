@@ -151,6 +151,44 @@ function onCarriageway(x, z) {
   return false;
 }
 
+// Every mapped street, lane, footway and square, at its full width: what the ML model traces on them is a café
+// awning, a parasol, a kiosk, a market stall or a parked lorry, never a building (the game drew them as small
+// houses in the middle of Rua Teófilo Braga and the lanes round it; checked on the photo with
+// tools/audit-extra-buildings.mjs).
+const streets = world.roads.filter((r) => r.c !== 'ferry').map((r) => ({ w: Math.max(r.w, 2), c: r.c, p: r.p.map((v) => v / 10) }));
+const streetGrid = new Grid(25);
+streets.forEach((r, i) => streetGrid.add(i, (() => { const b = bbox(r.p); return [b[0] - r.w, b[1] - r.w, b[2] + r.w, b[3] + r.w]; })()));
+function onStreet(x, z) {
+  for (const i of streetGrid.at(x, z)) {
+    const r = streets[i];
+    for (let k = 0; k + 3 < r.p.length; k += 2) {
+      const ax = r.p[k], az = r.p[k + 1], dx = r.p[k + 2] - ax, dz = r.p[k + 3] - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < r.w / 2) return true;
+    }
+  }
+  return false;
+}
+/** A street's centreline runs through the footprint (more than half a metre inside it). */
+function crossedByStreet(p) {
+  const [x0, z0, x1, z1] = bbox(p), cand = new Set();
+  for (let gx = Math.floor(x0 / streetGrid.C); gx <= Math.floor(x1 / streetGrid.C); gx++)
+    for (let gz = Math.floor(z0 / streetGrid.C); gz <= Math.floor(z1 / streetGrid.C); gz++) for (const i of streetGrid.m.get(`${gx},${gz}`) ?? []) cand.add(i);
+  for (const i of cand) {
+    const r = streets[i];
+    for (let k = 0; k + 3 < r.p.length; k += 2) {
+      const ax = r.p[k], az = r.p[k + 1], dx = r.p[k + 2] - ax, dz = r.p[k + 3] - az, L = Math.hypot(dx, dz);
+      for (let s = 0; s <= L; s += 0.5) {
+        const x = ax + (dx * s) / (L || 1), z = az + (dz * s) / (L || 1);
+        if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+        if (pip(x, z, p) && edgeDist(x, z, p) > 0.5) return true;
+      }
+    }
+  }
+  return false;
+}
+const dropped = [];
+
 // ---------- aerial photo (roof colour + kind), as bake-ortho.mjs ----------
 let sample = null;
 if (existsSync('data/raw/ortho/index.json')) {
@@ -306,7 +344,7 @@ function wings(p, depth) {
 const files = existsSync('data/raw/msbuildings') ? readdirSync('data/raw/msbuildings').filter((f) => f.endsWith('.gz')) : [];
 if (!files.length) throw new Error('no data/raw/msbuildings: run tools/fetch-msbuildings.mjs');
 const out = [];
-const stats = { seen: 0, covered: 0, partial: 0, trimmed: 0, small: 0, road: 0, water: 0, plaza: 0, excluded: 0, kept: 0, measured: 0 };
+const stats = { seen: 0, covered: 0, partial: 0, trimmed: 0, small: 0, road: 0, street: 0, water: 0, plaza: 0, excluded: 0, kept: 0, measured: 0 };
 const usedTanks = new Set();
 let nextId = -1;
 for (const f of files) {
@@ -327,12 +365,13 @@ for (const f of files) {
     if (a < 12) { stats.small++; continue; }
     const s = samples(p);
     if (!s.length) continue;
-    let cov = 0, road = 0;
-    for (let k = 0; k < s.length; k += 2) { if (inOsm(s[k], s[k + 1])) cov++; if (onCarriageway(s[k], s[k + 1])) road++; }
+    let cov = 0, road = 0, street = 0;
+    for (let k = 0; k < s.length; k += 2) { if (inOsm(s[k], s[k + 1])) cov++; if (onCarriageway(s[k], s[k + 1])) road++; if (onStreet(s[k], s[k + 1])) street++; }
     const m = s.length / 2;
     if (cov / m >= 0.5) { stats.covered++; continue; }
     if (cov / m > 0.12) { stats.partial++; continue; }      // half on top of an OSM building: leave it
     if (road / m > 0.35) { stats.road++; continue; }          // a bus or a lorry, not a building
+    if (street / m > 0.2 || crossedByStreet(p)) { stats.street++; dropped.push({ why: street / m > 0.2 ? `on a street ${Math.round((street / m) * 100)}%` : 'a street runs through it', a: Math.round(a), p: p.map((v) => Math.round(v * 10)) }); continue; }
     const bb = bbox(p), cand = new Set();
     for (let gx = Math.floor(bb[0] / osmGrid.C); gx <= Math.floor(bb[2] / osmGrid.C); gx++)
       for (let gz = Math.floor(bb[1] / osmGrid.C); gz <= Math.floor(bb[3] / osmGrid.C); gz++) for (const i of osmGrid.m.get(`${gx},${gz}`) ?? []) cand.add(i);
@@ -359,8 +398,8 @@ for (const f of files) {
     else if (where.includes('industrial')) type = 'industrial';
     if (Math.sign(area2(p)) !== orientCCW) { const q = []; for (let k = p.length / 2 - 1; k >= 0; k--) q.push(p[k * 2], p[k * 2 + 1]); p = q; }
     const roof = type === 'carport' || type === 'tomb' || type === 'storage_tank' ? null : roofOf(p, a < 160 ? 'house' : type);
-    // Grey and flat on a square: the cafés' awnings and umbrellas, not a building (real kiosks there are tiled).
-    if (where.includes('plaza') && roof && roof.k === 'flat' && roof.t < 0.05 && a < 150) { stats.plaza++; continue; }
+    // Small on a square: the cafés' awnings and umbrellas, kiosks and stalls, not a building.
+    if (where.includes('plaza') && a < 150) { stats.plaza++; dropped.push({ why: 'small, on a square', a: Math.round(a), p: p.map((v) => Math.round(v * 10)) }); continue; }
     // Big, irregular and not clearly tiled: sheds (photos read rusty fibre-cement as tiles).
     if (type === 'yes' && roof && ((roof.k === 'metal' && a > 400) || (a > 1500 && roof.t < 0.45))) type = 'industrial';
     const checked = CHECKED.find((c) => Math.hypot(c.at[0] - cx, c.at[1] - cz) < 6);
@@ -391,6 +430,7 @@ writeFileSync('public/world/extra-buildings.json', JSON.stringify({
   attribution: 'Building footprints © Microsoft (ODbL); roof colours © DGT OrtoSat 2023 (CC BY 4.0)',
   buildings: out,
 }));
+writeFileSync('data/extra-buildings-dropped.json', JSON.stringify(dropped));
 const kinds = out.reduce((m, b) => ((m[b.t] = (m[b.t] ?? 0) + 1), m), {});
 console.log(JSON.stringify(stats), JSON.stringify(kinds));
 console.log(`extra buildings: ${out.length}, area ${(out.reduce((s, b) => s + Math.abs(area2(b.p.map((v) => v / 10))) / 2, 0) / 1e4).toFixed(1)} ha, roofs: ${out.filter((b) => b.r?.k === 'tile').length} tiled`);

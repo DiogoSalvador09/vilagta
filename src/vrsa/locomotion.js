@@ -127,6 +127,8 @@ export class Locomotion {
     this.w = new Map(); this.tw = new Map(); this.fade = 0.25;
     for (const a of Object.values(this.act)) { a.reset(); a.play(); a.setEffectiveWeight(0); a.timeScale = 0; this.w.set(a, 0); }
     this.state = 'idle'; this.phase = 0; this.t = 0; this.cur = null; this.idleT = 0; this.idleVar = null;
+    /** In the air: 'hop' (standing), 'leap' (running), 'start'/'loop' (clips: falling). Landing: the clip, or null (light). */
+    this.airPhase = ''; this.landClip = null;
     this.setTarget({ Idle: 1 }, 0); this.applyWeights(1);
   }
   setTarget(obj, fade = this.fade) {
@@ -182,9 +184,10 @@ export class Locomotion {
     // Running (GTA): a leap off the run cycle itself (see startLeap); standing: the hop clips.
     const leapOK = this.gaits.length > 0 && speed > 2.2 && this.state === 'move';
     if (I.jumpNow && leapOK) this.startLeap(speed);
-    else if (I.jumpNow && this.act.JumpStart) {
-      const js = this.jumpClip = speed < 1.2 && this.act.JumpStand ? 'JumpStand' : 'JumpStart';   // standing hop vs running leap
-      this.state = 'air'; this.airPhase = 'start'; this.t = 0; this.act[js].time = (this.meta[js].mixamo ? 0.12 : 0.42) * this.meta[js].dur; this.setTarget({ [js]: 1 }, 0.08);
+    else if (I.jumpNow) {
+      // Standing hop: the body stays on the standing pose; the player code shapes the jump on top of it (knees
+      // tucked, arms up and forward). The library hop clips threw the arms out sideways in the air.
+      this.state = 'air'; this.airPhase = 'hop'; this.t = 0; this.setTarget({ Idle: 1 }, 0.12);
     }
     else if (this.state !== 'air' && this.state !== 'getup' && !I.grounded && I.air > 0.3) {
       if (leapOK) this.startLeap(speed);   // ran off an edge: the same stride, held
@@ -201,17 +204,22 @@ export class Locomotion {
         if (this.t > 0.9 && this.act.JumpLoop) { this.airPhase = 'loop'; this.setTarget({ JumpLoop: 1 }, 0.5); }   // a long drop: falling pose
       }
       if (this.airPhase === 'start') { const js = this.jumpClip || 'JumpStart'; this.act[js].time = Math.min(this.meta[js].dur, this.act[js].time + dt); if (this.t > Math.min(0.55, this.meta[js].dur * 0.6)) { this.airPhase = 'loop'; this.setTarget({ JumpLoop: 1 }, 0.25); } }
+      if (this.airPhase === 'hop' && this.t > 0.9 && this.act.JumpLoop) { this.airPhase = 'loop'; this.setTarget({ JumpLoop: 1 }, 0.5); }   // a long drop: falling pose
       if (this.act.JumpLoop) this.act.JumpLoop.time = (this.act.JumpLoop.time + dt) % this.meta.JumpLoop.dur;
       if (I.grounded && this.t > 0.1 && this.airPhase === 'leap') {
         // Landing in stride: the front foot comes down and the run carries on from there, no stop.
         this.state = 'move'; this.phase = ((this.phase % 1) + 1) % 1; speed *= 0.94; this.fade = 0.12;
       } else if (I.grounded && this.t > 0.1) {
         const heavy = I.air > 0.9;   // a long drop lands deep; a hop lands light
-        this.landClip = heavy && this.act.LandHard ? 'LandHard' : 'JumpLand';
-        this.state = 'land'; this.t = 0; const a = this.act[this.landClip]; if (a) a.time = (this.meta[this.landClip].mixamo ? (speed > 3 ? 0.35 : 0.2) : heavy ? 0.12 : 0.4) * this.meta[this.landClip].dur;
-        // UAL's landing is a full squat with a hand on the ground: after a hop, start past the squat and keep a
-        // third of the standing pose in, so it reads as the knees taking the weight.
-        this.setTarget(heavy || this.landClip !== 'JumpLand' ? { [this.landClip]: 1 } : { JumpLand: 0.65, Idle: 0.35 }, 0.08);
+        this.state = 'land'; this.t = 0;
+        if (heavy && (this.act.LandHard || this.act.JumpLand)) {
+          this.landClip = this.act.LandHard ? 'LandHard' : 'JumpLand';
+          const a = this.act[this.landClip]; if (a) a.time = (this.meta[this.landClip].mixamo ? (speed > 3 ? 0.35 : 0.2) : 0.12) * this.meta[this.landClip].dur;
+          this.setTarget({ [this.landClip]: 1 }, 0.08);
+        } else {
+          // a hop lands light: standing pose, the player code bends the knees to take the weight
+          this.landClip = null; this.setTarget({ Idle: 1 }, 0.1);
+        }
       }
       if (I.dir) facing += THREE.MathUtils.clamp(need, -2 * dt, 2 * dt);
     } else if (this.state === 'land') {

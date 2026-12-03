@@ -1,6 +1,7 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, stationLogo, type Station } from '../audio/radio';
 import { GtaMap, drawPlayer } from './gtamap';
+import { WEAPONS, PISTOL, type WeaponId } from '../sim/weapons';
 import { loadingProgress, loadingReady } from './loading';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -124,6 +125,85 @@ export class Hud {
   }
 
   closeWheel(): number { this.wheelOpen = false; this.wheel.classList.remove('on'); return this.wheelPick; }
+
+  // ---- weapons: the wheel (hold Tab), the aim dot, the rounds left ----
+  weaponWheelOpen = false;
+  private wPick: WeaponId = 'pistol';
+  private wInfo = { ammo: 0, reloading: false };
+  private wBuilt = false;
+  private ammoT = 0;
+  private buildWeapons() {
+    // The ring: eight wedges round a light hub; each weapon drawn side-on with its rounds under it; the
+    // picked wedge lights up blue with an accent arc on its rim. Name and details sit in the hub.
+    const svg = $('ww-svg'), NS = 'http://www.w3.org/2000/svg', R0 = 60, R1 = 96;
+    const pt = (r: number, a: number) => `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
+    const el = (tag: string, attrs: Record<string, string>) => {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      svg.appendChild(e);
+      return e;
+    };
+    el('circle', { r: String(R0 - 1.2), class: 'hub' });
+    for (let s = 0; s < 8; s++) {
+      const a0 = (s - 0.5) * (Math.PI / 4) + 0.01, a1 = (s + 0.5) * (Math.PI / 4) - 0.01;
+      const w = WEAPONS.find((x) => x.slot === s);
+      const seg = el('path', { d: `M ${pt(R0, a0)} L ${pt(R1, a0)} A ${R1} ${R1} 0 0 1 ${pt(R1, a1)} L ${pt(R0, a1)} A ${R0} ${R0} 0 0 0 ${pt(R0, a0)} Z`, class: `seg${w ? '' : ' empty'}` });
+      seg.dataset.slot = String(s);
+      const rim = el('path', { d: `M ${pt(R1 + 2.4, a0 + 0.03)} A ${R1 + 2.4} ${R1 + 2.4} 0 0 1 ${pt(R1 + 2.4, a1 - 0.03)}`, class: 'rim' });
+      rim.dataset.slot = String(s);
+      if (!w) continue;
+      const am = s * (Math.PI / 4), rm = (R0 + R1) / 2, cx = Math.sin(am) * rm, cy = -Math.cos(am) * rm - 3;
+      const big = w.wheelIcon !== undefined, iw = big ? 36 : 21, ih = big ? 23.7 : 21;
+      const img = el('image', { href: import.meta.env.BASE_URL + (w.wheelIcon ?? w.icon), width: String(iw), height: String(ih), x: (cx - iw / 2).toFixed(2), y: (cy - ih / 2).toFixed(2), class: big ? 'gun' : 'glyph' });
+      img.dataset.slot = String(s);
+      if (w.id === 'pistol') {
+        const t = el('text', { x: cx.toFixed(2), y: (cy + ih / 2 + 7.5).toFixed(2), class: 'amm' });
+        t.textContent = `∞ / ${PISTOL.clip}`;
+      }
+    }
+    $<HTMLImageElement>('xhair').src = import.meta.env.BASE_URL + 'assets/ui/crosshair_dot.png';
+    this.wBuilt = true;
+  }
+  openWeapons(current: WeaponId, ammo: number, reloading: boolean) {
+    if (!this.wBuilt) this.buildWeapons();
+    this.weaponWheelOpen = true; this.wPick = current; this.wInfo = { ammo, reloading };
+    $('wwheel').classList.add('on'); this.markWeapons();
+  }
+  /** dx,dy: accumulated mouse movement since the wheel opened; the wedge it points at is picked (empty ones keep the last). */
+  steerWeapons(dx: number, dy: number) {
+    if (Math.hypot(dx, dy) < 28) return;
+    const a = (Math.atan2(dx, -dy) + Math.PI * 2) % (Math.PI * 2);
+    const slot = Math.round(a / (Math.PI / 4)) % 8;
+    const w = WEAPONS.find((x) => x.slot === slot);
+    if (w && w.id !== this.wPick) { this.wPick = w.id; this.markWeapons(); }
+  }
+  private markWeapons() {
+    const slot = WEAPONS.find((x) => x.id === this.wPick)!.slot;
+    $('ww-svg').querySelectorAll<SVGElement>('[data-slot]').forEach((e) => e.classList.toggle('sel', e.dataset.slot === String(slot)));
+    const w = WEAPONS.find((x) => x.id === this.wPick)!;
+    const detail = w.id !== 'pistol' ? 'Corpo a corpo' : this.wInfo.reloading ? 'A recarregar' : `${this.wInfo.ammo} / ${PISTOL.clip} no carregador`;
+    $('ww-centre').innerHTML = `<b>${w.name}</b><span class="nav"><i>‹</i>1 / 1<i>›</i></span><small>${detail}</small><small>Sem acessórios</small>`;
+  }
+  closeWeapons(): WeaponId { this.weaponWheelOpen = false; $('wwheel').classList.remove('on'); return this.wPick; }
+  /** Each frame on foot: the aim dot (red over a person) and the rounds counter (stays a few seconds after use). */
+  weaponHud(dt: number, o: { weapon: WeaponId; aiming: boolean; onPed: boolean; ammo: number; reloading: boolean; used: boolean }) {
+    if (!this.wBuilt) this.buildWeapons();
+    const x = $<HTMLImageElement>('xhair'), red = o.onPed ? 'crosshair_dot_red.png' : 'crosshair_dot.png';
+    x.classList.toggle('on', o.aiming);
+    if (!x.src.endsWith(red)) x.src = import.meta.env.BASE_URL + 'assets/ui/' + red;
+    if (o.used || o.aiming || o.reloading) this.ammoT = 3.5;
+    this.ammoT -= dt;
+    const el = $('ammo'), show = o.weapon === 'pistol' && this.ammoT > 0;
+    el.classList.toggle('on', show); el.classList.toggle('reload', o.reloading);
+    if (show) {
+      const icon = $<HTMLImageElement>('ammo-icon'), want = import.meta.env.BASE_URL + WEAPONS[1].icon;
+      if (!icon.src.endsWith(WEAPONS[1].icon)) icon.src = want;
+      const t = String(o.ammo);
+      if ($('ammo-clip').textContent !== t) $('ammo-clip').textContent = t;
+    }
+  }
+  /** Leaving the street (car, bike): no aim dot, no rounds. */
+  weaponHudOff() { $('xhair').classList.remove('on'); $('ammo').classList.remove('on'); this.ammoT = 0; }
 
   togglePause(x: number, z: number) {
     this.paused = !this.paused;

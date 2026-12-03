@@ -76,7 +76,8 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const e = { ax: p[i * 2], az: p[i * 2 + 1], bx: p[j * 2], bz: p[j * 2 + 1], bi };
-      edges.addBox(Math.min(e.ax, e.bx), Math.min(e.az, e.bz), Math.max(e.ax, e.bx), Math.max(e.az, e.bz), e);
+      // no wall lamps on hand-made landmarks (their walls aren't where the OSM outline is)
+      if (!b.landmark) edges.addBox(Math.min(e.ax, e.bx), Math.min(e.az, e.bz), Math.max(e.ax, e.bx), Math.max(e.az, e.bz), e);
       minx = Math.min(minx, p[i * 2]); maxx = Math.max(maxx, p[i * 2]); minz = Math.min(minz, p[i * 2 + 1]); maxz = Math.max(maxz, p[i * 2 + 1]);
     }
     foot.addBox(minx, minz, maxx, maxz, bi);

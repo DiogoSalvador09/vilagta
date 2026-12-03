@@ -26,6 +26,10 @@ export class Locomotion {
   act: Record<string, THREE.AnimationAction>;
   state: string;
   t: number;
+  /** In the air: 'hop' (standing), 'leap' (running), 'start' / 'loop' (falling). */
+  airPhase: string;
+  /** The landing clip, or null for a light landing shaped by the player code. */
+  landClip: string | null;
   reset(): void;
   setTarget(weights: Record<string, number>, fade?: number): void;
   applyWeights(dt: number): void;

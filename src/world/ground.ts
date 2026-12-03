@@ -5,6 +5,7 @@ import type { Box, World } from './data';
 import { buildMasks, paintClasses, type GroundMasks } from './ground/masks';
 import { CALCADA, GROUND_SURFACE, patchStandard } from './ground/glsl';
 import { loadGroundDetail } from './ground/detail';
+import { loadGreen, type GreenMap } from './vegetation/green';
 
 /** River/marina surface: ~0.3 m altitude, i.e. game y = 0.3 - 3.7 (the praça is y = 0). */
 export const WATER_LEVEL = -3.4;
@@ -63,8 +64,15 @@ const CALC_TEX = (() => {
   return { map: load('/assets/tex/vrsa/calcada_diff.jpg', true), normal: load('/assets/tex/vrsa/calcada_nor.jpg', false) };
 })();
 
+/** 1×1 stand-in when there is no vegetation map: "far from any lawn" everywhere. */
+const NO_GREEN = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+})();
+
 /** Material for the near ground (or, with `slab`, the raised sidewalks) from already-built masks. */
-export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, slab: boolean): THREE.MeshStandardMaterial {
+export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, slab: boolean, green: GreenMap | null = null): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
   const b = masks.box;
   m.onBeforeCompile = (s) => {
@@ -72,6 +80,8 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
     s.uniforms.tMaskB = { value: masks.maskB };
     s.uniforms.tGColour = { value: masks.colour };
     s.uniforms.tOrtho = { value: ortho };
+    s.uniforms.tGreen = { value: green?.tex ?? NO_GREEN };
+    s.uniforms.uHasGreen = { value: green ? 1 : 0 };
     s.uniforms.uGBox = { value: new THREE.Vector4(b.minx, b.minz, b.maxx - b.minx, b.maxz - b.minz) };
     s.uniforms.uSlab = { value: slab ? 1 : 0 };
     s.uniforms.tCalc = { value: CALC_TEX.map };
@@ -92,6 +102,7 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
   m.customProgramCacheKey = () => (slab ? 'ground-slab' : 'ground-near');
   m.userData.masks = masks;
   m.userData.ortho = ortho;
+  m.userData.green = green;
   return m;
 }
 
@@ -101,9 +112,10 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
  * The masks and photo are kept on material.userData for the sidewalk slabs (ground/extras.ts).
  */
 export async function nearGroundMaterial(world: World, box: Box, maxAniso: number): Promise<THREE.MeshStandardMaterial> {
-  const [, ortho] = await Promise.all([
+  const [, ortho, green] = await Promise.all([
     loadGroundDetail(maxAniso),
     new THREE.TextureLoader().loadAsync('/world/ortho.jpg'),
+    loadGreen(box, maxAniso),
   ]);
   ortho.flipY = false;
   ortho.colorSpace = THREE.SRGBColorSpace;
@@ -111,7 +123,7 @@ export async function nearGroundMaterial(world: World, box: Box, maxAniso: numbe
   ortho.minFilter = THREE.LinearMipmapLinearFilter;
   ortho.needsUpdate = true;
   const masks = groundMasks(world, box, maxAniso);
-  return makeGroundMaterial(masks, ortho, false);
+  return makeGroundMaterial(masks, ortho, false, green);
 }
 
 export interface DtmMeta { box: Box; step: number; nx: number; nz: number; praca: number }
