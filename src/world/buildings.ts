@@ -16,6 +16,10 @@ const WHITE_C = new THREE.Color('#f2f0ea');
 export const facadeUniforms = { uNight: nightUniforms.uNight };
 
 const PARAPET = 0.6;
+/** Rows of gabled sheds the OSM footprint draws as one box: way id -> number of sheds. 665223630 = the port
+ *  warehouses on the commercial quay: 5 gabled sheds, ridges E-W, gable ends to the quay, counted on the DGT 2023
+ *  ortho (ogcapi.dgterritorio.gov.pt ortos-rgb, x 87..114, z -469..-426); museum findings_river photos 491/542. */
+const GABLE_ROWS: Record<number, number> = { 665223630: 5 };
 const EAVE = 0.28; // overhang, metres
 const PITCH = Math.tan((26 * Math.PI) / 180);
 
@@ -77,7 +81,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     const shop = shopBuildings.has(b.id);
     const lidar = heights?.[b.id] ?? b.heights;
     const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
-    const style = styleOf(b, cx, cz, height);
+    const gRow = GABLE_ROWS[b.id] && n === 4 ? GABLE_ROWS[b.id] : 0;
+    const style = gRow ? S.Industrial : styleOf(b, cx, cz, height);
     pickColours(b, style, seed, col, trim);
     const fc = facades?.[b.id];
     if (fc && fc.conf >= 0.5) {
@@ -107,7 +112,9 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     const y0 = ground - 0.4 + b.minHeight;
     const roofY = ground + height;
     const tile = roofKind === 'tile' && style !== S.Canopy;
-    const wallTop = style === S.Canopy ? roofY : tile ? roofY : roofY + PARAPET;
+    const wallTop = style === S.Canopy || gRow ? roofY : tile ? roofY : roofY + PARAPET;
+    // a row of gabled sheds: the two long walls (gable ends) are drawn by gableRow, one door per shed
+    const gLong = gRow ? (Math.hypot(b.pts[2] - b.pts[0], b.pts[3] - b.pts[1]) >= Math.hypot(b.pts[4] - b.pts[2], b.pts[5] - b.pts[3]) ? 0 : 1) : -1;
 
     let a2 = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += b.pts[i * 2] * b.pts[j * 2 + 1] - b.pts[j * 2] * b.pts[i * 2 + 1]; }
@@ -136,7 +143,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       const j = (i + 1) % n;
       const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
       const len = Math.hypot(bx - ax, bz - az);
-      if (len < 0.05) continue;
+      if (len < 0.05 || (gRow && (i === gLong || i === gLong + 2))) continue;
       const tx = (bx - ax) / len, tz = (bz - az) / len;
       const nx = tz * sgn, nz = -tx * sgn;
       const st = style === S.Canopy ? S.Canopy : party[i] ? S.Party : style;
@@ -172,7 +179,12 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       if (st === S.Pombaline && tile && height >= 5.5 && want !== 0) placeDormers(ax, az, bx, bz, nx, nz, runs.u0[i], runs.len[i], roofY, seed, tileRoofPitch(b.pts, ridgeRise), b.pts, col, roofCol, ws[0], want);
     }
 
-    if (style === S.Canopy) {
+    if (gRow) {
+      const rise = Number.isFinite(ridgeRise) && ridgeRise > 0.3 ? ridgeRise : 1.8;
+      const q = (k: number) => [b.pts[((gLong + k) % 4) * 2], b.pts[((gLong + k) % 4) * 2 + 1]];
+      acc.gableRow(q(0), q(1), q(3), q(2), gRow, ground, roofY, roofY + rise, sgn, seed, roofCol, uneven, col, trim, colV, colI);
+    }
+    else if (style === S.Canopy) {
       acc.flatRoof(b.pts, roofY, S.RoofFlat, seed, roofCol, uneven, colV, colI, roofY - 0.6);
       // A canopy stands on posts: one inside each corner, then every ~5 m along the edges.
       for (let i = 0; i < n; i++) {
@@ -674,6 +686,39 @@ class Acc {
     const e = this.v(ax, y1, az, n, u0, v1, c, t, f, w, spec);
     // (a,b,d) faces (-tz, 0, tx); flip if that points inward.
     if (-tz * nx + tx * nz >= 0) this.quad([a, b, d, e], cv, ci); else this.quad([a, e, d, b], cv, ci);
+  }
+
+  /** A row of k gabled sheds side by side over the quad E0-E1 (one long wall) / W0-W1 (the opposite one, same
+   *  direction): ridges run from E to W, each shed's gable end a wall of its own (so one door each). */
+  gableRow(E0: number[], E1: number[], W0: number[], W1: number[], k: number, ground: number, eaveY: number, ridgeY: number, sgn: number,
+    seed: number, roofC: THREE.Color, uneven: number, c: THREE.Color, t: THREE.Color, cv: number[], ci: number[]) {
+    const L = (a: number[], b: number[], u: number) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+    const V = (q: number[], y: number) => new THREE.Vector3(q[0], y, q[1]);
+    const height = eaveY - ground;
+    for (let s = 0; s < k; s++) {
+      const e0 = L(E0, E1, s / k), e1 = L(E0, E1, (s + 1) / k), w0 = L(W0, W1, s / k), w1 = L(W0, W1, (s + 1) / k);
+      const em = L(e0, e1, 0.5), wm = L(w0, w1, 0.5);
+      // roof planes, a little eave over the gable ends
+      const ox = (em[0] - wm[0]), oz = (em[1] - wm[1]), ol = Math.hypot(ox, oz) || 1, ux = ox / ol * 0.3, uz = oz / ol * 0.3;
+      const X = (q: number[], d: number) => [q[0] + ux * d, q[1] + uz * d];
+      this.slope(V(X(e0, 1), eaveY), V(X(w0, -1), eaveY), V(X(wm, -1), ridgeY), V(X(em, 1), ridgeY), seed, roofC, uneven, cv, ci);
+      this.slope(V(X(e1, 1), eaveY), V(X(w1, -1), eaveY), V(X(wm, -1), ridgeY), V(X(em, 1), ridgeY), seed, roofC, uneven, cv, ci);
+      // gable-end walls (rectangle to the eave + the triangle up to the ridge), on both long sides
+      for (const [a, b2, m] of [[e0, e1, em], [w1, w0, wm]] as number[][][]) {
+        const len = Math.hypot(b2[0] - a[0], b2[1] - a[1]); if (len < 0.5) continue;
+        const tx = (b2[0] - a[0]) / len, tz = (b2[1] - a[1]) / len;
+        let nx = tz * sgn, nz = -tx * sgn;
+        if (a === w1) { nx = -nx; nz = -nz; }
+        // outward = away from the other long side
+        const o = a === e0 ? wm : em; if ((m[0] - o[0]) * nx + (m[1] - o[1]) * nz < 0) { nx = -nx; nz = -nz; }
+        this.wall(a[0], a[1], b2[0], b2[1], ground - 0.4, eaveY, ground, nx, nz, tx, tz, 0, len, height, seed, S.Industrial, c, t, false, true, cv, ci);
+        const f = [len, height, seed, S.Industrial], w = [tx, tz, 0, 1], nn = { x: nx, y: 0, z: nz };
+        const i0 = this.v(a[0], eaveY, a[1], nn, 0, height, c, t, f, w), i1 = this.v(b2[0], eaveY, b2[1], nn, len, height, c, t, f, w);
+        const i2 = this.v(m[0], ridgeY, m[1], nn, len / 2, ridgeY - ground, c, t, f, w);
+        if (-tz * nx + tx * nz >= 0) this.idx.push(i0, i1, i2); else this.idx.push(i0, i2, i1);
+        const kk = cv.length / 3; cv.push(a[0], eaveY, a[1], b2[0], eaveY, b2[1], m[0], ridgeY, m[1]); ci.push(kk, kk + 1, kk + 2);
+      }
+    }
   }
 
   /** A square post (canopies), plain painted metal. */
