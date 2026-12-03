@@ -33,14 +33,14 @@ interface Ped {
 const DRAW_DIST = 85, SHADOW_DIST = 25;
 /** Café customers: pool size, how far round the player chairs get filled, and how the sitting clip is lined up
  *  on a monobloc chair (seat ~0.45 m) and a café table top. */
-const SIT_N = 26, SIT_RANGE = 75, SIT_BACK = 0.0, SIT_DY = 0.0, TABLE_TOP = 0.73;
+const SIT_N = 48, SIT_RANGE = 115, SIT_BACK = 0.0, SIT_DY = 0.0, TABLE_TOP = 0.73;
 
 const RADIUS = 170;
 
 export class Peds {
   readonly group = new THREE.Group();
   readonly list: Ped[] = [];
-  private idlers: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; shadow?: boolean }[] = [];
+  private idlers: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; shadow?: boolean; acc?: number }[] = [];
   /** Set by main: people outside the view are not drawn at all (their meshes can't frustum-cull themselves). */
   camera: THREE.Camera | null = null;
   private frustum = new THREE.Frustum();
@@ -56,13 +56,14 @@ export class Peds {
   onHit?: () => void;
   private urban: Road[];
   private rnd = 1;
+  private tmp = new THREE.Vector3();
   /** Per road segment and physical side (+normal, -normal): how far from the centreline people can walk
    *  without touching a building (NaN = no pavement room there: they turn back instead of walking through). */
   private safe = new Map<Road, Float32Array>();
   /** Café customers: a pool of seated people moved onto the occupied terrace chairs nearest the player. */
   private seats: Seat[] = [];
   private occupied: number[] = [];
-  private sitters: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; seat: number; shadow?: boolean }[] = [];
+  private sitters: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; seat: number; shadow?: boolean; acc?: number }[] = [];
   private cups: THREE.InstancedMesh | null = null;
   private seatTimer = 0;
 
@@ -92,7 +93,7 @@ export class Peds {
       this.safe.set(r, a);
     }
     this.seats = seats;
-    seats.forEach((_, i) => { const h = Math.sin(i * 91.7 + 3.1) * 43758.5; if (h - Math.floor(h) < 0.42) this.occupied.push(i); });
+    seats.forEach((_, i) => { const h = Math.sin(i * 91.7 + 3.1) * 43758.5; if (h - Math.floor(h) < 0.62) this.occupied.push(i); });
     for (let i = 0; i < count; i++) {
       const ped: Ped = {
         mesh: new THREE.Group(), mixer: null, walk: null, run: null, running: false, death: null, down: 0, vel: new THREE.Vector3(),
@@ -110,6 +111,7 @@ export class Peds {
         h.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) p.parts.push(o as THREE.Mesh); });
         p.mixer = h.mixer;
         p.walk = h.action('Walk_Loop'); p.walk?.play(); if (p.walk) p.walk.time = (i * 0.37) % 1;
+        h.mixer.update(0.01);   // posed from the first frame (no T-pose)
         p.run = h.action('Jog_Fwd_Loop'); p.run?.play(); p.run?.setEffectiveWeight(0);
         p.death = h.action('Death01'); if (p.death) { p.death.setLoop(THREE.LoopOnce, 1); p.death.clampWhenFinished = true; }
         p.flinch = ['Hit_Head', 'Hit_Chest'].map((n) => h.action(n)).filter((x): x is THREE.AnimationAction => !!x);
@@ -139,6 +141,7 @@ export class Peds {
           h.object.rotation.y = Math.atan2(nz * side, -nx * side) + Math.PI / 2;
           const talk = h.action(k % 3 === 0 ? 'Idle_Loop' : 'Idle_Talking_Loop');
           talk?.play(); if (talk) talk.time = (k * 0.7 + side) % 3;
+          h.mixer.update(0.01);
           this.idlers.push({ obj: h.object, mixer: h.mixer });
           this.group.add(h.object);
         }
@@ -178,7 +181,11 @@ export class Peds {
     want.sort((a, b) => a.d - b.d);
     const keep = new Set(want.slice(0, this.sitters.length).map((w) => w.i));
     const used = new Set<number>();
-    for (const st of this.sitters) { if (keep.has(st.seat)) used.add(st.seat); else st.seat = -1; }
+    for (const st of this.sitters) {
+      // Someone the player can see stays put (no popping); only off-screen / far ones are moved.
+      const seen = st.seat >= 0 && st.obj.visible && st.obj.position.distanceTo(near) < DRAW_DIST;
+      if (keep.has(st.seat) || seen) used.add(st.seat); else st.seat = -1;
+    }
     const free = this.sitters.filter((st) => st.seat < 0);
     for (const w of want.slice(0, this.sitters.length)) {
       if (used.has(w.i) || !free.length) continue;
@@ -187,6 +194,8 @@ export class Peds {
       // The clip sits the body over the origin: push it back a little so the hips land on the chair seat.
       st.obj.position.set(s.x - Math.sin(s.yaw) * SIT_BACK, s.y + SIT_DY, s.z - Math.cos(s.yaw) * SIT_BACK);
       st.obj.rotation.y = s.yaw;
+      st.mixer.update(0.01);                         // pose them now: never a T-pose frame
+      st.obj.visible = false;                        // shown by update() once checked against the view
     }
     for (const st of free) st.obj.visible = false;
     if (this.cups) {
@@ -213,6 +222,9 @@ export class Peds {
       const x = r.pts[s * 2], z = r.pts[s * 2 + 1];
       const d = Math.hypot(x - near.x, z - near.z);
       if (!(d < RADIUS * 0.9 && d > 25)) continue;
+      // Never appear in plain view: either behind the camera / off-screen, or past the draw distance.
+      this.tmp.set(x, this.terrain.heightAt(x, z), z);
+      if (d < DRAW_DIST + 5 && this.onScreen(this.tmp)) continue;
       const off = this.offAt(r, s, p.side * p.dir);
       if (isNaN(off)) continue;
       p.road = r; p.seg = s; p.t = this.random(); p.off = off; return;
@@ -339,7 +351,7 @@ export class Peds {
       if (it.obj.visible !== vis) it.obj.visible = vis;
       const sh = d < SHADOW_DIST;
       if (it.shadow !== sh) { it.shadow = sh; this.setShadow(it.obj, sh); }
-      if (vis && d < 50) it.mixer.update(dt);
+      if (vis) { it.acc = (it.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { it.mixer.update(it.acc); it.acc = 0; } }
     }
     if (this.sitters.length && (this.seatTimer -= dt) <= 0) { this.seatTimer = 0.8; this.seatPeople(playerPos); }
     for (const st of this.sitters) {
@@ -349,7 +361,7 @@ export class Peds {
       if (st.obj.visible !== vis) st.obj.visible = vis;
       const sh = d < SHADOW_DIST;
       if (st.shadow !== sh) { st.shadow = sh; this.setShadow(st.obj, sh); }
-      if (vis && d < 40) st.mixer.update(dt);
+      if (vis) { st.acc = (st.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { st.mixer.update(st.acc); st.acc = 0; } }
     }
     for (const p of this.list) {
       if (p.down > 0) {
