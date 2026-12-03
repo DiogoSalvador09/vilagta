@@ -256,6 +256,8 @@ async function boot() {
   starsEl.style.cssText = 'position:fixed;right:34px;top:92px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
   document.body.appendChild(starsEl);
   peds.onHit = () => police.crime(1);
+  // a bystander on the phone gets through to the police (only if they aren't already after the player)
+  peds.onReport = () => { if (police.wanted === 0) police.crime(1); };
   let hitStop = 0;
   // Punch combo: the player says when and where each blow lands; the jab and cross rock people, the hook drops them.
   // A blow that connects: a short freeze (hit-stop), the camera nudged along the punch, a thud (heavier, lower
@@ -263,6 +265,7 @@ async function boot() {
   player.onStrike = (at, push, knock, stop) => {
     const r = peds.strike(at, push, 1.5, knock);
     if (r === 'miss') return;
+    police.witness(at);                                 // a cop car in sight of the blow
     hitStop = Math.max(hitStop, stop);
     const side = push.x * Math.cos(footCam.yaw) - push.z * Math.sin(footCam.yaw);
     footCam.kick(r === 'down' ? 0.02 : 0.008, -Math.sign(side) * (r === 'down' ? 0.03 : 0.015));

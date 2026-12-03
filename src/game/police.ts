@@ -45,6 +45,23 @@ export class Police {
     if (this.wanted !== before) this.onChange?.(this.wanted);
   }
 
+  /** A punch lands at `at`: any police car within 40 m with a clear line of sight (no building / fixed collider in
+   *  between) sees it, and the heat goes up at once. (No on-foot officers exist yet: chasing cars already head for
+   *  the player.) */
+  witness(at: THREE.Vector3) {
+    if (!Police.ENABLED) return false;
+    const R = this.phys.R;
+    for (const c of this.cops.length || this.blocks.length ? [...this.cops, ...this.blocks] : []) {
+      const p = c.car.position, dx = at.x - p.x, dy = at.y + 1.2 - (p.y + 1.3), dz = at.z - p.z, d = Math.hypot(dx, dy, dz);
+      if (d > 40 || d < 1e-3) continue;
+      const hit = this.phys.world.castRay(new R.Ray({ x: p.x, y: p.y + 1.3, z: p.z }, { x: dx / d, y: dy / d, z: dz / d }), d - 0.5, true,
+        undefined, undefined, undefined, undefined, this.fixedOnly as never);
+      if (!hit) { this.crime(1); return true; }
+    }
+    return false;
+  }
+  private fixedOnly = (col: { parent(): { isFixed(): boolean } | null }) => { const b = col.parent(); return !b || b.isFixed(); };
+
   private spawn(target: THREE.Vector3) {
     for (let tries = 0; tries < 400; tries++) {
       const r = this.roads[Math.floor(Math.random() * this.roads.length)];

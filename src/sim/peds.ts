@@ -56,6 +56,9 @@ interface Ped {
   dodge?: { delay: number; t: number; dx: number; dz: number; face: number } | null;
   /** Seconds before another dodge / glance at a passing car. */
   dodgeCool?: number;
+  /** Phone out while watching: 0 none, 1 filming (held up in front of the face), 2 calling (at the ear).
+   *  Time into it, the event it's for, whether to run once done (gunfire), and when a caller reports it. */
+  phone?: 0 | 1 | 2; phoneT?: number; phoneEv?: number; phoneRun?: boolean; phoneCall?: number;
 }
 
 const SKIP_UPDATE = () => {};
@@ -193,9 +196,10 @@ export class Peds {
           p.crouch = h.action('Crouch_Idle_Loop');
           p.punch = h.action('Punch_Jab'); if (p.punch) { p.punch.setLoop(THREE.LoopOnce, 1); p.punch.clampWhenFinished = true; }
         });
-        p.bones = Object.fromEntries(['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Neck', 'Bip01_Head'].map((n) => [n, h.object.getObjectByName(n)]));
+        p.bones = Object.fromEntries(['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Neck', 'Bip01_Head', 'Bip01_R_UpperArm', 'Bip01_R_Forearm', 'Bip01_R_Hand'].map((n) => [n, h.object.getObjectByName(n)]));
         this.group.add(h.object);
       });
+      this.makePhones();
       // People standing and chatting in pairs outside real cafés and shops (not where the hand-made esplanadas fill the pavement).
       const spots = world.shops.filter((sh) => /cafe|restaurant|bar|bakery|pastry|ice_cream/.test(sh.kind) && !handMadeEsplanada(sh.x, sh.z)).slice(0, 40);
       spots.forEach((sh, k) => {
@@ -369,19 +373,112 @@ export class Peds {
   /** A fighter's jab lands on the player: direction of the blow (unit, flat). */
   onPunchPlayer?: (dir: THREE.Vector3) => void;
   /** Trouble at `at` (a fight, a knockdown): walkers within `r` either stop and watch for a few seconds or run. */
-  alarm(at: THREE.Vector3, r: number, except?: Ped) {
+  alarm(at: THREE.Vector3, r: number, except?: Ped, reportable = true) {
+    const ev = ++this.ev;
+    if (reportable) this.evReport = ev;
     for (const p of this.list) {
       if (p === except || p.down > 0 || p.gu || p.free > 0 || p.fight > 0 || p.cower > 0 || p.scared > 0) continue;
       if (p.pos.distanceTo(at) > r) continue;
-      if (Math.random() < 0.5) { p.watch = 3 + Math.random() * 4; p.watchAt.copy(at); }
+      if (Math.random() < 0.5) {
+        if (p.phone && p.watch > 0) { p.watchAt.copy(at); continue; }   // already filming: keep at it, follow the action
+        p.watch = 3 + Math.random() * 4; p.watchAt.copy(at);
+        // ~15% of watchers take a phone out instead (one in three of those calls the police)
+        if (Math.random() < 0.15 && p.bones?.Bip01_R_Hand) this.phoneOut(p, Math.random() < 1 / 3 ? 2 : 1, ev, false);
+      }
       else p.scared = Math.max(p.scared, 8);
     }
     this.stirExtras(at, r, false);
   }
+  /** Event counter (each alarm / panic) and the last one the police may hear about (fights, knockdowns, shots, not crashes). */
+  private ev = 0; private evReport = -1; private reported = -1;
+  /** A caller gets through (main: a crime star if the police aren't already after the player). Once per event. */
+  onReport?: () => void;
+  private phoneOut(p: Ped, kind: 1 | 2, ev: number, run: boolean) {
+    p.phone = kind; p.phoneT = 0; p.phoneEv = ev; p.phoneRun = run; p.phoneCall = 3 + Math.random() * 2;
+    p.watch = Math.max(p.watch, run ? 2.5 + Math.random() * 1.5 : 4 + Math.random() * 4);
+  }
   /** A crash at `at` (main: the car's onCrash): people around stop and look or run, further for a harder hit. */
   crash(at: THREE.Vector3, strength: number) {
     if (strength < 3) return;
-    this.alarm(at, THREE.MathUtils.clamp(strength * 2.5, 10, 40));
+    this.alarm(at, THREE.MathUtils.clamp(strength * 2.5, 10, 40), undefined, false);
+  }
+  /** Phones: one instanced mesh for everyone (dark body, faintly lit screen on the side facing the holder). */
+  private phones: THREE.InstancedMesh | null = null;
+  private makePhones() {
+    const body = new THREE.BoxGeometry(0.072, 0.15, 0.009).toNonIndexed();
+    const scr = new THREE.PlaneGeometry(0.064, 0.135).translate(0, 0, 0.0047).toNonIndexed();
+    const tint = (g: THREE.BufferGeometry, c: THREE.Color) => {
+      const n = g.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+    };
+    const g = mergeGeometries([tint(body, new THREE.Color(0x101113)), tint(scr, new THREE.Color(0x8fa9c8))]);
+    this.phones = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }), this.list.length);
+    this.phones.count = 0; this.phones.frustumCulled = false;
+    this.group.add(this.phones);
+  }
+  private nPhones = 0;
+  private ph = { S: new THREE.Vector3(), E0: new THREE.Vector3(), W0: new THREE.Vector3(), Hd: new THREE.Vector3(), F: new THREE.Vector3(), R: new THREE.Vector3(),
+    P: new THREE.Vector3(), W: new THREE.Vector3(), E: new THREE.Vector3(), pole: new THREE.Vector3(), d: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
+    q: new THREE.Quaternion(), q2: new THREE.Quaternion(), m: new THREE.Matrix4(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
+  /** Turn bone `b` (world) so the direction from `from` to `cur` points from `from` to `want`. */
+  private aimBone(b: THREE.Object3D, from: THREE.Vector3, cur: THREE.Vector3, want: THREE.Vector3) {
+    const T = this.ph;
+    T.a.subVectors(cur, from).normalize(); T.b.subVectors(want, from).normalize();
+    T.q.setFromUnitVectors(T.a, T.b);
+    b.updateWorldMatrix(true, false);
+    const wq = b.getWorldQuaternion(this.qa), pq = b.parent!.getWorldQuaternion(this.qb);
+    b.quaternion.copy(pq.invert().multiply(T.q.multiply(wq)));
+    b.updateWorldMatrix(false, true);
+  }
+  /** Phone held up: two-bone IK of the right arm onto a hand target in front of the eyes (filming, landscape) or at the
+   *  ear (calling), and the phone drawn there. Layered on the freshly mixed pose (only where the mixer ran this frame). */
+  private posePhone(p: Ped) {
+    const B = p.bones, T = this.ph, up = this.up;
+    const UA = B?.Bip01_R_UpperArm, FA = B?.Bip01_R_Forearm, HA = B?.Bip01_R_Hand, HD = B?.Bip01_Head;
+    if (!UA || !FA || !HA || !HD || !this.phones) return;
+    // raise it over ~0.4 s, lower it over the last ~0.4 s
+    const env = Math.min(1, (p.phoneT ?? 0) / 0.4, p.watch / 0.4);
+    HA.updateWorldMatrix(true, false);
+    UA.getWorldPosition(T.S); FA.getWorldPosition(T.E0); HA.getWorldPosition(T.W0); HD.getWorldPosition(T.Hd);
+    // the person's right: from the head toward the right shoulder (rig-independent), square to their facing
+    T.F.set(Math.sin(p.heading), 0, Math.cos(p.heading));
+    T.R.subVectors(T.S, T.Hd).setY(0); T.R.addScaledVector(T.F, -T.R.dot(T.F)).normalize();
+    const film = p.phone === 1;
+    // the wrist: out in front of the eyes (filming) / just under and beside the ear (calling)
+    if (film) T.W.copy(T.Hd).addScaledVector(up, 0.03).addScaledVector(T.F, 0.31).addScaledVector(T.R, 0.08);
+    else T.W.copy(T.Hd).addScaledVector(up, 0.01).addScaledVector(T.R, 0.1).addScaledVector(T.F, 0.06);
+    T.W.lerpVectors(T.W0, T.W, env);
+    // two-bone IK, the elbow pushed down and out to the side
+    const a = T.S.distanceTo(T.E0), b = T.E0.distanceTo(T.W0);
+    T.d.subVectors(T.W, T.S); let L = T.d.length();
+    L = THREE.MathUtils.clamp(L, Math.abs(a - b) + 1e-3, a + b - 1e-3); T.d.normalize();
+    const along = (a * a - b * b + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a * a - along * along));
+    T.pole.copy(up).multiplyScalar(-1).addScaledVector(T.R, film ? 0.7 : 0.35).addScaledVector(T.F, film ? 0 : 0.6);
+    T.pole.addScaledVector(T.d, -T.pole.dot(T.d)).normalize();
+    T.E.copy(T.S).addScaledVector(T.d, along).addScaledVector(T.pole, h);
+    T.W.copy(T.S).addScaledVector(T.d, L);
+    this.aimBone(UA, T.S, T.E0, T.E);
+    FA.getWorldPosition(T.E0); HA.getWorldPosition(T.W0);
+    this.aimBone(FA, T.E0, T.W0, T.W);
+    if (env < 0.6) return;                                  // still coming up / going down: phone in the hand only from here
+    // the phone sits in the palm (just past the wrist along the forearm), so it stays in the hand whatever the IK reached:
+    // screen (+z) toward the holder; filming landscape facing the event, calling upright against the ear
+    FA.getWorldPosition(T.E0); HA.getWorldPosition(T.W0);
+    T.d.subVectors(T.W0, T.E0).normalize();
+    T.P.copy(T.W0).addScaledVector(T.d, film ? 0.075 : 0.06);
+    // (a right-handed basis: z = x × y, flipped so the screen faces the holder's eyes / head)
+    if (film) {
+      T.x.copy(up); T.y.copy(T.R); T.z.crossVectors(T.x, T.y);
+      if (T.z.dot(T.F) > 0) { T.y.negate(); T.z.negate(); }
+      T.P.addScaledVector(T.R, -0.04);
+    } else {
+      T.x.copy(T.F); T.y.copy(up); T.z.crossVectors(T.x, T.y);
+      if (T.z.dot(T.R) > 0) { T.x.negate(); T.z.negate(); }
+      T.P.addScaledVector(up, 0.05);
+    }
+    T.m.makeBasis(T.x, T.y, T.z).setPosition(T.P);
+    this.phones.setMatrixAt(this.nPhones++, T.m);
   }
   /** Chatting pairs / cafe customers near trouble: turn to it, or run off (shots: sitters within 25 m get up and go). */
   private stirExtras(at: THREE.Vector3, r: number, shots: boolean) {
@@ -543,7 +640,18 @@ export class Peds {
   }
   /** Shots fired: everyone within `r` runs off. */
   panic(at: THREE.Vector3, r: number) {
-    for (const p of this.list) if (p.down <= 0 && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r) p.scared = Math.max(p.scared, 10);
+    const ev = ++this.ev; this.evReport = ev;
+    for (const p of this.list) {
+      if (p.down > 0) continue;
+      const d = Math.hypot(p.pos.x - at.x, p.pos.z - at.z);
+      if (d >= r) continue;
+      // ~10% far enough away (and not already scared / busy) film it a few seconds before running
+      if (d > 9 && p.scared <= 0 && !p.gu && p.free <= 0 && p.fight <= 0 && p.cower <= 0 && !p.dodge && p.stun <= 0 && !p.phone
+        && p.bones?.Bip01_R_Hand && Math.random() < 0.1) { p.watchAt.copy(at); this.phoneOut(p, 1, ev, true); continue; }
+      if (p.phone && p.phoneRun) continue;               // still filming the last shots: runs when done
+      p.scared = Math.max(p.scared, 10);
+      if (p.phone) { p.watch = 0; p.phone = 0; }            // drops the phone and runs
+    }
     this.stirExtras(at, r, true);
   }
 
@@ -592,7 +700,7 @@ export class Peds {
     const side = Math.random() < 0.5 ? -1 : 1;
     p.react = { t: 0, kind: where, side };
     p.kickV.copy(push).setY(0).setLength(where === 'head' ? 1.3 : 1.0);
-    p.watch = 0;
+    p.watch = 0; p.phone = 0;
     if (p.temper === 'fight' || p.fight > 0) {            // squares up (or keeps fighting)
       p.hurt++; p.fight = Math.max(p.fight, 12); p.punchWait = Math.max(p.punchWait, 0.55); p.punchT = -1; p.cower = 0; p.scared = 0;
       return;
@@ -610,7 +718,7 @@ export class Peds {
 
   private hit(p: Ped, carVel: THREE.Vector3, opts: HitOpts = {}) {
     if (p.gu) this.endGetUp(p);
-    p.free = 0; p.fight = 0; p.cower = 0; p.watch = 0; p.react = null; p.punch?.stop();
+    p.free = 0; p.fight = 0; p.cower = 0; p.watch = 0; p.phone = 0; p.react = null; p.punch?.stop();
     p.down = 12; p.stun = 0;
     p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
     p.walk?.stop(); p.run?.stop();
@@ -783,10 +891,24 @@ export class Peds {
   private tickWatch(p: Ped, dt: number, playerPos: THREE.Vector3) {
     p.watch -= dt;
     this.faceTo(p, p.watchAt, dt, 5);
-    if (p.watch <= 0) { this.setW(p, { walk: 1 }); p.running = false; p.heading = p.mesh.rotation.y; return; }
+    if (p.watch <= 0) {
+      const run = p.phone && p.phoneRun;
+      p.phone = 0;
+      this.setW(p, { walk: 1 }); p.running = false; p.heading = p.mesh.rotation.y;
+      if (run) p.scared = Math.max(p.scared, 10);
+      return;
+    }
     this.setW(p, { idle: 1 });
     p.mixer?.update(dt);
     this.stagger(p, dt); this.applyReact(p, dt);   // a bump / blow they're reacting to while they look
+    if (p.phone) {
+      p.phoneT = (p.phoneT ?? 0) + dt;
+      // a caller gets through after 3-5 s and reports it (once per event; not crashes)
+      if (p.phone === 2 && p.phoneT >= (p.phoneCall ?? 4) && p.phoneEv === this.evReport && this.reported !== p.phoneEv) {
+        this.reported = p.phoneEv!; this.onReport?.();
+      }
+      if (p.mesh.visible && p.mesh.position.distanceTo(playerPos) < 40) this.posePhone(p);
+    }
     this.visible(p, playerPos);
   }
 
@@ -859,14 +981,16 @@ export class Peds {
     } else {
       p.kickV.copy(away).multiplyScalar(0.7 + sp * 0.25);
       p.react = { t: 0, kind: 'body', side: Math.random() < 0.5 ? -1 : 1 };
-      if (p.scared <= 0 && p.fight <= 0) { p.watch = 1.2 + Math.random(); p.watchAt.copy(playerPos); }
+      if (p.scared <= 0 && p.fight <= 0) { p.phone = 0; p.watch = 1.2 + Math.random(); p.watchAt.copy(playerPos); }
     }
     this.onBump?.(away.clone().negate(), sp);
   }
 
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
+    this.nPhones = 0;
     this.updateInner(dt, playerPos, carSpeed, carPos, carVel);
+    if (this.phones && (this.nPhones || this.phones.count)) { this.phones.count = this.nPhones; this.phones.instanceMatrix.needsUpdate = true; }
     // Only people being drawn (or ragdolling / getting up: that code reads their world matrices) have their ~85 bone
     // transforms recomputed by three.js each frame: of ~119 people usually ~15 are on screen, and the hidden ones cost
     // ~1.8 ms a frame in updateMatrixWorld (CPU profile, praça view).
@@ -998,10 +1122,10 @@ export class Peds {
         if (ttc > 0 && ttc < 1.2 && Math.abs(lat) < 1.5) {
           const s = lat >= 0 ? 1 : -1;                       // jump to the side they're already on
           p.dodge = { delay: Math.random() < 0.25 ? 0.3 : 0, t: 0, dx: uz * s, dz: -ux * s, face: p.heading };
-          p.watch = 0; p.kickOff.set(0, 0, 0);
+          p.watch = 0; p.phone = 0; p.kickOff.set(0, 0, 0);
           continue;
         }
-        if (ttc > -0.5 && Math.hypot(rx, rz) < 12 && p.watch <= 0 && p.scared <= 0) { p.watch = 1.5 + Math.random(); p.watchAt.copy(carPos!); p.dodgeCool = 4; continue; }
+        if (ttc > -0.5 && Math.hypot(rx, rz) < 12 && p.watch <= 0 && p.scared <= 0) { p.watch = 1.5 + Math.random(); p.phone = 0; p.watchAt.copy(carPos!); p.dodgeCool = 4; continue; }
       }
       if (p.pos.lengthSq() === 0 || p.pos.distanceTo(playerPos) > RADIUS) this.respawn(p, playerPos);
       const dist = p.pos.distanceTo(playerPos);
