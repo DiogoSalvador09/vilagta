@@ -5,6 +5,7 @@ import { GALP_BUILDINGS, insideGalpSite } from './landmarks/galp';
 import { insideComplexo } from './landmarks/complexo';
 import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
 import { MERCADO_BUILDINGS } from './landmarks/mercado';
+import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 
 export interface Road {
   name: string | null;
@@ -49,6 +50,7 @@ for (const id of [286064032, 286064038, 286064039, 286064040, 286064041, 2870270
 for (const id of GALP_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Galp canopy + Burger Ranch (landmarks/galp.ts)
 for (const id of RIVERFRONT_BUILDINGS) LANDMARK_BUILDINGS.add(id); // riverfront one-offs (landmarks/riverfront.ts)
 for (const id of MERCADO_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // the old market, Centro Cultural António Aleixo (landmarks/mercado.ts)
+for (const id of CIVIC_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // station, Tribunal, Bombeiros, Hotel Apolo... (landmarks/civic*.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
 for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
@@ -120,7 +122,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       }));
       // drop machine-detected footprints lying mostly inside a hand-built landmark's walls (or on the courts)
       const owned = (x: number, z: number) => insideLusitano(x, z) || insideGalpSite(x, z) || insideComplexo(x, z);
-      extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3; });
+      extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id); });
     }
   } catch { /* optional */ }
   // OSM footprints where the 2024 LiDAR sees nothing standing (tools/bake-lidar.mjs), e.g. café terrace enclosures
