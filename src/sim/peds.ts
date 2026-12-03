@@ -11,6 +11,7 @@ import { buildingIndex, type Seat } from '../world/streetlife';
 import { Ragdoll, type HitOpts } from './ragdoll';
 import { GetUp } from './getup';
 import type { Physics } from './physics';
+import { handMadeEsplanada } from '../world/landmarks/esplanadas';
 
 interface Ped {
   mesh: THREE.Object3D;
@@ -189,8 +190,8 @@ export class Peds {
         p.bones = Object.fromEntries(['Bip01_Spine', 'Bip01_Spine1', 'Bip01_Neck', 'Bip01_Head'].map((n) => [n, h.object.getObjectByName(n)]));
         this.group.add(h.object);
       });
-      // People standing and chatting in pairs outside real cafés and shops.
-      const spots = world.shops.filter((sh) => /cafe|restaurant|bar|bakery|pastry|ice_cream/.test(sh.kind)).slice(0, 40);
+      // People standing and chatting in pairs outside real cafés and shops (not where the hand-made esplanadas fill the pavement).
+      const spots = world.shops.filter((sh) => /cafe|restaurant|bar|bakery|pastry|ice_cream/.test(sh.kind) && !handMadeEsplanada(sh.x, sh.z)).slice(0, 40);
       spots.forEach((sh, k) => {
         // Shop points sit inside the building: move to the pavement of the nearest street.
         let best = { d: Infinity, x: 0, z: 0, w: 6 };

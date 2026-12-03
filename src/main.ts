@@ -44,6 +44,7 @@ import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from '
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
 import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmarks/complexo';
+import { buildEsplanadas } from './world/landmarks/esplanadas';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 import { Breakables } from './world/breakables';
 import { BikeEngine } from './audio/bikeEngine';
@@ -178,6 +179,9 @@ async function boot() {
   const walkGround = walkSurface(terrain, solids);
   const life = await buildStreetLife(world, terrain, walkGround, phys, trees.trunks);
   scene.add(life.group); life.camera = camera;
+  // The riverfront avenida's real esplanadas (Os Arcos, O Pescador, ...), with the street life: out of the river's
+  // mirror; their chairs are seats for the café customers, chairs, tables and boards knockable like streetlife's.
+  try { life.group.add(buildEsplanadas(world, walkGround, phys, lamps.group.userData.spots, life.seats, life.breakables)); } catch (e) { console.error('esplanadas failed', e); }
   // Street trees standing in calçada get their pit (caldeira), on the sidewalk slab tops.
   scene.add(buildTreePits(trees.pits, walkGround));
   // Rua Teófilo Braga's tiled paving lies 2 cm over the terrain: solid like the roads, so feet stand on it.

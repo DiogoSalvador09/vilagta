@@ -15,6 +15,7 @@ import { roadNetwork } from './roads';
 import { LAMP_GLSL, bindNight } from './lighting';
 import { buildPaving } from './paving';
 import { buildStreetFurniture } from './streetFurniture';
+import { handMadeEsplanada } from './landmarks/esplanadas';
 
 // ---------------------------------------------------------------------------------------------------------
 // Modelling kit: parts with a colour, roughness and metalness each, merged into one geometry per object kind.
@@ -745,6 +746,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
   const PARASOL_TINTS = [new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(0.95, 0.9, 0.8), new THREE.Color(0.78, 0.72, 0.62)];
   for (const s of world.shops) {
     if (!TERRACE.has(s.kind) || !inPlay(s.x, s.z)) continue;
+    if (handMadeEsplanada(s.x, s.z)) continue;   // modelled from the real one in landmarks/esplanadas.ts
     const r = rng(Math.floor(s.x * 31 + s.z * 977));
     if ((s.kind === 'bakery' || s.kind === 'confectionery') && r() < 0.5) continue;
     const e = idx.nearestEdge(s.x, s.z, 12);

@@ -168,6 +168,10 @@ Known issues / next:
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM
   footprints, checked by eye against Google Photorealistic 3D Tiles (Cesium ion) used as reference only; nothing
   from them is stored or shipped
+- Esplanadas of Av. da República (src/world/landmarks/esplanadas.ts: Os Arcos, O Pescador, Honoratos, Jardim and
+  the awning): placed from the 2023 DGT ortho and heights sampled from Google's 3D tiles (reference only), checked
+  against Wikimedia Commons photos used as reference only: Vitor Oliveira / Portuguese_eyes (CC BY-SA 2.0), Marc
+  Ryckaert (CC BY-SA 4.0); furniture, parasols and canvas modelled in code
 - Igreja Matriz (src/world/landmarks/church.ts): modelled from its OSM footprint, the DGT ortho and LiDAR, Google's
   3D tiles (heights and massing, reference only) and Wikimedia Commons photos used as reference only: Marc
   Ryckaert (CC BY 3.0), Manuel Correia (public domain), Vitor Oliveira (CC BY-SA 2.0), Peter Broster, Bert

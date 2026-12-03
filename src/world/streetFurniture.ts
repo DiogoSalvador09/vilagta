@@ -13,6 +13,7 @@ import type { Physics } from '../sim/physics';
 import type { Building, World } from './data';
 import type { Network } from './ground/network';
 import { buildParkedCars, type ParkSlot } from './parkedCars';
+import { onEsplanada } from './landmarks/esplanadas';
 
 interface BatchLike { add(x: number, y: number, z: number, yaw: number, tint?: THREE.Color, scale?: number): void; readonly size: number }
 type Kinds = 'bench' | 'bin' | 'planter' | 'eco' | 'bollard' | 'scooter';
@@ -159,6 +160,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             const [gx, gz] = c.away(x, z);
             if (!gx && !gz) continue;
             if (sdf(x, z) < 1.2 || nearJunction(x, z, 5) || idx.inside(x, z) || idx.inside(x + gx * 1.0, z + gz * 1.0) || trees.near(x, z, 1.0) || busy.near(x, z, 4) || !c.inPlay(x, z)) continue;
+            if (onEsplanada(x, z)) continue;   // the hand-made esplanadas fill that pavement (landmarks/esplanadas.ts)
             const y = groundAt(x, z), face = Math.atan2(-gx, -gz), along = Math.atan2(tx, tz) + Math.PI / 2;
             if (rnd() < 0.55) {
               B.bench.add(x, y, z, face); c.brk('bench', B.bench, x, y, z, face, 0.9, 0.42, 0.28, 40, 4, c.solid(x, y, z, face, 0.9, 0.42, 0.28)); c.count('wp6-bench');
@@ -182,7 +184,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             const wide = w >= 8.4;
             [x, z] = c.toEdge(x, z, wide ? -0.7 : 0.8);
             const [gx, gz] = c.away(x, z);
-            const ok = !idx.inside(x, z) && !idx.inside(x + gx * 0.75, z + gz * 0.75) && !trees.inBox(x, z, Math.atan2(gx, gz), 2.0, 0.6) && net.sdfOthers(x, z, ri) > 1;
+            const ok = !idx.inside(x, z) && !idx.inside(x + gx * 0.75, z + gz * 0.75) && !trees.inBox(x, z, Math.atan2(gx, gz), 2.0, 0.6) && net.sdfOthers(x, z, ri) > 1 && !onEsplanada(x, z);
             if (ok && (gx || gz)) {
               const ey = Math.atan2(gx, gz), y = groundAt(x, z);
               B.eco.add(x, y, z, ey); c.brk('eco', B.eco, x, y, z, ey, 2.0, 0.74, 0.6, 60, 3.5, c.solid(x, y, z, ey, 2.0, 0.74, 0.6)); c.count('wp6-eco');
