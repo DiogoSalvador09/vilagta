@@ -279,6 +279,13 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   369), via tools/merge-findings.mjs; 75 geometry items (statue swap, praça lamps, water tower, port warehouses,
   arcade, EV bays...) listed for a later geometry pass.
 
+### O4 Brushing through crowds (3 Dec) — DONE
+- `peds.ts` `bump()`: walking into someone shoulders them aside (a step back 15 cm walking / 25 cm running, a body
+  flinch, they stop and look at you 1-2 s), a sprint (> 5.2 m/s) knocks them over half the time (they get up); you
+  get a small shove back (speed 1.4 → 1.0 m/s). Bodies no longer pass through each other: any overlap pushes both
+  apart sideways to your run (the walker gives way more), so you slide past their shoulder instead of through them.
+- QA `node tools/bump-qa.mjs` (walk / sprint, side camera).
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)

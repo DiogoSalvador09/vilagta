@@ -249,6 +249,9 @@ async function boot() {
   };
   // A fighter's jab lands on the player: shoved back, the view knocked; three inside ~5 s and you go down.
   let takenHits = 0, takenT = 0;
+  // shouldering into someone: a small shove back (more when sprinting)
+  peds.onBump = (dir, sp) => { player.shove(dir.clone().multiplyScalar(0.5 + sp * 0.12)); };
+  peds.onPush = (dir, ov) => { player.shove(dir.clone().multiplyScalar(ov * 16)); };
   peds.onPunchPlayer = (dir) => {
     if (player.downed || !player.active || riding) return;
     const now = performance.now() / 1000;
@@ -670,6 +673,7 @@ async function boot() {
     const activeKmh = riding ? Math.abs(riding.speed()) * 3.6 : player.active ? 0 : Math.abs(car.speed) * 3.6;
     traffic.update(dt, activePos);
     peds.playerDown = player.downed;
+    peds.playerFoot = player.active && !riding && !player.downed ? { vel: player.groundVel } : null;
     if (riding) peds.update(dt, activePos, Math.abs(riding.speed()), riding.pos, new THREE.Vector3(riding.vel.x, 0, riding.vel.y));
     else { const lv = car.body.linvel(); peds.update(dt, activePos, Math.abs(car.speed), player.active ? undefined : car.position, new THREE.Vector3(lv.x, lv.y, lv.z)); }
     game.stars = police.wanted;

@@ -1237,6 +1237,8 @@ export class Player {
   private magHand: THREE.Group | null = null;
   /** How fast the body is going (for the dropped magazine). */
   private vel = new THREE.Vector3();
+  /** Ground velocity of the body as drawn (m/s), for whoever needs to know how fast the player moves. */
+  get groundVel() { return this.vel; }
 
   get reloading() { return this.act?.kind === 'reload'; }
   /** A reload or the suppressor going on / off: no aiming or shooting until it's done. */

@@ -749,6 +749,7 @@ export class Peds {
     if (p.watch <= 0) { this.setW(p, { walk: 1 }); p.running = false; p.heading = p.mesh.rotation.y; return; }
     this.setW(p, { idle: 1 });
     p.mixer?.update(dt);
+    this.stagger(p, dt); this.applyReact(p, dt);   // a bump / blow they're reacting to while they look
     this.visible(p, playerPos);
   }
 
@@ -783,6 +784,48 @@ export class Peds {
     return hit ? t + 1.2 - hit.timeOfImpact : t + 0.13;
   }
   private fixedOnly = (c: { parent(): { isFixed(): boolean } | null }) => { const b = c.parent(); return !b || b.isFixed(); };
+
+  /** Set by main each frame: the player on foot (null in a vehicle / knocked down) and their ground velocity. */
+  playerFoot: { vel: THREE.Vector3 } | null = null;
+  /** Fired when the player shoulders into someone: unit direction from them to the player, and the player's speed. */
+  onBump?: (dir: THREE.Vector3, speed: number) => void;
+  private bumpCool = new WeakMap<Ped, number>();
+  /** Overlapping someone this frame: unit direction from them to the player, and the overlap (m). */
+  onPush?: (dir: THREE.Vector3, overlap: number) => void;
+  private bump(p: Ped, playerPos: THREE.Vector3, dt: number) {
+    // the stagger itself (also for the ones bumped earlier)
+    if (p.kickV.lengthSq() > 1e-4) { p.kickOff.addScaledVector(p.kickV, dt); p.kickV.multiplyScalar(Math.exp(-7 * dt)); }
+    const pf = this.playerFoot;
+    if (!pf || p.down > 0) return;
+    const cool = (this.bumpCool.get(p) ?? 0) - dt;
+    this.bumpCool.set(p, cool);
+    const dx = p.mesh.position.x - playerPos.x, dz = p.mesh.position.z - playerPos.z, d = Math.hypot(dx, dz);
+    if (Math.abs(p.pos.y - playerPos.y) > 1) return;
+    // bodies don't pass through each other: any overlap pushes both apart (they give way more than you do)
+    if (d < 0.6 && d > 1e-3) {
+      // shoulders slide past: both deflect sideways to the player's run (head-on, straight back can't stop a sprint)
+      const ov = 0.6 - d, ax = dx / d, az = dz / d;
+      const pv = pf.vel, sp = Math.hypot(pv.x, pv.z);
+      let px = 0, pz = 0, sd = 1;
+      if (sp > 0.4) { px = -pv.z / sp; pz = pv.x / sp; sd = px * ax + pz * az >= 0 ? 1 : -1; }
+      const ox = ax + px * sd * 1.5, oz = az + pz * sd * 1.5, ol = Math.hypot(ox, oz) || 1;
+      p.kickOff.x += (ox / ol) * ov * 0.9; p.kickOff.z += (oz / ol) * ov * 0.9;
+      const qx = -ax * 0.3 - px * sd, qz = -az * 0.3 - pz * sd, ql = Math.hypot(qx, qz) || 1;
+      this.onPush?.(new THREE.Vector3(qx / ql, 0, qz / ql), ov);
+    }
+    if (d > 0.62 || cool > 0) return;
+    this.bumpCool.set(p, 1.5);
+    const sp = Math.hypot(pf.vel.x, pf.vel.z), away = new THREE.Vector3(dx, 0, dz).normalize();
+    if (sp > 5.2 && Math.random() < 0.45) {
+      // a sprint into them: knocked off their feet (and they get up)
+      this.hit(p, away.clone().multiplyScalar(2.2).setY(0.3), { kind: 'punch', lethal: false, at: p.pos.clone().setY(p.pos.y + 1.2) });
+    } else {
+      p.kickV.copy(away).multiplyScalar(0.7 + sp * 0.25);
+      p.react = { t: 0, kind: 'body', side: Math.random() < 0.5 ? -1 : 1 };
+      if (p.scared <= 0 && p.fight <= 0) { p.watch = 1.2 + Math.random(); p.watchAt.copy(playerPos); }
+    }
+    this.onBump?.(away.clone().negate(), sp);
+  }
 
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
@@ -912,6 +955,8 @@ export class Peds {
       // Next segment has no room between kerb and facade (or the street ends): turn round on this pavement.
       if (p.t > 1) { if (p.seg < segCount - 1 && !isNaN(this.offAt(p.road, p.seg + 1, p.side * p.dir))) { p.seg++; p.t -= 1; } else this.turn(p, 1); }
       else if (p.t < 0) { if (p.seg > 0 && !isNaN(this.offAt(p.road, p.seg - 1, p.side * p.dir))) { p.seg--; p.t += 1; } else this.turn(p, 0); }
+      // walked into by the player: shouldered aside (a step back, a flinch, a look), or bowled over by a sprint
+      this.bump(p, playerPos, dt);
       this.place(p);
       // Cost control: nobody drawn far away, only the closest cast shadows, and sparser animation with distance.
       const vis = dist < DRAW_DIST && this.onScreen(p.pos);
@@ -923,7 +968,7 @@ export class Peds {
         // so the gait keeps its pace and stays in step with the walking speed.
         const every = dist < 30 ? 1 : dist < 70 ? 2 : 4;
         p.animAcc += dt;
-        if (++p.animK >= every) { p.animK = 0; p.mixer.update(p.animAcc * (flee ? 1 : p.speed / p.clipSpeed)); p.animAcc = 0; }
+        if (++p.animK >= every) { p.animK = 0; p.mixer.update(p.animAcc * (flee ? 1 : p.speed / p.clipSpeed)); p.animAcc = 0; if (p.react) this.applyReact(p, dt * every); }
       }
     }
   }
