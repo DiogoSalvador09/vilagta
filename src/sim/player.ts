@@ -107,7 +107,7 @@ async function loadCharacter() {
   });
   shapeBody(model, anims.map((a) => a.animations[0]).filter(Boolean));
   const box = new THREE.Box3().setFromObject(model);
-  model.scale.multiplyScalar(1.817 / (box.max.y - box.min.y));   // 1.80 m to the scalp (the box top is the hair, ~1.7 cm higher)
+  model.scale.multiplyScalar(1.777 / (box.max.y - box.min.y));   // 1.76 m to the scalp (Diogo: 1.80 read too tall next to the crowd); box top is the hair, ~1.7 cm higher
   addProps(model);
   const raw: Record<string, THREE.AnimationClip> = {};
   anims.forEach((a, i) => {

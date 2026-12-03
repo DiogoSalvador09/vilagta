@@ -229,11 +229,26 @@ export class Rider {
       R.rise = (R.rise || 0) * Math.exp(-dt / 0.15) + Math.max(0, dyF);
       const realAir = b.air && (b.airT || 0) > 0.12;
       if ((R.rise > 0.06 && av > 4) || realAir) R.bumpT = 0.45; else R.bumpT = Math.max(0, (R.bumpT || 0) - dt);
-      const stT = Math.max(THREE.MathUtils.smoothstep(av, 15, 19) * (1 - THREE.MathUtils.smoothstep(st, 0.35, 0.7)), R.bumpT > 0 ? 1 : 0) * (1 - (R.legOut || 0)) * (1 - (R.foot || 0)) * THREE.MathUtils.smoothstep(av, 1.5, 3.5) * (b.crash > 0 ? 0 : 1);
+      // stand on the pegs ONLY for a real bump / kerb / air (Diogo: never just because of speed)
+      const stT = (R.bumpT > 0 ? 1 : 0) * (1 - (R.legOut || 0)) * (1 - (R.foot || 0)) * THREE.MathUtils.smoothstep(av, 1.5, 3.5) * (b.crash > 0 ? 0 : 1);
       R.stand = (R.stand || 0) + (stT - (R.stand || 0)) * (1 - Math.exp(-(stT > (R.stand || 0) ? 6 : 3) * dt));
       // landing: knees soak the hit, then recover
       if (R.wasAir && !b.air) R.land = 1; R.wasAir = !!b.air;
       R.land = (R.land || 0) * Math.exp(-5 * dt);
+      // ---- SECONDARY MOTION (from riding footage): the body is a mass on springs, not a statue ----
+      // body lag: riders lean INTO the throttle (upper body connected to the throttle) and their weight goes
+      // back under braking; a spring-damper with a little overshoot so it rocks and settles
+      const aT = THREE.MathUtils.clamp((b.accel || 0) / 9, -1, 1);
+      R.mLag = spring(RS.mLag ||= { v: 0, x: 0 }, aT, dt, 7, 0.55);
+      // arms soak the fork: as the front dives the elbows bend and the chest drops toward the bars;
+      // legs soak the shock
+      const cF = THREE.MathUtils.clamp((b.compF || 0) / 0.2, -0.5, 1.2), cR = THREE.MathUtils.clamp((b.compR || 0) / 0.2, -0.5, 1.2);
+      R.mArm = spring(RS.mArm ||= { v: 0, x: 0 }, cF, dt, 11, 0.6);
+      R.mLeg = spring(RS.mLeg ||= { v: 0, x: 0 }, cR, dt, 11, 0.6);
+      // steering: the outside elbow comes up
+      R.mElb = (R.mElb || 0) + (THREE.MathUtils.clamp(Math.abs(input.st || 0), 0, 1) * THREE.MathUtils.smoothstep(av, 1, 6) - (R.mElb || 0)) * (1 - Math.exp(-8 * dt));
+      R.mSide = input.st ? Math.sign(input.st) : (R.mSide || 1);
+      R.mT = (R.mT || 0) + dt;                                                // breathing clock
     }
     R.bob += dt * (8 + (b.rpm || 0) / 600);
     const vRev = b.speed();
@@ -250,7 +265,7 @@ export class Rider {
     if (rootB && R.rev > 0.01) { const wp1 = K.W(rootB).addScaledVector(up, -0.02 * R.rev); /* slide down off the seat so the feet reach the road */ rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true); }
     const whS = dirt ? 0 : R.wh;   // sport: wheelie = weight over the front; dirt handled below (weight back)
     if (rootB && (R.hug > 0.01 || whS > 0.01)) { const wp2 = K.W(rootB).addScaledVector(up, -0.02 * R.hug - 0.02 * whS).addScaledVector(fw, 0.05 * whS); rootB.position.copy(rootB.parent.worldToLocal(wp2)); rootB.updateMatrixWorld(true); }
-    if (rootB && R.foot > 0.01) { const wp3 = K.W(rootB).addScaledVector(side, lSide * (dirt ? 0.04 : 0.06) * R.foot * (1 - R.rev)).addScaledVector(up, -0.015 * R.foot * (1 - R.rev)); /* backside slides off onto the planted foot */ rootB.position.copy(rootB.parent.worldToLocal(wp3)); rootB.updateMatrixWorld(true); }
+    if (rootB && R.foot > 0.01) { const wp3 = K.W(rootB).addScaledVector(side, lSide * (dirt ? 0.07 : 0.06) * R.foot * (1 - R.rev)).addScaledVector(up, -(dirt ? 0.04 : 0.015) * R.foot * (1 - R.rev)); /* backside slides off onto the planted foot */ rootB.position.copy(rootB.parent.worldToLocal(wp3)); rootB.updateMatrixWorld(true); }
     if (rootB && R.hold > 0.01) {
       const off = side.clone().multiplyScalar(-inSide * 0.13 * R.hold * turnAmt).addScaledVector(up, -0.03 * R.hold);
       const wp0 = K.W(rootB).add(off); rootB.position.copy(rootB.parent.worldToLocal(wp0)); rootB.updateMatrixWorld(true);
@@ -259,7 +274,8 @@ export class Rider {
       const sd = R.stand || 0, lo = R.legOut || 0, wh = R.wh || 0, ld = R.land || 0;
       const brkW = THREE.MathUtils.clamp(-(b.accel || 0) / 12, 0, 1) * sd;   // braking while standing: hips back and down
       // attack position: hips ~22 cm up, over the pegs; leg out: slide into the seat pocket by the tank
-      const wpd = K.W(rootB).addScaledVector(up, 0.19 * sd - 0.07 * brkW - 0.06 * ld - 0.01 * lo).addScaledVector(fw, 0.1 * sd - 0.09 * brkW + 0.13 * lo - 0.08 * wh);
+      const ml = R.mLag || 0, mg = Math.max(0, R.mLeg || 0);   // legs only soak COMPRESSION (an extending shock under braking must not lift the hips)
+      const wpd = K.W(rootB).addScaledVector(up, 0.19 * sd - 0.07 * brkW - 0.06 * ld - 0.01 * lo - 0.035 * mg * (0.4 + 0.6 * sd)).addScaledVector(fw, 0.1 * sd - 0.09 * brkW + 0.13 * lo - 0.08 * wh + 0.025 * ml);
       rootB.position.copy(rootB.parent.worldToLocal(wpd)); rootB.updateMatrixWorld(true);
     }
     if (spineLow) { K.rotW(spineLow, fw, R.hang); K.rotW(spineLow, up, R.bar * 0.45 + inSide * 0.12 * R.hold * turnAmt); }
@@ -271,12 +287,22 @@ export class Rider {
       // attack position: chest forward, head over the bars; wheelie: lean back; landing: fold forward
       K.rotW(spineLow, side, fold * (0.55 * (R.stand || 0) + 0.06 * (R.legOut || 0) - 0.2 * (R.wh || 0) + 0.18 * (R.land || 0)));
       if (head) K.rotW(head, side, -fold * (0.36 * (R.stand || 0) + 0.05 * (R.legOut || 0) + 0.1 * R.thr));   // chin up, eyes on the track
+      // secondary motion: lean into the throttle / back under brakes, chest drops as the arms soak the fork dive,
+      // breathing at a stop; the head counter-rotates so the gaze stays level while the bike pitches and rolls
+      const breath = Math.sin((R.mT || 0) * 1.7) * 0.012 * (R.foot || 0);
+      K.rotW(spineLow, side, fold * (0.09 * (R.mLag || 0) + 0.07 * (R.mArm || 0) + breath));
+      if (head) {
+        // undo the torso's extra fold (chin up) and the bike's pitch (nose-up bike -> chin down) so the gaze stays level;
+        // roll is already handled: the dirt torso counter-leans to vertical
+        K.rotW(head, side, -fold * (0.09 * (R.mLag || 0) + 0.07 * (R.mArm || 0)) + fold * (0.7 * (b.pitch || 0) + 0.5 * (b.terrainPitch || 0)));
+        K.rotW(head, up, 0.35 * (R.look || 0));                                  // looks through the turn
+      }
     }
-    if (neck) K.rotW(neck, up, R.headYaw * 0.4 + 0.45 * R.rev);
+    if (neck) K.rotW(neck, up, R.headYaw * 0.4 + 0.15 * R.rev);   // reversing: a glance over the shoulder, torso stays square
     if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * 0.08 * R.rev);   // sits up a little; the look back is head + neck only   // twist round and sit up to look behind
     if (head) {
       K.rotW(head, side, -fold * ((0.2 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0)));   // eyes up the road when tucked
-      K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) + R.headYaw * 0.6 + 0.95 * R.rev);   // looks into the turn / at the apex
+      K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) + R.headYaw * 0.6 + 0.6 * R.rev);   // head+neck ~43 deg back   // looks into the turn / at the apex
       K.rotW(head, fw, -R.hang * 0.75 - (R.headF - R.hang) * 0.5);       // eyes level-ish, settles last
     }
     // hands stay on the grips; right wrist rolls the throttle
@@ -294,7 +320,8 @@ export class Rider {
     }
     const out = (s) => side.clone().multiplyScalar(s);
     const elbow = dirt
-      ? (s) => fw.clone().multiplyScalar(-0.6).addScaledVector(up, -0.55).add(out(s * 0.6))   // motocross: elbows out, about level with the bars
+      ? (s) => { const o = s === -(R.mSide || 1) ? R.mElb || 0 : 0;   // OUTSIDE elbow rises in a turn; elbows bend out/down as the fork dives
+          return fw.clone().multiplyScalar(-0.6).addScaledVector(up, -0.55 + 0.45 * o - 0.2 * (R.mArm || 0)).add(out(s * (0.6 + 0.25 * o))); }   // motocross: elbows out, about level with the bars
       : (s) => up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(s * 0.12));   // elbows tucked in, pointing down at the tank
     // The IK end bone is the WRIST: put it ~5 cm behind and ~4.5 cm above the grip so the PALM closes over the
     // bar from above ("doorknob" grip, knuckles forward-down), then aim the knuckles over the far side of the bar.
@@ -312,7 +339,7 @@ export class Rider {
     // throttle: the right wrist visibly rolls back on the twist grip as you accelerate (~35 deg at full throttle)
     // legs: feet on the pegs, inside knee pushed out in corners, left toe flicks the lever on each shift,
     // and at a standstill the left foot goes down and the bike rests on it
-    b.standLean = -lSide * (dirt ? 0.15 : 0.11) * R.foot * (1 - R.rev);   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
+    b.standLean = -lSide * (dirt ? 0.2 : 0.11) * R.foot * (1 - R.rev);   // dirt: ~11.5 deg onto the planted foot so it reaches the road flat   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
     const inside = Math.sign(b.roll || 0) ? -Math.sign(b.roll) : 1;                               // +side = the bike's +x side
     const kneeOut = dirt ? 0 : 0.7 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.3;   // knee out: real lean AND real speed
     const legHint = dirt
@@ -343,7 +370,7 @@ export class Rider {
     if (R.foot > 0.02) {
       // plant point on the actual ground beside the bike (horizontal offset, not along the tilted bike axis)
       const flatSide = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.h).multiplyScalar(lSide);
-      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + (dirt ? 0.13 : 0.085);   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
+      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + 0.087;   // ankle height: sole flat on the road (dirt too: no tiptoe)   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
       pegL.lerp(ground, R.foot);
     }
     if (R.rev > 0.02) {
@@ -351,7 +378,7 @@ export class Rider {
       const flat = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h));
       // feet planted just outside the bike, under the hips (not under the bike's rear-axle origin)
       const hip = K.W(b.seat);
-      const step = (s, ph) => { const p = hip.clone().addScaledVector(flat, s * 0.25).addScaledVector(fwFlat, 0.1 + 0.11 * Math.sin(ph)); p.y = b.root.position.y + 0.11 + Math.max(0, Math.cos(ph)) * 0.05; return p; };   // ankle up: tiptoes   // ankle ~8 cm above the sole
+      const step = (s, ph) => { const p = hip.clone().addScaledVector(flat, s * 0.25).addScaledVector(fwFlat, 0.1 + 0.11 * Math.sin(ph)); p.y = b.root.position.y + 0.087 + Math.max(0, Math.cos(ph)) * 0.05; return p; };   // ankle height = flat foot; lifts ~5 cm on the recovery step   // ankle up: tiptoes   // ankle ~8 cm above the sole
       pegL.lerp(step(lSide, R.revPh), R.rev); pegR.lerp(step(-lSide, R.revPh + Math.PI), R.rev);   // both feet walk it back in turn
     }
     const loIns = dirt && (R.legOut || 0) > 0.01 ? (((R.loSide || inside) > 0) === (lSide > 0) ? 'L' : 'R') : null;
@@ -373,8 +400,8 @@ export class Rider {
         for (let i = 0; i < 16; i++) { const d = K.W(toe).y - gy; if (Math.abs(d) < 0.008) break; const y0 = K.W(toe).y; K.rotW(ft, side, 0.05); const better = Math.abs(K.W(toe).y - gy) < Math.abs(y0 - gy); if (!better) K.rotW(ft, side, -0.1); }
       }
     }    if (R.rev > 0.02) {
-      // point the feet down until the toes touch the road (tiptoe push), heel stays up
-      const gy = b.root.position.y + 0.015;
+      // feet level on the road while paddling back (toe joint ~3 cm up = flat sole), no tiptoe
+      const gy = b.root.position.y + 0.03;
       for (const n of ['L', 'R']) {
         const ft = K.bone('Bip01_' + n + '_Foot'), toe = K.bone('Bip01_' + n + '_Toe0'); if (!ft || !toe) continue;
         const ty = () => K.W(toe).y;
