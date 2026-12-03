@@ -247,6 +247,15 @@ void surface() {
     c *= 0.78 + 0.42 * fbm3(p * 0.42 + 3.0);
     c = mix(c, dryC * 1.05, smoothstep(0.6, 0.85, fbm3(p * 0.09 + 21.0)) * (1.0 - lush) * 0.6);
     vec3 a = c * mix(1.0, d.rel * mix(1.0, d2.rel, 0.6), 0.9);
+    // Round the camera, where the grass cards stand (vegetation/grass.ts: dense to 13 m, sparse to 34 m), what
+    // shows between the tufts is the turf under them: dark green-brown thatch and soil in the blades' shade,
+    // not the lawn's sunlit top the paint stands for from afar.
+    float turfK = 1.0 - smoothstep(16.0, 30.0, distance(vWp, cameraPosition));
+    if (turfK > 0.0) {
+      vec3 turf = mix(vec3(0.055, 0.045, 0.02), vec3(0.034, 0.047, 0.015), smoothstep(0.1, 0.55, lush));
+      turf *= 0.8 + 0.4 * fbm3(p * 0.42 + 3.0);
+      a = mix(a, turf * mix(1.0, d2.rel, 0.8), turfK * 0.9);
+    }
     alb += a * wL; nrm += (d.n * 0.6 + d2.n * 0.5) * wL; rough += mix(0.8, 0.97, d.rough) * wL;
   }
 

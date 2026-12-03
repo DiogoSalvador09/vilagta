@@ -5,7 +5,9 @@
 // listed, and two instanced draws cover them: dense tiles (< 13 m, a card every 14 cm, half turned to the
 // camera, bending in the middle) and sparse tiles (to 34 m, one card in four, wider, straight). Inside a dense tile the
 // cards the sparse tiles do not have thin out on the way to 13 m while the others widen, so the hand-over is
-// seamless; past ~27 m the cards sink into the painted lawn of the ground shader.
+// seamless; past ~27 m the cards sink into the painted lawn of the ground shader. Round the player (tiles
+// < 9 m from the camera) a third draw adds a second, offset layer of cards, longer and turned further to the
+// camera, so the lawn at your feet is twice as full; it shortens away to nothing between 6 and 9 m.
 // Each card stands on the walkable surface (interact.ts height map: terrain, raised sidewalks, kerbs), only
 // where the lawn map says lawn: its half-width never reaches past the lawn's edge (the card shows its middle
 // part instead), so not one tuft overhangs a path, a kerb or a wall. Cards sway with the same gusts as the
@@ -21,7 +23,9 @@ const T = 4;               // tile size (m)
 const SP = 0.14;           // card spacing in dense tiles (m)
 export const GRASS_R0 = 13, GRASS_R1 = 34;
 const WIDEN = 1.6;         // sparse cards stand for four: this much wider
-const MAX_DENSE = 128, MAX_SPARSE = 640;
+/** The near layer: tiles this close to the camera (m) get a second set of cards between the first. */
+export const GRASS_NEAR = 9;
+const MAX_DENSE = 128, MAX_SPARSE = 640, MAX_NEAR = 48;
 /** Card size (m) and atlas layout: public/assets/vegetation/lawn_cards.json. */
 export const CARD_W = 0.3, CARD_H = 0.15;
 const CARDS_GREEN = 6;
@@ -52,8 +56,24 @@ export function cardLayout(): { x: Float32Array; z: Float32Array; sub: Uint8Arra
   return { x, z, sub, r };
 }
 
-function tileGeometry(sparse: boolean, max: number): THREE.InstancedBufferGeometry {
-  const L = cardLayout();
+/** The near layer's cards: one per cell like cardLayout, but round the cells' corners (between the first layer's
+ * cards), wrapped into the tile. */
+export function nearLayout(): { x: Float32Array; z: Float32Array; sub: Uint8Array; r: Float32Array } {
+  const n = Math.round(T / SP), s = T / n;
+  const x = new Float32Array(n * n), z = new Float32Array(n * n), sub = new Uint8Array(n * n), r = new Float32Array(n * n);
+  for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) {
+    const k = iz * n + ix;
+    x[k] = ((ix + 1 + (hash3(ix, iz, 21) - 0.5) * 0.8) * s) % T;
+    z[k] = ((iz + 1 + (hash3(ix, iz, 22) - 0.5) * 0.8) * s) % T;
+    r[k] = hash3(k, 17, 5);
+  }
+  return { x, z, sub, r };
+}
+
+/** level 0 = dense, 1 = sparse, 2 = near */
+function tileGeometry(level: number, max: number): THREE.InstancedBufferGeometry {
+  const sparse = level === 1;
+  const L = level === 2 ? nearLayout() : cardLayout();
   const pos: number[] = [], card: number[] = [], idx: number[] = [];
   const rows = sparse ? [0, 1] : [0, 0.5, 1];
   for (let k = 0; k < L.x.length; k++) {
@@ -83,7 +103,7 @@ attribute vec4 aCard;      // tile-local x, z (m), in the sparse subset, random
 attribute vec4 iTile;      // tile origin x, z, variant 0..7
 uniform sampler2D tGreen; uniform vec4 uGBox;
 uniform float uTime; uniform vec4 uWind;
-uniform vec4 uGrassLod;    // dense range, sparse range, sparse level, widen
+uniform vec4 uGrassLod;    // dense range, sparse range, level (0 dense, 1 sparse, 2 near), widen
 varying vec3 vGTint; varying float vGAo; varying vec3 vGWorld; varying vec2 vCardUv;
 float gH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 ${VEG_VERT}
@@ -107,10 +127,13 @@ vec3 gPos; vec3 objectNormal; float gCull = 0.0;
   float hOk;
   float base = vegHeight(wp, hOk);
   float dist = distance(vec3(wp.x, base, wp.y), cameraPosition);
+  float nearL = step(1.5, uGrassLod.z);
   float far = 1.0 - smoothstep(uGrassLod.y - 7.0, uGrassLod.y, dist);
   float thin = smoothstep(uGrassLod.x - 5.0, uGrassLod.x - 0.5, dist);
-  float keep = mix(1.0, aCard.z, thin);
-  float scale = mix(0.85, 1.15, r1) * mix(0.85, 1.08, lush);
+  // the near layer's cards shorten away to nothing on the way out of their ring
+  float keep = mix(mix(1.0, aCard.z, thin), 1.0 - smoothstep(${(GRASS_NEAR - 3).toFixed(1)}, ${(GRASS_NEAR - 0.2).toFixed(1)}, dist), nearL);
+  // ...and are the lawn's longer tufts
+  float scale = mix(0.85, 1.15, r1) * mix(0.85, 1.08, lush) * mix(1.0, mix(1.02, 1.38, r2), nearL);
   // half-width: the card's, wider for the sparse stand-ins, but never past the lawn's edge (the card then
   // shows its middle part)
   float hw = ${(CARD_W / 2).toFixed(3)} * scale * mix(1.0, uGrassLod.w, thin * aCard.z);
@@ -119,11 +142,11 @@ vec3 gPos; vec3 objectNormal; float gCull = 0.0;
   // mown edge: shorter towards the kerb
   float size = far * keep * hOk * step(${GRASS_MIN_HW.toFixed(3)}, hwc);
   float H = ${CARD_H.toFixed(3)} * scale * mix(0.6, 1.0, smoothstep(0.0, 0.35, -sdf)) * size;
-  // facing: random, half way to the camera (more cover per card, no rows)
+  // facing: random, half way to the camera (more cover per card, no rows); the near layer further
   float yaw = aCard.w * 6.2831853;
   vec2 rs = vec2(cos(yaw), sin(yaw));
   vec2 vd = normalize(wp - cameraPosition.xz + 1e-4);
-  vec2 sd2 = normalize(mix(rs, vec2(-vd.y, vd.x) * sign(dot(rs, vec2(-vd.y, vd.x)) + 1e-4), 0.5));
+  vec2 sd2 = normalize(mix(rs, vec2(-vd.y, vd.x) * sign(dot(rs, vec2(-vd.y, vd.x)) + 1e-4), mix(0.5, 0.72, nearL)));
   vec3 side = vec3(sd2.x, 0.0, sd2.y);
   vec2 fwd = vec2(-sd2.y, sd2.x);
   // bend: own lean + the trees' gust fronts + a flicker + feet and wheels
@@ -135,8 +158,9 @@ vec3 gPos; vec3 objectNormal; float gCull = 0.0;
   float flick = sin(uTime * (2.4 + r1 * 1.6) + r2 * 6.283 + dot(wp, vec2(0.71, 0.43)) * 2.3);
   vec2 wind = wd * uWind.z * (0.05 + 0.22 * gust + flick * 0.05) * H * 2.0;
   vec2 P = vegTrample(wp);
-  vec2 bend = lean + wind + P * H * 1.4;
-  float bl = length(bend), maxB = H * 0.95;
+  // a foot bends the tufts over, it doesn't mow them: the trail behind you stays a lawn (tips >= 0.55 H up)
+  vec2 bend = lean + wind + P * H * 1.15;
+  float bl = length(bend), maxB = H * 0.83;
   if (bl > maxB) { bend *= maxB / bl; bl = maxB; }
   float tipY = sqrt(max(H * H - bl * bl, H * H * 0.03));
   float t = position.y;
@@ -159,7 +183,7 @@ vec3 gPos; vec3 objectNormal; float gCull = 0.0;
   vec3 tint = mix(vec3(1.06, 0.98, 0.8), vec3(0.9, 1.04, 0.9), smoothstep(0.1, 0.6, lush));
   tint *= mix(0.84, 1.12, gH(floor(wp * 1.3) + 0.5)) * mix(0.93, 1.07, r1);
   vGTint = tint;
-  vGAo = mix(0.6, 1.0, smoothstep(0.0, 0.75, t)) * mix(0.75, 1.0, 1.0 - length(P) * 0.6);
+  vGAo = mix(0.6, 1.0, smoothstep(0.0, 0.75, t)) * mix(0.85, 1.0, 1.0 - length(P) * 0.6);
   vGWorld = gPos;
   gCull = size < 0.03 ? 1.0 : 0.0;
 }
@@ -177,7 +201,9 @@ function cardsTexture(): THREE.Texture {
   return t;
 }
 
-function grassMaterial(green: GreenMap, sparse: boolean, normalPass: { value: number }): THREE.MeshStandardMaterial {
+const LEVEL_NAME = ['dense', 'sparse', 'near'];
+
+function grassMaterial(green: GreenMap, level: number, normalPass: { value: number }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.5 });
   m.allowOverride = false;
   m.defines = { GRASS: '' };
@@ -185,7 +211,7 @@ function grassMaterial(green: GreenMap, sparse: boolean, normalPass: { value: nu
     Object.assign(s.uniforms, vegUniforms, {
       uTime: treeUniforms.uTime, uWind: treeUniforms.uWind, uTransl: treeUniforms.uTransl, uNormalPass: normalPass,
       tGreen: { value: green.tex }, uGBox: { value: new THREE.Vector4(green.box.minx, green.box.minz, green.w, green.h) },
-      uGrassLod: { value: new THREE.Vector4(GRASS_R0, GRASS_R1, sparse ? 1 : 0, WIDEN) },
+      uGrassLod: { value: new THREE.Vector4(GRASS_R0, GRASS_R1, level, WIDEN) },
       tCards: { value: cardsTexture() },
     });
     bindNight(s);
@@ -220,7 +246,7 @@ totalEmissiveRadiance += diffuseColor.rgb * lampLight(vGWorld) * 0.6;`)
   if (uNormalPass > 0.5) gl_FragColor = vec4(normalize(normal) * 0.5 + 0.5, 1.0);
 }`);
   };
-  m.customProgramCacheKey = () => (sparse ? 'grass-cards-sparse' : 'grass-cards-dense');
+  m.customProgramCacheKey = () => `grass-cards-${LEVEL_NAME[level]}`;
   return m;
 }
 
@@ -228,7 +254,7 @@ export interface Grass {
   group: THREE.Group;
   update(camera: THREE.Camera): void;
   /** Tiles and cards drawn last frame. */
-  stats(): { dense: number; sparse: number; cards: number };
+  stats(): { dense: number; sparse: number; near: number; cards: number };
   /** For the placement tests: is (tx, tz) a lawn tile, and the tile size. */
   tiles: { has: Uint8Array; tw: number; th: number; size: number };
 }
@@ -255,23 +281,31 @@ export function buildGrass(green: GreenMap, terrain: Terrain): Grass {
 
   const normalPass = { value: 0 };
   const onBefore = (_r: THREE.WebGLRenderer, scene: THREE.Scene) => { normalPass.value = scene.overrideMaterial ? 1 : 0; };
-  const mk = (sparse: boolean, max: number) => {
-    const g = tileGeometry(sparse, max);
-    const m = new THREE.Mesh(g, grassMaterial(green, sparse, normalPass));
+  const mk = (level: number, max: number) => {
+    const g = tileGeometry(level, max);
+    const m = new THREE.Mesh(g, grassMaterial(green, level, normalPass));
     m.frustumCulled = false;
     m.castShadow = false; m.receiveShadow = true;
-    m.name = sparse ? 'grass-sparse' : 'grass-dense';
+    m.name = `grass-${LEVEL_NAME[level]}`;
+    if (level === 2) {
+      // The second layer only adds colour: it leaves the depth buffer to the first (drawn after every opaque
+      // object, it is still hidden behind feet, kerbs and the first layer's tufts). The screen-space AO reads
+      // that depth, and a second set of camera-facing cards in it read as a deep crevice: the whole lawn round
+      // the player went 40% darker and muddy.
+      m.material.depthWrite = false;
+      m.renderOrder = 1;
+    }
     m.onBeforeRender = onBefore as unknown as THREE.Object3D['onBeforeRender'];
     group.add(m);
     // cards per tile: one quad per card, (rows - 1) * 2 triangles
-    const perTile = g.index!.count / 3 / (sparse ? 2 : 4);
+    const perTile = g.index!.count / 3 / (level === 1 ? 2 : 4);
     return { mesh: m, geo: g, attr: g.getAttribute('iTile') as THREE.InstancedBufferAttribute, max, perTile };
   };
-  const dense = mk(false, MAX_DENSE), sparse = mk(true, MAX_SPARSE);
+  const dense = mk(0, MAX_DENSE), sparse = mk(1, MAX_SPARSE), near = mk(2, MAX_NEAR);
 
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), b3 = new THREE.Box3();
   const list: { tx: number; tz: number; d: number }[] = [];
-  let last = { dense: 0, sparse: 0, cards: 0 };
+  let last = { dense: 0, sparse: 0, near: 0, cards: 0 };
   return {
     group,
     tiles: { has, tw, th, size: T },
@@ -298,20 +332,22 @@ export function buildGrass(green: GreenMap, terrain: Terrain): Grass {
         list.push({ tx, tz, d });
       }
       list.sort((a, b) => a.d - b.d);   // front to back: the near cards hide the far ones early
-      let nd = 0, ns = 0;
-      const da = dense.attr.array as Float32Array, sa = sparse.attr.array as Float32Array;
+      let nd = 0, ns = 0, nn = 0;
+      const da = dense.attr.array as Float32Array, sa = sparse.attr.array as Float32Array, na = near.attr.array as Float32Array;
       for (const t of list) {
         const v = Math.floor(hash3(t.tx, t.tz, 9) * 8);
         const x0 = box.minx + t.tx * T, z0 = box.minz + t.tz * T;
-        if (t.d < GRASS_R0) { if (nd < dense.max) { da.set([x0, z0, v, 0], nd * 4); nd++; } }
-        else if (ns < sparse.max) { sa.set([x0, z0, v, 0], ns * 4); ns++; }
+        if (t.d < GRASS_R0) {
+          if (nd < dense.max) { da.set([x0, z0, v, 0], nd * 4); nd++; }
+          if (t.d < GRASS_NEAR && nn < near.max) { na.set([x0, z0, (v + 3) % 8, 0], nn * 4); nn++; }
+        } else if (ns < sparse.max) { sa.set([x0, z0, v, 0], ns * 4); ns++; }
       }
-      for (const [L, n] of [[dense, nd], [sparse, ns]] as const) {
+      for (const [L, n] of [[dense, nd], [sparse, ns], [near, nn]] as const) {
         L.geo.instanceCount = n;
         L.mesh.visible = n > 0;
         if (n > 0) { L.attr.clearUpdateRanges(); L.attr.addUpdateRange(0, n * 4); L.attr.needsUpdate = true; }
       }
-      last = { dense: nd, sparse: ns, cards: nd * dense.perTile + ns * sparse.perTile };
+      last = { dense: nd, sparse: ns, near: nn, cards: nd * dense.perTile + ns * sparse.perTile + nn * near.perTile };
     },
   };
 }
