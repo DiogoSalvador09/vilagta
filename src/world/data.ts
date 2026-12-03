@@ -1,5 +1,6 @@
 // Loads public/world/world.json (baked by tools/bake.mjs) and decodes decimetre ints into metres.
 // Axes: x = east, z = south. Origin = Praça Marquês de Pombal.
+import { insideLusitano } from './landmarks/lusitano';
 
 export interface Road {
   name: string | null;
@@ -102,6 +103,8 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
         id: b.id, type: b.t, levels: Math.max(1, Math.round(b.h / 3)), height: b.h, minHeight: 0, roofShape: null,
         colour: null, roofColour: null, name: null, pts: dm(b.p), roof: b.r ?? undefined, heights: [b.h, b.h + b.rr] as [number, number],
       }));
+      // drop machine-detected footprints lying mostly inside a hand-built landmark's walls
+      extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (insideLusitano(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3; });
     }
   } catch { /* optional */ }
   // OSM footprints where the 2024 LiDAR sees nothing standing (tools/bake-lidar.mjs), e.g. café terrace enclosures

@@ -8,7 +8,8 @@ import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
-import { storeyGrid, bayGrid, hasBalcony, isShop, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, GROUND_SHOP, GROUND_HOUSE, type WallSpec } from './facadeLayout';
+import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, type WallSpec } from './facadeLayout';
+const t0col = new THREE.Color();
 
 export const facadeUniforms = { uNight: nightUniforms.uNight };
 
@@ -174,6 +175,21 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     balconies.length = 0;
   }
   meshes.push(...dormerMeshes());
+  if (parapets.length) {
+    // slab (projecting 1.1 m), solid front parapet and short side returns; width 1 m, scaled per bay
+    const parts: THREE.BufferGeometry[] = [];
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); parts.push(g); };
+    box(1, 0.16, 1.1, 0, -0.06, 0.55);          // slab
+    box(1, 1.0, 0.1, 0, 0.5, 1.05);             // front parapet
+    box(0.08, 1.0, 1.0, -0.46, 0.5, 0.55);      // side returns
+    box(0.08, 1.0, 1.0, 0.46, 0.5, 0.55);
+    box(1.04, 0.06, 0.16, 0, 1.03, 1.05);       // coping
+    const pm = new THREE.InstancedMesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ roughness: 0.9 }), parapets.length);
+    parapets.forEach((p, i) => { pm.setMatrixAt(i, p.m); pm.setColorAt(i, p.c); });
+    pm.castShadow = true; pm.receiveShadow = true; pm.name = 'balconies-parapet';
+    meshes.push(pm);
+    parapets.length = 0;
+  }
   for (const acc of tiles.values()) {
     const m = new THREE.Mesh(acc.geometry(), material);
     m.castShadow = true; m.receiveShadow = true;
@@ -370,17 +386,21 @@ const POST = new THREE.Color('#8e9294');
 interface FacadeSpec {
   edges?: number[]; floors?: number; bays?: number; balc?: number[]; ground?: 'shop' | 'house' | 'mixed'; dormers?: number;
   roof?: 'tile' | 'flat' | 'unknown'; wall_colour?: string; trim_colour?: string; conf?: number;
+  balcType?: 'french' | 'continuous' | 'none';
 }
 function wallSpec(s: FacadeSpec | null, main: boolean): WallSpec {
   if (!s) return NO_SPEC;
   let mask = 0;
   if (Array.isArray(s.balc)) { mask = BALC_EXPLICIT; for (const f of s.balc) if (f >= 1 && f <= 6) mask |= 1 << f; }
+  if (mask && s.balcType === 'continuous') mask |= BALC_PARAPET;   // solid-parapet balconies (apartment blocks)
   const ground = !main ? 0 : s.ground === 'shop' ? GROUND_SHOP : s.ground === 'house' ? GROUND_HOUSE : 0;
   return [main && s.bays ? s.bays : 0, s.floors ?? 0, mask, ground];
 }
 
 /** Real balcony geometry for Pombaline French windows (same layout maths as the facade shader). */
 const balconies: THREE.Matrix4[] = [];
+/** Solid-parapet balconies (70s-90s apartment blocks): one per bay on the spec's balcony floors. */
+const parapets: { m: THREE.Matrix4; c: THREE.Color }[] = [];
 
 /** The tile roof's pitch, exactly as Acc.tileRoof works it out (LiDAR ridge rise over the footprint's half width). */
 function tileRoofPitch(p: Float32Array, ridgeRise: number): number {
@@ -478,6 +498,26 @@ class Acc {
 
   wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, ground: number, nx: number, nz: number, tx: number, tz: number,
     u0: number, runLen: number, height: number, seed: number, style: number, c: THREE.Color, t: THREE.Color, shop: boolean, eave: boolean, cv: number[], ci: number[], spec: WallSpec = NO_SPEC) {
+    if (style !== S.Party && style !== S.Industrial && style !== S.Canopy && isParapet(spec[2]) && runLen > 3) {
+      const pomb = style === S.Pombaline;
+      const { sp, count, marg } = bayGrid(runLen, pomb, false, seed, spec[0]);
+      const { gH, storey, nUp } = storeyGrid(height, pomb, isShop(shop, spec[3]), spec[1]);
+      const len = Math.hypot(bx - ax, bz - az);
+      const tmp = new THREE.Object3D();
+      for (let k = 0; k < count; k++) {
+        const uc = marg + (k + 0.5) * sp;
+        if (uc < u0 || uc >= u0 + len) continue;
+        const f = (uc - u0) / len;
+        for (let fl = 1; fl <= nUp; fl++) {
+          if (!hasBalcony(fl, pomb, style, seed, spec[2])) continue;
+          tmp.position.set(ax + (bx - ax) * f, ground + gH + (fl - 1) * storey, az + (bz - az) * f);
+          tmp.rotation.set(0, Math.atan2(nx, nz), 0);
+          tmp.scale.set(Math.max(1.2, sp - 0.35), 1, 1);
+          tmp.updateMatrix();
+          parapets.push({ m: tmp.matrix.clone(), c: t0col.copy(t).clone() });
+        }
+      }
+    }
     if (style === S.Pombaline && runLen > 4) {
       const { sp, count, marg } = bayGrid(runLen, true, false, seed, spec[0]);
       const { gH, storey, nUp } = storeyGrid(height, true, isShop(shop, spec[3]), spec[1]);
@@ -859,7 +899,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           frame = aab(vec2(fu, fv), vec2(cxw - hw - fw, sill - fw), vec2(cxw + hw + fw, wtop + fw), dF);
           // "orelhas": the Pombaline surround's ears at the top corners, and a projecting cap
           if (pomb) frame = max(frame, aab(vec2(fu, fv), vec2(cxw - hw - fw - 0.1, wtop - 0.05), vec2(cxw + hw + fw + 0.1, wtop + fw + 0.08), dF));
-          if (french) {
+          if (french && !(vSpec.z > 127.5 && mod(vSpec.z, 2.0) > 0.5)) {
             float y1 = 1.05;
             slab = aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.05), vec2(cxw + hw + 0.35, 0.12), dF);
             float bars = (1.0 - smoothstep(0.08, 0.14, abs(fract(fu * 8.0) - 0.5) * 2.0)) * aab(vec2(fu, fv), vec2(cxw - hw - 0.3, 0.12), vec2(cxw + hw + 0.3, y1), dF);

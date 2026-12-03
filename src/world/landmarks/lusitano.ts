@@ -28,6 +28,14 @@ const SMALL = { u0: 33.6, u1: 53.6, v0: -37.5, v1: 6 };   // small pitch (43 x 2
 
 const W = (u: number, v: number) => new THREE.Vector2(CENTRE.x + U.x * u + V.x * v, CENTRE.y + U.y * u + V.y * v);
 
+/** Is (x, z) inside the ground's perimeter wall? (data.ts drops machine-detected footprints there: the ML
+ *  building map traced the real wall as a thick 2.6 m block that stood between the wall and the pitch.) */
+export function insideLusitano(x: number, z: number): boolean {
+  const dx = x - CENTRE.x, dz = z - CENTRE.y;
+  const u = dx * U.x + dz * U.y, v = dx * V.x + dz * V.y;
+  return u > -41 && u < 58 && v > -58 && v < 59 && !(u > 37.5 && v > 9);
+}
+
 export function buildLusitano(terrain: Terrain, phys: Physics): THREE.Group {
   const gy = terrain.heightAt(CENTRE.x, CENTRE.y);
   const y = (p: THREE.Vector2) => Math.min(terrain.heightAt(p.x, p.y), gy + 0.6);
@@ -101,6 +109,7 @@ export function buildLusitano(terrain: Terrain, phys: Physics): THREE.Group {
   const RU = HU + 2.6, RV = HV + 3.2, RAIL_H = 1.1;
   const ring: [number, number][] = [[-RU, -RV], [RU, -RV], [RU, RV], [-RU, RV]];
   for (let i = 0; i < 4; i++) {
+    if (i === 1) continue;                          // east side: the small pitch's mesh fence, no railing
     const [u0, v0] = ring[i], [u1, v1] = ring[(i + 1) % 4];
     const a = W(u0, v0), c = W(u1, v1);
     const ya = y(a), yc = y(c);

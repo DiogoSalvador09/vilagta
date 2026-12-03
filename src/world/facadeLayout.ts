@@ -15,6 +15,9 @@ export type WallSpec = [number, number, number, number];
 export const NO_SPEC: WallSpec = [0, 0, 0, 0];
 /** Balcony mask: bit 7 set = explicit; bit k = floor k (1 = first floor) has balconies. */
 export const BALC_EXPLICIT = 128;
+/** Bit 0 (with BALC_EXPLICIT): the balconies are solid-parapet ones (apartment blocks), not iron French ones. */
+export const BALC_PARAPET = 1;
+export const isParapet = (mask: number) => (mask & BALC_EXPLICIT) !== 0 && (mask & BALC_PARAPET) !== 0;
 /** Ground: 0 = procedural, 1 = shopfronts, 2 = a house (windows and doors). */
 export const GROUND_SHOP = 1, GROUND_HOUSE = 2;
 
