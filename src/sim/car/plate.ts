@@ -14,7 +14,7 @@ export function plateTexture(text: string, renderer?: THREE.WebGLRenderer): THRE
 
 /** Several plates in one texture: `cols` x ceil(n/cols) cells of 520x110 px. */
 export function plateAtlas(texts: string[], cols = 2) {
-  const rows = Math.ceil(texts.length / cols);
+  const rows = Math.max(1, Math.ceil(texts.length / cols));   // an empty fleet must not make rows 0 (1/0 = Infinity in the shader)
   const c = document.createElement('canvas');
   c.width = 520 * cols; c.height = 110 * rows;
   const g = c.getContext('2d')!;

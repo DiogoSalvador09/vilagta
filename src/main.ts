@@ -158,7 +158,9 @@ async function boot() {
   scene.add(player.mesh);
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);
-  const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], 30);
+  // Traffic paused for testing (Diogo, 2 Dec): set back to 30 to bring the cars back.
+  const TRAFFIC_CARS = 0;
+  const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], TRAFFIC_CARS);
   scene.add(traffic.group);
   const peds = new Peds(world, terrain, 36);
   peds.camera = camera;
