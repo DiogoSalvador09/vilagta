@@ -111,9 +111,34 @@ function nearestSeg(x, z, maxD, ok = () => true) {
 }
 
 // ------------------------------------------------------------------------------------------------- buildings
+// Wall height as the game builds it (buildings.ts): the LiDAR wall height when there is one, else the OSM height.
+const lidarH = readOpt('heights.json') || {};
+const wallH = (b) => { const l = lidarH[b.id]; return l && l[0] > 2 ? l[0] : b.h; };
 const buildings = [];
-for (const b of W.buildings) if (!ghosts.has(b.id)) buildings.push({ h: b.h, p: b.p.map((v) => v / 10) });
-if (extra) for (const b of extra.buildings) buildings.push({ h: b.h, p: b.p.map((v) => v / 10) });
+for (const b of W.buildings) if (!ghosts.has(b.id)) buildings.push({ id: b.id, h: wallH(b), p: b.p.map((v) => v / 10) });
+if (extra) for (const b of extra.buildings) buildings.push({ id: b.id, h: wallH(b), p: b.p.map((v) => v / 10) });
+// Shop fascias (tools/bake-shop-signs.mjs -> shop-signs.json, drawn by buildings.ts): the plates keep clear of them.
+const NO_FASCIA = new Set(['building', 'house', 'yes', 'lighthouse', 'information', 'caravan site', 'park', 'garden', 'monument', 'artwork',
+  'attraction', 'viewpoint', 'place of worship', 'memorial', 'fountain', 'playground', 'pitch', 'sports centre', 'stadium', 'school', 'townhall', 'courthouse', 'fire station', 'police']);
+const fascias = new Map(); // "buildingId:edge" -> [{ text, t }]
+for (const sg of readOpt('shop-signs.json')?.signs ?? []) {
+  if (NO_FASCIA.has(sg.kind)) continue;
+  const k = sg.id + ':' + sg.edge;
+  if (!fascias.has(k)) fascias.set(k, []);
+  fascias.get(k).push(sg);
+}
+/** Fascias on this wall as [along0, along1, y0, y1] (same sizes as buildings.ts). */
+function fasciaBoxes(b, ei, len) {
+  const out = [];
+  if (len < 2.5) return out;
+  for (const sg of fascias.get(b.id + ':' + ei) ?? []) {
+    const w = Math.min(len - 0.3, Math.max(1.8, sg.text.length * 0.27), 5.5);
+    const c = Math.min(Math.max(sg.t * len, w / 2 + 0.1), len - w / 2 - 0.1);
+    const h = Math.min(Math.max(w / 7.3, 0.32), 0.6), y = Math.min(3.15, b.h - 0.6);
+    out.push([c - w / 2, c + w / 2, y - h / 2, y + h / 2]);
+  }
+  return out;
+}
 const edges = new Grid(8), foot = new Grid(16);
 buildings.forEach((b, bi) => {
   const p = b.p, n = p.length / 2;
@@ -121,7 +146,7 @@ buildings.forEach((b, bi) => {
   let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const e = { ax: p[i * 2], az: p[i * 2 + 1], bx: p[j * 2], bz: p[j * 2 + 1], bi };
+    const e = { ax: p[i * 2], az: p[i * 2 + 1], bx: p[j * 2], bz: p[j * 2 + 1], bi, ei: i };
     edges.add(Math.min(e.ax, e.bx), Math.min(e.az, e.bz), Math.max(e.ax, e.bx), Math.max(e.az, e.bz), e);
     minx = Math.min(minx, p[i * 2]); maxx = Math.max(maxx, p[i * 2]); minz = Math.min(minz, p[i * 2 + 1]); maxz = Math.max(maxz, p[i * 2 + 1]);
   }
@@ -497,7 +522,7 @@ for (const J of junctions) {
         const hit = rayFacade(qx, qz, s[0], s[1], Math.max(0.3, X.hw - 1.2), X.hw + 7.5);
         if (!hit || hit.el < 1.3) continue;
         const b = buildings[hit.e.bi];
-        const y = Math.min(2.55, b.h - 0.95); // clear of the frieze and cornice of a one-storey house
+        let y = Math.min(2.55, b.h - 0.95); // clear of the frieze and cornice of a one-storey house
         if (y < 2.3) continue;
         const ex = hit.e.bx - hit.e.ax, ez = hit.e.bz - hit.e.az, el = hit.el;
         let nx = ez / el, nz = -ex / el;
@@ -507,6 +532,16 @@ for (const J of junctions) {
         const da = (hit.e.ax - J.x) * X.u[0] + (hit.e.az - J.z) * X.u[1], db = (hit.e.bx - J.x) * X.u[0] + (hit.e.bz - J.z) * X.u[1];
         const [cx0, cz0, tx, tz] = da < db ? [hit.e.ax, hit.e.az, ex / el, ez / el] : [hit.e.bx, hit.e.bz, -ex / el, -ez / el];
         if (Math.min(da, db) > cross + 6 || Math.min(da, db) < cross - 1.5) continue;
+        // A shop fascia near the corner (its awning hangs under it): the plate goes above it, between the fascia and
+        // the first-floor windows; on a one-storey shop, just under it; else not on this wall.
+        const u = da < db ? 0.5 : el - 0.5;
+        const fb = fasciaBoxes(b, hit.e.ei, el).filter(([a0, a1]) => u + 0.8 > a0 && u - 0.8 < a1);
+        if (fb.length) {
+          const top = Math.max(...fb.map((f) => f[3])), bottom = Math.min(...fb.map((f) => f[2]));
+          if (top + 0.3 + 0.225 <= b.h - 0.9) { y = top + 0.3; count('plate-above-fascia'); }
+          else if (bottom - 0.265 >= 2.05) { y = Math.min(y, bottom - 0.265); count('plate-under-fascia'); }
+          else { count('plate-fascia-in-the-way'); continue; }
+        }
         const wx = cx0 + tx * 0.5 + nx * 0.07, wz = cz0 + tz * 0.5 + nz * 0.07;
         let clash = false;
         for (const p of plateTaken.near(wx, wz, 2.5)) if (Math.hypot(p.x - wx, p.z - wz) < 2.5 && p.name === nm) clash = true;
