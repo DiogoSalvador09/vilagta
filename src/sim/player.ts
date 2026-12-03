@@ -483,6 +483,57 @@ function rotW(o: THREE.Object3D, axis: THREE.Vector3, ang: number) {
   const wq = pq.clone().multiply(o.quaternion);
   o.quaternion.copy(pq.invert().multiply(dq.multiply(wq))); o.updateMatrixWorld(true);
 }
+
+// ---- Traversal (vault / step / mantle) data and helpers ----
+type Key = number[];
+interface TravHand { side: 'L' | 'R'; at: THREE.Vector3; w: number; off: number }
+interface TravK {
+  dur: number; pel: Key[]; pitch: Key[]; roll: Key[]; feet: Record<'L' | 'R', Key[]>; plant: Record<'L' | 'R', number[][]>;
+  tuck: Record<'L' | 'R', number[]>; side: Record<'L' | 'R', number>; hand: number[]; release: Record<'L' | 'R', number>; lead: 'L' | 'R'; exitU: number;
+}
+interface Trav {
+  kind: 'vault' | 'step' | 'mantle'; t: number; S: THREE.Vector3; top: number; g: number; gE: number; F: THREE.Vector3; Rt: THREE.Vector3;
+  dh: number; D: number; speed: number; started: boolean; faded: boolean; hands?: TravHand[]; K?: TravK; ta: number; p0?: THREE.Vector3;
+}
+/** Where each move takes off from (m before the near face); the wrist above a flat palm. */
+const PRE = { vault: 0.5, step: 0.42, mantle: 0.4 } as const;
+const WRIST_UP = 0.04;
+/** Fingers nearly straight: a palm flat on a wall top. */
+const C_FLAT: Curl = [[0.12, 0.1, 0.05], [0.12, 0.1, 0.05], [0.14, 0.1, 0.05], [0.16, 0.1, 0.05]];
+const s2arm = (ik: Arms, s: 'L' | 'R') => (s === 'L' ? ik.L : ik.R);
+/** Keys [time, ...values]: Catmull-Rom through them (non-uniform times), clamped at the ends. */
+function spline(keys: Key[], t: number): number[] {
+  const n = keys.length, dim = keys[0].length - 1;
+  if (t <= keys[0][0]) return keys[0].slice(1);
+  if (t >= keys[n - 1][0]) return keys[n - 1].slice(1);
+  let i = 0; while (i < n - 2 && t > keys[i + 1][0]) i++;
+  const k0 = keys[Math.max(0, i - 1)], k1 = keys[i], k2 = keys[i + 1], k3 = keys[Math.min(n - 1, i + 2)];
+  const h = k2[0] - k1[0], s = (t - k1[0]) / h;
+  const s2 = s * s, s3 = s2 * s;
+  const out: number[] = [];
+  for (let d = 1; d <= dim; d++) {
+    const m1 = (k2[d] - k0[d]) / (k2[0] - k0[0]) * h;
+    const m2 = (k3[d] - k1[d]) / (k3[0] - k1[0]) * h;
+    out.push((2 * s3 - 3 * s2 + 1) * k1[d] + (s3 - 2 * s2 + s) * m1 + (-2 * s3 + 3 * s2) * k2[d] + (s3 - s2) * m2);
+  }
+  return out;
+}
+/** Two-bone leg IK: the ankle to `tgt`, the knee bent toward `pole` (a direction). */
+function solveLeg(Th: THREE.Object3D, Ca: THREE.Object3D, Fo: THREE.Object3D, tgt: THREE.Vector3, pole: THREE.Vector3) {
+  const A = Th.getWorldPosition(new THREE.Vector3()), B = Ca.getWorldPosition(new THREE.Vector3()), C = Fo.getWorldPosition(new THREE.Vector3());
+  const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
+  const toT = tgt.clone().sub(A);
+  const d = THREE.MathUtils.clamp(toT.length(), Math.abs(l1 - l2) + 1e-3, (l1 + l2) * 0.999); toT.normalize();
+  const n = pole.clone().addScaledVector(toT, -pole.dot(toT));
+  if (n.lengthSq() < 1e-6) n.set(0, 1, 0).addScaledVector(toT, -toT.y);
+  n.normalize();
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const K = A.clone().addScaledVector(toT, a).addScaledVector(n, hh);
+  aimBone(Th, B.clone().sub(A), K.clone().sub(A));
+  const B2 = Ca.getWorldPosition(new THREE.Vector3()), C2 = Fo.getWorldPosition(new THREE.Vector3());
+  aimBone(Ca, C2.sub(B2), A.clone().addScaledVector(toT, d).sub(B2));
+}
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** The body's movement ignores ragdolls (stepping in for a counter launched the fresh ragdoll into a backflip: the
  *  controller pushes dynamic bodies it walks into; bodies on the ground are stepped over via foot IK). As interaction
@@ -633,6 +684,7 @@ export class Player {
       }
       for (const b of Object.values(this.bones)) if (b) bent.add(b);
       this.posed = [...bent].map((bone) => ({ bone, q: bone.quaternion.clone() }));
+      this.trig = this.measureRig();   // the rest pose (upright torso, flat feet) for the vault / mantle poses
     }).catch((e) => console.warn('player model failed', e));
   }
 
@@ -1042,6 +1094,9 @@ export class Player {
     const R = this.phys.R, loco = this.loco;
     const V = this.vis;
     V.p0.copy(V.p1); V.f0 = V.f1; V.x0 = V.x1; V.z0 = V.z1; V.c0 = V.c1;
+    // a vault / climb may start this step: keep the pose on screen (with its foot IK, head look and arms) to ease
+    // out of
+    this.pbNext = !this.trav && (inp.jump || this.jumpBuf > 0) ? this.snapPose(0.16, false) : null;
     if (this.poseOk) for (const b of this.posed) b.bone.quaternion.copy(b.q);
     // Input relative to the camera: camYaw is the direction the camera looks.
     const f = new THREE.Vector3(Math.sin(inp.camYaw), 0, Math.cos(inp.camYaw));
@@ -1068,7 +1123,7 @@ export class Player {
       const tv = this.probeTraversal(has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
       if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
     }
-    if (this.trav) { this.tickTrav(dt, loco!, gait); return; }
+    if (this.trav) { this.tickTrav(dt, loco!, gait, has); return; }
     if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); return; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0 && !this.dodgeS) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
@@ -1275,17 +1330,68 @@ export class Player {
     this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
     this.updateCigar(dt);
+    this.applyPoseBlend(dt);
     V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = this.mesh.rotation.x; V.z1 = this.mesh.rotation.z; V.c1 = this.crW;
   }
 
-  // ---- Vault / mantle (GTA: jump at a waist-high fence, a bench, a bonnet, a low wall) ----
-  private trav: { kind: 'vault' | 'mantle'; t: number; dur: number; S: THREE.Vector3; E: THREE.Vector3; top: number; edge: THREE.Vector3; F: THREE.Vector3; speed: number; started: boolean } | null = null;
+  /**
+   * Inertial hand-over between two pose sources (the gait with its foot IK / head look / arms, and the procedural
+   * vault): the last shown pose is kept and eased into the new one over `dur`, so nothing jumps on the switch.
+   */
+  private pb: { q: THREE.Quaternion[]; t: number; dur: number } | null = null;
+  private allBones: THREE.Object3D[] = [];
+  private travLast: THREE.Quaternion[] = [];
+  private pbNext: { q: THREE.Quaternion[]; t: number; dur: number } | null = null;
+  private snapPose(dur: number, use = true) {
+    if (!this.model) return null;
+    if (!this.allBones.length) this.model.traverse((o) => { if ((o as THREE.Bone).isBone) this.allBones.push(o); });
+    const P = { q: this.allBones.map((b) => b.quaternion.clone()), t: 0, dur };
+    if (use) this.pb = P;
+    return P;
+  }
+  private applyPoseBlend(dt: number) {
+    const P = this.pb; if (!P || !this.model) return;
+    P.t += dt;
+    const a = THREE.MathUtils.smoothstep(P.t, 0, P.dur);
+    if (a >= 1) { this.pb = null; return; }
+    this.allBones.forEach((b, i) => { b.quaternion.copy(P.q[i].clone().slerp(b.quaternion, a)); });
+    this.model.updateMatrixWorld(true);
+  }
+
+  // ---- Vault / step-up / mantle (GTA V / RDR2 style), procedural on the rig: no clips for these exist in the
+  // library, so the body follows a hand-authored path (keyed in seconds against the obstacle's real edge, top and
+  // depth), the hands are IK'd flat onto the real top surface (each found by a ray under it) and stay there until
+  // the shoulder can no longer reach (then they peel off), the feet are IK'd to authored targets (planted ones stay
+  // put in the world), the torso leans / rolls over the pelvis, and it hands back to the run with the gait phase
+  // matched to the landing foot. Variants by what's in front (heights from the feet):
+  //   vault  0.45-1.2 m and thin (a far side to drop to): both hands down, legs swing over to the right, land running
+  //   step   0.45-1.1 m and deep: hands down, the right foot steps up onto it, the left follows, stand on top
+  //   mantle 1.1-2.0 m and deep: a hop, hands on the edge, a foot on the wall, pull and push up, a knee onto the top,
+  //          stand up
+  private trav: Trav | null = null;
+  /** Rig sizes and rest orientations the traversal poses are built from (measured on the loaded model). */
+  private trig: { hipH: number; leg: number; ankle: number; rel: Record<string, THREE.Quaternion> } | null = null;
+  private measureRig() {
+    const m = this.model; if (!m) return null;
+    this.mesh.updateMatrixWorld(true);
+    const mq = this.mesh.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const rel: Record<string, THREE.Quaternion> = {};
+    for (const n of ['Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_Neck', 'Bip01_Head', 'Bip01_L_Foot', 'Bip01_R_Foot']) {
+      const o = m.getObjectByName(n); if (o) rel[n] = mq.clone().multiply(o.getWorldQuaternion(new THREE.Quaternion()));
+    }
+    const P = (n: string) => m.getObjectByName(n)!.getWorldPosition(new THREE.Vector3());
+    const leg = P('Bip01_L_Thigh').distanceTo(P('Bip01_L_Calf')) + P('Bip01_L_Calf').distanceTo(P('Bip01_L_Foot'));
+    // sizes from bone lengths (the pose it's measured in may be mid-stride): the ankle bone stands ~0.1 m off a
+    // flat sole, the pelvis a hair above the hip joints, the legs nearly straight when standing
+    const ankle = 0.1;
+    return { hipH: leg * 0.985 + ankle + (P('Bip01_Pelvis').y - P('Bip01_L_Thigh').y), leg, rel, ankle };
+  }
   /**
    * What's in front: a waist-height ray finds a face within reach, a ray down finds its top, then headroom over the
    * top and whether there's ground to stand on just beyond the edge (deep = climb onto it) or a drop (thin = vault
-   * over). Heights from the feet: 0.45-1.2 m thin -> vault; 0.45-2.0 m deep with headroom -> mantle; else null.
+   * over). Heights from the feet: 0.45-1.2 m thin -> vault; 0.45-1.1 deep -> step; 1.1-2.0 deep -> mantle; else null.
    */
-  private probeTraversal(F: THREE.Vector3): typeof this.trav {
+  private probeTraversal(F: THREE.Vector3): Trav | null {
     const R = this.phys.R, W = this.phys.world;
     F.setY(0); if (F.lengthSq() < 1e-6) return null; F.normalize();
     const feet = this.mesh.position.clone();
@@ -1301,80 +1407,299 @@ export class Player {
     if (!th) return null;
     const top = feet.y + 2.3 - th.timeOfImpact, h = top - feet.y;
     if (h < 0.45 || h > 2.0) return null;
+    // the near face exactly (the waist rays can hit a lower step): a ray just under the top
+    // the face just under the top (where the hands go) and the nearest part of the face lower down (a sloped
+    // bin, a plinth: where the feet and knees must stay out of)
+    const fh = ray(feet.clone().setY(top - 0.06), F, dh + 0.3);
+    const dTop = fh ? Math.min(dh + 0.25, fh.timeOfImpact) : dh;
+    for (const y of [0.25, h * 0.5]) { const q = ray(feet.clone().setY(feet.y + y), F, dh + 0.3); if (q) dh = Math.min(dh, q.timeOfImpact); }
+    dh = Math.min(dh, dTop);
+    if (dTop - dh > 0.3) return null;
     // headroom above the top, from the edge onward
     if (ray(feet.clone().setY(top + 1.0), F, dh + 0.9) || ray(feet.clone().setY(top + 0.4), F, dh + 0.5)) return null;
-    const edge = feet.clone().addScaledVector(F, dh).setY(top);
+    const Rt = new THREE.Vector3(-F.z, 0, F.x);
+    // room for the shoulders and arms on the way in: nothing beside the path standing out nearer than the face
+    for (const sd of [-0.3, 0.3]) for (const y of [0.6, Math.min(1.35, h - 0.15)]) if (ray(feet.clone().addScaledVector(Rt, sd).setY(feet.y + y), F, Math.max(0.05, dh - 0.12))) return null;
+    const O = feet.clone().addScaledVector(F, dh), Ot = feet.clone().addScaledVector(F, dTop);
     const beyond = feet.clone().addScaledVector(F, dh + 0.75);
     const bh = ray(beyond.clone().setY(top + 0.4), down, 0.7);
-    const deep = !!bh && Math.abs(top + 0.4 - bh.timeOfImpact - top) < 0.25;
+    // deep = a top to stand on: level all the way from the edge to 0.75 m in (a bench back or a rail is not)
+    let deep = !!bh && Math.abs(top + 0.4 - bh.timeOfImpact - top) < 0.25;
+    // street furniture (benches, bins, tables) has box colliders the size of the whole piece: standing on a bench's
+    // box would float over the seat, so these are always vaulted
+    const tc0 = th.collider, he = tc0.shapeType() === R.ShapeType.Cuboid ? tc0.halfExtents() : null;
+    if (he && Math.max(he.x, he.y, he.z) < 1.1 && h < 1.15) deep = false;
+    for (const u of [0.3, 0.5]) if (deep) { const q = ray(feet.clone().addScaledVector(F, dh + u).setY(top + 0.4), down, 0.6); deep = !!q && Math.abs(top + 0.4 - q.timeOfImpact - top) < 0.12; }
+    // a hand spot on the real top near (u, r): the surface under it, nudged toward the middle if the top is narrow
+    const handAt = (u: number, r: number) => {
+      for (const k of [1, 0.6, 0.3, 0]) {
+        const q = Ot.clone().addScaledVector(F, u).addScaledVector(Rt, r * k);
+        const hh = ray(q.clone().setY(top + 0.25), down, 0.4);
+        if (hh && Math.abs(top + 0.25 - hh.timeOfImpact - top) < 0.08) return q.setY(top + 0.25 - hh.timeOfImpact + WRIST_UP);
+      }
+      return null;
+    };
+    const base = { t: 0, ta: 0, S: feet, top, g: feet.y, F, Rt, dh, speed: this.speed, started: false, faded: false };
     if (!deep && h <= 1.2) {
-      // vault: land ~0.9 m past the far face, on whatever ground is there (not a long drop)
-      let far = dh + 0.2; for (let k = 1; k <= 8; k++) { const q = feet.clone().addScaledVector(F, dh + 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { far = dh + 0.1 * k; break; } }
-      const E = feet.clone().addScaledVector(F, far + 0.9);
+      // vault: the far face, then the landing ground ~0.8 m past it (not a long drop)
+      let D = 0.2; for (let k = 1; k <= 10; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { D = 0.1 * k; break; } if (k === 10) return null; }
+      const E = O.clone().addScaledVector(F, D + 0.85);
       const lh = ray(E.clone().setY(top + 0.5), down, 3.5);
       if (!lh) return null;
-      E.y = top + 0.5 - lh.timeOfImpact;
-      if (E.y < feet.y - 1.6) return null;
-      if (ray(E.clone().setY(E.y + 0.9), F.clone().negate(), 0.01)) return null;
-      return { kind: 'vault', t: 0, dur: THREE.MathUtils.clamp(0.48 + h * 0.12 - this.speed * 0.02, 0.45, 0.68), S: feet, E, top, edge, F, speed: Math.max(this.speed, 2), started: false };
+      const gE = top + 0.5 - lh.timeOfImpact;
+      if (gE < feet.y - 1.6 || gE > top - 0.3) return null;
+      if (ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) return null;
+      const hL = handAt(Math.min(0.07, D * 0.4), -0.14), hR = handAt(Math.min(0.05, D * 0.35), 0.17);
+      if (!hL) return null;
+      return { ...base, kind: 'vault', D, gE, hands: this.travHands(hL, hR && hR.distanceTo(hL) > 0.12 ? hR : null) };
     }
     if (deep) {
-      const E = feet.clone().addScaledVector(F, dh + 0.45).setY(top);
-      return { kind: 'mantle', t: 0, dur: 0.5 + h * 0.3, S: feet, E, top, edge, F, speed: 0, started: false };
+      const hL = handAt(0.07, -0.2), hR = handAt(0.07, 0.2);
+      if (!hL || !hR) return null;
+      // a knee-high step needs no hands (they couldn't reach it without a deep crouch)
+      return { ...base, kind: h <= 1.1 ? 'step' : 'mantle', D: 1, gE: top, hands: h < 0.75 ? [] : this.travHands(hL, hR) };
     }
     return null;
   }
-  /** The vault / mantle itself: the body follows its path kinematically (no capsule collisions), the jump pose
-   *  tucks the legs, a hand (two for a climb) plants on the top edge, then it lands back into the gait. */
-  private tickTrav(dt: number, loco: Locomotion, gait: 'walk' | 'sprint') {
-    const T = this.trav!, V = this.vis;
-    T.t += dt;
-    const p = Math.min(1, T.t / T.dur);
-    const F = T.F;
-    this.facing += wrap(Math.atan2(F.x, F.z) - this.facing) * Math.min(1, dt * 18);
-    let pos: THREE.Vector3;
+  private travHands(L: THREE.Vector3, R: THREE.Vector3 | null): TravHand[] {
+    const hs: TravHand[] = [{ side: 'L', at: L, w: 0, off: -1 }];
+    if (R) hs.push({ side: 'R', at: R, w: 0, off: -1 });
+    return hs;
+  }
+
+  /**
+   * The authored moves, keyed in seconds from the end of the run-up (tc), as (time, u, y, r): u along the
+   * direction from the obstacle's near face, y absolute height, r to the right. `pel` = the pelvis; feet: the
+   * ankle bone (WRIST_UP-like offset above the sole: ANKLE). Returns the pose at core time tc.
+   */
+  private travKeys(T: Trav) {
+    const rig = this.trig!, H = rig.hipH, g = T.g, t = T.top, gE = T.gE, D = T.D, h = t - g;
+    const A = rig.ankle;
     if (T.kind === 'vault') {
-      // horizontal glide S -> E (fast over the top), height: clear the top by ~20 cm at the obstacle, smooth
-      const e = p * p * (3 - 2 * p) * 0.35 + p * 0.65;
-      pos = T.S.clone().lerp(T.E, e);
-      const lift = T.top + 0.18 - Math.max(T.S.y, T.E.y);
-      pos.y = THREE.MathUtils.lerp(T.S.y, T.E.y, p) + Math.max(0, lift) * Math.sin(Math.PI * Math.min(1, p * 1.15));
-      this.vy = p < 0.45 ? 2 : -2;
-    } else {
-      // climb: up to the edge (hands on it) by 60%, then a step forward onto the top
-      const a = Math.min(1, p / 0.6), b = Math.max(0, (p - 0.6) / 0.4);
-      const ea = a * a * (3 - 2 * a), eb = b * b * (3 - 2 * b);
-      pos = T.S.clone().lerp(T.edge.clone().addScaledVector(F, -0.32).setY(T.S.y), Math.min(1, ea * 1.3));
-      pos.y = THREE.MathUtils.lerp(T.S.y, T.top, ea);
-      pos.lerp(T.E, eb);
-      this.vy = a < 1 ? 1.5 : -0.5;
+      const k = (0.6 + 0.14 * h) / 0.6;     // a taller fence takes a little longer
+      const v = Math.max(3.2, T.speed);
+      const land = 0.5 * k, endU = D + 0.8 + v * 0.92 * (0.1 * k + 0.02);
+      return {
+        dur: 0.6 * k + 0.02,
+        pel: [[0, -PRE.vault, g + H - 0.07, 0], [0.1 * k, -0.17, t + 0.13, -0.08], [0.24 * k, D * 0.5 + 0.02, t + 0.2, -0.18], [0.38 * k, D + 0.4, Math.max(t + 0.02, gE + H - 0.04), -0.1], [land, D + 0.8, gE + H - 0.1, 0], [0.6 * k + 0.02, endU, gE + H - 0.03, 0]] as Key[],
+        pitch: [[0, 0.12], [0.12 * k, 0.55], [0.24 * k, 0.6], [0.38 * k, 0.25], [land, 0.25], [0.6 * k, 0.14]] as Key[],
+        roll: [[0, 0], [0.12 * k, -0.2], [0.24 * k, -0.5], [0.38 * k, -0.2], [land, 0], [0.6 * k, 0]] as Key[],
+        feet: {
+          // the right foot pushes off last, swings over wide and lands first; the left tucks over and steps through
+          R: [[0, -PRE.vault - 0.02, g + A, 0.11], [0.06 * k, -PRE.vault - 0.02, g + A + 0.02, 0.11], [0.15 * k, -0.14, t + 0.26, 0.4], [0.26 * k, D * 0.5 + 0.12, t + 0.24, 0.48], [0.4 * k, D + 0.45, gE + 0.22 + Math.max(0, t - gE - 0.6) * 0.3, 0.25], [land, D + 0.72, gE + A, 0.12], [9, D + 0.72, gE + A, 0.12]] as Key[],
+          L: [[0, -PRE.vault + 0.25, g + A + 0.25, -0.1], [0.06 * k, -0.42, Math.max(g + A + 0.35, t - 0.3), 0.04], [0.13 * k, -0.3, t + 0.3, 0.3], [0.28 * k, D * 0.5 + 0.08, t + 0.28, 0.4], [0.42 * k, D + 0.5, gE + 0.4, 0.05], [0.6 * k, D + 1.2, gE + A + 0.06, -0.1], [0.62 * k + 0.04, D + 1.25, gE + A, -0.1]] as Key[],
+        },
+        plant: { R: [[-1, 0.06 * k], [land, 9]], L: [[0.6 * k + 0.04, 9]] } as Record<'L' | 'R', number[][]>,
+        tuck: { R: [0.06 * k, land], L: [0.08 * k, 0.6 * k] } as Record<'L' | 'R', number[]>,
+        side: { R: 1.0, L: 0.9 } as Record<'L' | 'R', number>,
+        hand: [-0.12, 0.09 * k], release: { R: 0.17 * k, L: 0.36 * k } as Record<'L' | 'R', number>,
+        lead: 'R' as 'L' | 'R', exitU: endU,
+      };
     }
+    if (T.kind === 'step') {
+      // hands down on the top, a little spring so the shoulders stay over them, the right foot up onto it, a
+      // push through the arms and the right leg, the left foot comes up beside it
+      const c = 0.5 + 0.2 * h;
+      return {
+        dur: c,
+        pel: [[0, -PRE.step, g + H - 0.05, 0], [0.22 * c, -0.3, Math.max(g + H - 0.08, t + 0.05), 0], [0.42 * c, -0.12, Math.max(g + H - 0.02, t + 0.26), 0], [0.7 * c, 0.16, t + H - 0.18, 0], [c, 0.36, t + H - 0.03, 0]] as Key[],
+        pitch: [[0, 0.15], [0.22 * c, 0.5], [0.42 * c, 0.55], [0.7 * c, 0.3], [c, 0.08]] as Key[],
+        roll: [[0, 0], [c, 0]] as Key[],
+        feet: {
+          R: [[0, -PRE.step + 0.1, g + A + 0.12, 0.11], [0.12 * c, -0.22, Math.max(g + A + 0.22, t - 0.2), 0.12], [0.24 * c, 0.0, t + 0.15, 0.12], [0.34 * c, 0.24, t + A + 0.02, 0.11], [9, 0.24, t + A, 0.11]] as Key[],
+          L: [[0, -PRE.step - 0.02, g + A, -0.11], [0.22 * c, -PRE.step - 0.02, g + A + 0.04, -0.11], [0.45 * c, -0.4, Math.max(g + A + 0.12, t - 0.6), -0.12], [0.64 * c, -0.22, t + 0.12, -0.12], [0.74 * c, 0.05, t + 0.22, -0.12], [0.86 * c, 0.44, t + A, -0.12], [9, 0.44, t + A, -0.12]] as Key[],
+        },
+        plant: { R: [[0.34 * c, 9]], L: [[-1, 0.22 * c], [0.86 * c, 9]] } as Record<'L' | 'R', number[][]>,
+        tuck: { R: [0, 0.34 * c], L: [0.22 * c, 0.86 * c] } as Record<'L' | 'R', number[]>,
+        side: { R: 0.05, L: 0.05 } as Record<'L' | 'R', number>,
+        hand: [-0.06, 0.18 * c], release: { R: 0.72 * c, L: 0.75 * c } as Record<'L' | 'R', number>,
+        lead: 'L' as 'L' | 'R', exitU: 0.36,
+      };
+    }
+    // mantle
+    const c = 0.72 + 0.16 * (h - 1.1);
+    const hop = Math.max(0, h - 1.05) * 0.6;
+    const hang = t - 0.2 - Math.max(0, 1.6 - h) * 0.25;
+    return {
+      dur: c,
+      pel: [[0, -PRE.mantle, g + H - 0.1, 0], [0.14 * c, -0.33, Math.min(hang, g + H + 0.02 + hop * 0.7), 0], [0.36 * c, -0.33, hang + 0.05, 0], [0.56 * c, -0.02, t + 0.3, 0], [0.8 * c, 0.24, t + H - 0.18, 0], [c, 0.4, t + H - 0.03, 0]] as Key[],
+      pitch: [[0, 0.12], [0.14 * c, 0.3], [0.36 * c, 0.38], [0.56 * c, 0.75], [0.8 * c, 0.35], [c, 0.08]] as Key[],
+      roll: [[0, 0], [c, 0]] as Key[],
+      feet: {
+        // right foot: off the ground, onto the wall face, then up onto the top (the knee comes up first)
+        R: [[0, -PRE.mantle + 0.05, g + A + 0.05, 0.11], [0.07 * c, -PRE.mantle + 0.05, g + A + 0.15, 0.11], [0.17 * c, -0.19, g + Math.min(0.62, h * 0.38), 0.12], [0.45 * c, -0.19, g + Math.min(0.62, h * 0.38), 0.12], [0.55 * c, -0.36, t - 0.02, 0.12], [0.61 * c, -0.06, t + 0.22, 0.12], [0.68 * c, 0.18, t + A + 0.02, 0.12], [9, 0.18, t + A, 0.12]] as Key[],
+        // left foot: pushes off, hangs, scuffs the face, comes over last
+        L: [[0, -PRE.mantle - 0.02, g + A, -0.11], [0.18 * c, -PRE.mantle - 0.02, g + A + 0.07, -0.11], [0.3 * c, -0.3, hang - rig.leg * 0.9, -0.12], [0.6 * c, -0.32, t - 0.45, -0.13], [0.68 * c, -0.33, t + 0.0, -0.13], [0.76 * c, -0.04, t + 0.22, -0.13], [0.9 * c, 0.42, t + A, -0.12], [9, 0.42, t + A, -0.12]] as Key[],
+      },
+      plant: { R: [[-1, 0.07 * c], [0.17 * c, 0.45 * c], [0.68 * c, 9]], L: [[-1, 0.18 * c], [0.9 * c, 9]] } as Record<'L' | 'R', number[][]>,
+      tuck: { R: [0.07 * c, 0.68 * c], L: [0.18 * c, 0.9 * c] } as Record<'L' | 'R', number[]>,
+      side: { R: 0.05, L: 0.05 } as Record<'L' | 'R', number>,
+      hand: [-0.12, (0.2 + 0.1 * Math.max(0, h - 1.5)) * c], release: { R: 0.7 * c, L: 0.72 * c } as Record<'L' | 'R', number>,
+      lead: 'R' as 'L' | 'R', exitU: 0.4,
+    };
+  }
+  /** The traversal: run-up to the take-off spot, the authored move, then a short blend back into the gait. */
+  private tickTrav(dt: number, loco: Locomotion, gait: 'walk' | 'sprint', has: boolean) {
+    const T = this.trav!, V = this.vis;
+    if (!this.trig) this.trig = this.measureRig();
+    const rig = this.trig;
+    if (!rig || !this.model || !this.legs.LT) { this.trav = null; return; }
+    if (!T.K) {
+      if (this.pbNext) { this.pb = this.pbNext; this.pbNext = null; }   // ease out of the pose that was on screen
+      T.K = this.travKeys(T);
+      // run-up: from where he is to the take-off spot, at his speed (at least a quick step)
+      const pre = PRE[T.kind], v = T.kind === 'vault' ? Math.max(3.2, T.speed) : Math.max(2.6, T.speed);
+      T.ta = THREE.MathUtils.clamp((T.dh - pre) / v, 0.14, 0.45);
+      T.p0 = this.model.getObjectByName('Bip01_Pelvis')!.getWorldPosition(new THREE.Vector3());
+    }
+    const K = T.K, F = T.F, Rt = T.Rt;
+    T.t += dt;
+    const tc = T.t - T.ta, FADE = 0.16;
+    const W = (u: number, y: number, r: number) => T.S.clone().addScaledVector(F, T.dh + u).addScaledVector(Rt, r).setY(y);
+    this.facing += wrap(Math.atan2(F.x, F.z) - this.facing) * Math.min(1, dt * 20);
+    // the base pose under it all: the gait he leaves in (so the hand-back is seamless)
+    const exitSpeed = T.kind === 'vault' ? Math.max(3.2, T.speed) * 0.92 : has ? (gait === 'sprint' ? 3 : 1.6) : 0;
     if (this.poseOk) for (const b of this.posed) b.bone.quaternion.copy(b.q);
-    const air = p < 0.92;
-    loco.update(dt, { dir: F, gait, facing: this.facing, speed: T.kind === 'vault' ? T.speed : 0.5, grounded: !air, air: air ? 0.3 : 0, jumpNow: !T.started });
+    if (tc >= K.dur && !T.faded) {
+      // into the gait with the landing foot forward (phase 0 = left forward, 0.5 = right)
+      T.faded = true;
+      loco.phase = K.lead === 'R' ? 0.52 : 0.02; loco.placeGaits();
+      // the free arms jump with the gait phase: ease them (and everything) over from the last pose shown
+      if (this.travLast.length) this.pb = { q: this.travLast.map((q) => q.clone()), t: 0, dur: 0.2 };
+    }
+    // (the gait keeps running under the move: switching it to a stop clip mid-move popped the free arm)
+    const gs = tc > K.dur ? exitSpeed : Math.max(T.speed, exitSpeed);
+    loco.update(dt, { dir: gs > 0.1 ? F : null, gait, facing: this.facing, speed: gs, grounded: true, air: 0, jumpNow: false });
     T.started = true;
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
-    this.jumpShape(dt);
-    this.mesh.position.copy(pos); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
-    this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
-    // hands on the top edge: one (the leading side) for a vault, both for a climb
-    if (this.ik) {
-      this.mesh.updateMatrixWorld(true);
-      const w = T.kind === 'vault' ? Math.sin(Math.PI * THREE.MathUtils.clamp((p - 0.12) / 0.5, 0, 1)) : Math.sin(Math.PI * THREE.MathUtils.clamp(p / 0.75, 0, 1));
-      const Rt = new THREE.Vector3(-F.z, 0, F.x);
-      const arms = T.kind === 'vault' ? [this.ik.L] : [this.ik.L, this.ik.R];
-      for (const arm of arms) {
-        const at = T.edge.clone().addScaledVector(F, 0.08).addScaledVector(Rt, arm.side * (T.kind === 'vault' ? 0.12 : 0.22)).setY(T.top + 0.04);
-        const pole = at.clone().addScaledVector(F, -0.4).setY(at.y + 0.3).addScaledVector(Rt, arm.side * 0.4);
-        reachArm(arm, at, pole, arm.hand.getWorldQuaternion(new THREE.Quaternion()), w * 0.9);
-      }
+    this.model.position.y = 0;
+    // weight of the authored pose: in over the run-up (at least 0.1 s), out over FADE after the move
+    const wIn = THREE.MathUtils.smoothstep(T.t, 0, Math.max(0.15, T.ta));
+    const wOut = 1 - THREE.MathUtils.smoothstep(tc, K.dur, K.dur + FADE);
+    const w = Math.min(wIn, wOut);
+    // the pelvis path; during the run-up it carries on from where it was
+    let pel: THREE.Vector3;
+    if (tc < 0) {
+      const a = 1 - (-tc) / T.ta, e = a * a * (3 - 2 * a) * 0.4 + a * 0.6;
+      const k0 = K.pel[0];
+      pel = T.p0!.clone().lerp(W(k0[1], k0[2], k0[3]), e);
+    } else if (tc <= K.dur) {
+      const q = spline(K.pel, tc); pel = W(q[0], q[1], q[2]);
+    } else {
+      const q = spline(K.pel, K.dur); pel = W(q[0] + exitSpeed * (tc - K.dur), q[1], q[2]);
     }
-    this.speed = T.kind === 'vault' ? T.speed * 0.85 : 0;
-    V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = 0; V.z1 = 0;
-    if (p >= 1) {
-      this.trav = null; this.grounded = true; this.vy = 0; this.airT = 0; this.footY = pos.y; this.holdFrames = 1;
-      this.body.setNextKinematicTranslation({ x: pos.x, y: pos.y + HALF + 0.02, z: pos.z });
+    const pitch = tc < 0 ? K.pitch[0][1] * (1 - (-tc) / T.ta) : spline(K.pitch, Math.min(tc, K.dur))[0];
+    const roll = tc < 0 ? 0 : spline(K.roll, Math.min(tc, K.dur))[0];
+    // place the body: the rest (upright) torso blended in, the lean, then the whole mesh moved so the pelvis bone
+    // sits on its path
+    const m = this.model, mq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.facing);
+    this.mesh.position.copy(pel).setY(tc > K.dur ? T.gE : pel.y - rig.hipH); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
+    this.mesh.updateMatrixWorld(true);
+    const setW = (n: string, wq: THREE.Quaternion, ww: number) => {
+      const o = m.getObjectByName(n); if (!o) return;
+      const pq = o.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const lq = pq.invert().multiply(wq);
+      o.quaternion.slerp(lq, ww); o.updateMatrixWorld(true);
+    };
+    for (const n of ['Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_Neck', 'Bip01_Head']) {
+      const r = rig.rel[n]; if (r) setW(n, mq.clone().multiply(r), w * (n === 'Bip01_Neck' || n === 'Bip01_Head' ? 0.7 : 1));
+    }
+    const left = Rt.clone().negate();
+    const lean = (n: string, a: number, rl: number) => { const o = m.getObjectByName(n); if (o) { rotW(o, left, a * w); rotW(o, F, rl * w); } };
+    lean('Bip01_Pelvis', pitch * 0.3, roll * 0.3);
+    lean('Bip01_Spine', pitch * 0.25, roll * 0.25);
+    lean('Bip01_Spine1', pitch * 0.25, roll * 0.25);
+    lean('Bip01_Spine2', pitch * 0.2, roll * 0.2);
+    lean('Bip01_Neck', -pitch * 0.35, -roll * 0.4);
+    lean('Bip01_Head', -pitch * 0.3, -roll * 0.4);
+    // pelvis onto its path (blended with where the gait has it)
+    const pb = m.getObjectByName('Bip01_Pelvis')!.getWorldPosition(new THREE.Vector3());
+    const want = pb.clone().lerp(pel, w);
+    this.mesh.position.add(want.sub(pb));
+    this.mesh.updateMatrixWorld(true);
+    // legs
+    const L = this.legs;
+    for (const s of ['L', 'R'] as const) {
+      const Th = L[s + 'T']!, Ca = L[s + 'C']!, Fo = L[s + 'Foot']!;
+      const fw = Fo.getWorldPosition(new THREE.Vector3());
+      const tt = THREE.MathUtils.clamp(tc, 0, 99);
+      // planted stretches keep the exact world spot; in between the authored spline
+      let tgt: THREE.Vector3;
+      if (tc < 0) {
+        // run-up: the take-off foot settles onto its spot, the other follows the clip
+        const k0 = K.feet[s][0];
+        const pl = K.plant[s].some((iv) => iv[0] < 0);
+        tgt = pl ? fw.clone().lerp(W(k0[1], k0[2], k0[3]), THREE.MathUtils.smoothstep(T.t, 0, T.ta)) : fw.clone().lerp(W(k0[1], k0[2], k0[3]), THREE.MathUtils.smoothstep(T.t, T.ta * 0.3, T.ta));
+      } else { const q = spline(K.feet[s], tt); tgt = W(q[0], q[1], q[2]); }
+      const footT = fw.clone().lerp(tgt, w);
+      // knee: forward, out to the side when the leg swings over (vault), up when tucked
+      const tk = K.tuck[s], tuck = tc > tk[0] && tc < tk[1] ? Math.sin(Math.PI * (tc - tk[0]) / (tk[1] - tk[0])) : 0;
+      // the higher the foot comes up toward the hip, the more the knee points up (a knee-up step): a pole along the
+      // reach direction would flip the knee from one frame to the next
+      const lift = THREE.MathUtils.clamp((footT.y - (Th.getWorldPosition(new THREE.Vector3()).y - 0.55)) / 0.45, 0, 1.6);
+      const pole = F.clone().addScaledVector(Rt, (s === 'R' ? 1 : -1) * 0.15 + K.side[s] * tuck).addScaledVector(new THREE.Vector3(0, 1, 0), Math.max(lift, (T.kind === 'vault' ? 0.9 : 0.15) * tuck));
+      solveLeg(Th, Ca, Fo, footT, pole);
+      // the foot: flat when planted (on the wall: sole to the face), pointed when tucked
+      const onWall = T.kind === 'mantle' && s === 'R' && tc > 0.15 * K.dur && tc < 0.47 * K.dur;
+      const fq = mq.clone().multiply(rig.rel['Bip01_' + s + '_Foot']);
+      const point = new THREE.Quaternion().setFromAxisAngle(left, onWall ? -1.0 : -0.6 * tuck);
+      const pq = Fo.parent!.getWorldQuaternion(new THREE.Quaternion());
+      Fo.quaternion.slerp(pq.invert().multiply(point.multiply(fq)), w); Fo.updateMatrixWorld(true);
+    }
+    // hands: reach in (arcing over the edge), flat on the top, peel off at the authored release or as soon as the
+    // shoulder can't reach any more
+    if (this.ik) for (const H of T.hands!) {
+      const arm = s2arm(this.ik, H.side);
+      const S0 = arm.up.getWorldPosition(new THREE.Vector3());
+      const reachMax = (arm.a + arm.b) * 0.95;
+      const start = Math.max(K.hand[1] - 0.32, -T.ta + 0.01) + (H.side === 'R' ? 0.02 : 0);
+      if (H.off < 0 && (tc > K.release[H.side] || (tc > K.hand[1] && S0.distanceTo(H.at) > reachMax))) H.off = tc;
+      const hw = H.off >= 0 ? 1 - THREE.MathUtils.smoothstep(tc - H.off, 0, 0.16) : THREE.MathUtils.smoothstep(tc, start - 0.06, start + 0.04);
+      H.w = (H.off < 0 && tc >= K.hand[1] ? 1 : 0) * w;   // planted (flat on the top, not moving)
+      if (hw * w <= 0.001) continue;
+      const Fh = F.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -arm.side * 0.35);
+      const U = Rt.clone().multiplyScalar(-arm.side).addScaledVector(Fh, -Rt.clone().multiplyScalar(-arm.side).dot(Fh)).normalize();
+      const q = handQuat(arm, Fh, U);
+      // the path: from where the swing has the hand, up over the edge (never through the face), down flat on it;
+      // off: up and back toward the swing
+      const clip = arm.hand.getWorldPosition(new THREE.Vector3());
+      const above = H.at.clone().addScaledVector(F, -0.1).setY(T.top + 0.14);
+      let at = H.at.clone();
+      if (H.off < 0 && tc < K.hand[1]) {
+        const a = THREE.MathUtils.clamp((tc - start) / (K.hand[1] - start), 0, 1), e = a * a * (3 - 2 * a);
+        // a hand below the top and close to the face first goes up in front of it, not through it
+        // (a cubic curve: clip -> straight up in front of the face -> over the edge -> down onto the spot; smooth speed)
+        const uc = clip.clone().sub(T.S).dot(F) - T.dh;
+        const up = clip.clone().addScaledVector(F, Math.min(0, -0.14 - uc)).setY(Math.max(clip.y, T.top + 0.1));
+        above.y = T.top + 0.2;
+        const u1 = 1 - e;
+        at = clip.clone().multiplyScalar(u1 * u1 * u1).addScaledVector(up, 3 * u1 * u1 * e).addScaledVector(above, 3 * u1 * e * e).addScaledVector(H.at, e * e * e);
+      } else if (H.off >= 0) at.y += 0.15 * THREE.MathUtils.smoothstep(tc - H.off, 0, 0.16);
+      const pole = F.clone().multiplyScalar(-0.5).addScaledVector(Rt, arm.side * 0.8).add(new THREE.Vector3(0, -0.3, 0));
+      reachArm(arm, at, pole, q, hw * w);
+      if (H.off < 0) curlFingers(arm, H.w, C_FLAT);
+    }
+    // the body in physics follows (kinematic: no collisions while it's on its path)
+    this.speed = tc > K.dur ? exitSpeed : 0;
+    const feetPos = this.mesh.position.clone();
+    this.body.setNextKinematicTranslation({ x: feetPos.x, y: Math.max(feetPos.y, T.g) + HALF + 0.02, z: feetPos.z });
+    this.vy = 0;
+    this.applyPoseBlend(dt);
+    if (!this.allBones.length && this.model) this.model.traverse((o) => { if ((o as THREE.Bone).isBone) this.allBones.push(o); });
+    this.allBones.forEach((b, i) => { (this.travLast[i] ??= new THREE.Quaternion()).copy(b.quaternion); });
+    if (this.gunM) this.gunM.root.visible = false;   // the gun isn't placed in the hand during the move (it's on the hip)
+    // drawn exactly where it was posed: the hands and planted feet are IK'd to world spots, and drawing the body
+    // part-way between two steps would slide them by up to a step's travel
+    V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = 0; V.z1 = 0; V.p0.copy(V.p1); V.f0 = V.f1; V.x0 = 0; V.z0 = 0;
+    if (tc >= K.dur + FADE) {
+      // stand where the feet are: the gait's own ground height there
+      const ex = W(K.exitU + exitSpeed * (tc - K.dur), T.gE, 0);
+      this.trav = null; this.grounded = true; this.vy = 0; this.airT = 0; this.footY = T.gE; this.holdFrames = 0;
+      this.snapPose(0.14);   // into the gait's foot IK / head look without a jump
+      this.mesh.position.set(this.mesh.position.x, T.gE, this.mesh.position.z);
+      void ex;
+      this.body.setNextKinematicTranslation({ x: this.mesh.position.x, y: T.gE + HALF + 0.02, z: this.mesh.position.z });
     }
   }
 
