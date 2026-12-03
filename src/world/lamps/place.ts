@@ -215,6 +215,8 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
         for (const side of [1, -1]) {
           const off = hw + 0.85 + (riverfront ? 0.4 : 0);
           const sx = cx + nx * off * side + dx * (side > 0 ? 0 : spacing * 0.5), sz = cz + nz * off * side + dz * (side > 0 ? 0 : spacing * 0.5);
+          // the river (east) side of Av. da República has the white masts instead (landmarks/places.ts, 2025 photos)
+          if (riverfront && nx * side > 0.3) continue;
           if (riverfront) pole(CLASSIC, sx, sz, -nx * side, -nz * side, 1.0, WARM, 1.25, 9);
           else pole(MODERN, sx, sz, -nx * side, -nz * side, 1.0, LED, 1.0, 10);
         }
