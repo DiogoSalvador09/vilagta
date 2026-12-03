@@ -5,7 +5,8 @@
 //    solar panels against the hall), the gable ends glazed high up;
 //  - the two handball/futsal courts beside it (dark-green turf; blue with a green surround), lines and goals;
 //  - the Clube de Ténis: four hard courts (blue in green), five clay courts, three padel courts, windscreened fences
-//    and nets;
+//    and nets; the concrete stands round the show court and beside the first hard court; the clubhouse (white, a
+//    terracotta gable, a lean-to under corrugated sheets, a walled courtyard, red-roofed wings);
 //  - the training field west of the stadium: two marked pitches and their goals.
 // Everything is merged per material; the courts' paint is one vertex-coloured mesh, the lines another.
 import * as THREE from 'three';
@@ -77,6 +78,34 @@ const TRAIN = [
   { f: frame(-413.6, 757.48, -77.0), L: 69.24, W: 36.12, cr: 5.1, side: -1, boxes: [[4.3, 14.6], [-15.2, -5.1]], inner: [20.4, 22.75] },
 ];
 
+// ---------------------------------------------------------------- the tennis club's stands and clubhouse
+// Concrete stands, from the 3D tiles (tiers, seats, stairs) and colour profiles across the 2023 ortho in the courts'
+// frames (fronts, backs and ends). Each in its own frame: the rows run along a, the tiers rise toward +b from b0
+// (a front wall `base` high and a landing `land` deep first, a walk `top` deep behind the last tier).
+interface Stand { f: Frame; a0: number; a1: number; b0: number; base: number; land: number; n: number; d: number; r: number; top: number; seats: boolean; aisle?: number }
+const SHOW = frame(CLAY[2].c[0], CLAY[2].c[1], CLAY_DEG), HARD0 = frame(HARD[0].c[0], HARD[0].c[1], HARD_DEG);
+const STANDS: Stand[] = [
+  // the show court's west stand: three rows of grey seats facing it, a stair in the middle, the court's full length
+  { f: SHOW, a0: -19.5, a1: 20.0, b0: 11.0, base: 0, land: 0, n: 3, d: 0.9, r: 0.42, top: 1.1, seats: true, aisle: 0.5 },
+  // its east stand: three low bare tiers
+  { f: frame(SHOW.cx, SHOW.cz, CLAY_DEG + 180), a0: -20.0, a1: 19.5, b0: 10.8, base: 0, land: 0, n: 3, d: 0.9, r: 0.3, top: 0, seats: false },
+  // behind its south baseline: a short stand facing north, raised on a front wall
+  { f: frame(SHOW.cx, SHOW.cz, CLAY_DEG - 90), a0: -10.4, a1: 10.6, b0: 20.6, base: 1.1, land: 0.8, n: 3, d: 0.85, r: 0.42, top: 1.3, seats: true },
+  // west of the first hard court: four white tiers facing it, in two flights
+  { f: HARD0, a0: -17.5, a1: 15.0, b0: 9.6, base: 0, land: 0, n: 4, d: 0.85, r: 0.45, top: 0.5, seats: false, aisle: -1.0 },
+];
+const standDepth = (s: Stand) => s.land + s.n * s.d + s.top;
+// The clubhouse (OSM 1348052524, whose footprint fits the ortho): a long white block under a low terracotta gable.
+// On its south side a lean-to under corrugated sheets and a courtyard closed by a curving white wall, with a lower
+// red-roofed wing at the courtyard's east end; at its east end a narrow annex under a dark red roof, squared to the
+// hard courts, against the end of their stand.
+const CLUB = frame(-201.85, 776.5, -16.14);   // 2 m north of the OSM outline: where the 3D tiles put the real roof
+const CLUB_MAIN = { a0: -18.15, a1: 18.15, hb: 3.6, eave: 3.8, ridge: 4.7 };
+const CLUB_LEAN = { a0: -16.0, a1: 0.4, b1: 11.6, hi: 3.4, lo: 2.75 };
+const CLUB_EAST = { a0: 11.5, a1: 18.15, b1: 8.6, hi: 3.5, lo: 3.0 };
+const CLUB_WALL: [number, number][] = [[0.4, 11.6], [6, 12.0], [10, 11.9], [13.8, 11.2], [16.6, 10.0], [18.6, 8.4], [19.8, 6.2], [20.5, 3.6]];
+const CLUB_NE = { f: HARD0, a0: 9.0, a1: 17.6, b0: 13.6, b1: 16.0, lo: 2.9, hi: 3.4 };
+
 // ---------------------------------------------------------------- small textures
 function meshTexture(): THREE.CanvasTexture {
   // chain-link: two diagonal families of wires, 4 diamonds per tile
@@ -113,6 +142,21 @@ function pvTexture(): THREE.CanvasTexture {
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
     g.fillStyle = (i + j) % 2 ? '#1d3460' : '#1a3058';
     g.fillRect(i * 10.66 + 0.8, j * 10.66 + 0.8, 9.1, 9.1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function corrugatedTexture(): THREE.CanvasTexture {
+  // the clubhouse lean-to's grey sheets: broad light crests and dark troughs, one wave per texture width
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 4;
+  const g = c.getContext('2d')!;
+  const lo = new THREE.Color('#8b8d88'), hi = new THREE.Color('#cfd0ca'), k = new THREE.Color();
+  for (let x = 0; x < 64; x++) {
+    g.fillStyle = '#' + k.copy(lo).lerp(hi, 0.5 + 0.5 * Math.cos((2 * Math.PI * x) / 64)).getHexString();
+    g.fillRect(x, 0, 1, 4);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -507,7 +551,8 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
   }
   fenceQuads(HARD.map((c) => c.q), 3.4, 2.3);
   fenceQuads(CLAY.slice(0, 2).map((c) => c.q), 3.4, 2.3);
-  fenceQuads([CLAY[2].q], 3.4, 2.3);
+  // the show court: stands along both sides and behind the south baseline (below), a fence at the north end only
+  fence([CLAY[2].q[0], CLAY[2].q[3]], 3.4, 2.3);
   fenceQuads(CLAY.slice(3).map((c) => c.q), 3.4, 2.3);
 
   // ---- padel: 20 x 10 m, glass back walls (3 m + mesh to 4 m), glass returns, mesh along the sides
@@ -634,6 +679,139 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     goal(g, 0, 0, -1, 7.32, 2.44, 2.0, 0.06);
   }
 
+  /** A prism: the (b, y) outline `pts` extruded along a from a0 to a1, in frame f standing at height gy. */
+  const prism = (f: Frame, gy: number, mat: THREE.Material, pts: [number, number][], a0: number, a1: number, col = true) => {
+    const s = new THREE.Shape(pts.map(([bb, y]) => new THREE.Vector2(bb, y)));
+    const g = new THREE.ExtrudeGeometry(s, { depth: a1 - a0, bevelEnabled: false });
+    g.rotateY(-Math.PI / 2); g.translate(a1, 0, 0);     // outline x -> local b, extrusion -> a1 .. a0
+    const M = frameM(f, gy);
+    b.add(mat, g, M);
+    if (col) solid(g, M);
+  };
+  /** Lowest ground under a frame rectangle (heights are measured from it). */
+  const lowest = (f: Frame, a0: number, a1: number, b0: number, b1: number) => {
+    let y = Infinity;
+    for (const [aa, bb] of [[a0, b0], [a1, b0], [a1, b1], [a0, b1], [(a0 + a1) / 2, (b0 + b1) / 2]]) y = Math.min(y, H(...toW(f, aa, bb)));
+    return y;
+  };
+
+  // ---- the tennis club's concrete stands, and the pale concrete walks they stand on
+  const concrete = paintMat('#bdb7aa', 0.9, 0.0);
+  const seatMat = paintMat('#a9afb0', 0.55, 0.0);
+  {
+    const pan = new THREE.BoxGeometry(0.42, 0.06, 0.38).translate(0, 0.42, 0);
+    const back = new THREE.BoxGeometry(0.42, 0.4, 0.05).translate(0, 0.64, 0.19);
+    for (const st of STANDS) {
+      const { f, a0, a1, b0, base, land, n, d, r } = st;
+      const b1 = b0 + standDepth(st);
+      const gy = lowest(f, a0, a1, b0, b1);
+      // outline: front wall, landing, n steps of (dd, rr), the top walk, back wall; 0.4 m into the ground
+      const outline = (k: number, dd: number, rr: number) => {
+        const p: [number, number][] = [[b0, -0.4]];
+        let bb = b0, y = base;
+        if (y > 0) p.push([bb, y]);
+        if (land > 0) { bb += land; p.push([bb, y]); }
+        for (let i = 0; i < k; i++) { y += rr; p.push([bb, y]); bb += dd; p.push([bb, y]); }
+        if (b1 - bb > 0.01) p.push([b1, y]);
+        p.push([b1, -0.4]);
+        return p;
+      };
+      if (st.aisle === undefined) prism(f, gy, concrete, outline(n, d, r), a0, a1);
+      else {
+        prism(f, gy, concrete, outline(n, d, r), a0, st.aisle - 0.6);
+        prism(f, gy, concrete, outline(n, d, r), st.aisle + 0.6, a1);
+        prism(f, gy, concrete, outline(2 * n, d / 2, r / 2), st.aisle - 0.6, st.aisle + 0.6);   // the stair
+      }
+      if (!st.seats) continue;
+      const M = frameM(f, gy);
+      for (let k = 0; k < n; k++) {
+        const y = base + (k + 1) * r, bs = b0 + land + k * d + d * 0.52;
+        for (let aa = a0 + 0.35; aa <= a1 - 0.3; aa += 0.5) {
+          if (st.aisle !== undefined && Math.abs(aa - st.aisle) < 0.85) continue;
+          const m = M.clone().multiply(trs(aa, y, bs));
+          b.add(seatMat, pan, m); b.add(seatMat, back, m);
+        }
+      }
+    }
+    const pave = '#beb8aa';
+    paint.rect(SHOW, -20.0, 20.4, 10.8, 18.3, pave);
+    paint.rect(SHOW, -20.0, 20.4, -16.9, -10.05, pave);
+    paint.rect(SHOW, 19.5, 26.0, -16.9, 18.3, pave);
+    paint.rect(HARD0, -18.9, 15.5, 9.0, 13.6, pave);
+  }
+
+  // ---- the clubhouse
+  {
+    const tile = paintMat('#a65c46', 0.85, 0.0), redDark = paintMat('#8e4036', 0.85, 0.0), redLight = paintMat('#b05a4a', 0.85, 0.0);
+    const sheets = new THREE.MeshStandardMaterial({ map: corrugatedTexture(), roughness: 0.75, metalness: 0.15 });
+    b.setUV(sheets, 1, true);
+    const f = CLUB, gy = lowest(f, CLUB_MAIN.a0, CLUB_MAIN.a1, -CLUB_MAIN.hb, CLUB_LEAN.b1);
+    const M = frameM(f, gy);
+    const box = (mat: THREE.Material, a0: number, a1: number, b0: number, b1: number, y0: number, y1: number, col = false) => {
+      const g = new THREE.BoxGeometry(a1 - a0, y1 - y0, b1 - b0);
+      const m = M.clone().multiply(trs((a0 + a1) / 2, (y0 + y1) / 2, (b0 + b1) / 2));
+      b.add(mat, g, m);
+      if (col) solid(g, m);
+    };
+    /** A roof slab over a0..a1 sloping from height y0 at b0 to y1 at b1 (frame g, ground gg), `o` m of overhang. */
+    const slab = (g: Frame, gg: number, mat: THREE.Material, a0: number, a1: number, b0: number, b1: number, y0: number, y1: number, o: number, th = 0.12) => {
+      const run = b1 - b0, ang = Math.atan2(y0 - y1, run), w = Math.hypot(run, y1 - y0) + 2 * o;
+      const m = frameM(g, gg).multiply(trs((a0 + a1) / 2, (y0 + y1) / 2 - th / 2, (b0 + b1) / 2, 0, 1, 1, 1, ang));
+      b.add(mat, new THREE.BoxGeometry(a1 - a0 + 2 * o, th, w), m);
+    };
+    // the main block: white walls, a low gable, gable ends in white; windows and doors on the north side,
+    // small high windows over the courtyard
+    const { a0, a1, hb, eave, ridge } = CLUB_MAIN;
+    box(wall, a0, a1, -hb, hb, -0.6, eave, true);
+    const ob = hb + 0.35, er = ridge - (ridge - eave) * (ob / hb);
+    slab(f, gy, tile, a0 - 0.3, a1 + 0.3, 0, -ob, ridge, er, 0);
+    slab(f, gy, tile, a0 - 0.3, a1 + 0.3, 0, ob, ridge, er, 0);
+    for (const [aa, sgn] of [[a0, -1], [a1, 1]] as const) {
+      const s = new THREE.Shape([new THREE.Vector2(-hb, eave - 0.01), new THREE.Vector2(hb, eave - 0.01), new THREE.Vector2(0, ridge - 0.13)]);
+      const g = new THREE.ShapeGeometry(s);
+      g.rotateY(sgn < 0 ? -Math.PI / 2 : Math.PI / 2); g.translate(aa, 0, 0);
+      b.add(wall, g, M);
+    }
+    for (const aa of [-15, -11, -7, 1, 5, 9, 13]) box(glass, aa - 0.6, aa + 0.6, -hb - 0.04, -hb + 0.02, 1.1, 2.2);
+    for (const aa of [-3, 16]) box(door, aa - 0.55, aa + 0.55, -hb - 0.05, -hb + 0.02, 0, 2.2);
+    for (const aa of [2.2, 4.6, 8.4, 10.6]) box(glass, aa - 0.35, aa + 0.35, hb - 0.02, hb + 0.04, 2.45, 3.15);
+    box(door, 6.0, 7.1, hb - 0.02, hb + 0.05, 0, 2.2);
+    // the lean-to under corrugated sheets (its own walls up to the sheets), a door to the south
+    {
+      const { a0: l0, a1: l1, b1: lb, hi, lo } = CLUB_LEAN;
+      prism(f, gy, wall, [[hb, -0.6], [lb, -0.6], [lb, lo], [hb, hi]], l0, l1);
+      const run = lb - hb, ang = Math.atan2(hi - lo, run), w = Math.hypot(run, hi - lo) + 0.3, L = l1 - l0 + 0.3;
+      const g = new THREE.PlaneGeometry(L, w);
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * L) / 0.9);   // a wave every 0.9 m
+      g.rotateX(-Math.PI / 2);
+      b.add(sheets, g, M.clone().multiply(trs((l0 + l1) / 2, (hi + lo) / 2 + 0.02, (hb + lb) / 2 + 0.1, 0, 1, 1, 1, ang)));
+      box(door, -8.6, -7.4, lb - 0.02, lb + 0.05, 0, 2.2);
+    }
+    // the east wing: lower, a light red roof sloping to the courtyard wall
+    {
+      const { a0: e0, a1: e1, b1: eb, hi, lo } = CLUB_EAST;
+      prism(f, gy, wall, [[hb, -0.6], [eb, -0.6], [eb, lo], [hb, hi]], e0, e1);
+      slab(f, gy, redLight, e0, e1, hb, eb, hi + 0.1, lo + 0.1, 0.2, 0.1);
+      box(door, e0 - 0.03, e0 + 0.02, 5.4, 6.4, 0, 2.2);
+      box(glass, e0 - 0.03, e0 + 0.02, 7.0, 8.0, 1.1, 2.1);
+    }
+    // the courtyard: sandy floor inside the curving wall
+    paint.quad([toW(f, 0.4, hb), toW(f, CLUB_EAST.a0, hb), toW(f, CLUB_EAST.a0, 11.9), toW(f, 0.4, 11.6)], '#cbbfa6');
+    for (let i = 0; i < CLUB_WALL.length - 1; i++) {
+      const [x0, z0] = toW(f, ...CLUB_WALL[i]), [x1, z1] = toW(f, ...CLUB_WALL[i + 1]);
+      b.add(wall, beam(new THREE.Vector3(x0, H(x0, z0) + 1.15, z0), new THREE.Vector3(x1, H(x1, z1) + 1.15, z1), 0.25, 2.9));
+      wallCollider(x0, z0, x1, z1, 2.6);
+    }
+    // the east-end annex, squared to the hard courts: dark red roof rising toward the main block
+    {
+      const { f: g, a0: n0, a1: n1, b0: nb0, b1: nb1, lo, hi } = CLUB_NE;
+      const gg = lowest(g, n0, n1, nb0, nb1);
+      prism(g, gg, wall, [[nb0, -0.6], [nb1, -0.6], [nb1, hi], [nb0, lo]], n0, n1);
+      slab(g, gg, redDark, n0, n1, nb0, nb1, lo + 0.1, hi + 0.1, 0.2, 0.1);
+    }
+  }
+
   // ---- meshes
   // (the ground decals draw at factor/units -4: the court fill sits above them and one step further forward)
   const layer = (k: number, rough: number) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0, polygonOffset: true, polygonOffsetFactor: k, polygonOffsetUnits: k });
@@ -670,9 +848,23 @@ const quadSD = (q: Quad, x: number, z: number) => {
   }
   return d;
 };
-/** The courts as a signed distance (m, < 0 inside): main.ts keeps the lawn map's grass off them. */
+/** Signed distance to the frame rectangle a0..a1 x b0..b1. */
+const boxSD = (f: Frame, a0: number, a1: number, b0: number, b1: number, x: number, z: number) => {
+  const dx = x - f.cx, dz = z - f.cz;
+  const a = Math.abs(dx * f.ux + dz * f.uz - (a0 + a1) / 2) - (a1 - a0) / 2, b = Math.abs(-dx * f.uz + dz * f.ux - (b0 + b1) / 2) - (b1 - b0) / 2;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+};
+/** The stands and the walks round them, and the clubhouse with its courtyard. */
+const clubSD = (x: number, z: number) => {
+  let d = Math.min(boxSD(SHOW, -20.0, 20.4, 10.8, 18.3, x, z), boxSD(SHOW, -20.0, 20.4, -16.9, -10.05, x, z), boxSD(SHOW, 19.5, 26.0, -16.9, 18.3, x, z),
+    boxSD(HARD0, -18.9, 15.5, 9.0, 13.6, x, z), boxSD(CLUB, CLUB_MAIN.a0, CLUB_MAIN.a1, -CLUB_MAIN.hb, CLUB_MAIN.hb, x, z),
+    boxSD(CLUB, CLUB_LEAN.a0, CLUB_EAST.a1, CLUB_MAIN.hb, 11.8, x, z), boxSD(CLUB_NE.f, CLUB_NE.a0, CLUB_NE.a1, CLUB_NE.b0, CLUB_NE.b1, x, z));
+  for (const s of STANDS) d = Math.min(d, boxSD(s.f, s.a0, s.a1, s.b0, s.b0 + standDepth(s), x, z));
+  return d;
+};
+/** The courts, stands and walks as a signed distance (m, < 0 inside): main.ts keeps the lawn map's grass off them. */
 export function complexoHardSD(x: number, z: number): number {
-  let d = Math.min(rectSD(H1.f, H1.L / 2, H1.W / 2, x, z), rectSD(H2.f, H2.L / 2, H2.W / 2, x, z));
+  let d = Math.min(rectSD(H1.f, H1.L / 2, H1.W / 2, x, z), rectSD(H2.f, H2.L / 2, H2.W / 2, x, z), clubSD(x, z));
   for (const c of HARD) d = Math.min(d, quadSD(c.q, x, z));
   for (const c of CLAY) d = Math.min(d, quadSD(c.q, x, z));
   for (const f of PADEL_F) d = Math.min(d, rectSD(f, 10.3, 5.3, x, z));
@@ -682,7 +874,7 @@ export function complexoHardSD(x: number, z: number): number {
 const PADEL_BLOCK = frame(-219.49, 828.5, 74.4), CABIN_STRIP = frame(...toW(H2.f, 1, -15.9), H2.f.deg);
 /**
  * Inside what this module draws itself (the pavilion with its annexes, the courts, the tent, the kiosk, the
- * portakabins): data.ts drops the machine-detected footprints (extra-buildings.json) lying there, a 12 m block
+ * portakabins, the stands, the clubhouse): data.ts drops the machine-detected footprints (extra-buildings.json) lying there, a 12 m block
  * over the pavilion's low south annex, a house standing on a padel court, the cabins and kiosk at the wrong size.
  */
 export function insideComplexo(x: number, z: number): boolean {
