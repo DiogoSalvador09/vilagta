@@ -37,6 +37,7 @@ import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
 import { buildStadium, flattenStadium } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
+import { buildRoundaboutMonuments } from './world/landmarks/statues';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -139,6 +140,9 @@ async function boot() {
   // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
   let stadium: THREE.Group | null = null;
   try { stadium = buildStadium(terrain, phys).group; scene.add(stadium); } catch (e) { console.error('landmark stadium failed', e); }
+  // What stands on the roundabouts (sculptures, a fountain, a sundial, a compass rose): inland, kept out of the mirror.
+  const monuments = buildRoundaboutMonuments(world, terrain, phys);
+  scene.add(monuments);
   setLoading(0.55, 'A plantar as árvores');
   await tick();
   const trees = await buildTrees(world, terrain, nearMat.userData.masks);
@@ -244,7 +248,7 @@ async function boot() {
   car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : [])]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : []), monuments]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());

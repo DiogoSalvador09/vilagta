@@ -53,7 +53,7 @@ export function groundMasks(world: World, box: Box, anisotropy: number): GroundM
 }
 
 /** VRSA calçada stones (Poly Haven, CC0): colour + OpenGL normal, tiling. */
-const CALC_TEX = (() => {
+export const CALC_TEX = (() => {
   const load = (f: string, srgb: boolean) => {
     const t = new THREE.TextureLoader().load(f);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
