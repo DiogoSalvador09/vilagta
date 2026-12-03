@@ -44,6 +44,7 @@ import { buildSuldrive } from './world/suldrive';
 import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
+import { buildSchoolFence } from './world/landmarks/fence';
 import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmarks/complexo';
 import { buildEsplanadas } from './world/landmarks/esplanadas';
 import { buildStreetLife, walkSurface } from './world/streetlife';
@@ -171,6 +172,8 @@ async function boot() {
   await tick();
   const trees = await buildTrees(world, terrain, nearMat.userData.masks);
   scene.add(trees.group);
+  // The Escola Secundária's fence (it bends round the trunks on its line); inland, so it rides in the monuments' group.
+  try { monuments.add(buildSchoolFence(world, terrain, phys, trees.trunks)); } catch (e) { console.error('school fence failed', e); }
   // Vegetation on the ground: photoscanned grass (Poly Haven, CC0) on the real lawns (aerial + infrared), standing on the walkable
   // surface and pressed down by feet and wheels (world/vegetation/*).
   const green = (nearMat.userData.green ?? null) as GreenMap | null;
