@@ -169,3 +169,7 @@ Known issues / next:
   footprint, the DGT ortho and LiDAR, Google's 3D tiles (heights and massing, reference only) and Wikimedia Commons
   photos used as reference only: Vitor Oliveira (CC BY-SA 2.0), cingularite (CC BY-SA 2.0), Jose A. (CC BY 2.0)
 - Radio: live public streams of each station (no audio stored here)
+- SULDRIVE car dealership (`src/world/suldrive.ts`): the SULDRIVE name and logo belong to the business and are used
+  at its owner's request; redrawn in code (canvas), like all of that building's textures (no third-party assets).
+  Modelled from the owner's photos, OSM way 1537677059, the DGT ortho and LiDAR, and Google Photorealistic 3D
+  Tiles viewed through Cesium as reference only (nothing from them is stored or shipped)

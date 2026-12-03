@@ -36,6 +36,7 @@ import { buildGrass } from './world/vegetation/grass';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
+import { buildSuldrive } from './world/suldrive';
 import { buildStadium, flattenStadium } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
@@ -122,6 +123,9 @@ async function boot() {
   scene.add(roads);
   solidify(roads);
   solidify(extras.find((o) => o.name === 'kerbs'));
+  // SULDRIVE, the owner's car dealership (src/world/suldrive.ts): walls, showroom and annex; its roof stays generic.
+  const suldrive = await buildSuldrive(world, terrain, phys).catch((e) => { console.error('suldrive failed', e); return null; });
+  if (suldrive) scene.add(suldrive.group);
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
   scene.add(built.relief.group);

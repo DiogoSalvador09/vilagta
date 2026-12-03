@@ -32,6 +32,8 @@ export interface Building {
   heights?: [number, number];
   /** Drawn by a hand-made landmark instead of the generic extrusion (still on the map, masks and occlusion). */
   landmark?: boolean;
+  /** Walls drawn by their own module (set at load, e.g. src/world/suldrive.ts): buildings.ts draws only the roof. */
+  shell?: boolean;
 }
 
 /** OSM ways a landmark module draws itself: the Estádio Municipal's main stand and curved south stand

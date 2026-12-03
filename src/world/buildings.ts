@@ -117,6 +117,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     // Real relief (surrounds, sills, cornices, plinths) on the street walls of the playable town.
     const relieved = cx > world.play.minx && cx < world.play.maxx && cz > world.play.minz && cz < world.play.maxz && b.minHeight < 0.5;
     for (let i = 0; i < n; i++) {
+      if (b.shell) break;   // walls, relief and dormers come from the building's own module; the roof stays
       const j = (i + 1) % n;
       const ax = b.pts[i * 2], az = b.pts[i * 2 + 1], bx = b.pts[j * 2], bz = b.pts[j * 2 + 1];
       const len = Math.hypot(bx - ax, bz - az);
