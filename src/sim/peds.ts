@@ -79,10 +79,112 @@ interface Extra {
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
 const DRAW_DIST = 85, SHADOW_DIST = 25;
-/** Café customers: pool size, how far round the player chairs get filled, and how the sitting clip is lined up
- *  on a monobloc chair (seat ~0.45 m) and a café table top. */
+/** Café customers: pool size, how far round the player chairs get filled, and the café table top (cups). */
 const MAX_RAGS = 10;
-const SIT_N = 48, SIT_RANGE = 115, SIT_BACK = 0.0, SIT_DY = 0.0, TABLE_TOP = 0.73;
+const SIT_N = 48, SIT_RANGE = 115, TABLE_TOP = 0.73;
+
+/** Where a seated body really is, measured on its own skinned mesh in its sitting pose (person at the origin,
+ *  facing +z): the underside of the buttocks (buttY), the back of them (rearZ) and the soles (soleY). Each of the
+ *  10 Rocketbox people is a different size and the sitting clip is retargeted onto each skeleton, so one constant
+ *  can't put them all on the chair: the clip left hips ~0.27 m behind the seat centre, i.e. through the backrest. */
+interface SitFit { buttY: number; rearZ: number; soleY: number; legs: { bone: THREE.Object3D; q: THREE.Quaternion; inv: THREE.Quaternion }[]; on?: boolean }
+/** The leg correction measureSit() worked out, on (after a mixer update) or off (before one, and before the person
+ *  gets up). Three's mixer only writes a bone when its animated value changed, so a correction left on a still bone
+ *  would be applied again on top of itself: it is always taken off before the mixer runs. */
+function sitLegs(fit: SitFit | undefined, on: boolean) {
+  if (!fit || !!fit.on === on) return;
+  for (const l of fit.legs) l.bone.quaternion.premultiply(on ? l.q : l.inv);
+  fit.on = on;
+}
+/** Turn `bone` by `world` (an object-space rotation; the person stands at the origin unturned) as a local premultiply. */
+function localTurn(bone: THREE.Object3D, world: THREE.Quaternion): THREE.Quaternion {
+  const p = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+  return p.clone().invert().multiply(world).multiply(p);
+}
+const SEAT_TOP = 0.452;
+function measureSit(obj: THREE.Object3D): SitFit {
+  obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0);
+  obj.updateMatrixWorld(true);
+  const fit0 = measureBody(obj);
+  // The retargeted sitting clip was made for a lower seat: with the buttocks on a 0.45 m seat the soles hang
+  // 5-10 cm off the ground. Bring each foot down: open the knee first (shin toward vertical), then tilt the
+  // thigh down at the hip for the rest, and keep the foot's own angle so the sole stays flat.
+  const legs: SitFit['legs'] = [];
+  const need = fit0.soleY + (SEAT_TOP - fit0.buttY);          // how far the soles float
+  if (need > 0.005) {
+    const X = new THREE.Vector3(1, 0, 0), w = new THREE.Vector3();
+    for (const side of ['L', 'R']) {
+      const thigh = obj.getObjectByName(`Bip01_${side}_Thigh`), calf = obj.getObjectByName(`Bip01_${side}_Calf`), foot = obj.getObjectByName(`Bip01_${side}_Foot`);
+      if (!thigh || !calf || !foot) continue;
+      const ankleY = () => { obj.updateMatrixWorld(true); return foot.getWorldPosition(w).y; };
+      const y0 = ankleY(), want = y0 - need;
+      const footQ = foot.getWorldQuaternion(new THREE.Quaternion());
+      const turn = (bone: THREE.Object3D, a: number) => {
+        const q = localTurn(bone, new THREE.Quaternion().setFromAxisAngle(X, a));
+        bone.quaternion.premultiply(q); return q;
+      };
+      // knee: the angle in +-0.5 rad that gets the ankle lowest without passing the target
+      const kq0 = calf.quaternion.clone();
+      let best = 0, bestY = y0;
+      for (let a = -0.5; a <= 0.5001; a += 0.02) {
+        calf.quaternion.copy(kq0); turn(calf, a);
+        const y = ankleY();
+        if (y >= want - 0.003 && y < bestY) { bestY = y; best = a; }
+      }
+      calf.quaternion.copy(kq0);
+      const kq = best ? turn(calf, best) : null;
+      // hip: tilt the whole leg down for what's left
+      const hq0 = thigh.quaternion.clone();
+      let hb = 0, hy = ankleY();
+      if (hy > want + 0.003) {
+        for (let a = -0.4; a <= 0.4001; a += 0.01) {
+          thigh.quaternion.copy(hq0); turn(thigh, a);
+          const y = ankleY();
+          if (Math.abs(y - want) < Math.abs(hy - want)) { hy = y; hb = a; }
+        }
+      }
+      thigh.quaternion.copy(hq0);
+      const hq = hb ? turn(thigh, hb) : null;
+      obj.updateMatrixWorld(true);
+      // the foot back to the angle it had
+      const fq = foot.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const fLocal = fq.clone().invert().multiply(footQ);
+      const fd = fLocal.multiply(foot.quaternion.clone().invert());
+      foot.quaternion.premultiply(fd);
+      if (hq) legs.push({ bone: thigh, q: hq, inv: hq.clone().invert() });
+      if (kq) legs.push({ bone: calf, q: kq, inv: kq.clone().invert() });
+      legs.push({ bone: foot, q: fd, inv: fd.clone().invert() });
+    }
+    obj.updateMatrixWorld(true);
+  }
+  const out = { ...measureBody(obj), legs, on: true };
+  sitLegs(out, false);
+  return out;
+}
+function measureBody(obj: THREE.Object3D): Omit<SitFit, 'legs'> {
+  const bone = (n: string) => obj.getObjectByName(n)!.getWorldPosition(new THREE.Vector3());
+  const hip = bone('Bip01_L_Thigh').add(bone('Bip01_R_Thigh')).multiplyScalar(0.5);
+  const knee = bone('Bip01_L_Calf').add(bone('Bip01_R_Calf')).multiplyScalar(0.5);
+  const thigh = Math.max(0.2, knee.z - hip.z);
+  const v = new THREE.Vector3();
+  let soleY = Infinity, buttY = Infinity, rearZ = Infinity;
+  const pts: THREE.Vector3[] = [];
+  obj.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh || !m.visible) return;
+    const n = m.geometry.attributes.position.count;
+    for (let i = 0; i < n; i += 2) {
+      m.getVertexPosition(i, v); m.localToWorld(v);
+      if (v.y < soleY) soleY = v.y;
+      // the seat region: from the back of the body to a quarter down the thigh (under the hips), above the shins
+      if (v.z < hip.z + thigh * 0.25 && v.y > hip.y - 0.3 && v.y < hip.y + 0.3) pts.push(v.clone());
+    }
+  });
+  for (const p of pts) if (p.y < buttY) buttY = p.y;
+  // the back of the buttocks / lower back, in the band the backrest touches just above the seat
+  for (const p of pts) if (p.y < buttY + 0.2 && p.z < rearZ) rearZ = p.z;
+  return { buttY, rearZ, soleY };
+}
 
 const RADIUS = 170;
 
@@ -122,7 +224,7 @@ export class Peds {
   /** Café customers: a pool of seated people moved onto the occupied terrace chairs nearest the player. */
   private seats: Seat[] = [];
   private occupied: number[] = [];
-  private sitters: (Extra & { seat: number })[] = [];
+  private sitters: (Extra & { seat: number; fit?: SitFit })[] = [];
   private cups: THREE.InstancedMesh | null = null;
   private seatTimer = 0;
 
@@ -233,8 +335,10 @@ export class Peds {
           const h = person(k + 7, 900 + k * 7, 1.6 + ((k * 17) % 22) / 100);
           const act = h.action(k % 3 === 0 ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop');
           act?.play(); if (act) act.time = (k * 0.9) % 4;
+          h.mixer.update(0.01);
+          const fit = measureSit(h.object);
           h.object.visible = false;
-          this.sitters.push({ obj: h.object, mixer: h.mixer, seat: -1, base: act, jog: h.action('Jog_Fwd_Loop'),
+          this.sitters.push({ obj: h.object, mixer: h.mixer, seat: -1, fit, base: act, jog: h.action('Jog_Fwd_Loop'),
             bones: Object.fromEntries(['Bip01_Spine1', 'Bip01_Neck', 'Bip01_Head'].map((n) => [n, h.object.getObjectByName(n)])) });
           this.group.add(h.object);
         }
@@ -275,10 +379,18 @@ export class Peds {
       if (used.has(w.i) || !free.length) continue;
       const st = free.pop()!, s = this.seats[w.i];
       st.seat = w.i;
-      // The clip sits the body over the origin: push it back a little so the hips land on the chair seat.
-      st.obj.position.set(s.x - Math.sin(s.yaw) * SIT_BACK, s.y + SIT_DY, s.z - Math.cos(s.yaw) * SIT_BACK);
-      st.obj.rotation.y = s.yaw;
+      // Buttocks on the seat top, their back against the backrest, turned the way the chair was set down. If that
+      // would sink the soles into the ground (legs too long for the clip on this chair) the
+      // body is lifted to stand its feet on the ground instead).
+      const fit = st.fit!;
+      let dy = s.sh - fit.buttY;
+      if (fit.soleY + dy < -0.01) dy = -0.01 - fit.soleY;
+      const fwd = s.back + 0.015 - fit.rearZ;
+      st.obj.rotation.y = s.cyaw;
+      st.obj.position.set(s.x + Math.sin(s.cyaw) * fwd, s.y + dy, s.z + Math.cos(s.cyaw) * fwd);
+      sitLegs(st.fit, false);
       st.mixer.update(0.01);                         // pose them now: never a T-pose frame
+      sitLegs(st.fit, true);
       st.obj.visible = false;                        // shown by update() once checked against the view
     }
     for (const st of free) st.obj.visible = false;
@@ -494,6 +606,7 @@ export class Peds {
     }
   }
   private runExtra(e: Extra, from: THREE.Vector3) {
+    sitLegs((e as { fit?: SitFit }).fit, false);   // up off the chair: the jog has the legs
     if (!e.jog) { e.look = { at: from.clone(), t: 4 }; return; }
     e.look = null;
     e.base?.stop(); e.jog.reset().play();
@@ -586,6 +699,7 @@ export class Peds {
   private extras(): Extra[] { return [...this.idlers, ...this.sitters.filter((st) => st.seat >= 0 || st.rag || st.flee)]; }
   /** Knock a chatting person / café customer down: a ragdoll from the pose they're in. */
   private knockExtra(e: Extra, vel: THREE.Vector3, hard: boolean, opts: HitOpts) {
+    sitLegs((e as { fit?: SitFit }).fit, false);
     if (e.rag || !this.phys) return;
     e.look = null;
     if (e.flee) { e.flee = null; e.jog?.stop(); e.base?.reset().play(); e.mixer.update(0); }
@@ -1048,7 +1162,7 @@ export class Peds {
       if (st.obj.visible !== vis) st.obj.visible = vis;
       const sh = d < SHADOW_DIST;
       if (st.shadow !== sh) { st.shadow = sh; this.setShadow(st.obj, sh); }
-      if (vis) { st.acc = (st.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { st.mixer.update(st.acc); st.acc = 0; } }
+      if (vis) { st.acc = (st.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { sitLegs(st.fit, false); st.mixer.update(st.acc); sitLegs(st.fit, true); st.acc = 0; } }
       if (st.look) this.tickLook(st, dt, vis && d < 40);
     }
     for (const p of this.list) {

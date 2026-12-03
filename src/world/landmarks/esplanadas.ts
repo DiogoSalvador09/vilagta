@@ -259,6 +259,12 @@ const bx = (w: number, h: number, d: number, x: number, y: number, z: number, rx
 };
 type Parts = [THREE.BufferGeometry, THREE.Material][];
 
+/** Each chair's seat top and where its backrest meets the seat (local z), from chairParts below: the café customers
+ *  sit on these (sim/peds.ts). */
+const SEAT_OF: Record<ChairKind, { sh: number; back: number }> = {
+  alu: { sh: 0.457, back: -0.21 }, rattan: { sh: 0.455, back: -0.13 }, resin: { sh: 0.4575, back: -0.19 },
+};
+
 function chairParts(kind: ChairKind, M: Mats): Parts {
   if (kind === 'alu') {
     const f: THREE.BufferGeometry[] = [];
@@ -486,7 +492,7 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
           const rot = Math.atan2(-os, -od) + (r() - 0.5) * 0.35;   // the chair's +z towards the table
           const [cx, cz, ci] = put(chairK, cs, cd, rot), cy = groundAt(cx, cz);
           brk('chair', chairK, ci, cx, cz, yaw + rot, 0.25, 0.4, 0.25, 4, 1.5);
-          seats?.push({ x: cx, y: cy, z: cz, yaw: Math.atan2(x - cx, z - cz), tx: x, ty, tz: z });
+          seats?.push({ x: cx, y: cy, z: cz, yaw: Math.atan2(x - cx, z - cz), cyaw: yaw + rot, ...SEAT_OF[S.chair], tx: x, ty, tz: z });
         }
       };
 

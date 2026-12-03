@@ -504,7 +504,11 @@ export interface BreakableSpot {
   collider: RAPIER.Collider | null;
   batch: { matrix(i: number): THREE.Matrix4; hide(i: number): void; geometry: THREE.BufferGeometry; material: THREE.Material };
 }
-export interface Seat { x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number }
+/** A terrace chair: its origin on the ground (x, y, z), the way it faces (yaw: towards its table), the chair's own
+ *  turn as placed (cyaw: yaw plus the random skew it was set down with; the sitter follows the chair), the seat top
+ *  above the ground (sh) and where the backrest's front face meets the seat, along the chair's facing (back, m, < 0),
+ *  and its table (tx, ty, tz). */
+export interface Seat { x: number; y: number; z: number; yaw: number; cyaw: number; sh: number; back: number; tx: number; ty: number; tz: number }
 
 type GroundAt = (x: number, z: number) => number;
 
@@ -791,7 +795,8 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
             const face = Math.atan2(x - cx, z - cz) + (r() - 0.5) * 0.5;
             chair.add(cx, groundAt(cx, cz), cz, face, cTint);
             brk('chair', chair, cx, groundAt(cx, cz), cz, face, 0.25, 0.4, 0.25, 4, 1.5);
-            seats.push({ x: cx, y: groundAt(cx, cz), z: cz, yaw: Math.atan2(x - cx, z - cz), tx: x, ty: y, tz: z });
+            // monobloc (measured on the glTF): seat top 0.45 m, backrest meets the seat 0.26 m behind the origin
+            seats.push({ x: cx, y: groundAt(cx, cz), z: cz, yaw: Math.atan2(x - cx, z - cz), cyaw: face, sh: 0.45, back: -0.26, tx: x, ty: y, tz: z });
           }
         }
         if (parasols && (placed % 2 === 1 || depth < 3)) {
