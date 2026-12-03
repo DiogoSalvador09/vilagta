@@ -368,6 +368,20 @@ function aimBone(o: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3) {
   const wq = pq.clone().multiply(o.quaternion);
   o.quaternion.copy(pq.invert().multiply(dq.multiply(wq))); o.updateMatrixWorld(true);
 }
+/** Two-bone leg IK: the ankle to `tgt` (world), the knee kept in the plane it bends in (`fwd` if the leg is
+ *  straight). Turns the thigh and calf only; the foot's own turn is the caller's. */
+function legIK(T: THREE.Object3D, C: THREE.Object3D, Fo: THREE.Object3D, tgt: THREE.Vector3, fwd: THREE.Vector3) {
+  const A = T.getWorldPosition(new THREE.Vector3()), B = C.getWorldPosition(new THREE.Vector3()), F = Fo.getWorldPosition(new THREE.Vector3());
+  const l1 = A.distanceTo(B), l2 = B.distanceTo(F);
+  const toT = tgt.clone().sub(A); const d = THREE.MathUtils.clamp(toT.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3); toT.normalize();
+  const n = B.clone().sub(A); n.addScaledVector(toT, -n.dot(toT));
+  if (n.lengthSq() < 1e-6) n.copy(fwd); n.normalize();
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const K = A.clone().addScaledVector(toT, a).addScaledVector(n, hh);
+  aimBone(T, B.clone().sub(A), K.clone().sub(A));
+  const B2 = C.getWorldPosition(new THREE.Vector3()), F2 = Fo.getWorldPosition(new THREE.Vector3());
+  aimBone(C, F2.sub(B2), A.clone().addScaledVector(toT, d).sub(B2));
+}
 /** Two-bone IK: wrist to `wrist`, elbow toward `pole`, hand turned to `handQ` (world). */
 function solveArm(arm: Arm, wrist: THREE.Vector3, pole: THREE.Vector3, handQ: THREE.Quaternion) {
   const S = arm.up.getWorldPosition(new THREE.Vector3()), E0 = arm.fore.getWorldPosition(new THREE.Vector3()), H0 = arm.hand.getWorldPosition(new THREE.Vector3());
@@ -768,7 +782,7 @@ export class Player {
     return this.model && this.loco ? { model: this.model, loco: this.loco } : null;
   }
   /** On a motorbike: no on-foot body, the character stays visible and the rider code owns the pose. */
-  ride() { this.endAct(true); this.endPuff(); this.resetCrouch(); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; this.resetMoves(); if (this.gunM) this.gunM.root.visible = false; }
+  ride() { this.legDrawOk = false; this.endAct(true); this.endPuff(); this.resetCrouch(); this.active = false; this.body.setEnabled(false); this.mesh.visible = true; this.poseOk = false; this.blow = -1; this.comboGrace = 0; this.aimingNow = false; this.aimW = 0; this.resetMoves(); if (this.gunM) this.gunM.root.visible = false; }
   /** Getting into / out of the car (GTA): walk to the driver's door, pull the handle, step back out of the door's
    *  arc and push it open, step in right leg first, duck under the roof onto the seat, left leg in, pull the door
    *  shut, hands to the wheel. Exit: door pushed open, legs out, duck and stand, step back pulling it shut, turn
@@ -820,6 +834,7 @@ export class Player {
   /** Plays the get-in / get-out (called every frame). */
   tickSeated(dt: number) {
     const c = this.cs; if (!c || !this.loco || !this.model) return;
+    this.legDrawOk = false;   // the get-in / get-out poses the legs, not the walk
     const loco = this.loco, car = c.car, model = this.model, g = car.groundY;
     c.t += dt;
     const meta = locoMeta(loco);
@@ -961,6 +976,7 @@ export class Player {
     if (this.cover) { this.cover = null; this.coverLift = 0; if (this.model) this.model.position.y = 0; }   // a teleport / getting out ends cover (QA: stuck in cover)
     this.active = true;
     this.facing = heading; this.speed = 0; this.vy = 0; this.airT = 0; this.footY = undefined;
+    this.resetFootLock();
     this.body.setEnabled(true);
     const p = { x: pos.x, y: pos.y + HALF + 0.05, z: pos.z };
     this.body.setTranslation(p, true); this.body.setNextKinematicTranslation(p);
@@ -983,6 +999,7 @@ export class Player {
     this.mesh.position.lerpVectors(V.p0, V.p1, k);
     this.mesh.rotation.set(V.x0 + (V.x1 - V.x0) * k, V.f0 + wrap(V.f1 - V.f0) * k, V.z0 + (V.z1 - V.z0) * k, 'YXZ');
     this.crDraw = V.c0 + (V.c1 - V.c0) * k;
+    this.drawFeet();
   }
 
   hide() {
@@ -1162,8 +1179,9 @@ export class Player {
   get heading() { return this.facing; }
 
   step(inp: WalkInput, dt: number) {
+    this.legDrawOk = false;   // set again at the end of a normal step (keepLegs)
     if (!this.active) return;
-    if (this.down) { this.tickDown(dt); return; }
+    if (this.down) { this.tickDown(dt); this.resetFootLock(); return; }
     const R = this.phys.R, loco = this.loco;
     const V = this.vis;
     V.p0.copy(V.p1); V.f0 = V.f1; V.x0 = V.x1; V.z0 = V.z1; V.c0 = V.c1;
@@ -1197,8 +1215,9 @@ export class Player {
       const tv = this.probeTraversal(has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
       if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
     }
-    if (this.trav) { this.tickTrav(dt, loco!, gait, has); return; }
-    if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); return; }
+    // (the vault and cover pose the legs themselves: a foot held from before would be let go of somewhere else)
+    if (this.trav) { this.tickTrav(dt, loco!, gait, has); this.resetFootLock(); return; }
+    if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); this.resetFootLock(); return; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0 && !this.dodgeS) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     // a take-off the sports ask for (a jump shot, a layup, a dunk): its own height
     if (SB.jump && (this.grounded || this.coyote > 0) && !jumpNow && this.blow < 0 && !this.dodgeS) { this.vy = SB.jump.vy; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; SB.jump = null; }
@@ -1438,6 +1457,7 @@ export class Player {
     this.updateWeapon(dt);
     this.updateCigar(dt);
     this.applyPoseBlend(dt);
+    this.keepLegs();
     if (this.debugPose && this.model && this.aimClips[this.debugPose]) {
       for (const { bone, q } of clipPose(this.model, this.aimClips[this.debugPose], 0, UPPER_BODY)) bone.quaternion.copy(q);
       this.model.updateMatrixWorld(true);
@@ -1930,10 +1950,27 @@ export class Player {
   private ikW = 0;
   private ikDrop = 0;
   /**
+   * Foot locking (the way game animation systems plant feet: Unreal's foot placement / ALS foot lock), per foot:
+   * whether it is planted, which point holds it (0 = the ankle while the heel is down, 1 = the toe once the heel
+   * is up), that point's spot in the world, the horizontal offset the leg IK puts on the animated foot to keep it
+   * there, the animated points last step (their speed tells a planted foot from one swinging low past the ground),
+   * and how planted it is (0-1, for the drawn frames).
+   */
+  private fl = [0, 1].map(() => ({ on: false, pt: 0, P: new THREE.Vector3(), off: new THREE.Vector3(), pA: new THREE.Vector3(), pT: new THREE.Vector3(), ok: false, w: 0, step: -1, from: new THREE.Vector3() }));
+  private toes: THREE.Object3D[] = [];
+  /** Each leg as the last step left it (thigh / calf / foot local turns, the ankle's world spot and the foot's world
+   *  turn) and the body's spot then: sync() keeps a planted foot on that spot on the frames drawn between steps. */
+  private legDraw: { q: THREE.Quaternion[]; at: THREE.Vector3; fq: THREE.Quaternion; w: number }[] | null = null;
+  private legDrawOk = false;
+  private resetFootLock() { for (const f of this.fl) { f.on = false; f.ok = false; f.off.set(0, 0, 0); f.w = 0; f.step = -1; } this.legDrawOk = false; }
+  /**
    * After the pose is final: a ray under each foot finds the ground there. The body drops by what the LOWER foot
    * needs (so it can reach a step down / the road off a kerb), then the other leg is bent up with two-bone IK
    * (the knee stays in its own plane) so that foot lands on its higher ground; the animation's own lift is kept,
    * so swinging feet still swing. A planted foot tilts to the surface (up to 25 deg). Off while airborne.
+   * A planted foot is also held on its spot (foot lock): while the clip has it on the ground, whatever the stride
+   * blend, a turn on the spot or a start / stop clip would slide it is taken up by the leg; once it lifts, that
+   * offset melts away during the swing.
    * Thigh / calf / foot are reset to the clip pose every step (`posed`), so nothing accumulates.
    */
   private footIK(dt: number) {
@@ -1941,7 +1978,11 @@ export class Player {
     if (!m || !L.LT || !L.LC || !L.LFoot || !L.RT || !L.RC || !L.RFoot) return;
     const on = this.grounded && this.airT < 0.05 && !this.down && this.blow < 0;
     this.ikW += ((on ? 1 : 0) - this.ikW) * Math.min(1, dt * 10);
-    if (this.ikW < 0.01) { this.ikDrop = 0; return; }
+    if (this.ikW < 0.01) { this.ikDrop = 0; this.resetFootLock(); return; }
+    if (!this.toes.length) this.toes = ['L', 'R'].map((s) => m.getObjectByName(`Bip01_${s}_Toe0`) ?? L[s + 'Foot']!);
+    const LM = this.loco ? locoMeta(this.loco).Walk as { ankleH?: number; toeH?: number } | undefined : undefined;
+    const ankleH = LM?.ankleH ?? 0.1, toeH = LM?.toeH ?? 0.01;
+    const lockOK = on && !this.dodgeS && this.loco?.state !== 'air';
     const R = this.phys.R, W = this.phys.world;
     this.mesh.updateMatrixWorld(true);
     const base = this.mesh.position.y;
@@ -1960,20 +2001,58 @@ export class Player {
     this.mesh.position.y += D;
     this.mesh.updateMatrixWorld(true);
     const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-    for (const s of sides) {
-      const raise = Math.min(0.45, Math.max(0, s.need * w - D));
-      if (raise > 0.003) {
-        const A = s.T.getWorldPosition(new THREE.Vector3()), B = s.C.getWorldPosition(new THREE.Vector3()), C = s.Fo.getWorldPosition(new THREE.Vector3());
-        const tgt = C.clone().setY(C.y + raise);
-        const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
-        const toT = tgt.clone().sub(A); const d = THREE.MathUtils.clamp(toT.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3); toT.normalize();
-        const n = B.clone().sub(A); n.addScaledVector(toT, -n.dot(toT));
-        if (n.lengthSq() < 1e-6) n.copy(fwd); n.normalize();
-        const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-        const K = A.clone().addScaledVector(toT, a).addScaledVector(n, hh);
-        aimBone(s.T, B.clone().sub(A), K.clone().sub(A));
-        const B2 = s.C.getWorldPosition(new THREE.Vector3()), C2 = s.Fo.getWorldPosition(new THREE.Vector3());
-        aimBone(s.C, C2.sub(B2), A.clone().addScaledVector(toT, d).sub(B2));
+    // ground speed the body is being carried at (the lock tells planted from swinging by the animated foot's speed)
+    const carry = Math.abs(this.speed), still0 = carry < 0.05 && this.loco?.state === 'idle';
+    sides.forEach((s, i) => {
+      const f = this.fl[i];
+      let lift = 0;
+      if (!still0) f.step = -1;
+      // the animated contact points (the body already dropped by D: heights from the clip's own ground, `base`)
+      const A = s.Fo.getWorldPosition(new THREE.Vector3()), T = this.toes[i].getWorldPosition(new THREE.Vector3());
+      const hA = A.y - D - base - ankleH, hT = T.y - D - base - toeH;
+      const pt = hA <= hT ? 0 : 1, P = pt ? T : A, h = Math.min(hA, hT);
+      const vA = f.ok ? Math.hypot(A.x - f.pA.x, A.z - f.pA.z) / Math.max(dt, 1e-4) : Infinity;
+      const vT = f.ok ? Math.hypot(T.x - f.pT.x, T.z - f.pT.z) / Math.max(dt, 1e-4) : Infinity;
+      const jump = f.ok && Math.hypot(A.x - f.pA.x, A.z - f.pA.z) > 1.0;   // a teleport / snap: start clean
+      f.pA.copy(A); f.pT.copy(T); f.ok = !jump;
+      if (jump) { f.on = false; f.off.set(0, 0, 0); }
+      // On the ground by the clip (within 3 cm of the sole's level going in, 4 cm once planted), and going in, not
+      // swinging through low: a swinging foot moves at 2-3x the body's speed, a landing one at most ~1.2x (a sprint's
+      // foot comes down still moving forward: that is exactly what the lock is there to stop). Standing, any foot
+      // on the ground is held (the blend into the idle swept them across at up to 1 m/s).
+      const vIn = pt ? vT : vA, still = still0;
+      // Held while the clip keeps it down and its own foot isn't racing off (a stop clip's trailing foot swings
+      // through with its toe a centimetre off the ground: held, it was dragged along at 6 m/s)
+      const planted = lockOK && (f.on ? h < 0.04 && vIn < 1.5 + 1.5 * carry : h < 0.03 && vIn < (still ? 1.5 : 0.5 + 1.3 * carry));
+      if (planted) {
+        if (!f.on || f.pt !== pt) { f.P.copy(P).add(f.off); f.on = true; f.pt = pt; }   // held where it is shown now: no jump
+        // Standing still with a foot held well off where the clip stands it (after a stop, an idle shift): it steps
+        // there, a quick lift-and-place (0.3 s, 6 cm up), one foot at a time, never a slide across the ground.
+        if (still && f.step < 0 && f.off.length() > 0.08 && this.fl[1 - i].step < 0) { f.step = 0; f.from.copy(f.P); }
+        if (f.step >= 0) {
+          f.step = Math.min(1, f.step + dt / 0.3);
+          const u = THREE.MathUtils.smoothstep(f.step, 0, 1);
+          f.P.set(f.from.x + (P.x - f.from.x) * u, f.P.y, f.from.z + (P.z - f.from.z) * u);
+          lift = Math.sin(Math.PI * f.step) * 0.06;
+          if (f.step >= 1) f.step = -1;
+        }
+        f.off.set(f.P.x - P.x, 0, f.P.z - P.z);
+        // the leg can take up only so much: past 30 cm the spot is dragged along (a slide, never a leg pulled straight)
+        const len = f.off.length();
+        if (len > 0.3) { f.off.multiplyScalar(0.3 / len); f.P.set(P.x + f.off.x, f.P.y, P.z + f.off.z); }
+      } else {
+        f.on = false; f.step = -1;
+        // lifted: the offset is gone within the swing (~0.2 s); a foot let go still on the ground (a stop clip's
+        // toe dragging through) gives it back at most 1 m/s, not in one snap
+        const len = f.off.length(), cut = Math.min(len * (1 - Math.exp(-14 * dt)), h < 0.03 ? 1.0 * dt : Infinity);
+        if (len > 1e-6) f.off.multiplyScalar(Math.max(0, len - cut) / len);
+      }
+      f.w += ((f.on ? 1 : 0) - f.w) * Math.min(1, dt * 25);
+      const raise = Math.min(0.45, Math.max(0, s.need * w - D)) + lift * this.ikW;
+      const offW = f.off.clone().multiplyScalar(this.ikW);
+      if (raise > 0.003 || offW.lengthSq() > 1e-6) {
+        const C = s.Fo.getWorldPosition(new THREE.Vector3());
+        legIK(s.T, s.C, s.Fo, C.set(C.x + offW.x, C.y + raise, C.z + offW.z), fwd);
       }
       // the foot keeps its world orientation (the leg moved under it), then a planted foot tilts to the surface
       const plant = (1 - THREE.MathUtils.smoothstep(s.h, 0.1, 0.25)) * w;
@@ -1986,7 +2065,45 @@ export class Player {
       }
       const pq = s.Fo.parent!.getWorldQuaternion(new THREE.Quaternion());
       s.Fo.quaternion.copy(pq.invert().multiply(q)); s.Fo.updateMatrixWorld(true);
-    }
+    });
+  }
+
+  /** End of a step: what the drawn frames need to keep the planted feet where this step put them. */
+  private keepLegs() {
+    const L = this.legs;
+    if (!L.LT || !L.LC || !L.LFoot || !L.RT || !L.RC || !L.RFoot || this.ikW < 0.01) return;
+    if (!this.legDraw) this.legDraw = [0, 1].map(() => ({ q: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], at: new THREE.Vector3(), fq: new THREE.Quaternion(), w: 0 }));
+    this.mesh.updateMatrixWorld(true);
+    (['L', 'R'] as const).forEach((sd, i) => {
+      const d = this.legDraw![i], T = L[sd + 'T']!, C = L[sd + 'C']!, Fo = L[sd + 'Foot']!;
+      d.q[0].copy(T.quaternion); d.q[1].copy(C.quaternion); d.q[2].copy(Fo.quaternion);
+      Fo.getWorldPosition(d.at); Fo.getWorldQuaternion(d.fq); d.w = this.fl[i].w * this.ikW;
+    });
+    this.legDrawOk = true;
+  }
+
+  /**
+   * A drawn frame between two steps shows the body part way from the last step's spot to this one's (sync), but
+   * with this step's pose: a planted foot rode forward with the body and snapped back at the next step (the
+   * sawtooth: 2 cm walking, 12 cm sprinting at 60 steps/s). Put each planted leg back on the spot the step left
+   * its foot on (two-bone IK from where the hip is drawn now).
+   */
+  private drawFeet() {
+    const D = this.legDraw, L = this.legs;
+    if (!this.legDrawOk || !D || !L.LT || !L.RT) return;
+    const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+    let dirty = false;
+    (['L', 'R'] as const).forEach((sd, i) => {
+      const T = L[sd + 'T']!, C = L[sd + 'C']!, Fo = L[sd + 'Foot']!, d = D[i];
+      T.quaternion.copy(d.q[0]); C.quaternion.copy(d.q[1]); Fo.quaternion.copy(d.q[2]);
+      if (d.w < 0.01) return;
+      if (!dirty) { this.mesh.updateMatrixWorld(true); dirty = true; }
+      const cur = Fo.getWorldPosition(new THREE.Vector3());
+      legIK(T, C, Fo, cur.lerp(d.at, d.w), fwd);
+      const pq = Fo.parent!.getWorldQuaternion(new THREE.Quaternion());
+      const now = Fo.getWorldQuaternion(new THREE.Quaternion()).slerp(d.fq, d.w);
+      Fo.quaternion.copy(pq.invert().multiply(now)); Fo.updateMatrixWorld(true);
+    });
   }
 
   // ---- Jumps (GTA-style), shaped on top of the base pose ----

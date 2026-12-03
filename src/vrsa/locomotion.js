@@ -18,13 +18,14 @@ export function prepareClips(model, raw, kinds) {
   const root = model.getObjectByName('Bip01'), P = root.parent;
   const get = (n) => model.getObjectByName(n);
   const thL = get('Bip01_L_Thigh'), thR = get('Bip01_R_Thigh'), ftL = get('Bip01_L_Foot'), ftR = get('Bip01_R_Foot');
+  const toL = get('Bip01_L_Toe0') || ftL, toR = get('Bip01_R_Toe0') || ftR;
   const v = (o) => o.getWorldPosition(new THREE.Vector3());
   const out = {}, meta = {};
   for (const [name, clip] of Object.entries(raw)) {
     const kind = kinds[name] || 'static';
     mixer.stopAllAction(); const act = mixer.clipAction(clip); act.play();
     const n = Math.max(2, Math.round(clip.duration * FPS) + 1);
-    const T = [], pos = [], q = [], yaw = [], dz = [], fL = [], fR = [];
+    const T = [], pos = [], q = [], yaw = [], dz = [], fL = [], fR = [], tL = [], tR = [];
     for (let k = 0; k < n; k++) {
       const t = Math.min(clip.duration, k / FPS); T.push(t);
       // Just inside the end: on a looping action three.js wraps t = duration back to 0, so the "last frame" was the
@@ -34,7 +35,7 @@ export function prepareClips(model, raw, kinds) {
       mixer.setTime(Math.min(t, clip.duration - 1e-4)); holder.updateMatrixWorld(true);
       pos.push(v(root)); q.push(root.getWorldQuaternion(new THREE.Quaternion()));
       const lat = v(thL).sub(v(thR)); yaw.push(Math.atan2(lat.x, lat.z));
-      dz.push(v(ftL).z - v(ftR).z); fL.push(v(ftL)); fR.push(v(ftR));
+      dz.push(v(ftL).z - v(ftR).z); fL.push(v(ftL)); fR.push(v(ftR)); tL.push(v(toL)); tR.push(v(toR));
     }
     // unwrap yaw
     for (let k = 1; k < n; k++) yaw[k] = yaw[k - 1] + wrap(yaw[k] - yaw[k - 1]);
@@ -51,7 +52,23 @@ export function prepareClips(model, raw, kinds) {
         if (Math.abs(F[k].y - F[k - 1].y) * FPS < 0.4) { sv += vv; cnt++; }
       }
       const footSpeed = cnt ? sv / cnt : 0, travel = d.length() / clip.duration;
-      meta[name] = { kind, dur: clip.duration, speed: travel > 0.5 ? travel : footSpeed, footSpeed, travel, dz };
+      // Stride speed, the number the playback rate is matched to (m of ground per second of clip): how fast the foot
+      // ON THE GROUND moves back past the body in the in-place cycle. Its contact point is the ankle while the heel
+      // is down and the toe once the heel is up, on the ground while within 2.5 cm of its lowest. (The root's travel
+      // is not it: the sprint's planted foot moves 8% slower than its root, so a body moved at the root's speed
+      // dragged it forward.) Also the lowest ankle / toe heights: where the sole meets the ground.
+      const dir = d.length() > 1e-4 ? d.clone().normalize() : new THREE.Vector3(0, 0, 1);
+      const ftPts = [fL, tL, fR, tR], lo = ftPts.map((P) => Math.min(...P.map((p) => p.y)));
+      let sb = 0, cb = 0;
+      for (let k = 1; k < n; k++) for (const s of [0, 2]) {
+        const h = (kk, i) => ftPts[i][kk].y - lo[i];
+        const iN = h(k, s) <= h(k, s + 1) ? s : s + 1, iP = h(k - 1, s) <= h(k - 1, s + 1) ? s : s + 1;
+        if (iN !== iP || h(k, iN) > 0.025 || h(k - 1, iP) > 0.025) continue;
+        const r1 = ftPts[iN][k].clone().sub(tr[k]), r0 = ftPts[iN][k - 1].clone().sub(tr[k - 1]);
+        sb -= r1.sub(r0).dot(dir) * FPS; cb++;
+      }
+      const stance = cb > 4 && sb / cb > 0.3 ? sb / cb : travel;
+      meta[name] = { kind, dur: clip.duration, speed: travel > 0.5 ? travel : footSpeed, footSpeed, travel, stance, stride: stance * clip.duration, ankleH: Math.min(lo[0], lo[2]), toeH: Math.min(lo[1], lo[3]), dz };
       // phase: time of max left-foot-forward
       let bi = 0; for (let k = 0; k < n; k++) if (dz[k] > dz[bi]) bi = k;
       meta[name].phase0 = T[bi] / clip.duration;
@@ -286,7 +303,7 @@ export class Locomotion {
       if (!I.dir) {
         const stop = speed > (gv.Walk + (gv.Jog || gv.Run)) / 2 ? 'RunStop' : 'WalkStop';
         this.rmFacing0 = facing;
-        if (!I.strafe && speed > 0.7 && this.playRM(stop, 1, 0.2)) {}
+        if (!I.strafe && speed > 0.7 && this.playRM(stop, 1, 0.2, 1, this.stopStart(stop))) {}
         else { this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.3); speed = 0; }
       } else if (!I.strafe && I.gait === 'walk' && Math.abs(need) > 2.4 && speed > 1.2 && this.act.TurnL180) {
         this.rmFacing0 = facing;                          // planted 180 pivot
@@ -343,15 +360,45 @@ export class Locomotion {
   }  // advance the shared gait phase and place every gait clip on it
   drive(dt, speed) {
     const w = this.gaitWeights(speed);
-    let D = 0, V = 0, sw = 0;
-    for (const g of this.gaits) { const k = w[g] || 0; D += this.meta[g].dur * k; V += this.speeds[g] * k; sw += k; }
-    if (sw < 1e-3) { D = this.meta[this.gaits[0]].dur; V = this.speeds[this.gaits[0]]; sw = 1; } else { D /= sw; V /= sw; }
-    const rate = THREE.MathUtils.clamp(speed / V, 0.5, 1.4 * Math.max(1, this.boost || 1)) / D;       // cycles per second
+    // Stride-matched playback: the gait cycles at the ground speed over the stride of the pose being SHOWN (metres
+    // of ground per cycle, each clip's measured stride weighted by its blend weight, the idle's stride 0). The
+    // phase-locked clips all cover one cycle per cycle, so their strides add up by weight: dividing the speed by
+    // an averaged speed and an averaged duration (the old rate) came out ~9% slow at a walk (walk + jog blend) and
+    // left the planted foot gliding forward with the body.
+    const cur = (g) => this.w.get(this.act[g]) || 0;
+    let L = 0, sw = cur('Idle'), D = 0, dw = 0;
+    for (const g of this.gaits) { const k = cur(g); L += this.stride(g) * k; sw += k; D += this.meta[g].dur * k; dw += k; }
+    if (dw < 0.2) {   // just coming in (a start or stop clip still holds the body): the blend it is fading to
+      L = 0; sw = w.Idle || 0; D = 0; dw = 0;
+      for (const g of this.gaits) { const k = w[g] || 0; L += this.stride(g) * k; sw += k; D += this.meta[g].dur * k; dw += k; }
+    }
+    if (dw < 1e-3) { D = this.meta[this.gaits[0]].dur; L = this.stride(this.gaits[0]); sw = dw = 1; }
+    L /= sw; D /= dw;
+    // cycles per second; held within 0.5-1.45x the blend's own pace (the foot lock covers what's left)
+    const rate = THREE.MathUtils.clamp(speed / Math.max(0.05, L), 0.5 / D, 1.45 * Math.max(1, this.boost || 1) / D);   // (boost: the quicker first step from standing)
     this.phase = (((this.phase + (this.back ? -rate : rate) * dt) % 1) + 1) % 1;
     for (const g of this.gaits) { const M = this.meta[g]; this.act[g].time = ((this.phase + M.phase0) % 1) * M.dur; }
     const base = this.act.Idle; base.time = (base.time + dt) % this.meta.Idle.dur;
     this.setTarget(w, this.fade);
   }
+  // Where to come into a stop clip: the moment its feet are where the gait has them now (same spacing, the same
+  // foot swinging forward). The stops all begin on the left foot's step; started on the right one (half of all
+  // stops) the feet swapped places under the body during the blend: the planted foot slid ~0.3 m. Searched only
+  // through the clip's stepping part (before it settles).
+  stopStart(name) {
+    const S = this.meta[name]?.dz; if (!S) return 0;
+    let g = this.gaits[0], gw = -1;
+    for (const k of this.gaits) { const x = this.w.get(this.act[k]) || 0; if (x > gw) { gw = x; g = k; } }
+    const G = this.meta[g], n = G.dz.length;
+    const k = Math.min(n - 2, Math.round(((((this.phase + G.phase0) % 1) + 1) % 1) * (n - 1)));
+    const dz0 = G.dz[k], up = G.dz[k + 1] > G.dz[k];
+    const kmax = Math.min(S.length - 2, Math.round((name === 'RunStop' ? 0.45 : 0.75) * FPS));
+    let best = 0, be = Infinity;
+    for (let j = 0; j <= kmax; j++) { if ((S[j + 1] > S[j]) !== up) continue; const e = Math.abs(S[j] - dz0); if (e < be) { be = e; best = j; } }
+    return best / FPS;
+  }
+  /** Metres of ground one gait cycle covers (the planted foot's measured stride). */
+  stride(g) { const M = this.meta[g]; return M.stride ?? M.speed * M.dur; }
   // blend out of a frozen ragdoll pose
   getUp(poseAction) {
     this.state = 'getup'; this.t = 0;
