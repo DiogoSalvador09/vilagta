@@ -53,6 +53,28 @@ export class Rider {
   /** Mouse wheel / V: close, standard, far. */
   nextView(dir = 1) { this.bikeView = ((this.bikeView ?? 1) + (dir > 0 ? 1 : 2)) % 3; }
   resetCam() { this.bikeCamYaw = undefined; this.camTY = undefined; this.carYawOff = 0; }
+  /** Sole flat on the peg: after the foot is aimed (ankle -> toe), turn it about its own length so the sole faces the
+   *  bike's up. Aiming alone left the roll free and the feet came out twisted on the pegs (Diogo, 3 Dec). The sole's
+   *  "up" is read once from the skeleton's bind pose (standing: soles face down). */
+  levelSole(K, fa, ft, n, up) {
+    const su = (this._soleUp ||= {});
+    if (!su[n]) {
+      let mesh = null; this.charModel.traverse((o) => { if (!mesh && o.isSkinnedMesh) mesh = o; });
+      const i = mesh ? mesh.skeleton.bones.indexOf(fa) : -1;
+      if (i < 0) return;
+      const bindQ = new THREE.Quaternion(); new THREE.Matrix4().copy(mesh.skeleton.boneInverses[i]).invert().decompose(new THREE.Vector3(), bindQ, new THREE.Vector3());
+      const rootUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.player.getWorldQuaternion(new THREE.Quaternion()));
+      const meshUp = rootUp.applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()).invert());
+      su[n] = meshUp.applyQuaternion(bindQ.invert()).normalize();
+    }
+    const d = K.W(ft).sub(K.W(fa)).normalize();
+    const cur = su[n].clone().applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion()));
+    const want = up.clone().addScaledVector(d, -up.dot(d)), curP = cur.addScaledVector(d, -cur.dot(d));
+    if (want.lengthSq() < 1e-6 || curP.lengthSq() < 1e-6) return;
+    want.normalize(); curP.normalize();
+    const ang = Math.atan2(d.dot(new THREE.Vector3().crossVectors(curP, want)), curP.dot(want));
+    K.rotW(fa, d, ang);
+  }
   mountBike(b) {
     if (this.mounted) this.dismount();
     const lean = b.leanA, pitch = b.pitch, steer = b.steer;
@@ -427,11 +449,11 @@ export class Rider {
     // the pegs standing the heels drop (foot nearer level).
     const fA = K.bone('Bip01_L_Foot'), fT = K.bone('Bip01_L_Toe0');
     const footLen = fA && fT ? K.W(fA).distanceTo(K.W(fT)) : 0.17;
-    const toeDrop = THREE.MathUtils.lerp(0.18, 0.06, dirt ? (R.stand || 0) : 0);   // sole nearly level, a touch toe-down
+    const toeDrop = THREE.MathUtils.lerp(0.07, 0.04, dirt ? (R.stand || 0) : 0);   // Diogo (3 Dec): feet straight and level on the pegs
     const fdir = fw.clone().multiplyScalar(Math.cos(toeDrop)).addScaledVector(up, -Math.sin(toeDrop));
     // ball of the foot = 65% of the way ankle -> toe joint; it sits just above the peg centre
-    // toes point forward and slightly IN (~8 deg toward the bike), heels / inner ankles hug the frame
-    const fdirFor = (s) => fdir.clone().addScaledVector(side, -s * 0.14).normalize();
+    // toes point straight forward, heels / inner ankles hug the frame
+    const fdirFor = (s) => fdir.clone().addScaledVector(side, -s * 0.03).normalize();   // toes straight ahead (a hair in)
     const fdL = fdirFor(lSide), fdR = fdirFor(-lSide);
     const toeL = K.W(lSide > 0 ? b.pegL : b.pegR).addScaledVector(up, 0.02).addScaledVector(fdL, 0.35 * footLen);
     const toeR = K.W(lSide > 0 ? b.pegR : b.pegL).addScaledVector(up, 0.02).addScaledVector(fdR, 0.35 * footLen);
@@ -514,7 +536,7 @@ export class Rider {
       const fa = K.bone('Bip01_' + n + '_Foot'), ft = K.bone('Bip01_' + n + '_Toe0'); if (!fa || !ft) continue;
       const planted = n === 'L' ? Math.max(R.foot, R.rev) : R.rev;
       if (loIns === n) { if (R.legOut > 0.3) K.aim(fa, ft, K.W(fa).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), 0.2).addScaledVector(new THREE.Vector3(0, 1, 0), 0.03)); }
-      else if (planted < 0.3) K.aim(fa, ft, toeT);
+      else if (planted < 0.3) { K.aim(fa, ft, toeT); this.levelSole(K, fa, ft, n, up); }
     }
     {
       // planted feet (stop: left; reverse: both): sole flat on the road, toes forward and a touch out. Aim the

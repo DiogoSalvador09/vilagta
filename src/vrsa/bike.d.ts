@@ -38,6 +38,8 @@ export class Bike {
   crash: number;
   readonly pos: THREE.Vector3;
   speed(): number;
+  /** Engine sound (src/audio/bikeEngine.ts): bike.js calls update() every physics step and shift() on gear changes. */
+  audio?: { update(rpm: number, thr: number, gear: number, shifting: boolean): void; shift(d: number): void; setRunning(on: boolean): void };
   update(dt: number, input: BikeInput | null): number;
   interp(alpha: number): void;
   place(pos: THREE.Vector3, heading: number): void;

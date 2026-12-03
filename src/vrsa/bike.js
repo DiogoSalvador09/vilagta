@@ -269,11 +269,15 @@ export class Bike {
     // ground = the town (fixed) and ragdoll bodies (group bit 0x0008): a wheel rolls up over a body like a kerb
     this.groundFilter = (c) => { const p = c.parent(); return !p || p.isFixed() || ((c.collisionGroups() >>> 16) & 0x0008) !== 0; };
     // the tyres as kinematic spheres that only touch ragdolls: they push / roll a body the bike runs into
+    this.wheelCols = [];
     this.wheelBodies = [0, 1].map(() => {
       const b = W.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + this.R * this.SC, pos.z));
-      W.createCollider(RAPIER.ColliderDesc.ball(this.R * this.SC * 0.92).setCollisionGroups((0x0004 << 16) | 0x0008).setFriction(0.9), b);
+      this.wheelCols.push(W.createCollider(RAPIER.ColliderDesc.ball(this.R * this.SC * 0.92).setCollisionGroups((0x0004 << 16) | 0x0008).setFriction(0.9), b));
       return b;
     });
+    // the bike's own move must not collide with its own tyre spheres: it did, and the body could only creep up to
+    // its front wheel each step, so it topped out at ~77 km/h (sport) / ~56 (dirt) while the speedometer kept rising
+    this.moveFilter = (c) => !this.wheelCols.includes(c);
     this.h = heading; this.vel = new THREE.Vector2(0, 0); // world-space horizontal velocity (x,z)
     this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.spin = 0;
     this.sync();
@@ -416,7 +420,7 @@ export class Bike {
         // WHEELIE CONTROL (fun + easy + satisfying, physics underneath). Real riders hold a balance-point
         // wheelie by feathering throttle and dragging the rear brake around the 11-12 o'clock point; good
         // wheelie games give that a forgiving "sweet spot" with a little drift and a danger zone you can save.
-        //  - Shift+W: the front comes up (a clutch "pop" when you start it) and the rider HOVERS it in a sweet
+        //  (old sweet-spot hover, replaced 3 Dec:) Shift+W: the front came up and the rider HOVERED it in a sweet
         //    spot ~7 deg under the balance point, with a slow natural wobble. Lift needs real drive: strong in
         //    1st/2nd, weaker in tall gears (it rises slower / lower there).
         //  - keep holding: the throttle creeps on (after ~3 s) and the front drifts toward / past balance:
@@ -429,19 +433,27 @@ export class Bike {
         const drive = Math.max(0, this.aLong || 0) * this.P.wheelieLift;     // what the engine can give now
         const power = THREE.MathUtils.clamp(drive / 7, 0.3, 1);               // 1st/2nd ~1, tall gears ~0.3-0.5
         const past = this.pitch - bal;                                        // > 0: beyond the balance point
+        // Diogo (3 Dec): no wheelie control. Shift+W keeps pulling the front up as long as you hold it, past the
+        // balance point and over if you insist; W alone (once up) holds the angle you're at, so you feather it.
+        const holding = thr && !back && this.pitch > 0.05 && vF > 1.5;
+        if (!lifting) this._holdPitch = undefined;
         if (lifting) {
-          const t = (this._wt = (this._wt || 0) + dt);
-          const wobble = 0.045 * Math.sin(t * 0.9) + 0.025 * Math.sin(t * 2.3 + 1.1);
-          const creep = THREE.MathUtils.clamp((this._wHoldT - 3) / 2.5, 0, 1) * 0.42;   // 3 s -> 5.5 s: up to ~24 deg higher
-          const target = (bal - 0.12) * THREE.MathUtils.lerp(0.55, 1, power) + wobble + creep;
-          alpha = (9 * power) * (target - this.pitch) - 4.2 * this.pv;
+          const pullRate = 0.95 * power;                                      // rad/s the front rises (~55 deg/s in 1st/2nd)
+          alpha = 7 * (pullRate - this.pv);
           if (past > 0) alpha += K * g0 * Math.sin(past) * 1.4;              // over the top gravity takes over
+        } else if (holding) {
+          const t = (this._wt = (this._wt || 0) + dt);
+          if (this._holdPitchW === undefined || this._wasLifting) this._holdPitchW = this.pitch;   // latch the angle you let go of Shift at
+          const wobble = 0.03 * Math.sin(t * 0.9) + 0.018 * Math.sin(t * 2.3 + 1.1);
+          alpha = (9 * power) * (this._holdPitchW + wobble - this.pitch) - 4.2 * this.pv;
+          if (past > 0) alpha += K * g0 * Math.sin(past) * 1.4;
         } else {
           const a = Math.min(0, this.aLong || 0);
           alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));             // plain physics
           if (this.pitch > 0) alpha -= past > 0 ? 6 : 3.2;                    // throttle shut: engine-braking reaction (stronger rescue past balance)
         }
         if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang);
+        this._wasLifting = lifting; if (!thr) this._holdPitchW = undefined;
         if (brk && !frontLean && this.pitch > 0) alpha -= past > 0 ? 16 : 9;  // rear brake: front comes down (hard when saving it)
       } else {
         const ang = -this.pitch + PHI_F;
@@ -458,7 +470,7 @@ export class Bike {
           this.pitch = 0; this.pv = 0;
         } else this.pitch = np;
       }
-      if (this.pitch > Math.PI / 2 - (this.P.phi ?? 0.71) + 0.38 || this.pitch < -1.0) this.fall();   // ~22 deg past balance = looped
+      if (this.pitch > Math.PI / 2 - (this.P.phi ?? 0.71) + 0.55 || this.pitch < -1.0) this.fall();   // ~31 deg past balance = looped
       // wheelie score
       // score: live timer while up, and the time + metres + personal best on landing (pt-PT)
       if (this.pitch > 0.12) {
@@ -472,7 +484,7 @@ export class Bike {
     } else { this.pitch *= Math.exp(-4 * dt); }
     // horizontal move with wall collisions (capsule is above kerb height)
     const desired = { x: this.vel.x * dt, y: 0, z: this.vel.y * dt };
-    this.kcc.computeColliderMovement(this.col, desired);
+    this.kcc.computeColliderMovement(this.col, desired, undefined, undefined, this.moveFilter);
     const mv = this.kcc.computedMovement(); mv.y = 0;
     const dH = Math.hypot(desired.x, desired.z), mH = Math.hypot(mv.x, mv.z);
     const ratio = dH > 1e-4 ? mH / dH : 1;

@@ -98,7 +98,7 @@
   "dry_fire": {
     "id": 674568,
     "name": "9mm Handgun Being Dry Fired",
-    "author": "serøutōnin--deprivəd",
+    "author": "ser\u00f8ut\u014dnin--depriv\u0259d",
     "license": "CC0",
     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674568/",
     "seconds": 0.29
@@ -118,5 +118,53 @@
     "license": "CC0",
     "url": "https://freesound.org/people/magnuswaker/sounds/522091/",
     "seconds": 0.62
+  },
+  "eng_sport_idle": {
+    "id": 584116,
+    "name": "Ducati Panigale V4 sample 2.wav",
+    "author": "rsn267",
+    "license": "CC0",
+    "url": "https://freesound.org/people/rsn267/sounds/584116/",
+    "part": "idle loop, 1.0-6.4 s (seamless loop, loudness-matched)"
+  },
+  "eng_sport_mid": {
+    "id": 584116,
+    "name": "Ducati Panigale V4 sample 2.wav",
+    "author": "rsn267",
+    "license": "CC0",
+    "url": "https://freesound.org/people/rsn267/sounds/584116/",
+    "part": "mid-revs hold, 7.05-8.15 s (seamless loop, loudness-matched)"
+  },
+  "eng_sport_high": {
+    "id": 584116,
+    "name": "Ducati Panigale V4 sample 2.wav",
+    "author": "rsn267",
+    "license": "CC0",
+    "url": "https://freesound.org/people/rsn267/sounds/584116/",
+    "part": "high-revs hold, 8.9-9.3 s (seamless loop, loudness-matched)"
+  },
+  "eng_dirt_idle": {
+    "id": 450034,
+    "name": "motorcycle dirt bike motocross start idle, rev, stop, kick",
+    "author": "kyles",
+    "license": "CC0",
+    "url": "https://freesound.org/people/kyles/sounds/450034/",
+    "part": "idle loop, 69-75 s (seamless loop, loudness-matched)"
+  },
+  "eng_dirt_mid": {
+    "id": 192399,
+    "name": "YZ450F-Jumping.mp3",
+    "author": "madmini",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/madmini/sounds/192399/",
+    "part": "on the gas, 2.6-3.1 s (seamless loop, loudness-matched)"
+  },
+  "eng_dirt_high": {
+    "id": 192399,
+    "name": "YZ450F-Jumping.mp3",
+    "author": "madmini",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/madmini/sounds/192399/",
+    "part": "on the gas, 2.0-2.5 s (seamless loop, loudness-matched)"
   }
 }

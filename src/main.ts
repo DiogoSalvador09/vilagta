@@ -42,6 +42,7 @@ import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
 import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmarks/complexo';
 import { buildStreetLife, walkSurface } from './world/streetlife';
+import { BikeEngine } from './audio/bikeEngine';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
@@ -286,6 +287,7 @@ async function boot() {
   const leaveBike = (b: Bike, thrown: boolean) => {
     if (riding !== b) return;
     riding = null;
+    b.audio?.setRunning(false);
     rider?.dismount();
     // Step off to the left (thrown clear when it was a crash).
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
@@ -304,6 +306,7 @@ async function boot() {
       const p = start.clone().addScaledVector(f, -3.5 - k * 2.6);
       p.y = terrain.heightAt(p.x, p.z) + 0.3;
       const b = new Bike(bikeGame, p, spawn.heading + 0.12, color, kind);
+      b.audio = new BikeEngine(kind);   // real engine recordings, heard only while you ride it
       bikes.push(b);
     });
   }).catch((e) => console.warn('bikes failed', e));
@@ -480,7 +483,7 @@ async function boot() {
       if (riding) leaveBike(riding, false);
       else if (near && nd < pp.distanceTo(car.position) && player.rig) {
         rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
-        riding = near; player.ride(); rider.resetCam();
+        riding = near; player.ride(); rider.resetCam(); near.audio?.setRunning(true);
         hud.say(near.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
       } else if (!player.active) {
         const cp = car.position;
