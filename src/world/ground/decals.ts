@@ -83,7 +83,7 @@ export function buildDecals(world: World, terrain: Terrain): THREE.Mesh {
         rect(s * L, -pw, s * (L - pd), pw);
         if (big) { rect(s * L, -9.15, s * (L - 5.5), 9.15); arc(o, s * (L - 11), 0, 9.15, s > 0 ? Math.PI - 0.93 : -0.93, s > 0 ? Math.PI + 0.93 : 0.93, w, c); }
       }
-    } else if (a.kind === 'parking') {
+    } else if (a.kind === 'parking' && !a.unpaved) {   // sand lots have no painted bays
       const o = obb(a.pts);
       if (o.W < 5 || o.L < 8) continue;
       const c = 0.92, w = 0.1;

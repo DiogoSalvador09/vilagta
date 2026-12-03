@@ -198,6 +198,7 @@ uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tGColour; 
 uniform sampler2D tGreen;
 uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen; uniform float uDecor;
 uniform vec3 uWildC[2];
+uniform vec3 uLotC;
 
 // Bare lots read as flat beige in the photo / class paint: give them what they are on the ground. Compacted ochre
 // earth with gravel and rubble specks, clumps of summer-dry weeds and the tyre tracks of people parking on them.
@@ -360,6 +361,10 @@ void surface() {
     // Sand/earth class paint (warm, unpaved) gets the same bare-lot ground as the photo-textured lots.
     float warm = smoothstep(0.02, 0.06, cls.r - cls.b) * (1.0 - smoothstep(0.0, 0.03, cls.g - cls.r));
     bareLot(p, dd, max(dirt, warm), rel, a, n, r);
+    // Sand car parks (class 'lot', measured on the aerial) are pale grey-beige sand, not ochre earth: same
+    // gravel, weeds and tyre tracks, lifted to their colour.
+    float sandLot = 1.0 - smoothstep(0.012, 0.04, distance(cls, uLotC));
+    a *= mix(vec3(1.0), uLotC * 0.88 / vec3(0.225, 0.168, 0.105), sandLot);
     alb += a * wR; nrm += n * wR; rough += r * wR;
   }
   gAlb = alb;

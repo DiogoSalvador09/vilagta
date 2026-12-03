@@ -64,6 +64,8 @@ export interface Area {
   kind: string;
   pts: Float32Array;
   holes: Float32Array[];
+  /** A car park of bare earth / sand, not asphalt (unpaved-parking.json, checked on real imagery). */
+  unpaved?: boolean;
 }
 
 export interface Poi { name: string; kind: string; x: number; z: number; height?: number }
@@ -152,6 +154,12 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
   try { const g = await fetch('/world/shop-signs.json'); if (g.ok) extraShops = ((await g.json()) as { extraShops?: RawWorld['shops'] }).extraShops ?? []; } catch { /* optional */ }
   let ghosts = new Set<number>();
   try { const g = await fetch('/world/ghosts.json'); if (g.ok) ghosts = new Set((await g.json()) as number[]); } catch { /* optional */ }
+  // Car parks that are sand or earth lots (tools/bake-unpaved-parking.mjs), by their first two vertices.
+  const unpaved = new Set<string>();
+  try {
+    const u = await fetch('/world/unpaved-parking.json');
+    if (u.ok) for (const l of ((await u.json()) as { lots: { key: number[] }[] }).lots) unpaved.add(l.key.join(','));
+  } catch { /* optional */ }
   return {
     origin: r.origin,
     attribution: r.attribution,
@@ -166,7 +174,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
       ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),
     })).concat(extra),
-    areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm) })),
+    areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm), ...(a.k === 'parking' && unpaved.has(a.p.slice(0, 4).join(',')) ? { unpaved: true } : {}) })),
     pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),
     shops: r.shops.concat(extraShops).map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),
     props: r.props.map(([kind, x, z]) => ({ kind, x: x / 10, z: z / 10 })),

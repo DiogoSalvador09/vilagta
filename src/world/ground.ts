@@ -31,6 +31,7 @@ export const SURFACE_COLOURS: Record<string, string> = {
   pool: '#4fb3c9',
   cycleway: '#a4554b',
   dirt: '#b5a27a',
+  lot: '#b2a58f',   // unpaved car park (sand / compacted earth)
   shoulder: '#9d927a',
 };
 
@@ -85,6 +86,7 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
     s.uniforms.uHasGreen = { value: green ? 1 : 0 };
     // the pinewood and scrub class colours as the class map holds them (linear): their floor is painted green
     s.uniforms.uWildC = { value: [SURFACE_COLOURS.forest, SURFACE_COLOURS.scrub].map((c) => new THREE.Color(c)) };
+    s.uniforms.uLotC = { value: new THREE.Color(SURFACE_COLOURS.lot) };   // pale sand car parks
     s.uniforms.uGBox = { value: new THREE.Vector4(b.minx, b.minz, b.maxx - b.minx, b.maxz - b.minz) };
     s.uniforms.uSlab = { value: slab ? 1 : 0 };
     s.uniforms.uDecor = { value: decor ? 1 : 0 };

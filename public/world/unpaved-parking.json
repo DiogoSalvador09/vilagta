@@ -1,0 +1,19 @@
+{
+ "note": "OSM car parks that are bare earth / sand (verified on the 3D tiles; tools/bake-unpaved-parking.mjs). key = first two vertices of the area in world.json (dm); rgb = median ground colour on the DGT 2023 aerial.",
+ "lots": [
+  {
+   "key": [
+    -2223,
+    8572,
+    -2352,
+    8055
+   ],
+   "rgb": [
+    178,
+    166,
+    154
+   ],
+   "what": "Complexo Desportivo, west of the padel courts: compacted sand, cars parked loose along the fence"
+  }
+ ]
+}

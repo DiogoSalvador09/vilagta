@@ -54,7 +54,8 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
   for (const kind of AREA_ORDER) {
     for (const a of world.areas) {
       if (a.kind !== kind) continue;
-      const c = style(kind === 'plaza' && isPromenade(a.pts) ? 'promenade' : kind);
+      // unpaved car parks paint as a bare earth lot ('lot'), not asphalt
+      const c = style(kind === 'plaza' && isPromenade(a.pts) ? 'promenade' : kind === 'parking' && a.unpaved ? 'lot' : kind);
       if (!c) continue;
       g.fillStyle = c;
       g.beginPath(); poly(a.pts); for (const hole of a.holes) poly(hole);
@@ -105,7 +106,7 @@ const STYLE_B: Style = (c) => {
   switch (c) {
     case 'parking': case 'cycleway': return rgb(1, 0, 0);
     case 'promenade': return rgb(0, 1, 0);
-    case 'shoulder': case 'dirt': return rgb(0, 0, 1);
+    case 'shoulder': case 'dirt': case 'lot': return rgb(0, 0, 1);
     default: return rgb(0, 0, 0);
   }
 };
