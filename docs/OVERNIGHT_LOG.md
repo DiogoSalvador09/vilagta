@@ -210,14 +210,17 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   history. (2) Engine smoke at 22 puffs/s of growing sprites whited out the screen; now 4-8/s, small.
 - To improve: the "thick" smoke can't be darker (shares the tyre-smoke material).
 
-### C3 Panels that bend and come off (3 Dec) — REVERTED from main, being reworked
+### C3 Panels that bend and come off (3 Dec) — v2 merged (ec45ab1)
 - Helper agent (0c5ebf8): the generated body is split by region into bonnet, boot, bumpers and 4 doors on hinge
   pivots (+8 draw calls on the player car only). Hits add damage near the impact: > 0.35 bent (bonnet up 8-15°, door
   ajar 10-20°, bumper hanging 10-20°), > 0.8 on a hit with dv > 12 the part comes off as a physics body (bumper 6 kg,
   bonnet 15, door 22). Merge conflict resolved by me: one repair() (engine, tyres, bodywork).
 - QA (`node tools/panels-qa.mjs`, data/panels.png): with a door and the front bumper off, the car became a skeleton
   (cut-out regions far too large, no inner shell, the interior showing; the bent bonnet floats above the body).
-  Reverted; sent back with the screenshot.
+  Reverted; sent back with the screenshot. v2 (agent, verified with screenshots this time): panel regions tight to the
+  real panels (doors between the pillars, sill to window line; bonnet only the top inside the wings), plus one dark
+  inner lining per car shown through any opening (door aperture with the seats inside, engine bay, crash-bar area).
+  +9 draw calls on the player car only. data: vila-agentC3-shots/after1.png.
 
 ### F2 Pistol weight, carry, draw/holster (3 Dec) — merged, QA pending
 - Helper agent (350ccf0): low-ready carry when not aiming (gun by the thigh, muzzle down, chest +3°, free arm swing
@@ -239,6 +242,25 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   Crouch_Fwd_Loop) retargeted onto the hero 5.5 s after boot (no load cost).
 - QA `node tools/cover-qa.mjs`: bench → LOW, moves along and stops at its end, S leaves; building wall → HIGH, slides
   along. To improve: peeking round corners / blind fire; the stand-flush pose is plain Idle (no back-to-wall clip).
+
+### Tester agent findings (3 Dec) and what came of them
+- Walkers' feet floating ~19 cm over the road: REAL. Walkers stood on the LiDAR terrain + 13 cm. Now a ray onto
+  the town's surface for people on screen (72b8273). `node tools/feet-qa.mjs`: ankle height over the surface,
+  15 walkers: base 5.4-19.7 cm (2 over 15 cm, median 6.3 = soles sunk), now 9.2-12.3 cm (median 10.1, the same as
+  the player's ankle on flat ground).
+- Ragdoll "stretched 5.9 m and sunk": NOT real: the tester's span included the root bone left at the hit spot.
+  Measured the physics capsules (hits at 5, 9, 14 m/s): never below the surface (worst −0.00 m), body span 1.1-1.6 m.
+- Player floating 28 cm after a bike fall: not reproduced: measured at 4 s, mid get-up; once standing the foot is
+  10.3 cm up (normal ankle height).
+- A 404 on every load: pre-existing, not investigated yet.
+
+### City realism (Diogo, 3 Dec): audit + builders
+- Auditor agent → `docs/CITY_REALISM_AUDIT.md` (zone types of VRSA buildings, ranked problems with screenshots, 8
+  work packages). Builders running: WP1+2+4+7 (zone-typed facades, variation, blank walls, industrial), WP5 (roads,
+  ground), WP6 (street furniture, parked cars).
+- WP3 merged (186ec8c): 36 photo specs added (incl. the 23 outer ones) and 7 updated in facade-specs.json (333 →
+  369), via tools/merge-findings.mjs; 75 geometry items (statue swap, praça lamps, water tower, port warehouses,
+  arcade, EV bays...) listed for a later geometry pass.
 
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
