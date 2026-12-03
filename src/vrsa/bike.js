@@ -90,7 +90,7 @@ export const PROFILES = {
   sport: {
     barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.3, leanCapDeg: null,
     gearV: [40.3, 48.6, 56.9, 65.3, 73.6, 83.0], idle: 1300, red: 11500, pm: 480, ag: 9.6, drag: 0.00078,
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 14.8, dive: 0.075,
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 14.8, dive: 0.075,
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
@@ -406,20 +406,36 @@ export class Bike {
       let alpha, rearPivot;
       if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
         const ang = this.pitch + PHI;
-        // Rider modulation: holding Shift+W the rider feathers clutch/throttle so the front HOVERS ~7 deg below the
-        // balance point instead of looping it (lift tapers to ~0 at balance). Only a deliberate long hold (> ~2.6 s)
-        // lets the lift creep back and push it over. Damping near the top kills the overshoot.
+        // WHEELIE CONTROL (fun + easy + satisfying, physics underneath). Real riders hold a balance-point
+        // wheelie by feathering throttle and dragging the rear brake around the 11-12 o'clock point; good
+        // wheelie games give that a forgiving "sweet spot" with a little drift and a danger zone you can save.
+        //  - Shift+W: the front comes up (a clutch "pop" when you start it) and the rider HOVERS it in a sweet
+        //    spot ~7 deg under the balance point, with a slow natural wobble. Lift needs real drive: strong in
+        //    1st/2nd, weaker in tall gears (it rises slower / lower there).
+        //  - keep holding: the throttle creeps on (after ~3 s) and the front drifts toward / past balance:
+        //    the DANGER zone. Ease off (release W) or tap S (rear brake) to bring it back; ignore it and it loops.
+        //  - release W: the front settles down gently (engine braking); S drops it faster. Re-press W to
+        //    catch it again: feathering works.
         const bal = Math.PI / 2 - PHI;
-        const holding = back && thr && this.pitch > 0.1;
-        this._wHoldT = holding ? (this._wHoldT || 0) + dt : 0;
-        const creep = THREE.MathUtils.clamp((this._wHoldT - 2.6) / 1.0, 0, 1) * 0.6;
-        const keep = Math.min(1, 1 - THREE.MathUtils.smoothstep(this.pitch, bal - 0.45, bal - 0.06) + creep);
-        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * this.P.wheelieLift * keep : Math.min(0, this.aLong || 0);
-        alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));
-        if (holding && this.pv > 0 && creep === 0) alpha -= 5 * this.pv * THREE.MathUtils.smoothstep(this.pitch, bal - 0.35, bal - 0.1);
+        const lifting = back && thr && vF > 1.5;
+        this._wHoldT = lifting && this.pitch > 0.05 ? (this._wHoldT || 0) + dt : 0;
+        const drive = Math.max(0, this.aLong || 0) * this.P.wheelieLift;     // what the engine can give now
+        const power = THREE.MathUtils.clamp(drive / 7, 0.3, 1);               // 1st/2nd ~1, tall gears ~0.3-0.5
+        const past = this.pitch - bal;                                        // > 0: beyond the balance point
+        if (lifting) {
+          const t = (this._wt = (this._wt || 0) + dt);
+          const wobble = 0.045 * Math.sin(t * 0.9) + 0.025 * Math.sin(t * 2.3 + 1.1);
+          const creep = THREE.MathUtils.clamp((this._wHoldT - 3) / 2.5, 0, 1) * 0.42;   // 3 s -> 5.5 s: up to ~24 deg higher
+          const target = (bal - 0.12) * THREE.MathUtils.lerp(0.55, 1, power) + wobble + creep;
+          alpha = (9 * power) * (target - this.pitch) - 4.2 * this.pv;
+          if (past > 0) alpha += K * g0 * Math.sin(past) * 1.4;              // over the top gravity takes over
+        } else {
+          const a = Math.min(0, this.aLong || 0);
+          alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));             // plain physics
+          if (this.pitch > 0) alpha -= past > 0 ? 6 : 3.2;                    // throttle shut: engine-braking reaction (stronger rescue past balance)
+        }
         if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang);
-        if (brk && !frontLean && this.pitch > 0) alpha -= 9;                       // rear brake: front comes down
-        if (!thr && this.pitch > 0) alpha -= 3.2;   // throttle shut: engine braking slows the rear wheel, its reaction torque drops the nose
+        if (brk && !frontLean && this.pitch > 0) alpha -= past > 0 ? 16 : 9;  // rear brake: front comes down (hard when saving it)
       } else {
         const ang = -this.pitch + PHI_F;
         const d = frontLean && brk && vF > 4 ? 12.6 * this.P.stoppie * Math.min(1, vF / 10) : 0; // braking decel (m/s^2, effective)
@@ -427,7 +443,7 @@ export class Bike {
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-2.4 * dt); this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 1.3);   // ~75 deg/s up at most
+        this.pv += alpha * dt; this.pv *= Math.exp(-1.2 * dt); this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 1.3);   // ~75 deg/s up at most
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
@@ -435,9 +451,17 @@ export class Bike {
           this.pitch = 0; this.pv = 0;
         } else this.pitch = np;
       }
-      if (this.pitch > 1.3 || this.pitch < -1.0) this.fall();
+      if (this.pitch > Math.PI / 2 - (this.P.phi ?? 0.71) + 0.38 || this.pitch < -1.0) this.fall();   // ~22 deg past balance = looped
       // wheelie score
-      if (this.pitch > 0.12) this.wheelieT = (this.wheelieT || 0) + dt; else if (this.wheelieT > 1) { this.game.toast?.(`Wheelie ${this.wheelieT.toFixed(1)}s`); this.wheelieT = 0; } else this.wheelieT = 0;
+      // score: live timer while up, and the time + metres + personal best on landing (pt-PT)
+      if (this.pitch > 0.12) {
+        this.wheelieT = (this.wheelieT || 0) + dt; this.wheelieM = (this.wheelieM || 0) + Math.abs(vF) * dt;
+        if (this.wheelieT > 0.6 && (this._wToastT = (this._wToastT || 0) - dt) <= 0) { this._wToastT = 0.1; this.game.toast?.(`Cavalo ${this.wheelieT.toFixed(1)} s · ${Math.round(this.wheelieM)} m`); }
+      } else if (this.wheelieT > 1) {
+        const best = Bike.bestWheelie = Math.max(Bike.bestWheelie || 0, this.wheelieT);
+        this.game.toast?.(`Cavalo ${this.wheelieT.toFixed(1)} s · ${Math.round(this.wheelieM)} m${best === this.wheelieT ? ' · novo recorde!' : ` · recorde ${best.toFixed(1)} s`}`);
+        this.wheelieT = 0; this.wheelieM = 0;
+      } else { this.wheelieT = 0; this.wheelieM = 0; }
     } else { this.pitch *= Math.exp(-4 * dt); }
     // horizontal move with wall collisions (capsule is above kerb height)
     const desired = { x: this.vel.x * dt, y: 0, z: this.vel.y * dt };
