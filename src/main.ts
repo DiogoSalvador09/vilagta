@@ -14,6 +14,9 @@ import { ChaseCam } from './sim/camera';
 import { findSpawn } from './world/spawn';
 import { Player, FootCam, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
+import { BikeSim } from './vrsa/bikeSim.js';
+// ?bike=sim: the bikes as real rigid bodies (vrsa/bikeSim.js), A/B against the tuned kinematic bike until approved
+const BIKE_SIM = new URLSearchParams(location.search).get('bike') === 'sim';
 import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
@@ -466,7 +469,7 @@ async function boot() {
     ([[0x9b1b1b, 'sport'], [0x1b3f9b, 'dirt']] as const).forEach(([color, kind], k) => {
       const p = start.clone().addScaledVector(f, -3.5 - k * 2.6);
       p.y = terrain.heightAt(p.x, p.z) + 0.3;
-      const b = new Bike(bikeGame, p, spawn.heading + 0.12, color, kind);
+      const b = BIKE_SIM ? new BikeSim(bikeGame, p, spawn.heading + 0.12, color, kind) : new Bike(bikeGame, p, spawn.heading + 0.12, color, kind);
       b.audio = new BikeEngine(kind);   // real engine recordings, heard only while you ride it
       bikes.push(b);
     });
