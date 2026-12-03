@@ -38,6 +38,9 @@ float gPuddleBias = 0.0;
 float gJoint = 0.0;
 // What wetSurface() made of this fragment: the water film (0..1) and standing water (0..1).
 float gWetK = 0.0; float gPudK = 0.0;
+// The flat (geometric) normal and how fast the shading normal turns across a pixel (wetSurface), so the lamps'
+// highlight can ignore the stones' bumps and widen where a pixel spans many of them instead of sparkling.
+vec3 gWetNg = vec3(0.0, 1.0, 0.0); float gWetNVar = 0.0;
 
 vec2 wetH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
 float wetN(vec2 p) {
@@ -101,12 +104,12 @@ void wetSurface(vec3 wp, vec3 Ng, inout vec3 alb, inout float rough, inout vec3 
   float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722));
   float por = smoothstep(0.3, 0.8, rough);
   alb *= mix(1.0, mix(0.58, 0.42, por) * mix(0.8, 1.0, smoothstep(0.05, 0.25, lum)), wet);
-  rough = mix(rough, 0.07 + 0.11 * smoothstep(0.45, 1.0, rough), wet);
+  rough = mix(rough, 0.13 + 0.14 * smoothstep(0.45, 1.0, rough), wet);
   n = normalize(mix(n, Ng, wet * 0.2));
   // The joints between the stones fill first: little dark mirrors around every stone.
   float jw = gJoint * wet;
   alb *= 1.0 - 0.35 * jw;
-  rough = mix(rough, 0.035, jw);
+  rough = mix(rough, 0.08, jw);
   n = normalize(mix(n, Ng, jw));
   // Standing water: flat ground, in the low patches of a slow noise, more along gutters; grows while it rains.
   float flatG = smoothstep(0.985, 0.996, Ng.y);
@@ -124,6 +127,7 @@ void wetSurface(vec3 wp, vec3 Ng, inout vec3 alb, inout float rough, inout vec3 
     n = normalize(n + vec3(r.x, 0.0, r.y));
   }
   gWetK = wet; gPudK = pud;
+  gWetNg = Ng; gWetNVar = length(fwidth(n));
 }
 
 // What the wet ground mirrors along world direction R: the clouds instead of the clear photographed sky, and
@@ -153,8 +157,8 @@ vec3 wetReflect(vec3 env, vec3 wp, vec3 R, float rough, float NV) {
     vec2 su = cp.xy / cp.w * 0.5 + 0.5;
     vec2 e = min(su, 1.0 - su);
     float on = smoothstep(0.0, 0.06, min(e.x, e.y));
-    // (lamp heads capped lower in the mirror: with a lamp every 25 m a wet street at night was all glare)
-    if (on > 0.0) seen = mix(seen, min(textureLod(tRainPrev, su, clamp(rough * 9.0, 0.0, 4.0)).rgb, vec3(6.0)), on);
+    // (lamp heads capped low in the mirror: with a lamp every 25 m a wet street at night was all glare)
+    if (on > 0.0) seen = mix(seen, min(textureLod(tRainPrev, su, clamp(rough * 9.0, 0.0, 4.0)).rgb, vec3(1.3)), on);
   }
   return seen;
 }
@@ -163,7 +167,10 @@ vec3 wetReflect(vec3 env, vec3 wp, vec3 R, float rough, float NV) {
 vec3 wetLamps(vec3 wp, vec3 N, vec3 V, float rough, vec3 f0) {
   vec3 acc = vec3(0.0);
   float NV = max(dot(N, V), 1e-3);
-  float a0 = rough * rough;
+  // never sharper than a wet film (puddles a little sharper), and wider where the normal varies within the pixel
+  float rs = max(rough, mix(0.24, 0.12, gPudK));
+  rs = sqrt(rs * rs + min(0.2, 2.0 * gWetNVar * gWetNVar));
+  float a0 = rs * rs;
   for (int i = 0; i < WET_LAMPS; i++) {
     vec3 C = uRainLampC[i];
     if (C.r + C.g + C.b <= 0.0) continue;
@@ -192,22 +199,32 @@ export function wetLights(wp: string, nW: string): string {
 #if defined( RE_IndirectSpecular )
 if (gWetK + gPudK > 0.002 || uRain > 0.002) {
   vec3 wV = normalize(cameraPosition - ${wp});
-  vec3 wR = reflect(-wV, ${nW});
-  wR = normalize(mix(wR, ${nW}, pow4(material.roughness)));
+  // mirrored off a smoothed normal: the stones' bumps and the ripples would break each lamp into glitter
+  vec3 wNs = normalize(mix(${nW}, gWetNg, 0.6));
+  vec3 wR = reflect(-wV, wNs);
+  wR = normalize(mix(wR, wNs, pow4(material.roughness)));
   radiance = wetReflect(radiance, ${wp}, wR, material.roughness, dot(${nW}, wV));
-  if (gWetK + gPudK > 0.002) reflectedLight.directSpecular += wetLamps(${wp}, ${nW}, wV, material.roughness, material.specularColorBlended) * 0.55 * smoothstep(0.0, 0.3, gWetK + gPudK);
+  if (gWetK + gPudK > 0.002) reflectedLight.directSpecular += wetLamps(${wp}, normalize(mix(${nW}, gWetNg, 0.65)), wV, material.roughness, material.specularColorBlended) * 0.26 * smoothstep(0.0, 0.3, gWetK + gPudK);
 }
 #endif
 `;
 }
 
 /** three's lights_fragment_begin with the sun's (and moon's) highlight widened while it rains: under the clouds
- *  there is no sharp sun to mirror. Point and spot lights (headlights) keep theirs. */
+ *  there is no sharp sun to mirror. The street lamps' point lights and headlights light wet ground through a
+ *  smoothed normal and no sharper than a wet film, so they lay a soft streak instead of a hot spot full of
+ *  glitter (the stones' bumps and the ripples at puddle roughness made every lamp sparkle). Puddles keep their
+ *  sharp mirror for the reflected town (wetLights, after this). */
 export function wetLightsBegin(): string {
   const src = THREE.ShaderChunk.lights_fragment_begin;
+  const n = 'vec3 geometryNormal = normal;';
   const a = '#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )', b = '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )';
-  if (!src.includes(a) || !src.includes(b)) return src;
+  if (!src.includes(n) || !src.includes(a) || !src.includes(b)) return src;
   return src
+    .replace(n, `float wetDK = clamp(gWetK + gPudK, 0.0, 1.0);
+vec3 geometryNormal = normalize(mix(normal, normalize((viewMatrix * vec4(gWetNg, 0.0)).xyz), 0.6 * wetDK));
+float wetRD0 = material.roughness;
+material.roughness = mix(wetRD0, max(wetRD0, 0.22), wetDK);`)
     .replace(a, `float wetR0 = material.roughness;\nmaterial.roughness = mix(wetR0, max(wetR0, 0.6), uRain);\n${a}`)
-    .replace(b, `material.roughness = wetR0;\n${b}`);
+    .replace(b, `material.roughness = wetRD0;\n${b}`);
 }
