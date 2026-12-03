@@ -45,6 +45,10 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   const facades = await json<Record<string, { c: string; conf: number; trim?: string }>>('/world/facades.json');
   // What each reviewed building really looks like, read off the street photos (tools/facade-review.mjs).
   const specs = await json<Record<string, FacadeSpec>>('/world/facade-specs.json');
+  // Every establishment of the town (Diogo's OSM-derived place list) on its shopfront: building, edge, position.
+  const shopSigns = await json<{ signs: ShopSign[] }>('/world/shop-signs.json');
+  const signsByBuilding = new Map<number, ShopSign[]>();
+  for (const sg of shopSigns?.signs ?? []) { if (NO_FASCIA.has(sg.kind)) continue; let l = signsByBuilding.get(sg.id); if (!l) signsByBuilding.set(sg.id, (l = [])); l.push(sg); }
   const shopBuildings = assignShops(world);
   const index = new FootprintIndex(world.buildings);
   const material = facadeMaterial();
@@ -130,15 +134,23 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       const ws = wallSpec(spec && sure ? spec : null, main);
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
+      // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
+      // a name the photos already gave this building isn't repeated
+      for (const sg of signsByBuilding.get(b.id) ?? []) {
+        if (sg.edge !== i || len < 2.5 || (spec?.sign?.text && norm(spec.sign.text).includes(norm(sg.text).slice(0, 6)))) continue;
+        const [bg, fg] = signColours(sg.kind);
+        const w = Math.min(len - 0.3, Math.max(1.8, sg.text.length * 0.27), 5.5);
+        const tt = THREE.MathUtils.clamp(sg.t * len, w / 2 + 0.1, len - w / 2 - 0.1) / len;
+        const yS = ground + Math.min(3.15, height - 0.6);
+        signQueue.push({ x: ax + (bx - ax) * tt + nx * 0.09, y: yS, z: az + (bz - az) * tt + nz * 0.09, ry: Math.atan2(nx, nz), w, h: THREE.MathUtils.clamp(w / 7.3, 0.32, 0.6), text: sg.text, bg, fg });
+      }
       // shop / bank / café name read off the photos: a lettered fascia over the ground floor of the main wall
       if (main && spec?.sign?.text && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
         signed.add(b.id);
         const w = Math.min(len * 0.72, Math.max(2.2, spec.sign.text.length * 0.32));
         const yS = ground + Math.min(3.15, height - 0.6);
         const mx = (ax + bx) / 2 + nx * 0.09, mz = (az + bz) / 2 + nz * 0.09;
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, THREE.MathUtils.clamp(w / 7.3, 0.35, 0.7)), signMaterial(spec.sign.text, spec.sign.bg ?? '#1f2328', spec.sign.fg ?? '#ffffff'));
-        m.position.set(mx, yS, mz); m.rotation.y = Math.atan2(nx, nz); m.name = 'shop-sign';
-        signMeshes.push(m);
+        signQueue.push({ x: mx, y: yS, z: mz, ry: Math.atan2(nx, nz), w, h: THREE.MathUtils.clamp(w / 7.3, 0.35, 0.7), text: spec.sign.text, bg: spec.sign.bg ?? '#1f2328', fg: spec.sign.fg ?? '#ffffff' });
       }
       const want = spec && sure ? (main ? spec.dormers ?? -1 : 0) : -1;
       if (st === S.Pombaline && tile && height >= 5.5 && want !== 0) placeDormers(ax, az, bx, bz, nx, nz, runs.u0[i], runs.len[i], roofY, seed, tileRoofPitch(b.pts, ridgeRise), b.pts, col, roofCol, ws[0], want);
@@ -186,7 +198,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     balconies.length = 0;
   }
   meshes.push(...dormerMeshes());
-  for (const m of signMeshes.splice(0)) meshes.push(m);
+  meshes.push(...signMeshesFromQueue());
   signed.clear();
   if (parapets.length) {
     // slab (projecting 1.1 m), solid front parapet and short side returns; width 1 m, scaled per bay
@@ -431,19 +443,61 @@ function tileRoofPitch(p: Float32Array, ridgeRise: number): number {
  * fronts too short for two bays get none (real low-pitch roofs don't have them).
  */
 const dormers: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = [];
-/** Shop signs from facade-specs (one per building), drawn on canvases. */
-const signMeshes: THREE.Mesh[] = [];
+/** Shop signs (photo-read specs + the place list): lettered into shared atlases, merged into one mesh per atlas. */
+interface SignQ { x: number; y: number; z: number; ry: number; w: number; h: number; text: string; bg: string; fg: string }
+const signQueue: SignQ[] = [];
 const signed = new Set<number>();
-function signMaterial(text: string, bg: string, fg: string): THREE.MeshStandardMaterial {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 140;
-  const x = c.getContext('2d')!;
-  x.fillStyle = bg; x.fillRect(0, 0, 1024, 140);
-  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-  let px = 96; x.font = `800 ${px}px Arial, sans-serif`;
-  while (x.measureText(text).width > 960 && px > 30) { px -= 4; x.font = `800 ${px}px Arial, sans-serif`; }
-  x.fillText(text, 512, 74);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.15 });
+interface ShopSign { id: number; edge: number; t: number; text: string; kind: string }
+/** Place kinds that aren't a shopfront (no fascia). */
+const NO_FASCIA = new Set(['building', 'house', 'yes', 'lighthouse', 'information', 'caravan site', 'park', 'garden', 'monument', 'artwork',
+  'attraction', 'viewpoint', 'place of worship', 'memorial', 'fountain', 'playground', 'pitch', 'sports centre', 'stadium', 'school', 'townhall', 'courthouse', 'fire station', 'police']);
+const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+/** Fascia colours by kind of establishment. */
+function signColours(kind: string): [string, string] {
+  const k = kind.toLowerCase();
+  if (/cafe|restaurant|bar|pub|ice cream|bakery|pastry|fast food/.test(k)) return ['#26352a', '#f1e6c8'];
+  if (/bank|atm|bureau/.test(k)) return ['#17294d', '#ffffff'];
+  if (/pharmacy|chemist/.test(k)) return ['#1d7a3a', '#ffffff'];
+  if (/supermarket|convenience|greengrocer|butcher/.test(k)) return ['#b3261e', '#ffffff'];
+  if (/hotel|guest|motel|hostel|apartment/.test(k)) return ['#f3f1ec', '#1f3f8a'];
+  if (/hairdresser|beauty|optician|dentist|doctor|clinic/.test(k)) return ['#f6f6f4', '#222222'];
+  if (/clothes|shoes|jewel|gift|toys|boutique|fashion|bag/.test(k)) return ['#1c1c1e', '#ffffff'];
+  return ['#2e3236', '#ffffff'];
+}
+/** All queued signs: lettering packed 4 x 32 per 2048 atlas (512 x 64 slots), one merged mesh per atlas. */
+function signMeshesFromQueue(): THREE.Mesh[] {
+  const out: THREE.Mesh[] = [];
+  const PER = 128, SW = 512, SH = 64;
+  for (let a0 = 0; a0 < signQueue.length; a0 += PER) {
+    const part = signQueue.slice(a0, a0 + PER);
+    const c = document.createElement('canvas'); c.width = 2048; c.height = 2048;
+    const x = c.getContext('2d')!;
+    const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+    part.forEach((q, k) => {
+      const sx = (k % 4) * SW, sy = Math.floor(k / 4) * SH;
+      x.fillStyle = q.bg; x.fillRect(sx, sy, SW, SH);
+      x.fillStyle = q.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+      let px = 44; x.font = `800 ${px}px Arial, sans-serif`;
+      while (x.measureText(q.text).width > SW - 24 && px > 14) { px -= 2; x.font = `800 ${px}px Arial, sans-serif`; }
+      x.fillText(q.text, sx + SW / 2, sy + SH / 2 + 2);
+      const cs = Math.cos(q.ry), sn = Math.sin(q.ry);            // plane faces +z rotated by ry: right = (cos, 0, -sin)
+      const base = pos.length / 3;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const lx = (u * q.w) / 2, ly = (v * q.h) / 2;
+        pos.push(q.x + lx * cs, q.y + ly, q.z - lx * sn); nor.push(sn, 0, cs);
+        uv.push((sx + (u < 0 ? 2 : SW - 2)) / 2048, 1 - (sy + (v < 0 ? SH - 2 : 2)) / 2048);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    });
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.15 }));
+    m.name = 'shop-signs'; m.receiveShadow = true; out.push(m);
+  }
+  signQueue.length = 0;
+  return out;
 }
 const DORMER_H = 1.35, DORMER_SET = 0.45;
 function placeDormers(ax: number, az: number, bx: number, bz: number, nx: number, nz: number, u0: number, runLen: number,

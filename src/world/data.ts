@@ -129,6 +129,9 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
   } catch { /* optional */ }
   // OSM footprints where the 2024 LiDAR sees nothing standing (tools/bake-lidar.mjs), e.g. café terrace enclosures
   // mapped as houses on the riverfront pavement: drawn as boxes they hid the real facades behind them.
+  // Establishments missing from OSM, from Diogo's place list (tools/bake-shop-signs.mjs): join the shop layer.
+  let extraShops: RawWorld['shops'] = [];
+  try { const g = await fetch('/world/shop-signs.json'); if (g.ok) extraShops = ((await g.json()) as { extraShops?: RawWorld['shops'] }).extraShops ?? []; } catch { /* optional */ }
   let ghosts = new Set<number>();
   try { const g = await fetch('/world/ghosts.json'); if (g.ok) ghosts = new Set((await g.json()) as number[]); } catch { /* optional */ }
   return {
@@ -147,7 +150,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
     })).concat(extra),
     areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm) })),
     pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),
-    shops: r.shops.map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),
+    shops: r.shops.concat(extraShops).map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),
     props: r.props.map(([kind, x, z]) => ({ kind, x: x / 10, z: z / 10 })),
   };
 }
