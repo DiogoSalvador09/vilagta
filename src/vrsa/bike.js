@@ -97,7 +97,7 @@ export const PROFILES = {
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [8, 25],   // dirt: the BIKE leans (8 deg slow -> 25 at 60+), the rider stays upright
     gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
-    susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.4, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
+    sag: 0.08, phi: 0.86, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 1.0, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -281,6 +281,7 @@ export class Bike {
   fwd() { return new THREE.Vector2(Math.sin(this.h), Math.cos(this.h)); }
 
   update(dt, input) {
+    this.ridden = !!input;
     const t0 = this.nextPos || this.body.translation();
     this.prevVis = { x: t0.x, y: this.visY ?? t0.y, z: t0.z, h: this.h };
     const { thr = 0, brk = 0, st = 0, back = 0, frontLean = 0, hand = 0 } = input || {};
@@ -395,12 +396,20 @@ export class Bike {
       //    bring it down with the rear brake (S). Shift = weight back + clutch up (x1.35 lift; without it the
       //    bike's wheelie control keeps the front down). A superbike's ~1 g in 1st/2nd lifts; 3rd+ barely does.
       // STOPPIE: hard front braking pivots about the front tyre the same way (balance ~45 deg).
-      const PHI = 0.71, PHI_F = 0.79, K = 0.8, g0 = 9.81;
+      const PHI = this.P.phi ?? 0.71, PHI_F = 0.79, K = 0.8, g0 = 9.81;
+      // dirt clutch pop: pressing Shift+W (on the throttle) gives a short extra lift, like dumping the clutch
+      const popOn = back && thr;
+      // armed by the press, fires once the bike is rolling (from a standstill the pop used to be wasted at 0 km/h)
+      if (!popOn) this._popArmed = false;
+      else if (!this._popArmed && vF > 1 && this.pitch < 0.15) { this.popT = 0.45; this._popArmed = true; }
+      this.popT = Math.max(0, (this.popT || 0) - dt);
       let alpha, rearPivot;
       if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
         const ang = this.pitch + PHI;
-        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * this.P.wheelieLift * (1 - 0.45 * THREE.MathUtils.smoothstep(this.pitch, 0.35, 0.9)) : Math.min(0, this.aLong || 0);
+        const tp = this.P.taper || [0.35, 0.9, 0.45];   // lift fades approaching the balance point (dirt: earlier + stronger: it balances at ~41 deg)
+        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * this.P.wheelieLift * (1 - tp[2] * THREE.MathUtils.smoothstep(this.pitch, tp[0], tp[1])) : Math.min(0, this.aLong || 0);
         alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));
+        if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang);
         if (brk && !frontLean && this.pitch > 0) alpha -= 9;                       // rear brake: front comes down
         if (!thr && this.pitch > 0) alpha -= 3.2;   // throttle shut: engine braking slows the rear wheel, its reaction torque drops the nose
       } else {
@@ -410,7 +419,7 @@ export class Bike {
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-2.4 * dt); this.pv = THREE.MathUtils.clamp(this.pv, -1.6, 1.3);   // ~75 deg/s up at most
+        this.pv += alpha * dt; this.pv *= Math.exp(-2.4 * dt); this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 1.3);   // ~75 deg/s up at most
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
@@ -494,7 +503,8 @@ export class Bike {
       else if (gy > S[y]) S[y] += Math.min(gy - S[y], dt * 2.6);
       else S[y] = Math.max(gy, S[y] - dt * 3.5);
       // chassis corner on its spring
-      const rest = S[y] + (w === 'F' ? load : -load) * (w === 'F' ? 1 : 0.7);
+      // rider sag: a long-travel dirt bike settles ~8 cm under a seated rider (real MX race sag ~100 mm)
+      const rest = S[y] + (w === 'F' ? load : -load) * (w === 'F' ? 1 : 0.7) - (this.ridden ? (this.P.sag || 0) : 0);
       if (this.air) { S[v] = this.vy; S[h] = np.y; }
       else { S[v] += (k * (rest - S[h]) - c * S[v]) * dt; S[h] += S[v] * dt; }
       // travel limits: bottom out (wheel can only push up 0.11) / top out (droops 0.06)
@@ -506,6 +516,7 @@ export class Bike {
     this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -this.P.droop, this.P.bump);
     this.terrainPitch = Math.atan2(S.hF - S.hR, L);
     this.visY = this.pitch < 0 ? S.hF : S.hR;
+    this.groundOff = this.pitch < 0 ? S.yF - S.hF : S.yR - S.hR;   // road height minus the drawn root (rider sag, bumps): rider.js feet use it
     if (Math.abs(this.visY - np.y) > 1.2) { Object.assign(S, { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 }); this.visY = np.y; }
   }
   // Each gear is defined by its speed at the limiter; drive force scales with the gear (constant power feel).
@@ -521,7 +532,9 @@ export class Bike {
     const target = av < 8 && this.gear === 1 ? Math.max(locked, slip * (1 - Math.min(1, locked / slip)) + locked) : Math.max(IDLE, locked);
     this.rpm += (Math.min(RED + 150, target) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 8 : 16));
     if (this.shiftT <= 0) {
-      if (thr && locked > RED * 0.955 && this.gear < NG) this.shift(+1);
+      // holding a wheelie (dirt): no auto-upshift until the limiter itself (the shift's torque cut drops the front)
+      const holdGear = this.P.pop && this.pitch > 0.08 && locked < RED * 1.0;
+      if (thr && locked > RED * 0.955 && this.gear < NG && !holdGear) this.shift(+1);
       else if (this.gear > 1 && av / GV[this.gear - 2] * RED < RED * (thr ? 0.8 : 0.62)) this.shift(-1);
     }
     if (this.shiftT > 0) this.shiftT -= dt;

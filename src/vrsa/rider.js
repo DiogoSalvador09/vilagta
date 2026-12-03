@@ -218,8 +218,15 @@ export class Rider {
       // MOTOCROSS POSES (dirt only), each smoothed:
       // legOut: inside leg kicked forward/out in turns at ~3-60 km/h, or in a rear-brake slide
       const st = Math.abs(input.st || 0), slid = Math.abs(b.beta || 0) > 0.12;
-      const loT = b.air && (b.airT || 0) > 0.12 ? 0 : Math.max(slid ? 1 : 0, THREE.MathUtils.smoothstep(st, 0.45, 0.85) * THREE.MathUtils.smoothstep(av, 0.8, 2.5) * (1 - THREE.MathUtils.smoothstep(av, 14, 18)));
-      R.legOut = (R.legOut || 0) + (loT - (R.legOut || 0)) * (1 - Math.exp(-(loT > (R.legOut || 0) ? 7 : 5) * dt));
+      // Leg out like real riders: only for a SUSTAINED, TIGHT turn, not for every steer. The steer must be held
+      // hard (> 0.75) for > 0.35 s at ~12-40 km/h with the bike actually leaned / turning tightly. Quick
+      // corrections, lane changes, gentle bends, crawling (< ~10 km/h) and > ~45 km/h keep the feet on the
+      // pegs. Dropping the steer below 0.5 brings the foot straight back. A rear-brake slide still allows it.
+      if (st > 0.75) R.hardT = (R.hardT || 0) + dt; else if (st < 0.5) R.hardT = 0;
+      const loWin = THREE.MathUtils.smoothstep(av, 3.0, 3.6) * (1 - THREE.MathUtils.smoothstep(av, 11.1, 12.5));
+      const loTight = Math.max(THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.12, 0.2), THREE.MathUtils.smoothstep(Math.abs(b.w || 0), 0.5, 0.8));
+      const loT = b.air && (b.airT || 0) > 0.12 ? 0 : Math.max(slid ? 1 : 0, ((R.hardT || 0) > 0.35 && st >= 0.5 ? 1 : 0) * loWin * loTight);
+      R.legOut = (R.legOut || 0) + (loT - (R.legOut || 0)) * (1 - Math.exp(-(loT > (R.legOut || 0) ? 9 : 6) * dt));   // ~0.25 s in, ~0.4 s out
       if (st > 0.3) R.loSide = Math.sign(input.st);                  // inside of the turn (was the outside); kept while the leg retracts
       // stand (attack position): fast straights, bumps / kerbs, airborne
       // bump = the GROUND under the wheels steps up fast (kerb, rock), not the soft suspension moving under load
@@ -269,8 +276,10 @@ export class Rider {
       let drop = 0.01;
       if (th && ca && fo) {
         const legLen = K.W(th).distanceTo(K.W(ca)) + K.W(ca).distanceTo(K.W(fo));
-        const dy = K.W(th).y - (b.root.position.y + 0.087), lat = 0.08;
-        drop = THREE.MathUtils.clamp(Math.hypot(dy, lat, 0.08) - legLen * 0.88, 0.01, 0.2);   // knees ~150 deg
+        const dy = K.W(th).y - ((b.root.position.y + (b.groundOff || 0)) + 0.087), lat = 0.08;
+        // never below the seat: the pelvis anchor sits ~9 cm over the seat SURFACE, so at most ~3 cm of foam
+        // squash (the tall dirt seat used to sink him into the seat; there the feet go to the balls instead)
+        drop = THREE.MathUtils.clamp(Math.hypot(dy, lat, 0.08) - legLen * 0.88, 0.01, dirt ? 0.03 : 0.2);   // knees ~150 deg
       }
       const wp1 = K.W(rootB).addScaledVector(up, -drop * R.rev); rootB.position.copy(rootB.parent.worldToLocal(wp1)); rootB.updateMatrixWorld(true);
     }
@@ -282,8 +291,9 @@ export class Rider {
       const th = K.bone('Bip01_L_Thigh'), ca = K.bone('Bip01_L_Calf'), fo = K.bone('Bip01_L_Foot');
       if (th && ca && fo) {
         const legLen = K.W(th).distanceTo(K.W(ca)) + K.W(ca).distanceTo(K.W(fo));
-        const need = Math.hypot(K.W(th).y - (b.root.position.y + 0.087), 0.1, 0.14) - legLen * 0.93;
-        const drop = THREE.MathUtils.clamp(need, 0, 0.14) * R.foot * (1 - R.rev);
+        const need = Math.hypot(K.W(th).y - ((b.root.position.y + (b.groundOff || 0)) + 0.087), 0.1, 0.14) - legLen * 0.93;
+        // never INTO the seat (it sank 16 cm on the sport bike): at most ~3-5 cm; the bike tips further onto the foot instead
+        const drop = THREE.MathUtils.clamp(need, 0, dirt ? 0.03 : 0.05) * R.foot * (1 - R.rev);
         if (drop > 0.002) { const wp4 = K.W(rootB).addScaledVector(up, -drop); rootB.position.copy(rootB.parent.worldToLocal(wp4)); rootB.updateMatrixWorld(true); }
       }
     }
@@ -371,7 +381,7 @@ export class Rider {
     // throttle: the right wrist visibly rolls back on the twist grip as you accelerate (~35 deg at full throttle)
     // legs: feet on the pegs, inside knee pushed out in corners, left toe flicks the lever on each shift,
     // and at a standstill the left foot goes down and the bike rests on it
-    b.standLean = -lSide * (dirt ? 0.2 : 0.11) * R.foot * (1 - R.rev);   // dirt: ~11.5 deg onto the planted foot so it reaches the road flat   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
+    b.standLean = -lSide * (dirt ? 0.2 : 0.2) * R.foot * (1 - R.rev);   // dirt: ~11.5 deg onto the planted foot so it reaches the road flat   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
     const inside = Math.sign(b.roll || 0) ? -Math.sign(b.roll) : 1;                               // +side = the bike's +x side
     const kneeOut = dirt ? 0 : 0.7 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.3;   // knee out: real lean AND real speed
     const legHint = dirt
@@ -399,13 +409,13 @@ export class Rider {
       const insidePeg = (ins > 0) === (lSide > 0) ? pegL : pegR;
       const fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), sideFlat = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(ins);
       const tgt = insidePeg.clone().addScaledVector(fwFlat, 0.32).addScaledVector(sideFlat, 0.17);   // toward the front axle, a bit outboard
-      tgt.y = b.root.position.y + 0.2;    // ankle ~20 cm up: sole ~11 cm off the ground; knee stays bent (hint below)   // a HINGE (knee ~125 deg, high by the shroud), not a straight 'pencil leg'; sole ~20 cm up with this leg length                                                                  // ankle ~15 cm up: sole ~6 cm off the dirt
+      tgt.y = (b.root.position.y + (b.groundOff || 0)) + 0.2;    // ankle ~20 cm up: sole ~11 cm off the ground; knee stays bent (hint below)   // a HINGE (knee ~125 deg, high by the shroud), not a straight 'pencil leg'; sole ~20 cm up with this leg length                                                                  // ankle ~15 cm up: sole ~6 cm off the dirt
       insidePeg.lerp(tgt, lo);
     }
     if (R.foot > 0.02) {
       // plant point on the actual ground beside the bike (horizontal offset, not along the tilted bike axis)
       const flatSide = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), b.h).multiplyScalar(lSide);
-      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = b.root.position.y + 0.087;   // ankle height: sole flat on the road (dirt too: no tiptoe)   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
+      const fwFlat0 = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)); const ground = K.W(K.bone('Bip01_L_Thigh')).addScaledVector(flatSide, 0.1).addScaledVector(fwFlat0, 0.14); ground.y = (b.root.position.y + (b.groundOff || 0)) + 0.087;   // ankle height: sole flat on the road (dirt too: no tiptoe)   // under his own hip, a touch out and forward: knee bends   // ankle height: the sole is on the road
       pegL.lerp(ground, R.foot);
     }
     if (R.rev > 0.02) {
@@ -413,7 +423,7 @@ export class Rider {
       // relative to the bike it drifts forward as the bike rolls back); when it gets ~16 cm ahead of the hip it
       // lifts ~6 cm and swings back to plant ~14 cm behind the hip. One foot swings at a time; flat soles.
       const flat = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)), fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h));
-      const hip = K.W(b.seat), gy = b.root.position.y;
+      const hip = K.W(b.seat), gy = (b.root.position.y + (b.groundOff || 0));
       const LAT = dirt ? 0.17 : 0.18, FRONT = 0.14, BACK = -0.13;
       const SWING = THREE.MathUtils.clamp(0.75 * (FRONT - BACK) / Math.max(0.3, Math.abs(vRev)), 0.14, 0.32);   // quicker steps when backing faster
       const RF = (R.rf ||= {});
@@ -435,6 +445,17 @@ export class Rider {
           f.p.addScaledVector(flat, (want - latNow) * Math.min(1, dt * 4));
         }
         const tgt = f.p.clone(); tgt.y = gy + 0.087 + f.lift;
+        if (dirt) {
+          // tall seat: the ankle goes only as low as the leg reaches (knee almost straight); the ball of the foot,
+          // not the heel, then meets the road (toe aim below)
+          const th = K.bone(n === 'L' ? 'Bip01_L_Thigh' : 'Bip01_R_Thigh'), ca = K.bone(n === 'L' ? 'Bip01_L_Calf' : 'Bip01_R_Calf'), fo = K.bone(n === 'L' ? 'Bip01_L_Foot' : 'Bip01_R_Foot');
+          if (th && ca && fo) {
+            const legLen = K.W(th).distanceTo(K.W(ca)) + K.W(ca).distanceTo(K.W(fo));
+            const hp = K.W(th), dxz = Math.hypot(tgt.x - hp.x, tgt.z - hp.z);
+            const lowest = hp.y - Math.sqrt(Math.max(0, (legLen * 0.96) ** 2 - dxz * dxz));
+            tgt.y = Math.max(tgt.y, lowest + f.lift);
+          }
+        }
         (n === 'L' ? pegL : pegR).lerp(tgt, R.rev);
       }
     } else if (R.rf) R.rf = null;
@@ -452,14 +473,20 @@ export class Rider {
     {
       // planted feet (stop: left; reverse: both): sole flat on the road, toes forward and a touch out. Aim the
       // foot so the toe joint sits ~3 cm up, level with the heel: never on tiptoe, never through the road.
-      const gy = b.root.position.y, fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), flatS = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h));
+      const gy = (b.root.position.y + (b.groundOff || 0)), fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), flatS = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h));
       for (const [n, s, w] of [['L', lSide, Math.max(R.foot * (1 - R.rev), R.rev)], ['R', -lSide, R.rev]]) {
         if (w < 0.3) continue;
         const fa = K.bone('Bip01_' + n + '_Foot'), ft = K.bone('Bip01_' + n + '_Toe0'); if (!fa || !ft) continue;
         const a0 = K.W(fa), lift = Math.max(0, a0.y - (gy + 0.087));
         const horiz = Math.sqrt(Math.max(0.01, footLen * footLen - 0.057 * 0.057));
         const t = a0.clone().addScaledVector(fwFlat, horiz * 0.985).addScaledVector(flatS, s * horiz * 0.17);
-        t.y = gy + 0.03 + lift;
+        t.y = gy + 0.03 + (dirt && R.rev > 0.3 ? 0 : lift);   // dirt reverse: a foot that can't reach flat goes onto its ball
+        if (dirt && R.rev > 0.3 && lift > 0.005) {
+          // point the toe down onto the road (ball-of-foot contact) instead of reaching forward level
+          const drop = Math.min(footLen * 0.98, a0.y - (gy + 0.025));
+          const hz = Math.sqrt(Math.max(0.0004, footLen * footLen - drop * drop));
+          t.copy(a0).addScaledVector(fwFlat, hz * 0.985).addScaledVector(flatS, s * hz * 0.17); t.y = a0.y - drop;
+        }
         K.aim(fa, ft, t);
       }
     }
