@@ -7,6 +7,8 @@ import { loadHumanAssets, makeHuman, randomOutfit } from './human';
 import type { Road, World } from '../world/data';
 import type { Terrain } from '../world/ground';
 import { buildingIndex, type Seat } from '../world/streetlife';
+import { Ragdoll } from './ragdoll';
+import type { Physics } from './physics';
 
 interface Ped {
   mesh: THREE.Object3D;
@@ -27,12 +29,15 @@ interface Ped {
   /** Punched: > 0 while rocked (standing, flinching), blows taken (the third knocks them down), > 0 while running off scared. */
   stun: number; hurt: number; scared: number;
   flinch: THREE.AnimationAction[];
+  /** Physics ragdoll while knocked down (null: the old Death01 fall). */
+  rag: Ragdoll | null;
 }
 
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
 const DRAW_DIST = 85, SHADOW_DIST = 25;
 /** Café customers: pool size, how far round the player chairs get filled, and how the sitting clip is lined up
  *  on a monobloc chair (seat ~0.45 m) and a café table top. */
+const MAX_RAGS = 6;
 const SIT_N = 48, SIT_RANGE = 115, SIT_BACK = 0.0, SIT_DY = 0.0, TABLE_TOP = 0.73;
 
 const RADIUS = 170;
@@ -54,6 +59,9 @@ export class Peds {
   private setShadow(o: THREE.Object3D, on: boolean) { o.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = on; }); }
   /** Fired when a car knocks someone down (wanted level). */
   onHit?: () => void;
+  /** Set by main: knocked-down people become physics ragdolls (at most MAX_RAGS simulating at once). */
+  phys: Physics | null = null;
+  private rags: Ragdoll[] = [];
   private urban: Road[];
   private rnd = 1;
   private tmp = new THREE.Vector3();
@@ -100,7 +108,7 @@ export class Peds {
         road: this.urban[(i * 11 + 5) % this.urban.length], seg: 0, dir: i % 2 ? 1 : -1, side: i % 3 ? 1 : -1,
         t: 0.5, speed: 1.1 + (i % 5) * 0.12, pos: new THREE.Vector3(), heading: 0, off: 0,
         parts: [], shadow: true, animAcc: 0, animK: i % 4,
-        stun: 0, hurt: 0, scared: 0, flinch: [],
+        stun: 0, hurt: 0, scared: 0, flinch: [], rag: null,
       };
       this.list.push(ped);
     }
@@ -334,6 +342,18 @@ export class Peds {
     p.vel.copy(carVel).multiplyScalar(0.7).setY(Math.min(6, carVel.length() * 0.35));
     p.walk?.stop(); p.run?.stop();
     for (const f of p.flinch) f.stop();
+    if (this.phys && p.mixer) {
+      try {
+        const hard = carVel.length() > 5;      // a vehicle (shots and punches push ~3 m/s)
+        const v = hard ? carVel.clone().multiplyScalar(0.85).setY(Math.min(5, carVel.length() * 0.3))
+          : carVel.clone().setLength(Math.max(3.5, carVel.length() * 1.2)).setY(0.6);
+        if (this.rags.length >= MAX_RAGS) this.rags.shift()!.freeze();
+        p.rag = new Ragdoll(this.phys, p.mesh, v, hard);
+        this.rags.push(p.rag);
+        this.onHit?.();
+        return;
+      } catch (e) { console.warn(e); p.rag = null; }
+    }
     p.death?.reset().play();
     this.onHit?.();
   }
@@ -364,6 +384,21 @@ export class Peds {
       if (vis) { st.acc = (st.acc ?? 0) + dt; if (d < 40 || this.frame % (d < 70 ? 2 : 4) === 0) { st.mixer.update(st.acc); st.acc = 0; } }
     }
     for (const p of this.list) {
+      if (p.down > 0 && p.rag) {
+        // Ragdoll: physics until it comes to rest, then it lies there until recycled.
+        p.down -= dt;
+        if (p.rag.alive && !p.rag.update(dt)) this.rags = this.rags.filter((r) => r !== p.rag);
+        { const pel = p.rag.pelvis.getWorldPosition(this.tmp), d = pel.distanceTo(playerPos);
+          const vis = d < DRAW_DIST && this.onScreen(pel);
+          if (p.mesh.visible !== vis) p.mesh.visible = vis; }
+        if (p.down <= 0) {
+          p.rag.dispose(); this.rags = this.rags.filter((r) => r !== p.rag); p.rag = null;
+          p.walk?.reset().play(); p.run?.reset().play(); p.run?.setEffectiveWeight(0); p.running = false; p.hurt = 0; p.scared = 0;
+          p.mixer?.update(0.01);
+          this.respawn(p, playerPos);
+        }
+        continue;
+      }
       if (p.down > 0) {
         // Flying / lying on the road.
         p.down -= dt;

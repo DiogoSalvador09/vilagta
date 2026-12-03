@@ -208,6 +208,7 @@ async function boot() {
   scene.add(traffic.group);
   const peds = new Peds(world, terrain, 40, life.seats);
   peds.camera = camera;
+  peds.phys = phys;
   scene.add(peds.group);
   post.skipInAO.push(peds.group, traffic.group);
   // Screen-space reflections on the wet roads. The river and the marina already mirror the town through the
