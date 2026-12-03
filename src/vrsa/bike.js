@@ -75,9 +75,9 @@ function buildDirt() {
   for (const p of parts.rear) rear.attach(p);
   g.userData.bars = bars; g.userData.real = true;
   // rider contact points (model metres; left hand = +x)
-  g.userData.grips = [new THREE.Vector3(0.35, 1.24, 0.28), new THREE.Vector3(-0.35, 1.24, 0.28)];   // bar ends, measured from the bar vertices
-  g.userData.seat = new THREE.Vector3(0, 0.98, -0.22);
-  g.userData.pegs = [new THREE.Vector3(0.24, 0.42, -0.17), new THREE.Vector3(-0.24, 0.42, -0.17)];
+  g.userData.grips = [new THREE.Vector3(0.34, 1.255, 0.235), new THREE.Vector3(-0.34, 1.255, 0.235)];   // grip centres: bar ends at +-0.398, 1.258, 0.237 (measured)
+  g.userData.seat = new THREE.Vector3(0, 1.09, -0.25);    // pelvis above the seat SURFACE (measured 1.00 at z -0.25) + ~9 cm of backside
+  g.userData.pegs = [new THREE.Vector3(0.205, 0.457, -0.131), new THREE.Vector3(-0.205, 0.457, -0.131)];   // peg centres (measured)
   return { g, front, rear };
 }
 /**
@@ -234,7 +234,7 @@ export class Bike {
     this.kind = kind; this.P = PROFILES[kind] || PROFILES.sport;
     // geometry per type: the dirt model is built in metres (scale 1); the superbike in its model units
     const dirt = kind === 'dirt' && TEMPLATE_DIRT;
-    this.WB = dirt ? 1.482 : WB; this.R = dirt ? 0.355 : R; this.SC = dirt ? 0.88 : SCALE;   // dirt: 88% (Diogo: looked too big next to the rider)
+    this.WB = dirt ? 1.482 : WB; this.R = dirt ? 0.355 : R; this.SC = dirt ? 0.93 : SCALE;   // dirt: 93% (Diogo: 100% too big, 88% a bit small)
     const { g, front, rear } = dirt ? buildDirt() : buildModel(color);
     this.model = g; this.front = front; this.rear = rear;
     front.userData.y0 = front.position.y; rear.userData.y0 = rear.position.y;
