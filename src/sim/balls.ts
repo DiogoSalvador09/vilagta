@@ -76,6 +76,8 @@ export class Balls {
   private tidyT = 0;
   /** The player's sport hooks (pace, heading, pose...), set by the game. */
   body: SportBody | null = null;
+  /** The controls to show (html), null none. */
+  hint: string | null = null;
   /** The meter to show (a shot's power), null none. */
   meter: { v: number; zone?: [number, number] | null; label: string; color?: string } | null = null;
   private inp: SportIn = { fire: false, alt: false, space: false, sprint: false, fwd: 0, side: 0, camDir: new THREE.Vector3(0, 0, 1), boost: 1 };
@@ -87,8 +89,9 @@ export class Balls {
   private dunkFr: DunkFrame | null = null;
   private dunkNext: 'power' | 'windmill' = 'power';
   private ctl: Ctl | null = null;
-  /** Close control's posture weight (eases in and out). */
+  /** Close control's posture weight (eases in and out); the pitch run's. */
   private ctlW = 0;
+  private runW = 0;
   /** A move going (no cigar then). */
   get busy() { return this.charge !== null || !!this.kick || !!this.dunk || !!this.ctl; }
   /** Space goes to the moves (a skill move with the ball at his feet), not to a jump. */
@@ -222,6 +225,10 @@ export class Balls {
     this.footMoves(h, me, o);
     this.basketMoves(h, me, o);
     this.dunkMove(h, me, o);
+    // on a pitch, running hard with nothing else going: a player's run (a little lower, leaning into it)
+    const sp = Math.hypot(this.pVel.x, this.pVel.z);
+    this.runW += ((I.boost > 1 && !o.pose && sp > 3.5 && me.active ? 1 : 0) - this.runW) * Math.min(1, h * 4);
+    if (!o.pose && this.runW > 0.02) o.pose = { L: null, R: null, LA: null, RA: null, crouch: 0.07 * this.runW, lean: 0.1 * this.runW, twist: 0, tilt: 0, lift: 0 };
     this.inp.space = false;
     if (sb) {
       sb.boost = I.boost * o.boost; sb.face = o.face; sb.faceRate = o.faceRate; sb.pose = o.pose;
@@ -310,6 +317,12 @@ export class Balls {
       const c = this.charge, over = c > 1.05;
       this.meter = { v: Math.min(1, (c - 0.12) / 0.85), label: over ? 'Remate · forte demais' : 'Remate', color: over ? '#e0453a' : undefined };
     } else if (!this.held) this.meter = null;
+    // the controls, shown near a football
+    this.hint = this.ctl
+      ? '<kbd>Espaço</kbd>finta · <kbd>A</kbd>/<kbd>D</kbd> + <kbd>Espaço</kbd>croqueta · <kbd>S</kbd> + <kbd>Espaço</kbd>puxada · <kbd>botão esquerdo</kbd>passe / remate'
+      : !this.held && !this.dunk && me.active && me.free && this.footNear(me.pos, 2.2)
+        ? '<kbd>botão esquerdo</kbd>passe (toque) · manter para rematar · <kbd>botão direito</kbd>conduzir'
+        : null;
   }
 
   /**
@@ -372,7 +385,7 @@ export class Balls {
       if (t >= tr.C.end) { c.trick = null; if (tr.kind !== 'dragback') c.burst = 0.45; }
     } else if (sp < 0.6) {
       // standing: the sole on top of the ball, rolling it from side to side
-      d = 0.32; lat = 0.1 + 0.07 * Math.sin(c.t * 2.6);
+      d = 0.27; lat = 0.1 + 0.07 * Math.sin(c.t * 2.6);
       P.R = { hip: 0.7, knee: 0.85, ankle: 0.35, out: -0.05 + 0.12 * Math.sin(c.t * 2.6), turn: 0, w: 0.85 * w };
     } else {
       // running: a touch of the right foot every stride (its forward step), the ball running out ahead and back

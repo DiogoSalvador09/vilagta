@@ -219,6 +219,23 @@ export class Hud {
     this.toastTimer = seconds;
   }
 
+  private hintEl: HTMLDivElement | null = null;
+  private hintNow = '';
+  /** The sports controls near a ball (html with <kbd>), null hides them. */
+  sportHint(html: string | null) {
+    if ((html ?? '') === this.hintNow) return;
+    this.hintNow = html ?? '';
+    if (!this.hintEl) {
+      const el = document.createElement('div');
+      el.className = 'hud';
+      el.style.cssText = 'left:50%;bottom:168px;transform:translateX(-50%);font-size:13px;line-height:1.7;white-space:nowrap;opacity:0;transition:opacity .25s ease;';
+      document.body.appendChild(el);
+      this.hintEl = el;
+    }
+    if (html) this.hintEl.innerHTML = html;
+    this.hintEl.style.opacity = html ? '.9' : '0';
+  }
+
   private meterEl: { box: HTMLDivElement; fill: HTMLDivElement; zone: HTMLDivElement; label: HTMLDivElement } | null = null;
   /** The sports meter (a shot's power, a jump shot's timing) over the player: v 0..1, null hides it; `zone` a
    *  green band (the good release), `label` a word under it. */

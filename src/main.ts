@@ -836,6 +836,7 @@ async function boot() {
       });
       const m = balls.meter;
       hud.meter(m ? m.v : null, m ? { zone: m.zone, label: m.label, color: m.color } : {});
+      hud.sportHint(player.active ? balls.hint : null);
     }
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
