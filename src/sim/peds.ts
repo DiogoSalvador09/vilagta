@@ -11,7 +11,7 @@ import { buildingIndex, type Seat } from '../world/streetlife';
 import { Ragdoll, type HitOpts } from './ragdoll';
 import { GetUp } from './getup';
 import type { Physics } from './physics';
-import { handMadeEsplanada } from '../world/landmarks/esplanadas';
+import { handMadeEsplanada, inEsplanada } from '../world/landmarks/esplanadas';
 
 interface Ped {
   mesh: THREE.Object3D;
@@ -142,6 +142,11 @@ export class Peds {
             for (let t = 0; t <= 1.0001 && ok; t += 0.25) {
               const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
               for (const o of [off, off + 0.35]) if (idx.inside(x + nx * sgn * o, z + nz * sgn * o)) { ok = false; break; }
+            }
+            // and off the riverfront café terraces (landmarks/esplanadas.ts), checked every metre
+            for (let t = 0; t <= 1.0001 && ok; t += 1 / Math.ceil(len)) {
+              const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+              for (const o of [off, off + 0.35]) if (inEsplanada(x + nx * sgn * o, z + nz * sgn * o)) { ok = false; break; }
             }
             if (ok) { a[sg * 2 + k] = off; break; }
           }

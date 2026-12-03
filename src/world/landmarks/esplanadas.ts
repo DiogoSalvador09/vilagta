@@ -1,11 +1,14 @@
 // The esplanadas of the riverfront Avenida da República, where the 2023 DGT ortho and the Google 3D tiles (heights
 // sampled over the pavement) show them: Os Arcos' parasols along its front, O Pescador's closed esplanada (glass walls,
-// a canvas roof ~3 m up), the white awning on legs just north of it, Pizzaria Honoratos' row of white parasols and
-// Snack-bar Jardim's two big ones over a terrace closed by glass wind screens. Restaurant furniture (aluminium, rattan
-// and resin chairs, laminate or clothed tables), lit by the street lamps at night like streetlife's props.
-// streetlife.ts skips its generic terrace at these cafés.
-// The avenida's lamp posts stay where they are: parasols slide clear of them and the covered esplanadas start behind
-// them. The closed esplanada is seen through its glass but is not walk-in (door shut, colliders all round).
+// a canvas roof ~3 m up), the white awning on legs just north of it, Pizzaria Honoratos' row of white parasols inside
+// low wooden screens and Snack-bar Jardim's two big ones over a terrace closed by glass wind screens. Restaurant
+// furniture (aluminium, rattan and resin chairs, laminate or clothed tables), lit by the street lamps at night like
+// streetlife's props. streetlife.ts skips its generic terrace at these cafés (and at two the 3D tiles show none).
+// South of Os Arcos the terraces stand where they really are, measured from the avenida's centreline: on the kerb
+// side of the pavement, with the real walking strip left between them and the house fronts (Commons photo of the
+// Honoratos terrace from nº 131; the house fronts themselves: esplanadasFacades.ts). The avenida's lamp posts stay
+// where they are, clear of them. The closed esplanada is seen through its glass but is not walk-in (door shut,
+// colliders all round).
 import * as THREE from 'three';
 import type { World } from '../data';
 import type { Physics } from '../../sim/physics';
@@ -29,8 +32,24 @@ interface Spec {
   canvas: string;
   chair: ChairKind;
   cloth: boolean;
-  /** Glass wind screens: the road-side line (metres from the kerb) and its ends (game z), back to the facade. */
-  screens?: { d: number; z0: number; z1: number };
+  /** Red tablecloths instead of white. */
+  redCloth?: boolean;
+  /** Where it really stands across the pavement, metres west of the avenida's centreline (horizontally): kerb side and
+   *  walk side (parasols); front and, if freestanding, back (covered; the closed one runs back to the house wall). */
+  w?: [number, number?];
+  /** Parasol centre line (metres west of the centreline). */
+  pw?: number;
+  /** Roof height at the front and at the back (covered). */
+  roof?: [number, number];
+  /** Screens round the terrace from z0 to z1: on the walk side (the way in at the door), the ends and, if `kerb`, the
+   *  kerb side; low wooden ones or glass wind screens. */
+  screens?: { kind: 'wood' | 'glass'; z0: number; z1: number; kerb?: boolean };
+  /** Runs of tables along the avenida (game z), if not z0-z1 in one. */
+  runs?: [number, number][];
+  /** Menu board [z, metres west of the centreline]. */
+  board?: [number, number];
+  /** Planters against the house wall (game z). */
+  planters?: number[];
   /** Parasols against the facade (a walkway left along the kerb) instead of across the whole pavement. */
   againstFacade?: boolean;
   /** The restaurant's door (game z): menu board at that end; the closed esplanada's (shut) glass door. */
@@ -42,28 +61,43 @@ const SPECS: Spec[] = [
   // tiles the others closed (2-2.6 m spikes about every 2.8 m from z 143 to 154).
   { name: 'arcos', kind: 'parasols', z0: 142, z1: 155.3, canvas: '#eee4cf', chair: 'alu', cloth: true, door: 150.4, againstFacade: true,
     parasols: [{ z: 143.3, size: 2.5, tables: 1 }, { z: 146.1, size: 2.5, tables: 1 }, { z: 148.8, size: 2.5, tables: 1 }, { z: 151.2, size: 2.5, tables: 1 }, { z: 154.0, size: 2.5, tables: 1 }] },
-  // O Pescador (nº 48): closed esplanada, roof 2.6-3.4 m over the pavement from z 101 to 117 in the 3D tiles.
-  { name: 'pescador', kind: 'enclosure', z0: 101, z1: 117, canvas: '#ebe3d0', chair: 'rattan', cloth: true, door: 113.6 },
-  // A white awning on legs (2023 ortho, z 84-96) over tables (0.4-1.2 m clutter in the 3D tiles).
-  { name: 'toldo', kind: 'awning', z0: 84.1, z1: 96.2, canvas: '#f5f4ef', chair: 'alu', cloth: false, door: 90 },
-  // Pizzaria Honoratos: four white parasols (2023 ortho).
-  { name: 'honoratos', kind: 'parasols', z0: 26.7, z1: 42.3, canvas: '#f4f2ec', chair: 'rattan', cloth: false, door: 36,
+  // O Pescador (nº 48): closed esplanada from z 101.5 to 116.8 against the house wall, its glass front 7.0 m west of the
+  // centreline, the canvas roof 2.7 m up there and 3.2 m at the wall (3D tiles); the walk is on the kerb side.
+  { name: 'pescador', kind: 'enclosure', z0: 101.5, z1: 116.8, w: [7.0], roof: [2.7, 3.2], canvas: '#ebe3d0', chair: 'rattan', cloth: true, door: 113.6 },
+  // A freestanding white awning on legs (2023 ortho: z 84.3-96.5, 6.2-8.6 m out) over one row of tables (0.4-1.2 m
+  // clutter in the 3D tiles); the walk between it and the houses.
+  { name: 'toldo', kind: 'awning', z0: 84.3, z1: 96.5, w: [6.2, 8.6], roof: [2.45, 2.4], canvas: '#f5f4ef', chair: 'alu', cloth: false, door: 90 },
+  // Pizzaria Honoratos: four white parasols (2023 ortho) over tables with red cloths inside low dark wooden screens, the
+  // menu board at the north end of the walk, pots by the door (Commons photo from nº 131); 2.35 m of walk left.
+  { name: 'honoratos', kind: 'parasols', z0: 26.7, z1: 42.3, w: [5.6, 9.0], pw: 7.3, canvas: '#f4f2ec', chair: 'rattan', cloth: true, redCloth: true, door: 36,
+    screens: { kind: 'wood', z0: 26.7, z1: 42.3 }, board: [25.8, 9.5], planters: [33.2, 38.6],
     parasols: [{ z: 28.5, size: 3.6, tables: 2 }, { z: 33.3, size: 3.6, tables: 2 }, { z: 38.0, size: 3.6, tables: 2 }, { z: 41.1, size: 2.4, tables: 1 }] },
-  // Snack-bar Jardim: two big parasols (ortho) over a terrace closed by 1.2-1.9 m glass screens from z 46 to 52 (3D tiles).
-  { name: 'jardim', kind: 'parasols', z0: 42.6, z1: 53.2, canvas: '#f0ebdf', chair: 'resin', cloth: false, door: 50,
-    screens: { d: 1.6, z0: 46, z1: 52.3 },
-    parasols: [{ z: 45.0, size: 4.4, tables: 2 }, { z: 50.6, size: 4.4, tables: 2 }] },
+  // Snack-bar Jardim: two big parasols (ortho) over a terrace closed by 1.2-1.9 m glass screens from z 45.6 to 52.6 and
+  // 5.0 to 9.2 m out (3D tiles), with tables under the north one outside them too; the way in on the walk side.
+  { name: 'jardim', kind: 'parasols', z0: 42.9, z1: 52.6, w: [5.0, 9.2], pw: 7.2, canvas: '#f0ebdf', chair: 'resin', cloth: false, door: 50,
+    screens: { kind: 'glass', z0: 45.6, z1: 52.6, kerb: true }, runs: [[42.9, 45.4], [45.6, 52.6]], board: [53.3, 9.6],
+    parasols: [{ z: 45.1, size: 4.2, tables: 2 }, { z: 50.8, size: 4.2, tables: 2 }] },
 ];
 
-/** The cafés and restaurants whose terrace is drawn here (streetlife's generic terraces skip them). */
-const SHOPS: V2[] = [[140.9, 150.4], [131.1, 113.6], [112.3, 36.0], [115.5, 50.0]];
+/** Metres west of the avenida's centreline at the same z (horizontally; the frame the real ones were measured in). */
+const west = (x: number, z: number) => 116.5 + 0.2628 * (z - 20) - x;
+
+/** The cafés and restaurants whose terrace is drawn here (streetlife's generic terraces skip them), and the two on
+ *  this stretch where the 3D tiles show no terrace at all (Restaurante Jardim, Di Vino). */
+const SHOPS: V2[] = [[140.9, 150.4], [131.1, 113.6], [112.3, 36.0], [115.5, 50.0], [118.3, 58.1], [134.7, 126.8]];
 export function handMadeEsplanada(x: number, z: number): boolean {
   return SHOPS.some(([a, b]) => Math.hypot(a - x, b - z) < 2.5);
 }
 /** On the avenida's building-side pavement along one of these esplanadas: other street furniture keeps off. */
 export function onEsplanada(x: number, z: number): boolean {
-  const west = 116.5 + 0.2628 * (z - 20) - x;   // metres west of the avenida's centreline (this stretch)
-  return west > 3 && west < 14 && SPECS.some((s) => z > s.z0 - 2.5 && z < s.z1 + 2.5);
+  const w = west(x, z);
+  return w > 3 && w < 14 && SPECS.some((s) => z > s.z0 - 2.5 && z < s.z1 + 2.5);
+}
+/** On the floor of one of the terraces south of Os Arcos (people walking the avenida go round: sim/peds.ts). */
+export function inEsplanada(x: number, z: number): boolean {
+  if (x < 100 || x > 150 || z < 20 || z > 125) return false;
+  const w = west(x, z);
+  return SPECS.some((s) => s.w !== undefined && z > s.z0 - 0.2 && z < s.z1 + 0.2 && w > s.w[0] && w < (s.w[1] ?? 11.4));
 }
 
 // ---------------------------------------------------------------- the avenida: kerb line and pavement depth
@@ -174,6 +208,8 @@ function materials() {
     resin: std({ color: '#efefea', roughness: 0.5 }),
     laminate: std({ color: '#d8d3c8', roughness: 0.55 }),
     tablecloth: std({ color: '#f7f6f2', roughness: 0.93 }),
+    tableclothRed: std({ color: '#c0442c', roughness: 0.93 }),
+    screenWood: std({ color: '#4a3324', roughness: 0.82 }),
     canvas: std({ color: '#ffffff', roughness: 0.96, side: THREE.DoubleSide, map: cloth }, 0.42),
     // the covered esplanadas' canvas roof: lit from under by the bulbs at night
     roof: std({ color: '#ffffff', roughness: 0.96, side: THREE.DoubleSide, map: cloth }, 0.42, 0.5),
@@ -256,7 +292,7 @@ function chairParts(kind: ChairKind, M: Mats): Parts {
   return [[mergeGeo(g), M.resin]];
 }
 
-function tableParts(cloth: boolean, M: Mats): Parts {
+function tableParts(cloth: boolean, M: Mats, clothMat: THREE.Material = M.tablecloth): Parts {
   const leg = mergeGeo([
     new THREE.CylinderGeometry(0.03, 0.03, 0.72, 8).translate(0, 0.36, 0),
     bx(0.56, 0.03, 0.06, 0, 0.015, 0), bx(0.06, 0.03, 0.56, 0, 0.015, 0),
@@ -267,7 +303,7 @@ function tableParts(cloth: boolean, M: Mats): Parts {
     bx(0.8, 0.17, 0.004, 0, 0.67, 0.4), bx(0.8, 0.17, 0.004, 0, 0.67, -0.4),
     bx(0.004, 0.17, 0.8, 0.4, 0.67, 0), bx(0.004, 0.17, 0.8, -0.4, 0.67, 0),
   ]);
-  return [[c, M.tablecloth], [leg, M.aluDark]];
+  return [[c, clothMat], [leg, M.aluDark]];
 }
 
 /** Square market parasol of 1 m (scaled per instance in x/z): canvas with a valance and a slight sag between the
@@ -389,6 +425,7 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
     canopy: new Kind(pp.canopy, 'parasol-canopy'), pole: new Kind(pp.pole, 'parasol-pole'),
     chair: { alu: new Kind(chairParts('alu', M), 'chair-alu'), rattan: new Kind(chairParts('rattan', M), 'chair-rattan'), resin: new Kind(chairParts('resin', M), 'chair-resin') },
     table: new Kind(tableParts(false, M), 'table'), tableCloth: new Kind(tableParts(true, M), 'table-cloth'),
+    tableRed: new Kind(tableParts(true, M, M.tableclothRed), 'table-cloth-red'),
     board: new Kind(boardParts(M), 'menu-board'), planter: new Kind(planterParts(M), 'planter'),
     bulb: new Kind([[new THREE.SphereGeometry(0.045, 8, 6), M.bulb]], 'esplanada-bulbs', false),
   };
@@ -419,15 +456,19 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
       let seed = S.name.length * 7919 + Math.round(S.z0 * 13);
       const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
       const tint = new THREE.Color(S.canvas);
-      const chairK = K.chair[S.chair], tableK = S.cloth ? K.tableCloth : K.table;
+      const chairK = K.chair[S.chair], tableK = S.redCloth ? K.tableRed : S.cloth ? K.tableCloth : K.table;
+      // depth from the kerb of a line measured in metres west of the centreline (w is constant along s in this frame)
+      const wk = west(f0.kx, f0.kz), dwdd = 0.2628 * wz - wx;
+      const dW = (w: number) => (w - wk) / dwdd;
       const put = (k: Kind, s: number, d: number, rot: number, y = 0, c?: THREE.Color, sx = 1, sz = 1): [number, number, number] => {
         const [x, z] = toW(s, d);
         return [x, z, k.add(trs(x, groundAt(x, z) + y, z, yaw + rot, sx, 1, sz), c)];
       };
       const board = (s: number, d: number) => { const [x, z, i] = put(K.board, s, d, Math.PI / 2); brk('menu', K.board, i, x, z, yaw + Math.PI / 2, 0.28, 0.43, 0.18, 8, 2); };
-      // walls across the pavement (screen and glass ends, constant s) and the nearest-the-kerb line seats may reach
+      // walls across the pavement (screen and glass ends, constant s) and the nearest-the-kerb and farthest lines seats
+      // may reach
       const walls: { s: number; d0: number; d1: number }[] = [];
-      let dLo = 0.3;
+      let dLo = 0.3, dHi = 99;
       /** A table with its chairs (see ACROSS / FOUR), clear of the lamp posts and the walls. */
       const tableSet = (s: number, d: number, places: V2[]) => {
         for (const w of walls) if (d > w.d0 - 0.5 && d < w.d1 + 0.5 && Math.abs(s - w.s) < 0.85) s = w.s + (s >= w.s ? 0.85 : -0.85);
@@ -437,7 +478,7 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
         brk('table', tableK, ti, x, z, tyaw, 0.37, 0.38, 0.37, 12, 2.5, solid(x, ty, z, yaw, 0.37, 0.38, 0.37));
         for (const [os, od] of places) {
           if (r() < 0.08) continue;
-          const pull = 1 + r() * 0.18, cs = s + os * pull, hi = depth(cs) - 0.3;
+          const pull = 1 + r() * 0.18, cs = s + os * pull, hi = Math.min(depth(cs) - 0.3, dHi);
           let cd = d + od * pull;
           if (cd < dLo) { if (dLo - cd > 0.2) continue; cd = dLo; }
           if (cd > hi) { if (cd - hi > 0.2) continue; cd = hi; }
@@ -449,37 +490,83 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
         }
       };
 
-      if (S.kind === 'parasols') {
-        const sc0 = S.screens;
-        if (sc0) {
-          // glass wind screens: the road side (an entrance gap at the door) and both ends back to the facade
-          const dS = sc0.d, s0 = sOf(sc0.z0, dS), s1 = sOf(sc0.z1, dS), sDoor = S.door !== undefined ? sOf(S.door, dS) : 1e9;
-          const panel = (sa: number, sb: number, da: number, db: number) => {
-            const [ax, az] = toW(sa, da), [bx2, bz2] = toW(sb, db);
-            const len = Math.hypot(bx2 - ax, bz2 - az), rot = Math.atan2(-(bz2 - az), bx2 - ax);
-            if (len < 0.3) return;
-            const cx = (ax + bx2) / 2, cz = (az + bz2) / 2, g = groundAt(cx, cz);
-            b.add(M.frosted, new THREE.BoxGeometry(len, 0.62, 0.03), trs(cx, g + 0.36, cz, rot));
-            glassB.add(M.glass, new THREE.BoxGeometry(len, 0.92, 0.012), trs(cx, g + 1.14, cz, rot));
-            b.add(M.aluWhite, new THREE.BoxGeometry(len, 0.04, 0.05), trs(cx, g + 1.62, cz, rot));
-            b.add(M.aluWhite, new THREE.BoxGeometry(len, 0.05, 0.06), trs(cx, g + 0.05, cz, rot));
-            for (const [x, z] of [[ax, az], [bx2, bz2]]) b.add(M.aluWhite, new THREE.BoxGeometry(0.05, 1.64, 0.05), trs(x, groundAt(x, z) + 0.82, z, rot));
-            solid(cx, g, cz, rot, len / 2, 0.82, 0.04);
-          };
-          const n = Math.max(2, Math.round((s1 - s0) / 1.8)), step = (s1 - s0) / n;
-          for (let i = 0; i < n; i++) {
-            const a = s0 + i * step, e = a + step;
-            if (sDoor > a - 0.2 && sDoor < e + 0.2 && Math.abs((a + e) / 2 - sDoor) < step * 0.75) continue;   // the way in
-            if (lp.some((q) => q.s > a - 0.2 && q.s < e + 0.2 && Math.abs(q.d - dS) < 0.25)) continue;
-            panel(a, e, dS, dS);
-          }
-          for (const s of [s0, s1]) {
-            const back = depth(s) - 0.12, m = Math.max(1, Math.round((back - dS) / 1.8));
-            for (let i = 0; i < m; i++) panel(s, s, dS + ((back - dS) * i) / m, dS + ((back - dS) * (i + 1)) / m);
-            walls.push({ s, d0: dS, d1: back });
-          }
-          dLo = dS + 0.3;
+      // ---- screens: straight runs of bays (~1.8 m) between two (s, d) points, skipping the way in and lamp posts
+      type Panel = (sa: number, sb: number, da: number, db: number) => void;
+      const span = (sa: number, sb: number, da: number, db: number) => {
+        const [ax, az] = toW(sa, da), [bx2, bz2] = toW(sb, db);
+        return { ax, az, bx2, bz2, len: Math.hypot(bx2 - ax, bz2 - az), rot: Math.atan2(-(bz2 - az), bx2 - ax), cx: (ax + bx2) / 2, cz: (az + bz2) / 2 };
+      };
+      // glass wind screens: frosted below, clear above, white aluminium frame
+      const glassPanel: Panel = (sa, sb, da, db) => {
+        const { ax, az, bx2, bz2, len, rot, cx, cz } = span(sa, sb, da, db);
+        if (len < 0.3) return;
+        const g = groundAt(cx, cz);
+        b.add(M.frosted, new THREE.BoxGeometry(len, 0.62, 0.03), trs(cx, g + 0.36, cz, rot));
+        glassB.add(M.glass, new THREE.BoxGeometry(len, 0.92, 0.012), trs(cx, g + 1.14, cz, rot));
+        b.add(M.aluWhite, new THREE.BoxGeometry(len, 0.04, 0.05), trs(cx, g + 1.62, cz, rot));
+        b.add(M.aluWhite, new THREE.BoxGeometry(len, 0.05, 0.06), trs(cx, g + 0.05, cz, rot));
+        for (const [x, z] of [[ax, az], [bx2, bz2]]) b.add(M.aluWhite, new THREE.BoxGeometry(0.05, 1.64, 0.05), trs(x, groundAt(x, z) + 0.82, z, rot));
+        solid(cx, g, cz, rot, len / 2, 0.82, 0.04);
+      };
+      // low screens: a dark wooden panel with a black rail over it (~1 m, the Honoratos photo)
+      const woodPanel: Panel = (sa, sb, da, db) => {
+        const { ax, az, bx2, bz2, len, rot, cx, cz } = span(sa, sb, da, db);
+        if (len < 0.3) return;
+        const g = groundAt(cx, cz);
+        b.add(M.screenWood, new THREE.BoxGeometry(len, 0.6, 0.05), trs(cx, g + 0.34, cz, rot));
+        b.add(M.aluDark, new THREE.BoxGeometry(len, 0.03, 0.04), trs(cx, g + 0.81, cz, rot));
+        b.add(M.aluDark, new THREE.BoxGeometry(len, 0.045, 0.06), trs(cx, g + 0.98, cz, rot));
+        for (const [x, z] of [[ax, az], [bx2, bz2]]) b.add(M.aluDark, new THREE.BoxGeometry(0.045, 1.0, 0.045), trs(x, groundAt(x, z) + 0.5, z, rot));
+        solid(cx, g, cz, rot, len / 2, 0.5, 0.04);
+      };
+      const screenRun = (panel: Panel, sa: number, da: number, sb: number, db: number, gap?: number) => {
+        const n = Math.max(1, Math.round(Math.hypot(sb - sa, db - da) / 1.8));
+        for (let i = 0; i < n; i++) {
+          const s1 = sa + ((sb - sa) * i) / n, s2 = sa + ((sb - sa) * (i + 1)) / n, d1 = da + ((db - da) * i) / n, d2 = da + ((db - da) * (i + 1)) / n;
+          const lo = Math.min(s1, s2), hi = Math.max(s1, s2);
+          if (gap !== undefined && gap > lo - 0.2 && gap < hi + 0.2 && Math.abs((s1 + s2) / 2 - gap) < Math.max(hi - lo, 0.01) * 0.75) continue;   // the way in
+          if (lp.some((q) => q.s > lo - 0.2 && q.s < hi + 0.2 && q.d > Math.min(d1, d2) - 0.25 && q.d < Math.max(d1, d2) + 0.25)) continue;
+          panel(s1, s2, d1, d2);
         }
+      };
+
+      if (S.kind === 'parasols' && S.w) {
+        // ---- a terrace where it really stands across the pavement: screens, parasols, two rows of tables
+        const dA = dW(S.w[0]), dB = dW(S.w[1] ?? S.w[0] + 3), dm = (dA + dB) / 2, sc = S.screens;
+        if (sc) {
+          const panel = sc.kind === 'glass' ? glassPanel : woodPanel;
+          const sa = sOf(sc.z0, dm), sb = sOf(sc.z1, dm);
+          screenRun(panel, sa, dB, sb, dB, S.door !== undefined ? sOf(S.door, dB) : undefined);
+          if (sc.kerb) screenRun(panel, sa, dA, sb, dA);
+          for (const s of [sa, sb]) { screenRun(panel, s, dA, s, dB); walls.push({ s, d0: dA, d1: dB }); }
+        }
+        dLo = dA + (sc?.kerb ? 0.3 : 0.2); dHi = dB - 0.3;
+        const dc = dW(S.pw ?? (S.w[0] + (S.w[1] ?? S.w[0])) / 2);
+        for (const p of S.parasols ?? []) {
+          let s = sOf(p.z, dc);
+          const half = p.size / 2, hit = lp.find((q) => Math.abs(q.s - s) < half + 0.15 && Math.abs(q.d - dc) < half + 0.15);
+          if (hit) { s = hit.s > s ? hit.s - 0.18 - half : hit.s + 0.18 + half; log.push(`${S.name} parasol z${p.z} moved off a lamp post`); }
+          put(K.canopy, s, dc, 0, 2.28, tint, p.size, p.size);
+          const [px, pz] = put(K.pole, s, dc, 0);
+          solid(px, groundAt(px, pz), pz, yaw, 0.06, 1.3, 0.06);
+          lp.push({ s, d: dc });   // tables and chairs keep off the pole
+        }
+        // two rows: chairs on the outer side of each and along; a deep terrace has them on the inner side too
+        const wide = dB - dA >= 3.9, k0 = dA + (sc?.kerb ? 0.95 : 0.85), k1 = dB - (wide ? 0.95 : 0.85);
+        const rows: [number, V2[]][] = [[k0, wide ? FOUR : [[0, -0.64], [-0.64, 0], [0.64, 0]]], [k1, wide ? FOUR : [[0, 0.64], [-0.64, 0], [0.64, 0]]]];
+        let nT = 0;
+        for (const [za, zb] of S.runs ?? [[S.z0, S.z1]]) {
+          const sa = sOf(za, dm), sb = sOf(zb, dm), L = sb - sa, n = Math.max(1, Math.round((L - 0.6) / 2.1));
+          for (const [d, places] of rows) for (let i = 0; i < n; i++, nT++) tableSet(sa + (L * (i + 0.5)) / n, d, places);
+        }
+        for (const z of S.planters ?? []) { const s = sOf(z, dB + 1.5); put(K.planter, s, depth(s) - 0.28, 0); }
+        if (S.board) { const d = dW(S.board[1]); board(sOf(S.board[0], d), d); }
+        log.push(`${S.name} d ${dA.toFixed(2)}-${dB.toFixed(2)} parasols at d${dc.toFixed(2)} tables ${nT} walk ${(depth(sOf((S.z0 + S.z1) / 2, dB)) - dB).toFixed(2)}`);
+        continue;
+      }
+
+      if (S.kind === 'parasols') {
+        // ---- Os Arcos: parasols against the facade, sized to the pavement
         let sMin = 1e9, sMax = -1e9, pav = 99;
         for (const p of S.parasols ?? []) {
           let sc = sOf(p.z, 2);
@@ -487,7 +574,6 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
           pav = Math.min(pav, P);
           let across = Math.min(p.size, P - 0.15);
           let dc = S.againstFacade ? P - across / 2 - 0.25 : Math.max(across / 2 + 0.05, Math.min(P / 2, 2.4));
-          if (sc0) { dc = Math.max(dc, sc0.d + 0.3); across = Math.min(across, 2 * (P - 0.1 - dc)); }   // the pole inside the screens
           // a lamp post under the canvas: slide along the kerb, else pull the kerb edge in behind it
           const hit = lp.find((q) => Math.abs(q.s - sc) < half + 0.15 && Math.abs(q.d - dc) < across / 2 + 0.15);
           if (hit) {
@@ -501,7 +587,7 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
           const [px, pz] = put(K.pole, sc, dc, 0);
           solid(px, groundAt(px, pz), pz, yaw, 0.06, 1.3, 0.06);
           // the tables towards the facade under the canvas: the kerb side stays clear for people walking by
-          const dt = S.againstFacade ? dc : sc0 ? (sc0.d + P) / 2 : Math.max(dc, Math.min(P - 1.1, dc + across / 2 - 0.55));
+          const dt = S.againstFacade ? dc : Math.max(dc, Math.min(P - 1.1, dc + across / 2 - 0.55));
           if (p.tables === 2) {
             const off = p.size / 4 + 0.05;
             tableSet(sc - off, dt, [...ACROSS, [-0.64, 0]]); tableSet(sc + off, dt, [...ACROSS, [0.64, 0]]);
@@ -516,36 +602,44 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
         continue;
       }
 
-      // ---- covered esplanadas: O Pescador's closed one and the awning on legs, behind the lamp posts
-      const sa = sOf(S.z0, 2), sb = sOf(S.z1, 2), L = sb - sa;
+      // ---- covered esplanadas: O Pescador's closed one against the house wall and the freestanding awning, where the
+      // real ones stand (`w`; else behind the lamp posts)
+      const dRef = S.w ? dW(S.w[0]) + 1 : 2;
+      const sa = sOf(S.z0, dRef), sb = sOf(S.z1, dRef), L = sb - sa;
       const closed = S.kind === 'enclosure';
       let dF = closed ? 0.45 : 0.3;                                     // front line, from the kerb
-      for (const q of lp) if (q.s > sa - 0.4 && q.s < sb + 0.4 && q.d > dF - 0.37 && q.d < 2.6) dF = Math.max(dF, q.d + 0.37);
+      if (S.w) dF = dW(S.w[0]);
+      else for (const q of lp) if (q.s > sa - 0.4 && q.s < sb + 0.4 && q.d > dF - 0.37 && q.d < 2.6) dF = Math.max(dF, q.d + 0.37);
       const pMin = minDepth(sa, sb), pMax = maxDepth(sa, sb);
-      log.push(`${S.name} front d${dF.toFixed(2)} pav ${pMin.toFixed(2)}-${pMax.toFixed(2)} len ${L.toFixed(1)}`);
-      const hF = closed ? 2.72 : 2.42, slope = closed ? 0.075 : 0.11;  // roof height at the front, rise per m
+      // freestanding: its back line (posts and a valance there too), else the house wall
+      const dBack = S.w?.[1] !== undefined ? dW(S.w[1]) : undefined, inner = dBack ?? pMin;
+      log.push(`${S.name} front d${dF.toFixed(2)} back ${inner.toFixed(2)} pav ${pMin.toFixed(2)}-${pMax.toFixed(2)} len ${L.toFixed(1)}`);
+      const hF = S.roof ? S.roof[0] : closed ? 2.72 : 2.42;           // roof height at the front, rise per m
+      const slope = S.roof ? (S.roof[1] - S.roof[0]) / Math.max(0.5, inner - dF) : closed ? 0.075 : 0.11;
       const gF = (s: number) => groundAt(...toW(s, dF));
       const roofY = (s: number, d: number) => gF(s) + hF + (d - dF) * slope;
       const corner = (s: number, d: number) => { const [x, z] = toW(s, d); return new THREE.Vector3(x, roofY(s, d), z); };
-      // the roof plane from the front to the deepest facade (it runs into the walls that stand further out)
-      const back = pMax + 0.2;
+      // the roof plane from the front to the back line or the deepest facade (it runs into walls standing further out)
+      const back = dBack ?? pMax + 0.2;
       {
         const a = corner(sa, dF), c = corner(sb, dF), e = corner(sb, back), g = corner(sa, back);
         const up = new THREE.Vector3().subVectors(c, a).cross(new THREE.Vector3().subVectors(g, a)).y > 0;
         const roof = new THREE.BufferGeometry().setFromPoints(up ? [a, c, e, a, e, g] : [a, e, c, a, g, e]);
         roof.computeVertexNormals();
         b.add(M.roof, roof);
-        const [fx, fz] = toW((sa + sb) / 2, dF - 0.02), vy = (gF(sa) + gF(sb)) / 2 + hF;
-        b.add(M.roof, new THREE.BoxGeometry(L + 0.04, closed ? 0.22 : 0.28, 0.01), trs(fx, vy - (closed ? 0.06 : 0.12), fz, yaw));   // valance
-        b.add(M.aluWhite, new THREE.BoxGeometry(L, 0.1, 0.08), trs(fx, vy + 0.02, fz, yaw));                                         // front beam
+        for (const d of dBack !== undefined ? [dF, dBack] : [dF]) {
+          const out = d === dF ? -0.02 : 0.02, [fx, fz] = toW((sa + sb) / 2, d + out), vy = (gF(sa) + gF(sb)) / 2 + hF + (d - dF) * slope;
+          b.add(M.roof, new THREE.BoxGeometry(L + 0.04, closed ? 0.22 : 0.28, 0.01), trs(fx, vy - (closed ? 0.06 : 0.12), fz, yaw));   // valance
+          b.add(M.aluWhite, new THREE.BoxGeometry(L, 0.1, 0.08), trs(fx, vy + 0.02, fz, yaw));                                         // beam
+        }
         const down = new THREE.Vector3(0, -0.05, 0);
-        for (let s = sa + 2.2; s < sb - 0.5; s += 2.2) b.add(M.aluWhite, beam(corner(s, dF).add(down), corner(s, pMin).add(down), 0.05, 0.08));
+        for (let s = sa + 2.2; s < sb - 0.5; s += 2.2) b.add(M.aluWhite, beam(corner(s, dF).add(down), corner(s, inner).add(down), 0.05, 0.08));
       }
-      // posts along the front; the closed esplanada gets glass walls (its door shut: not walk-in)
+      // posts along the front (and the back); the closed esplanada gets glass walls (its door shut: not walk-in)
       const bays = Math.max(3, Math.round(L / (closed ? 2.7 : 4.0)));
       const sDoor = S.door !== undefined ? sOf(S.door, dF) : (sa + sb) / 2;
-      for (let i = 0; i <= bays; i++) {
-        const s = sa + (L * i) / bays, [x, z] = toW(s, dF), g = groundAt(x, z), h = roofY(s, dF) - g;
+      for (const d of dBack !== undefined ? [dF, dBack] : [dF]) for (let i = 0; i <= bays; i++) {
+        const s = sa + (L * i) / bays, [x, z] = toW(s, d), g = groundAt(x, z), h = roofY(s, d) - g;
         b.add(M.aluWhite, new THREE.BoxGeometry(0.08, h, 0.08), trs(x, g + h / 2, z, yaw));
         solid(x, g, z, yaw, 0.05, h / 2, 0.05);
       }
@@ -586,6 +680,8 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
           walls.push({ s, d0: dF, d1: end });
         }
         dLo = dF + 0.32;
+      } else if (dBack !== undefined) {
+        dLo = dF + 0.15; dHi = dBack - 0.15;
       } else {
         put(K.planter, sa + 0.6, dF + 0.3, 0); put(K.planter, sb - 0.6, dF + 0.3, 0);
         dLo = dF + 0.15;
@@ -593,7 +689,7 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
       // warm bulbs under the front beam, one a metre, and their light on the floor
       for (let s = sa + 0.5; s < sb - 0.3; s += 1.0) { const [x, z] = toW(s, dF + 0.35); K.bulb.add(trs(x, roofY(s, dF + 0.35) - 0.16, z)); }
       {
-        const d0 = dF + 0.08, d1 = Math.min(pMin, dF + 4.5) - 0.05, n = Math.max(2, Math.ceil(L / 2));
+        const d0 = dF + 0.08, d1 = Math.min(inner, dF + 4.5) - 0.05, n = Math.max(2, Math.ceil(L / 2));
         const pos: number[] = [], uv: number[] = [], idx: number[] = [];
         for (let i = 0; i <= n; i++) {
           const s = sa + (L * i) / n;
@@ -607,9 +703,10 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
         poolB.add(M.pool, g);
       }
       // tables in rows across the depth that is free all along: far apart, chairs all round; close, chairs on the
-      // outer side and the ends (the aisle between the rows stays clear)
-      const free = pMin - dF - 0.3;
-      const rows: [number, V2[]][] = free >= 4.2 ? [[dF + 1.1, FOUR], [dF + free - 0.85, FOUR]]
+      // outer side and the ends (the aisle between the rows stays clear); under the freestanding awning, one row
+      const free = inner - dF - 0.3;
+      const rows: [number, V2[]][] = dBack !== undefined ? [[(dF + dBack) / 2, FOUR]]
+        : free >= 4.2 ? [[dF + 1.1, FOUR], [dF + free - 0.85, FOUR]]
         : free >= 2.6 ? [[dF + 1.0, [[0, -0.64], [-0.64, 0], [0.64, 0]]], [dF + free - 0.7, [[0, 0.64], [-0.64, 0], [0.64, 0]]]]
         : [[dF + Math.max(0.9, free / 2), FOUR]];
       for (const [ri, [d, seats]] of rows.entries()) {
@@ -621,8 +718,9 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
         }
       }
       if (S.door !== undefined) {
-        const sB = sDoor + (sDoor - sa < 2 ? 1.3 : -1.3);
-        if (!nearPost(sB, 0.75, 0.6)) board(sB, 0.75);
+        // the menu board out on the walk in front (by the kerb if it stands behind the lamp posts)
+        const sB = sDoor + (sDoor - sa < 2 ? 1.3 : -1.3), dBd = S.w ? dF - 0.55 : 0.75;
+        if (!nearPost(sB, dBd, 0.6)) board(sB, dBd);
       }
     } catch (e) { console.error(`esplanada ${S.name} failed`, e); }
   }
@@ -634,7 +732,7 @@ export function buildEsplanadas(world: World, groundAt: GroundAt, phys?: Physics
   const pool = poolB.build('esplanada-light', false);
   pool.traverse((o) => { o.receiveShadow = false; });
   content.add(pool);
-  for (const k of [K.canopy, K.pole, K.chair.alu, K.chair.rattan, K.chair.resin, K.table, K.tableCloth, K.board, K.planter, K.bulb]) for (const m of k.meshes()) content.add(m);
+  for (const k of [K.canopy, K.pole, K.chair.alu, K.chair.rattan, K.chair.resin, K.table, K.tableCloth, K.tableRed, K.board, K.planter, K.bulb]) for (const m of k.meshes()) content.add(m);
   const box = new THREE.Box3().setFromObject(content), mid = box.getCenter(new THREE.Vector3());
   const lod = new THREE.LOD();
   lod.name = 'esplanadas-lod';

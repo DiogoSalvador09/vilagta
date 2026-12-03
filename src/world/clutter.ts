@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
+import { PLAIN_FRONTS } from './landmarks/esplanadasFacades';
 
 function pip(x: number, z: number, p: Float32Array): boolean {
   let inside = false;
@@ -82,7 +83,7 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
         }
       }
       // Awnings over shopfronts (fold-out, striped), roughly every 3 m along the front.
-      if (shop && seed < 0.7) {
+      if (shop && seed < 0.7 && !PLAIN_FRONTS.has(b.id)) {
         const c = AWNING[Math.floor(hash01(b.id * 5) * AWNING.length)];
         for (let u = 1.6; u < len - 1.2; u += 3.1) {
           tmp.position.set(ax + tx * u + nx * 0.6, ground + 2.95, az + tz * u + nz * 0.6);
