@@ -726,11 +726,13 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     }
   }
 
-  // The banner (owner's reference picture): a navy flag on a dark pole on the pavement at the showroom's left end,
-  // just west of the big door, flying west so nothing hangs in front of a door; the logo reads upwards on both sides.
+  // The banner (owner's reference picture): a navy flag on a dark pole at the pavement's corner on the junction,
+  // straight out from the cut corner and 0.8 m in from the kerb, facing the junction; the logo reads upwards on both sides.
   {
-    const uF = uCut - 0.45, kw = kerbW(southW, uF, 0), w = kw > 0 ? Math.min(3.0, Math.max(1.3, kw - 0.6)) : 2.0;
-    const [px, pz] = southW.pt(uF, w), fc = frameAt(southW, uF);
+    const uF = cut.L / 2;
+    let kw = 1.5; for (; kw < 20; kw += 0.05) { const [x, z] = cut.pt(uF, kw); if (kerbDist(x, z) < 0) break; }
+    const w = Math.max(1.5, kw - 0.8);
+    const [px, pz] = cut.pt(uF, w), fc = frameAt(cut, uF);
     const F: Frame = { ...fc, ox: px, oz: pz };
     const base = terrain.heightAt(px, pz) + 0.16 - g, top = base + 6.6, b0 = base + 2.75, b1 = base + 6.25, bw = 0.9;
     fbox(bronze, F, -0.05, 0.05, base, top, -0.05, 0.05, true);                                   // the pole
