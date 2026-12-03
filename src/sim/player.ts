@@ -90,7 +90,11 @@ async function loadCharacter() {
   // alpha-to-coverage edge comes out as hard 1-bit jaggies. The opaque volume underneath hides any sort order issues.
   // Lambert (diffuse only): hundreds of overlapping blended cards each added their own ~4% specular sheen,
   // which stacked into the blue-grey film; the opaque cap underneath carries the shape and the highlight.
-  const lash = new THREE.MeshLambertMaterial({ map: tex(`${AVATAR.tex}_opacity_color.png`, true), transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, color: 0x2a2420, opacity: 0.7 });   // cards = subtle strand texture over the matte cap: darkened to the cap's black-brown, no sky reflection (they read blue-grey)
+  // Diogo (3 Dec): no strand-card "halo" around the head: the hair is just the solid black cap hugging the
+  // scalp. The card layer is kept as a material but not drawn (it also holds the tiny eyelash cards, which are
+  // invisible at game camera distance anyway).
+  const HAIR_CARDS = false;
+  const lash = new THREE.MeshLambertMaterial({ map: tex(`${AVATAR.tex}_opacity_color.png`, true), transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, color: 0x2a2420, opacity: 0.7, visible: HAIR_CARDS });   // cards = subtle strand texture over the matte cap: darkened to the cap's black-brown, no sky reflection (they read blue-grey)
   model.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
