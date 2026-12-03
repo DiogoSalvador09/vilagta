@@ -142,6 +142,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     }
     // Real relief (surrounds, sills, cornices, plinths) on the street walls of the playable town.
     const relieved = cx > world.play.minx && cx < world.play.maxx && cz > world.play.minz && cz < world.play.maxz && b.minHeight < 0.5;
+    acc.az = spec && sure && spec.notes ? azulejoKind(spec.notes) : 0;
     for (let i = 0; i < n; i++) {
       if (b.shell) break;   // walls, relief and dormers come from the building's own module; the roof stays
       const j = (i + 1) % n;
@@ -184,6 +185,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       if (st === S.Pombaline && tile && height >= 5.5 && want !== 0) placeDormers(ax, az, bx, bz, nx, nz, runs.u0[i], runs.len[i], roofY, seed, tileRoofPitch(b.pts, ridgeRise), b.pts, col, roofCol, ws[0], want);
     }
 
+    acc.az = 0;
     if (gRow) {
       const rise = Number.isFinite(ridgeRise) && ridgeRise > 0.3 ? ridgeRise : 1.8;
       const q = (k: number) => [b.pts[((gLong + k) % 4) * 2], b.pts[((gLong + k) % 4) * 2 + 1]];
@@ -473,6 +475,15 @@ interface FacadeSpec {
   roof?: 'tile' | 'flat' | 'unknown'; wall_colour?: string; trim_colour?: string; conf?: number;
   balcType?: 'french' | 'continuous' | 'none';
   sign?: { text: string; bg?: string; fg?: string };
+  notes?: string;
+}
+/** Tile-clad fronts the photo notes describe ("clad in blue/white azulejos", "clad in dark-green glazed tiles"):
+ *  1 blue and white pattern, 2 green, 3 dark green; 0 none (a tiled ground floor or band alone doesn't count). */
+function azulejoKind(notes: string): number {
+  const m = /clad in ([a-z\-\/ ]{0,40}?)\s*(azulejos|glazed tiles)/i.exec(notes);
+  if (!m || /ground floor\s*$/i.test(notes.slice(Math.max(0, m.index - 14), m.index))) return 0;
+  const c = m[1].toLowerCase();
+  return /dark[- ]green/.test(c) ? 3 : /green/.test(c) ? 2 : /blue/.test(c) ? 1 : 0;
 }
 function wallSpec(s: FacadeSpec | null, main: boolean): WallSpec {
   if (!s) return NO_SPEC;
@@ -623,13 +634,15 @@ function dormerMeshes(): THREE.InstancedMesh[] {
 
 class Acc {
   pitch = PITCH;
+  /** Azulejo cladding of the walls being added (azulejoKind), packed into spec.w as x10. */
+  az = 0;
   pos: number[] = []; nor: number[] = []; uv: number[] = []; colr: number[] = []; trim: number[] = []; fac: number[] = []; w2: number[] = []; spc: number[] = []; idx: number[] = [];
 
   private v(x: number, y: number, z: number, n: THREE.Vector3Like, u: number, vv: number, c: THREE.Color, t: THREE.Color | number[], f: number[], w: number[], sp: WallSpec = NO_SPEC) {
     this.pos.push(x, y, z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, vv);
     this.colr.push(c.r, c.g, c.b);
     if (Array.isArray(t)) this.trim.push(t[0], t[1], t[2]); else this.trim.push(t.r, t.g, t.b);
-    this.fac.push(f[0], f[1], f[2], f[3]); this.w2.push(w[0], w[1], w[2], w[3]); this.spc.push(sp[0], sp[1], sp[2], sp[3]);
+    this.fac.push(f[0], f[1], f[2], f[3]); this.w2.push(w[0], w[1], w[2], w[3]); this.spc.push(sp[0], sp[1], sp[2], sp[3] + 10 * this.az);
     return this.pos.length / 3 - 1;
   }
 
@@ -987,8 +1000,9 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     bool blk = style > 0.5 && style < 2.5;        // 1950s-80s "prédio" (1) or modern block (2)
     bool modern = style > 1.5 && style < 2.5;
     bool shed = industrial && (height < 6.5 || len < 12.0);   // sheet-metal shed; else a cannery hall
-    bool arcadeW = vSpec.w > 2.5;
-    bool shop = arcadeW ? true : vSpec.w > 1.5 ? false : vSpec.w > 0.5 ? true : vW2.z > 0.5;
+    float gk = mod(vSpec.w + 0.01, 10.0) - 0.01, azK = floor((vSpec.w + 0.01) / 10.0);   // ground kind; azulejo cladding (x10)
+    bool arcadeW = gk > 2.5;
+    bool shop = arcadeW ? true : gk > 1.5 ? false : gk > 0.5 ? true : vW2.z > 0.5;
     bool eave = vW2.w > 0.5;
     vec3 sg = storeyGrid(height, pomb, shop, vSpec.y);
     if (arcadeW && v < sg.x) discard;   // ground floor = the arcade (landmarks/arcade.ts), set back behind its arches
@@ -1012,6 +1026,59 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     wall *= 0.86 + 0.14 * smoothstep(0.0, 1.2, v);                         // splash grime right at the pavement
     float streak = bn(vec2(u * 2.3 + seed * 31.0, 0.5)) * smoothstep(height - 4.0, height - 0.5, v);
     wall *= 1.0 - 0.14 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
+    // Up close: the plaster's fine grain (the same photo at a quarter of the scale), a few old repairs in a newer
+    // render a shade off the rest, and hairline cracks (only near: far off they'd shimmer).
+    float nearK = 1.0 - smoothstep(0.006, 0.03, max(dF.x, dF.y));
+    float fineP = dot(texture2D(tPlaster, wuv * 4.13 + vec2(0.37, 0.71)).rgb, vec3(0.333)) / max(plM, 1e-3);
+    wall *= mix(1.0, clamp(fineP, 0.65, 1.35), 0.2);
+    // Rain-washed streaks down the whole front on the older walls (darker where water runs, from the top down).
+    if (style > 4.5 || style < 0.5) {
+      float wash = smoothstep(0.58, 0.9, bn(vec2(u * 2.6 + seed * 17.0, v * 0.07 + seed))) * (0.35 + 0.65 * smoothstep(0.0, height, v));
+      wall *= 1.0 - 0.1 * wash;
+    }
+    float gPlH = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      if (bh(vec2(seed * 13.0, fk + 0.5)) < 0.4) continue;
+      vec2 c0 = vec2(bh(vec2(seed * 31.0, fk)) * len, 0.4 + bh(vec2(fk, seed * 17.0)) * max(height - 1.2, 0.5));
+      vec2 hs = vec2(0.25 + 0.8 * bh(vec2(seed * 7.0 + fk, 3.0)), 0.18 + 0.5 * bh(vec2(fk * 5.0, seed * 3.0)));
+      vec2 pq = abs(vec2(u, v) - c0) - hs;
+      float pm = 1.0 - smoothstep(-0.015, 0.015, max(pq.x, pq.y) + (bn(vec2(u, v) * 2.7 + fk * 7.0) - 0.5) * 0.16);
+      wall *= mix(1.0, bh(vec2(seed * 3.3, fk * 9.1)) < 0.5 ? 1.045 : 0.94, pm);
+      gPlH += pm * 0.0025;
+    }
+    // Flaking paint at the foot: the grey cement render showing through in ragged patches (applied over the barra).
+    float flN = bn(vec2(u, v) * vec2(2.2, 3.1) + seed * 21.0) * 0.65 + bn(vec2(u, v) * 9.0 + seed * 5.0) * 0.35;
+    float flake = smoothstep(0.64, 0.69, flN) * (1.0 - smoothstep(0.35, 1.5, v));
+    // Glazed tile cladding (azulejos) where the street photos show it: 14 cm tiles, pale grout, a glossy face.
+    float azM = 0.0, azR = 0.2;
+    if (azK > 0.5) {
+      vec2 tq = vec2(u, v) / 0.14, ti = floor(tq), tf = fract(tq);
+      float ed = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y));
+      float gw = max(dF.x, dF.y) / 0.14;
+      float grout = mix(1.0 - smoothstep(0.02 - gw, 0.02 + gw, ed), 0.08, smoothstep(0.08, 0.25, gw));   // far: its average
+      float tv = bh(ti + seed * 13.0);
+      vec3 az;
+      if (azK < 1.5) {
+        // blue and white pattern tiles: a four-petal rosette over 2 x 2 tiles, quarter rosettes and a ring at the corners
+        vec2 m2 = fract(tq * 0.5) * 2.0 - 1.0;
+        float r = length(m2), an = atan(m2.y, m2.x);
+        float aw = max(dF.x, dF.y) / 0.14 * 2.0 + 0.02;
+        float petal = 1.0 - smoothstep(0.07, 0.07 + aw, abs(r - 0.5 - 0.2 * cos(an * 4.0)));
+        float ctr = 1.0 - smoothstep(0.14, 0.14 + aw, r);
+        float cd = length(abs(m2) - 1.0);
+        float cor = 1.0 - smoothstep(0.28, 0.28 + aw, cd);
+        float ring = 1.0 - smoothstep(0.03, 0.03 + aw, abs(cd - 0.42));
+        az = mix(vec3(0.8, 0.79, 0.74), vec3(0.018, 0.055, 0.3), clamp(max(max(petal, ctr), max(cor, ring)), 0.0, 1.0));   // cobalt on white (linear)
+      } else if (azK < 2.5) az = vec3(0.016, 0.2, 0.09);  // green, ~#227c55
+      else az = vec3(0.014, 0.1, 0.036);                    // dark bottle green, the photo's ~#1f5a35
+      az *= 0.9 + 0.16 * tv;
+      azM = 1.0;
+      wall = mix(az, vec3(0.6, 0.59, 0.56), grout);
+      gPlH = (1.0 - grout) * 0.003 + (azK > 1.5 ? smoothstep(0.0, 0.2, ed) * 0.004 : 0.0);   // relief tiles: domed faces
+      azR = mix(0.1 + 0.12 * tv, 0.9, grout);
+      flake = 0.0;
+    }
     vec3 col = wall;
     vec3 stone = vec3(0.79, 0.76, 0.69) * (0.9 + 0.1 * bn(vec2(u, v) * 4.0));
     float frameMask = 0.0;
@@ -1088,6 +1155,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         else col = mix(col, vTrim, aab(vec2(0.5, v), vec2(0.0, top - 0.05), vec2(1.0, top + 0.12), dF)); // platibanda band
       }
       if (!eave) col = mix(col, vec3(0.9, 0.89, 0.85), aab(vec2(0.5, v), vec2(0.0, top + 0.48), vec2(1.0, top + 1.0), dF)); // parapet coping
+      col = mix(col, vec3(0.5, 0.49, 0.46) * (0.85 + 0.3 * bn(vec2(u, v) * 13.0)), flake * 0.85);
+      gPlH -= flake * 0.0025;
 
       // ---- window grid along the run ----
       vec3 bg = bayGrid(len, pomb, industrial, seed, vSpec.x);
@@ -1170,6 +1239,22 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       frameMask = clamp(frame - opM, 0.0, 1.0);
       vec3 frameCol = pomb ? stone : industrial ? vec3(0.93, 0.91, 0.86) : blk ? vec3(0.9, 0.89, 0.85) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
       col = mix(col, frameCol, frameMask);
+      // Hairline cracks running off a corner of some openings' heads into the plaster (seen only near).
+      if (inRange && below && opK > 0.5 && nearK > 0.0 && azM < 0.5) {
+        float cr = fract(sin(colI * 7.7 + fl * 3.3 + seed * 63.0) * 4271.3);
+        if (cr < 0.35) {
+          float sx = cr < 0.175 ? -1.0 : 1.0;
+          vec2 o = vec2(cxw + sx * (hw + 0.2), opR.w + 0.2);
+          vec2 dir = normalize(vec2(sx * 0.55, 1.0));
+          vec2 q = vec2(fu, fv) - o;
+          float s = dot(q, dir), dd = dot(q, vec2(-dir.y, dir.x));
+          float Lc = 0.35 + 0.6 * fract(cr * 37.0);
+          float jag = (bn(vec2(s * 9.0, cr * 50.0)) - 0.5) * 0.07 + (bn(vec2(s * 31.0, cr * 20.0)) - 0.5) * 0.02;
+          float wdt = 0.0025 * (1.0 - s / Lc) + 0.001, aa = max(dF.x, dF.y);
+          float cl = (1.0 - smoothstep(wdt, wdt + aa, abs(dd - jag))) * step(0.0, s) * step(s, Lc) * min(1.0, 2.0 * wdt / aa + 0.2) * nearK;
+          col *= 1.0 - 0.45 * cl * (1.0 - frameMask);
+        }
+      }
       // Odds and ends on apartment fronts: an AC unit under some windows (white box, dark grille).
       if (blk && !modern && inRange && below && fl > 0.5 && !french) {
         float acR = fract(sin(colI * 5.7 + fl * 3.1 + seed * 77.0) * 913.1);
@@ -1306,7 +1391,59 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       }
       col = mix(col, pomb ? vec3(0.06, 0.1, 0.07) : vec3(0.06, 0.065, 0.07), rail);
       gWallNs *= 1.0 - 0.75 * rail;
-      gHeight = frameMask * 0.04 + rail * 0.02;
+      // ---- what hangs on an old town front: downpipes from the eaves at the ends (where the bays leave room), and
+      // the phone / power cables strung along under the first floor between little brackets
+      float pipeH = 0.0;
+      if (!blk && !industrial && azM < 0.5 && len > 4.0) {
+        float clear0 = count < 0.5 ? len : marg + (shop ? 0.18 : sp * 0.5 - 0.95);
+        float pick = fract(seed * 19.7);
+        if (clear0 > 0.56 && (eave || fract(seed * 29.1) < 0.4)) for (int e = 0; e < 2; e++) {
+          bool want = e == 0 ? pick < 0.55 : (pick >= 0.55 || (len > 10.0 && fract(seed * 23.3) < 0.5));
+          if (!want) continue;
+          float pu = e == 0 ? 0.42 : len - 0.42, pw = 0.052;
+          float x = (u - pu) / pw, aw = dF.x / pw;
+          float span = step(0.1, v) * step(v, top - 0.12);
+          float inP = (1.0 - smoothstep(1.0 - aw, 1.0 + aw, abs(x))) * span;
+          float band = 1.0 - smoothstep(0.025, 0.025 + dF.y, abs(mod(v, 1.9) - 0.95));
+          float bkt = (1.0 - smoothstep(1.3 - aw, 1.3 + aw, abs(x))) * band * step(0.3, v) * step(v, top - 0.3);
+          float pmk = max(inP, bkt);
+          col *= 1.0 - 0.18 * (1.0 - smoothstep(1.0, 2.2, abs(x))) * step(1.0, abs(x)) * span;   // its shade on the wall
+          if (pmk > 0.0) {
+            float sh = sqrt(max(1.0 - x * x, 0.0));
+            float kind = fract(seed * 41.3);
+            vec3 pc = kind < 0.45 ? wall * 0.92 : kind < 0.8 ? vec3(0.6, 0.61, 0.61) : pomb ? vec3(0.06, 0.1, 0.07) : vec3(0.52, 0.27, 0.17);
+            pc = mix(pc, vec3(0.16), bkt);
+            col = mix(col, pc * (0.5 + 0.55 * sh), pmk);
+            pipeH = max(pipeH, inP * sh * 0.05 + bkt * 0.01);
+            gWallNs *= 1.0 - pmk;
+          }
+        }
+      }
+      if (!modern && !industrial && azM < 0.5 && fract(seed * 37.1) < 0.7 && len > 3.0) {
+        float yC = sg.z < 0.5 ? top - 0.45 : shop ? max(sg.x - 0.3, 3.62) : max(sg.x - 0.35, 3.05);
+        if (yC > 2.9 && yC < top - 0.3) {
+          float S = 3.0 + 1.8 * fract(seed * 5.9);
+          float t = fract(u / S + fract(seed * 2.3));
+          float sag = 0.03 + 0.06 * fract(seed * 8.7);
+          float aa = max(dF.y, 0.0015);
+          float ln = 0.0, shd = 0.0;
+          for (int c = 0; c < 2; c++) {
+            float fc = float(c);
+            if (c == 1 && fract(seed * 4.4) < 0.45) break;
+            float yc = yC - fc * 0.07 - sag * (1.0 + 0.5 * fc) * 4.0 * t * (1.0 - t);
+            float w = 0.006 + 0.002 * fc;
+            ln = max(ln, (1.0 - smoothstep(w, w + aa, abs(v - yc))) * min(1.0, 2.0 * w / aa + 0.15));
+            shd = max(shd, 1.0 - smoothstep(0.0, 0.03 + aa, abs(v - (yc - 0.04))));
+          }
+          float du = min(t, 1.0 - t) * S;
+          float br = (1.0 - smoothstep(0.014, 0.014 + dF.x, du)) * (1.0 - smoothstep(0.035, 0.035 + aa, abs(v - yC + 0.01)));
+          col *= 1.0 - 0.16 * shd * (1.0 - ln) * nearK;
+          col = mix(col, vec3(0.025, 0.025, 0.028), max(ln, br));
+          gWallNs *= 1.0 - max(ln, br);
+        }
+      }
+      if (azM > 0.5) { gRough = mix(azR, 0.85, max(frameMask, opM)); gWallR = -1.0; gWallNs = 0.0; }
+      gHeight = frameMask * 0.04 + rail * 0.02 + gPlH * (1.0 - opM) * (1.0 - frameMask) + pipeH;
     }
     diffuseColor.rgb = col;
     gBump = 1.0;
