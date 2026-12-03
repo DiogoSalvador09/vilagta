@@ -194,6 +194,9 @@ async function boot() {
   scene.add(game.group);
   const rain = new Rain();
   scene.add(rain.mesh);
+  // What the rain lands on (static town), and the lamps and headlights that light it.
+  rain.attach({ renderer, scene, camera, terrain, spots: lamps.group.userData.spots, beams: [car.root],
+    occluders: [nearMesh, ...extras, roads, ...built.meshes, built.relief.group, clutter, landmarks.group, life.group, ...(stadium ? [stadium] : [])] });
   const police = new Police(world, terrain, phys, gltf.scene);
   scene.add(police.group);
   const starsEl = document.createElement('div');
