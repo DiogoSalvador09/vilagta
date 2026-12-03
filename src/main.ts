@@ -731,7 +731,18 @@ async function boot() {
   requestAnimationFrame(frame);
   {
     const tw = performance.now();
-    while (warmFrames < 20 && performance.now() - tw < 5000) await new Promise((r) => setTimeout(r, 50));   // shaders compile in the first few frames; 60 frames cost ~15 s
+    // Look ALL around while warming (8 headings x level/down/up): turning the camera fast into a direction never
+    // drawn before compiled shaders and uploaded geometry/textures in play (1.2-1.7 s freezes on ADS flicks).
+    const eye = player.active ? player.position().clone().add(new THREE.Vector3(0, 1.6, 0)) : camera.position.clone();
+    const views: number[][] = [];
+    for (let k = 0; k < 8; k++) for (const pitch of [0, -0.45, 0.35]) views.push([k * Math.PI / 4, pitch]);
+    let vi = -1;
+    while ((warmFrames < 20 || vi < views.length - 1) && performance.now() - tw < 12000) {
+      const want = Math.min(views.length - 1, Math.floor(warmFrames / 2));
+      if (want !== vi) { vi = want; const [yw, pt] = views[vi]; debug.cam = { pos: eye.toArray(), look: [eye.x + Math.sin(yw) * Math.cos(pt) * 10, eye.y + Math.sin(pt) * 10, eye.z + Math.cos(yw) * Math.cos(pt) * 10], fov: 62 }; }
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    debug.cam = null;
     bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
   }
   // Every download finished (on a slow connection some textures / sounds arrived after the reveal and were
