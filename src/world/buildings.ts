@@ -120,6 +120,10 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += b.pts[i * 2] * b.pts[j * 2 + 1] - b.pts[j * 2] * b.pts[i * 2 + 1]; }
     const sgn = a2 > 0 ? 1 : -1;
     const runs = computeRuns(b.pts);
+    // the place list's signs on this building; the photo-read name only shows (and stands in for the list's sign of
+    // the same name) when it has a wall, and not where the list's sign was checked by hand (shop-sign-fixes)
+    const bSigns = signsByBuilding.get(b.id) ?? [];
+    const photoSign = !!(spec?.sign?.text && sure && spec.edges?.length && !bSigns.some((s) => s.fix));
     // 1950s-80s blocks: solid-parapet balconies on every upper floor (up to the 5th) of most of them, on all bays or a
     // per-building pattern of bays (balcBay); modern blocks have them on all bays. Some blocks have none.
     let autoBalc = BALC_EXPLICIT;
@@ -159,16 +163,17 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
       // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
       // a name the photos already gave this building isn't repeated
-      for (const sg of signsByBuilding.get(b.id) ?? []) {
-        if (sg.edge !== i || len < 2.5 || (spec?.sign?.text && norm(spec.sign.text).includes(norm(sg.text).slice(0, 6)))) continue;
-        const [bg, fg] = signColours(sg.kind);
-        const w = Math.min(len - 0.3, Math.max(1.8, sg.text.length * 0.27), 5.5);
+      for (const sg of bSigns) {
+        if (sg.edge !== i || len < 2.5 || (!sg.fix && photoSign && norm(spec!.sign!.text).includes(norm(sg.text).slice(0, 6)))) continue;
+        const [bg, fg] = sg.bg && sg.fg ? [sg.bg, sg.fg] : signColours(sg.kind);
+        const text = sg.label ?? sg.text;
+        const w = sg.w ?? Math.min(len - 0.3, Math.max(1.8, text.length * 0.27), 5.5);
         const tt = THREE.MathUtils.clamp(sg.t * len, w / 2 + 0.1, len - w / 2 - 0.1) / len;
-        const yS = ground + Math.min(3.15, height - 0.6);
-        signQueue.push({ x: ax + (bx - ax) * tt + nx * 0.09, y: yS, z: az + (bz - az) * tt + nz * 0.09, ry: Math.atan2(nx, nz), w, h: THREE.MathUtils.clamp(w / 7.3, 0.32, 0.6), text: sg.text, bg, fg });
+        const yS = ground + (sg.y ?? Math.min(3.15, height - 0.6));
+        signQueue.push({ x: ax + (bx - ax) * tt + nx * 0.09, y: yS, z: az + (bz - az) * tt + nz * 0.09, ry: Math.atan2(nx, nz), w, h: sg.h ?? THREE.MathUtils.clamp(w / 7.3, 0.32, 0.6), text, bg, fg });
       }
       // shop / bank / cafÃ© name read off the photos: a lettered fascia over the ground floor of the main wall
-      if (main && spec?.sign?.text && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
+      if (photoSign && main && spec.sign && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
         signed.add(b.id);
         const w = Math.min(len * 0.72, Math.max(2.2, spec.sign.text.length * 0.32));
         const yS = ground + Math.min(3.15, height - 0.6);
@@ -502,7 +507,9 @@ const dormers: { m: THREE.Matrix4; wall: THREE.Color; roof: THREE.Color }[] = []
 interface SignQ { x: number; y: number; z: number; ry: number; w: number; h: number; text: string; bg: string; fg: string }
 const signQueue: SignQ[] = [];
 const signed = new Set<number>();
-interface ShopSign { id: number; edge: number; t: number; text: string; kind: string }
+/** fix: checked on street-level views (tools/shop-sign-fixes.json) with its real size w x h (m), height y of its
+ *  middle above the ground (m), colours and lettering (label) when they differ from the defaults. */
+interface ShopSign { id: number; edge: number; t: number; text: string; kind: string; fix?: number; w?: number; h?: number; y?: number; bg?: string; fg?: string; label?: string }
 /** Place kinds that aren't a shopfront (no fascia). */
 const NO_FASCIA = new Set(['building', 'house', 'yes', 'lighthouse', 'information', 'caravan site', 'park', 'garden', 'monument', 'artwork',
   'attraction', 'viewpoint', 'place of worship', 'memorial', 'fountain', 'playground', 'pitch', 'sports centre', 'stadium', 'school', 'townhall', 'courthouse', 'fire station', 'police']);
@@ -532,15 +539,17 @@ function signMeshesFromQueue(): THREE.Mesh[] {
       const sx = (k % 4) * SW, sy = Math.floor(k / 4) * SH;
       x.fillStyle = q.bg; x.fillRect(sx, sy, SW, SH);
       x.fillStyle = q.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+      // a taller board than the slot's 8:1 (the big stores' signs) uses the middle of the slot, so letters keep shape
+      const used = Math.min(SW, Math.round((q.w / q.h) * SH)), ux = sx + (SW - used) / 2;
       let px = 44; x.font = `800 ${px}px Arial, sans-serif`;
-      while (x.measureText(q.text).width > SW - 24 && px > 14) { px -= 2; x.font = `800 ${px}px Arial, sans-serif`; }
+      while (x.measureText(q.text).width > used - 24 && px > 14) { px -= 2; x.font = `800 ${px}px Arial, sans-serif`; }
       x.fillText(q.text, sx + SW / 2, sy + SH / 2 + 2);
       const cs = Math.cos(q.ry), sn = Math.sin(q.ry);            // plane faces +z rotated by ry: right = (cos, 0, -sin)
       const base = pos.length / 3;
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const lx = (u * q.w) / 2, ly = (v * q.h) / 2;
         pos.push(q.x + lx * cs, q.y + ly, q.z - lx * sn); nor.push(sn, 0, cs);
-        uv.push((sx + (u < 0 ? 2 : SW - 2)) / 2048, 1 - (sy + (v < 0 ? SH - 2 : 2)) / 2048);
+        uv.push((ux + (u < 0 ? 2 : used - 2)) / 2048, 1 - (sy + (v < 0 ? SH - 2 : 2)) / 2048);
       }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
