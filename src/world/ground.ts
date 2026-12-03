@@ -71,8 +71,9 @@ const NO_GREEN = (() => {
   return t;
 })();
 
-/** Material for the near ground (or, with `slab`, the raised sidewalks) from already-built masks. */
-export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, slab: boolean, green: GreenMap | null = null): THREE.MeshStandardMaterial {
+/** Material for the near ground (or, with `slab`, the raised sidewalks) from already-built masks.
+ *  `decor`: always draw the promenade's wave pattern (the quay apron along the marina promenade). */
+export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, slab: boolean, green: GreenMap | null = null, decor = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
   const b = masks.box;
   m.onBeforeCompile = (s) => {
@@ -84,6 +85,7 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
     s.uniforms.uHasGreen = { value: green ? 1 : 0 };
     s.uniforms.uGBox = { value: new THREE.Vector4(b.minx, b.minz, b.maxx - b.minx, b.maxz - b.minz) };
     s.uniforms.uSlab = { value: slab ? 1 : 0 };
+    s.uniforms.uDecor = { value: decor ? 1 : 0 };
     s.uniforms.tCalc = { value: CALC_TEX.map };
     s.uniforms.tCalcN = { value: CALC_TEX.normal };
     patchStandard(s, CALCADA + GROUND_SURFACE);

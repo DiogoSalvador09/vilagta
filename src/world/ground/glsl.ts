@@ -194,7 +194,7 @@ void calcadaProcedural(vec2 p, float fp, float decor, float ped, out vec3 alb, o
 export const GROUND_SURFACE = /* glsl */ `
 uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tGColour; uniform sampler2D tOrtho;
 uniform sampler2D tGreen;
-uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen;
+uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen; uniform float uDecor;
 
 void surface() {
   vec2 p = vWp.xz;
@@ -253,7 +253,7 @@ void surface() {
   if (wC > 0.003) {
     vec3 a; vec2 n; float r;
     float ped = mB.a * 255.0 / 32.0;
-    calcada(p, gFp, mB.r, ped, a, n, r);
+    calcada(p, gFp, max(mB.r, uDecor), ped, a, n, r);
     alb += a * wC; nrm += n * wC; rough += r * wC;
   }
   if (wG > 0.003) {

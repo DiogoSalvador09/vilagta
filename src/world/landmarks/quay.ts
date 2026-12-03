@@ -31,12 +31,17 @@ function landBehind(terrain: Terrain, x: number, z: number, nx: number, nz: numb
   while (d < 9 && h(d + 1.5) - h(d) > 0.08) d += 0.5;
   return { level: h(d), width: d + 0.3 };
 }
-export function buildQuay(terrain: Terrain, phys: Physics): THREE.Group {
+/** `promenadeTop`: the ground's calçada material (with the promenade waves); along the promenade quays the
+ *  apron is paved with it right up to the coping, as one continuous surface, instead of dressed stone. */
+export function buildQuay(terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material): THREE.Group {
   const b = new Batch();
   const wall = stoneMat('#b7ae9c', true, 0.9);
   const coping = stoneMat('#d2cbbb', false, 0.75);
   const stain = stoneMat('#56604f', false, 0.95);
   const apron = stoneMat('#cfc8b7', true, 0.85);
+  const skirt = stoneMat('#cfc8b7', true, 0.85);
+  skirt.side = THREE.DoubleSide;
+  const topPos: number[] = [];
   const railM = paintMat('#2d3b37', 0.45, 0.55);
   const iron = paintMat('#1d1e1f', 0.6, 0.5);
   b.setUV(wall, 1.2); b.setUV(apron, 1.2); b.setUV(stain, 2);
@@ -70,6 +75,10 @@ export function buildQuay(terrain: Terrain, phys: Physics): THREE.Group {
       });
       const lv = land.map((_, c) => (land[Math.max(0, c - 1)].level + 2 * land[c].level + land[Math.min(n - 1, c + 1)].level) / 4);
       const levelAt = (s: number) => lv[Math.min(n - 1, Math.max(0, Math.floor((s / len) * n)))];
+      // Promenade quays: the calçada (with its waves) runs over the apron right up to the coping.
+      const cal = run.railing && !!promenadeTop;
+      const awOf = (c: number) => Math.max(0.6, land[c].width - 0.9 + 0.3);
+      const edgeL = (k: number) => (k <= 0 ? lv[0] : k >= n ? lv[n - 1] : (lv[k - 1] + lv[k]) / 2);
 
       for (let c = 0; c < n; c++) {
         const L = lv[c], W = land[c].width;
@@ -87,7 +96,8 @@ export function buildQuay(terrain: Terrain, phys: Physics): THREE.Group {
         [x, z] = at(0.4);
         b.add(coping, new THREE.BoxGeometry(ext, 0.22, 1.0), trs(x, L + 0.06, z, ry));
         // Apron: flush with the promenade (top 1 cm above it), deep enough to close off the bank below.
-        const aw = Math.max(0.6, W - 0.9 + 0.3), aTop = L + 0.01;
+        // Under the calçada top it stays just below it (the top is a continuous surface over the chunks).
+        const aw = awOf(c), aTop = cal ? Math.min(edgeL(c), edgeL(c + 1), L) - 0.03 : L + 0.01;
         let lo = aTop - 0.3;
         for (let d = 1; d <= W; d += 1) lo = Math.min(lo, terrain.heightAt(mx - nx * d, mz - nz * d) - 0.05);
         [x, z] = at(0.9 + aw / 2);
@@ -98,6 +108,36 @@ export function buildQuay(terrain: Terrain, phys: Physics): THREE.Group {
         const hh = run.railing ? 0.6 : 0.3;
         const [cx, cz] = at(0.35);
         phys.world.createCollider(R.ColliderDesc.cuboid(ext / 2, hh, 0.35).setTranslation(cx, L + 0.15 + hh - 0.3, cz).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
+      }
+
+      if (cal) {
+        // One strip per quay segment: heights meet at the chunk joins (no steps), widths take the wider chunk.
+        const P = (s: number, off: number, y: number) => new THREE.Vector3(ax + ux * s - nx * off, y, az + uz * s - nz * off);
+        const rows: { o: THREE.Vector3; i: THREE.Vector3; g: number }[] = [];
+        for (let k = 0; k <= n; k++) {
+          const s = k === 0 ? -0.45 : k === n ? len + 0.45 : (k / n) * len;
+          const w = k === 0 ? awOf(0) : k === n ? awOf(n - 1) : Math.max(awOf(k - 1), awOf(k));
+          const y = edgeL(k) + 0.012;
+          const inner = P(s, 0.9 + w, y);
+          rows.push({ o: P(s, 0.88, y), i: inner, g: terrain.heightAt(inner.x, inner.z) - 0.15 });
+        }
+        const skirtPos: number[] = [];
+        const tri = (arr: number[], a: THREE.Vector3, bb: THREE.Vector3, c: THREE.Vector3, up: boolean) => {
+          const ny = (bb.x - a.x) * (c.z - a.z) - (bb.z - a.z) * (c.x - a.x);   // -(cross).y sign test
+          const q3 = up === ny < 0 ? [a, bb, c] : [a, c, bb];
+          for (const v of q3) arr.push(v.x, v.y, v.z);
+        };
+        for (let k = 0; k < n; k++) {
+          const A = rows[k], B = rows[k + 1];
+          tri(topPos, A.o, B.o, A.i, true); tri(topPos, B.o, B.i, A.i, true);
+          // the skirt: the land-side edge down into the ground wherever the bank is lower than the paving
+          const a0 = A.i, b0 = B.i, a1 = A.i.clone().setY(Math.min(A.g, A.i.y - 0.05)), b1 = B.i.clone().setY(Math.min(B.g, B.i.y - 0.05));
+          skirtPos.push(a0.x, a0.y, a0.z, b0.x, b0.y, b0.z, a1.x, a1.y, a1.z, b0.x, b0.y, b0.z, b1.x, b1.y, b1.z, a1.x, a1.y, a1.z);
+        }
+        const sg = new THREE.BufferGeometry();
+        sg.setAttribute('position', new THREE.Float32BufferAttribute(skirtPos, 3));
+        sg.computeVertexNormals();
+        b.add(skirt, sg);
       }
 
       if (run.railing) {
@@ -126,5 +166,19 @@ export function buildQuay(terrain: Terrain, phys: Physics): THREE.Group {
       }
     }
   }
-  return b.build('quay');
+  const grp = b.build('quay');
+  if (promenadeTop && topPos.length) {
+    // The calçada top: drawn by the ground shader (world-space pattern), so it continues the promenade exactly.
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
+    const nrm = new Float32Array(topPos.length);
+    for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    g.computeBoundingSphere();
+    const top = new THREE.Mesh(g, promenadeTop);
+    top.name = 'quay-promenade';
+    top.receiveShadow = true;
+    grp.add(top);
+  }
+  return grp;
 }

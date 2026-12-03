@@ -13,7 +13,8 @@ import { buildChurch } from './landmarks/church';
 
 export interface Landmarks { group: THREE.Group; update(time: number): void }
 
-export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics): Landmarks {
+/** `promenadeTop`: the ground's calçada material with the promenade waves, for the quay apron along the marina. */
+export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material): Landmarks {
   const group = new THREE.Group();
   group.name = 'landmarks';
   const parts: { update(t: number): void }[] = [];
@@ -24,7 +25,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics): 
   if (ob) group.add(ob);
   const ch = safe('church', () => buildChurch(terrain));
   if (ch) group.add(ch);
-  const qu = safe('quay', () => buildQuay(terrain, phys));
+  const qu = safe('quay', () => buildQuay(terrain, phys, promenadeTop));
   if (qu) group.add(qu);
   const lh = safe('lighthouse', () => buildLighthouse(terrain, phys));
   if (lh) { group.add(lh.group); parts.push(lh); }

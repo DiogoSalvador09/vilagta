@@ -2,7 +2,7 @@ import './core/base';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, type World } from './world/data';
-import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, WATER_LEVEL } from './world/ground';
+import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, makeGroundMaterial, WATER_LEVEL } from './world/ground';
 import { buildRoads } from './world/roads';
 import { buildBuildings } from './world/buildings';
 import { buildWater, waterUniforms, limitReflection, updateWaterSun } from './world/water';
@@ -124,7 +124,9 @@ async function boot() {
   scene.add(clutter);
   const lamps = buildLamps(world, terrain);
   scene.add(lamps.group);
-  const landmarks = buildLandmarks(world, terrain, phys);
+  // The quay apron along the marina promenade is paved with the ground's own calçada (waves included).
+  const promenadeTop = makeGroundMaterial(nearMat.userData.masks, nearMat.userData.ortho, true, nearMat.userData.green ?? null, true);
+  const landmarks = buildLandmarks(world, terrain, phys, promenadeTop);
   scene.add(landmarks.group);
   // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
   let stadium: THREE.Group | null = null;

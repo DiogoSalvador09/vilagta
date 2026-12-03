@@ -816,27 +816,34 @@ export class FootCam {
     if (this.kickP) { const s = this.kickP * Math.min(1, dt * 14); this.pitch = THREE.MathUtils.clamp(this.pitch + s, -0.9, 1.2); this.kickP -= s; }
     if (this.kickY) { const s = this.kickY * Math.min(1, dt * 14); this.yaw += s; this.kickY -= s; }
     const dir = this.dir();
-    // Aiming: the classic over-the-shoulder framing: the camera at eye level just behind the right shoulder,
-    // the player in the lower-left third (head ~30% from the left), the crosshair over the shoulder.
+    // Aiming: a close over-the-shoulder framing: the camera at head height ~0.85 m behind, just right of the
+    // head, the player filling the lower-left (head ~30% from the left), the crosshair past the shoulder.
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const up = new THREE.Vector3(0, 1, 0);
-    let side = 0.4 * e;
-    const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, 0.1 * e);
+    let side = 0.3 * e;
+    const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, 0.04 * e);
     if (side > 0.01) {
       const sh = this.phys.world.castRay(new this.phys.R.Ray(target, right), side + 0.2, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.2); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, 0.1 * e); }
+      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.2); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, 0.04 * e); }
     }
-    let d = THREE.MathUtils.lerp(this.dist, 1.15, e);
-    const ray = new this.phys.R.Ray(pivot, dir);
+    // The pivot glides after the body (strafing doesn't jerk the view); the view direction always stays
+    // exactly the mouse's, so the crosshair never drifts. Snaps on teleports.
+    const kp = 1 - Math.exp(-Math.max(dt, 0) * THREE.MathUtils.lerp(26, 10, e));
+    if (!this.pivOk || !(this.piv.distanceToSquared(pivot) < 9)) { this.piv.copy(pivot); this.pivOk = true; }
+    else this.piv.lerp(pivot, kp);
+    let d = THREE.MathUtils.lerp(this.dist, 0.85, e);
+    const ray = new this.phys.R.Ray(this.piv, dir);
     const hit = this.phys.world.castRay(ray, d, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-    if (hit) d = Math.max(0.6 - 0.35 * e, hit.timeOfImpact - 0.25);
-    const want = pivot.clone().addScaledVector(dir, d);
-    // Smooth follow; snap if the camera is far off (teleport, first frame) or invalid. Aiming: tight (no lag).
-    const k = THREE.MathUtils.clamp(1 - Math.exp(-(25 + 35 * e) * Math.max(dt, 0)), 0, 1);
-    if (!(this.camera.position.distanceToSquared(want) < 900)) this.camera.position.copy(want);
-    else this.camera.position.lerp(want, k);
-    this.camera.lookAt(pivot);
-    const fov = 62 - 11 * e;   // ~51° aiming: a light zoom, the street still wide around the target
+    if (hit) d = Math.max(0.45 - 0.2 * e, hit.timeOfImpact - 0.25);
+    // in front of a wall at once, back out smoothly
+    if (!(this.dCur > 0) || d < this.dCur) this.dCur = d;
+    else this.dCur += (d - this.dCur) * (1 - Math.exp(-Math.max(dt, 0) * 9));
+    this.camera.position.copy(this.piv).addScaledVector(dir, this.dCur);
+    this.camera.lookAt(this.piv);
+    const fov = 62 - 7 * e;   // ~55° aiming: close to the shoulder, still a wide view round the target
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
+  private piv = new THREE.Vector3();
+  private pivOk = false;
+  private dCur = 0;
 }
