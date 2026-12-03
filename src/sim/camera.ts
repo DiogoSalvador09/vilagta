@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import type { Physics } from './physics';
 
+// View 0 is the default (the reference chase framing): low and fairly close, the car filling the lower middle,
+// a ~54 deg lens that only opens a little with speed. The wheel zooms the chase views in and out.
 const VIEWS = [
-  { dist: 6.8, height: 2.3, look: 1.2, fov: 62 },
+  { dist: 5.0, height: 2.1, look: 0.95, fov: 54 },
   { dist: 10.5, height: 3.6, look: 1.4, fov: 60 },
   { dist: 0.15, height: 1.32, look: 1.3, fov: 72 }, // bonnet
 ];
@@ -38,6 +40,9 @@ export class ChaseCam {
   constructor(readonly camera: THREE.PerspectiveCamera, private phys: Physics) {}
 
   nextView() { this.view = (this.view + 1) % VIEWS.length; }
+  /** Mouse wheel: closer / further (chase views), 0.7..1.8 of the view's distance. */
+  private zoom = 1;
+  zoomBy(wheel: number) { if (wheel) this.zoom = THREE.MathUtils.clamp(this.zoom * (1 + Math.sign(wheel) * 0.1), 0.7, 1.8); }
 
   update(target: THREE.Object3D, speed: number, dt: number, lookBehind: boolean) {
     const v = VIEWS[this.view];
@@ -73,7 +78,7 @@ export class ChaseCam {
       this.orbitYaw += (0 - Math.atan2(Math.sin(this.orbitYaw), Math.cos(this.orbitYaw))) * k;
       this.orbitPitch += (0.12 - this.orbitPitch) * k;
     }
-    const dist = v.dist + (this.view === 2 ? 0 : Math.min(2.2, kmh / 70));
+    const dist = this.view === 2 ? v.dist : v.dist * this.zoom + Math.min(1.2, kmh / 120);
     const yawO = this.view === 2 ? this.yaw : this.yaw + this.orbitYaw;
     const back = new THREE.Vector3(-Math.sin(yawO), 0, -Math.cos(yawO));
     const p = this.view === 2 ? target.position : target.position.clone().setY(this.ySm);
@@ -83,7 +88,7 @@ export class ChaseCam {
       want = new THREE.Vector3(0, v.height, 0.9).applyQuaternion(target.quaternion).add(p);
     } else {
       const pitch = this.orbitPitch;
-      want = p.clone().addScaledVector(back, dist * Math.cos(pitch)).setY(p.y + v.height + dist * Math.sin(pitch) - 0.8);
+      want = p.clone().addScaledVector(back, dist * Math.cos(pitch)).setY(p.y + v.height * Math.sqrt(this.zoom) + dist * Math.sin(pitch) - 0.8);
       // Pull in if a wall is between the car and the camera.
       const from = p.clone().setY(p.y + 1.4);
       const dir = want.clone().sub(from);
@@ -95,7 +100,12 @@ export class ChaseCam {
     }
     if (this.view === 2) this.pos.copy(want);
     else if (walled && want.distanceToSquared(p) < this.pos.distanceToSquared(p)) this.pos.copy(want);   // in front of a wall at once
-    else this.pos.lerp(want, Math.min(1, dt * 10));
+    else {
+      // carry the car's own (smoothed) speed, then ease in: no steady trailing at cruise, so the car keeps its
+      // place in the frame at any speed; speeding up / braking still pulls it a little away / closer
+      this.pos.addScaledVector(this.vel, dt);
+      this.pos.lerp(want, 1 - Math.exp(-dt * 8));
+    }
     this.camera.position.copy(this.pos);
     // shake: smooth noise (sums of sines), amplitude ~ trauma^2; plus a faint buzz at high speed
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
@@ -107,7 +117,7 @@ export class ChaseCam {
       : p.clone().setY(p.y + v.look).addScaledVector(back, -4);
     this.camera.lookAt(look);
     if (sh > 1e-4) this.camera.rotateZ(n(17, 3.3) * sh * 0.06);
-    const fov = v.fov + Math.min(14, kmh / 9);
+    const fov = v.fov + (this.view === 2 ? Math.min(14, kmh / 9) : Math.min(9, kmh / 14));
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
   }
 }

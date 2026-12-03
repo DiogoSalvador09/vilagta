@@ -2167,9 +2167,15 @@ export class Player {
 
 /** VRSA on-foot camera: mouse orbit (no auto-recentre), wheel zoom, pulls in in front of walls. */
 export class FootCam {
+  // Default framing (the reference): ~2.8 m behind at about eye height, looking a few degrees down, ~56 deg: the
+  // player big and low in the frame, feet near the bottom edge, the street opening up above the head.
+  // The wheel still zooms 1.8..9 m.
+  static readonly PITCH = 0;
+  /** The view aims this far below the pivot (fading out while aiming): ~3.5 deg down at the default distance. */
+  static readonly DROP = 0.18;
   yaw = 0;
-  pitch = -0.12;
-  dist = 4.2;
+  pitch = FootCam.PITCH;
+  dist = 2.8;
   /** Set by the game each frame: aiming a gun (over-the-shoulder close-up). `aim` is the eased 0..1 blend. */
   aiming = false;
   aim = 0;
@@ -2187,7 +2193,7 @@ export class FootCam {
   kick(up: number, side: number) { this.kickP += up; this.kickY += side; }
   /** Put the camera behind a heading (e.g. after leaving the car). */
   behind(heading: number, target: THREE.Vector3) {
-    this.yaw = heading + Math.PI; this.pitch = -0.12;
+    this.yaw = heading + Math.PI; this.pitch = FootCam.PITCH;
     this.camera.position.copy(target).add(this.dir().multiplyScalar(this.dist));
   }
   /** Direction the camera looks (yaw only), as used by the walking input. */
@@ -2234,8 +2240,8 @@ export class FootCam {
     if (!(this.dCur > 0) || d < this.dCur) this.dCur = d;
     else this.dCur += (d - this.dCur) * (1 - Math.exp(-Math.max(dt, 0) * 9));
     this.camera.position.copy(this.piv).addScaledVector(dir, this.dCur);
-    this.camera.lookAt(this.piv);
-    const fov = 62 - 7 * e;   // ~55° aiming: close to the shoulder, still a wide view round the target
+    this.camera.lookAt(this.piv.x, this.piv.y - FootCam.DROP * (1 - e), this.piv.z);
+    const fov = 56 - 3 * e;   // ~53° aiming: close to the shoulder, still a wide view round the target
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
   }
   private piv = new THREE.Vector3();
