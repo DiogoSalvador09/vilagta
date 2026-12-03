@@ -14,8 +14,6 @@ for poly in me.data.polygons:
         p=mw@me.data.vertices[me.data.loops[li].vertex_index].co
         px=500+p.x/0.0002; py=625-(p.z-1.640)/0.0002
         rx=RX+abs(px-MX)/S; ry=RY+(py-PY)/S          # right half of the photo, mirrored
-        wm_=math.exp(-((p.x/0.060)**2+((p.z-1.6131)/0.011)**2))*(1.0 if p.y<-0.10 else 0.0)
-        rx=RX+(rx-RX)/(1-0.16*wm_)                     # mouth geometry narrowed ~65->55 mm: its lips sample the photo's wider mouth
         vv=me.data.vertices[me.data.loops[li].vertex_index]; nz=(mw.to_3x3()@vv.normal).normalized().z
         if abs(p.x)<0.03 and 1.625<p.z<1.655 and nz<-0.2: ry-=10*min(1,(-nz-0.2)/0.4)   # under the nose: sample the skin above, not the nostril shadow
         pj.data[li].uv=(rx/RW, 1-ry/RH)

@@ -140,10 +140,10 @@ async function loadCharacter() {
   return { model, clips, meta, arms };
 }
 
-/** The face was refitted to Diogo's reference (tools/hero/build.py): the lids are a touch hooded, the opening ~10% shorter
- *  than the Rocketbox face the mocap was made for (upper lid 1 mm lower, lower lid 0.5 mm up). The clips move the eyelid bones by fixed distances (a full blink
+/** The face was refitted to Diogo's reference (tools/hero/build.py): the eyes are hooded, the opening about half as tall
+ *  than the Rocketbox face the mocap was made for (hooded: upper lid ~3 mm lower). The clips move the eyelid bones by fixed distances (a full blink
  *  is ~11 mm), so on the narrower eye a blink overshot and the lids crossed. Scale only the lid travel to fit. */
-const LID_TRAVEL = 0.9;
+const LID_TRAVEL = 0.55;
 function scaleBlinks(model: THREE.Object3D, clip: THREE.AnimationClip) {
   for (const t of clip.tracks) {
     const m = /^(Bip01_[LR]EyeBlink(?:Top|Bottom))\.position$/.exec(t.name);

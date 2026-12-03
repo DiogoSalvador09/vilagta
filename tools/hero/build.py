@@ -1,5 +1,5 @@
 # VILA hero: Rocketbox Male_Adult_02 (MIT) reshaped toward the references, retextured, rendered, exported.
-# Pipeline: paint.py -> build.py (wrap onto mpfb/mpfb_surface.npz + ratio pass) -> mask.py + project.py (bake photo) -> comp.py -> flatnormal.py -> haircap.py -> copy out/hero_head_color.jpg -> build.py export
+# Pipeline: paint.py -> build.py (wrap onto mpfb/mpfb_surface.npz) -> mask.py + project.py (bake photo) -> comp.py -> flatnormal.py -> haircap.py -> copy out/hero_head_color.jpg -> build.py export
 import bpy, mathutils, math, os, sys
 from mathutils import Vector as V
 D=os.environ.get("HERO_DIR", r"C:/Users/diogo/AppData/Local/Temp/claude/53293023dc29ecdf/0ccf2bbf-3b9b-4156-a03d-822d5e4d1d1b/scratchpad/m02/")
@@ -190,41 +190,7 @@ for v in me.data.vertices:
     v.co=mwi@q
 
 
-
-# ---------- ratio pass (Diogo, 3 Dec: the ideal-proportions list he sent) ----------
-# Measured on the ortho renders (0.2 mm/px) and moved toward the ideal ranges without breaking the others:
-# chin/philtrum 2.64 -> ~2.1 (chin 9 mm shorter, mouth 2.5 mm lower: also brings the eye-mouth-eye angle to ~49.5),
-# mouth/nose width 1.97 -> ~1.6 (mouth 65 -> ~57 mm, nose wings +2 mm each side), cheekbone/jaw width 1.14 -> ~1.3
-# (jaw angles 7 mm in each side, cheekbones 2 mm out), FWHR 1.74 -> ~1.8 (cheekbones out, brows 2 mm down).
-def _g(p,c,r):
-    return math.exp(-(((p.x-c[0])/r[0])**2+((p.y-c[1])/r[1])**2+((p.z-c[2])/r[2])**2))
-for v in me.data.vertices:
-    if v.index in eyeball or v.index in hairv: continue
-    p=mw@v.co
-    if p.z<1.53 or p.z>1.74 or p.y>0.03: continue
-    sx=1 if p.x>=0 else -1; ax=abs(p.x); d=V((0,0,0))
-    # chin 9 mm shorter: everything from below the lower lip to the chin bottom (and the under-chin) moves up, fading out
-    fr=_ss(0.02,-0.03,p.y)*(1-_ss(0.055,0.075,ax))
-    if p.z<1.605: d.z+=0.009*_ss(1.605,1.575,p.z)*fr*(1 if p.z>1.565 else _ss(1.540,1.565,p.z))
-    # mouth 2.5 mm lower and ~55 mm wide (was 65)
-    wm=_g(p,(0,-0.125,1.6156),(0.060,0.035,0.011))*_ss(-0.09,-0.11,p.y)
-    d.z-=0.0025*wm; d.x-=p.x*0.16*wm
-    # nose wings 2 mm out each side (mouth/nose ~1.57)
-    d.x+=sx*0.002*_g(V((ax,p.y,p.z)),(0.0165,-0.12,1.642),(0.008,0.015,0.007))
-    # jaw angles 7 mm in each side (bigonial), fading toward the chin and the ear
-    d.x-=sx*0.007*_ss(0.030,0.055,ax)*math.exp(-((p.z-1.592)/0.02)**2)*_ss(-0.075,-0.045,p.y)*(1-_ss(0.0,0.025,p.y))
-    # cheekbones 2 mm out
-    d.x+=sx*0.002*_g(V((ax,p.y,p.z)),(0.066,-0.05,1.668),(0.012,0.025,0.014))
-    # brows 2 mm lower (above the lids only)
-    if p.y<-0.06 and ax<0.068 and p.z>1.693: d.z-=0.002*_ss(1.693,1.700,p.z)*(1-_ss(1.712,1.735,p.z))*(1-_ss(0.055,0.068,ax))
-    if d.length>0:
-        q=p+d
-        for c in EYE.values():
-            r=(q-c).length
-            if r<0.0186 and q.y<c.y: q=c+(q-c).normalized()*0.0186
-        v.co=mwi@q
-
-# lids: a touch hooded (upper margin 1 mm lower, lower lid 0.5 mm up) -> eye length/height ~3.4 (ideal 3.0-3.5)
+# hooded lids like his reference: upper lid margin ~3 mm lower, lower lid 1 mm up; never inside the eyeball
 for v in me.data.vertices:
     if v.index in eyeball or v.index in hairv: continue
     p=mw@v.co
@@ -235,8 +201,8 @@ for v in me.data.vertices:
     if (p-c).length>0.032: continue
     fx=1-_ss(0.052,0.065,ax)
     dz=0.0
-    if p.z>c.z: dz=-0.0010*max(0,1-abs(p.z-(c.z+0.0055))/0.0085)
-    else: dz=0.0005*max(0,1-abs(p.z-(c.z-0.0095))/0.006)
+    if p.z>c.z: dz=-0.0030*max(0,1-abs(p.z-(c.z+0.0055))/0.0085)
+    else: dz=0.0010*max(0,1-abs(p.z-(c.z-0.0095))/0.006)
     q=p+V((0,0,dz*fx))
     r=(q-c).length
     if r<0.0186 and q.y<c.y: q=c+(q-c).normalized()*0.0186
