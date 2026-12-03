@@ -5,7 +5,7 @@
 // click / key (browsers block sound until a gesture). When the town is ready: "Pronto · carrega em Enter".
 const A = (f: string) => import.meta.env.BASE_URL + 'assets/loading/' + f;
 
-const SLIDES = ['art1.jpg', 'art5.jpg', 'art2.jpg', 'art4.jpg', 'art3.jpg', 'art6.jpg', 'art7.jpg'];
+const SLIDES = ['art1.jpg', 'art8.jpg', 'art2.jpg', 'art4.jpg', 'art9.jpg', 'art3.jpg'];
 const TIPS = [
   'Carrega em <kbd>Q</kbd> para mudar de rádio.',
   'Perdeste-te? <kbd>M</kbd> abre o mapa da vila.',
@@ -64,7 +64,7 @@ function listen() {
   } catch { an = null; song.volume = out(); }
 }
 
-// next picture on the first bass hit after 7 s, never later than 10 s; the bar eases toward the real progress
+// next picture on the first bass hit after 4.5 s, never later than 6 s; the bar eases toward the real progress
 function tick(now: number) {
   if (done) return;
   const since = now - last; let hit = false;
@@ -73,9 +73,9 @@ function tick(now: number) {
     let e = 0; for (let k = 1; k < 6; k++) e += buf[k]; e /= 5;
     hit = e > avg * 1.25 && e > 120; avg = avg * 0.95 + e * 0.05;
   }
-  if ((hit && since > 7000) || since > 10000) show();
+  if ((hit && since > 4500) || since > 6000) show();
   shown += (target - shown) * 0.08;
-  fill.style.width = (shown * 100).toFixed(1) + '%';
+  fill.style.transform = `scaleX(${shown.toFixed(4)})`;   // transform, not width: no page layout every frame
   pct.textContent = Math.floor(shown * 100 + 0.5) + '%';
   requestAnimationFrame(tick);
 }
