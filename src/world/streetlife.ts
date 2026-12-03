@@ -14,6 +14,7 @@ import type { Terrain } from './ground';
 import { roadNetwork } from './roads';
 import { LAMP_GLSL, bindNight } from './lighting';
 import { buildPaving } from './paving';
+import { buildStreetFurniture } from './streetFurniture';
 
 // ---------------------------------------------------------------------------------------------------------
 // Modelling kit: parts with a colour, roughness and metalness each, merged into one geometry per object kind.
@@ -238,6 +239,29 @@ function fountainGeo() {
   k.box(0.5, 0.12, 0.5, S, 0.7, 0, [0, 0.06, 0]);
   k.box(0.4, 0.1, 0.3, S, 0.6, 0, [0, 0.8, 0.28]);
   k.cyl(0.015, 0.015, 0.12, 8, '#b08d57', 0.3, 0.9, [0, 1.0, 0.2], [0.9, 0, 0]);
+  return k.build();
+}
+
+/** Pilarete: the dark cast-iron bollard of the old grid's pavements, ~0.9 m, rounded cap. */
+function bollardGeo() {
+  const k = new Kit(), C = '#2a2c2e';
+  k.cyl(0.065, 0.075, 0.82, 10, C, 0.5, 0.45, [0, 0.41, 0]);
+  k.add(new THREE.SphereGeometry(0.07, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C, 0.45, 0.5, [0, 0.82, 0]);
+  k.cyl(0.078, 0.078, 0.05, 10, '#d9d7d0', 0.5, 0.1, [0, 0.7, 0]);
+  k.cyl(0.095, 0.1, 0.06, 10, C, 0.55, 0.45, [0, 0.03, 0]);
+  return k.build();
+}
+
+/** Parked 50/125 cc scooter (front towards +z). */
+function scooterGeo() {
+  const k = new Kit(), body = '#d8d6d0', D = '#151515';
+  for (const z of [-0.62, 0.62]) k.cyl(0.24, 0.24, 0.1, 14, D, 0.9, 0, [0, 0.24, z], [0, 0, Math.PI / 2]);
+  k.box(0.32, 0.32, 0.8, body, 0.4, 0.1, [0, 0.5, -0.25]);
+  k.box(0.28, 0.1, 0.62, D, 0.8, 0, [0, 0.71, -0.3]);
+  k.box(0.26, 0.12, 0.5, body, 0.4, 0.1, [0, 0.32, 0.25]);
+  k.box(0.3, 0.6, 0.12, body, 0.4, 0.1, [0, 0.68, 0.5], [-0.25, 0, 0]);
+  k.cyl(0.02, 0.02, 0.62, 6, '#888888', 0.4, 0.8, [0, 1.02, 0.56], [0, 0, Math.PI / 2]);
+  k.box(0.14, 0.16, 0.06, '#e8e8e0', 0.2, 0.1, [0, 0.9, 0.6]);
   return k.build();
 }
 
@@ -613,6 +637,8 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     towel0: new Batch(towelStandGeo(0), solidMat, 100), towel1: new Batch(towelStandGeo(1), solidMat, 100),
     dummy0: new Batch(mannequinGeo(0), solidMat, 90), dummy1: new Batch(mannequinGeo(1), solidMat, 90), dummy2: new Batch(mannequinGeo(2), solidMat, 90),
     basket: new Batch(basketGeo(), solidMat, 80),
+    bollard: new Batch(bollardGeo(), solidMat, 110),
+    scooter: new Batch(scooterGeo(), solidMat, 110),
   };
   // Café chair: Poly Haven "Plastic Monobloc Chair 01" (CC0), the white plastic chair of every esplanada.
   let chair: Batch | null = null;
@@ -827,6 +853,9 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     if (placedAny) count('display');
   }
 
+  // ---- WP6: parked cars, bollards, avenue benches/planters, extra ecopontos, scooters (streetFurniture.ts) ----
+  const extra = await buildStreetFurniture({ world, net, idx, trees, groundAt, sdf, away, toEdge, solid, brk, B, count, group, phys, inPlay });
+
   // ---- Shade sails over Rua Doutor Teófilo Braga (white with blue dots, tensioned at first-floor height) ----
   const sails = shadeSails(world, idx, groundAt);
   if (sails) { group.add(sails); count('sails'); }
@@ -838,6 +867,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     if (Math.hypot(cam.x - lx, cam.z - lz) < 6) return;
     lx = cam.x; lz = cam.z;
     for (const b of Object.values(all)) b.cull(cam.x, cam.z);
+    extra?.update(cam.x, cam.z);
   };
   console.info('[streetlife]', JSON.stringify(counts));
   return { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [], seats, breakables };
