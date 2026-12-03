@@ -7,9 +7,15 @@
 //  - Facade (kept from the first build, from the owner's photos): peach render, white bands and cornice, red-brick
 //    pilaster stripes, a marble plinth with vents, white-framed glass with the frosted SULDRIVE band, arched double
 //    doors, the corner door with its arched transom on the cut corner, 3 AC units, the flats' bronze door.
-//  - Inside: a white floor, a lit ceiling, the logo on the party wall and 3 cars (the game's own car, no badges).
+//  - Inside: a white floor, a lit ceiling, the logo on the back walls and 5 cars (the game's own car, no badges).
 //    It reads by day and glows at night.
-// The roof stays the generic LiDAR one: buildings.ts draws only the roof of "shell" buildings.
+//  - The showroom carries on to the left along Rua Combatentes da Grande Guerra through the ground floor of the next
+//    block, OSM way 1537677046 (the owner: "expand a bit to left ... theres a biiiig door left ... the whole facade is
+//    just windows"): all glass, the big vehicle door at its west end. That block (G+4, LiDAR eaves 14.2 m, peach like
+//    the owner's street photo) is drawn here too.
+//  - A tall glazed storey (owner: "higher ceiling"): the first floor at 4.4 m; the storeys above share one ~2.35 m grid,
+//    fitted so both blocks' eaves stay on their LiDAR heights (and their bands line up along the street).
+// The roofs stay the generic LiDAR ones: buildings.ts draws only the roof of "shell" buildings.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { World } from './data';
@@ -22,10 +28,10 @@ import { wheelPartsLite } from '../sim/car/wheel';
 
 export interface Suldrive { group: THREE.Group }
 
-const ID = 1537677045;
-const GF_TOP = 3.9, FH = 2.7;                 // first-floor level, storey height above
-const SILL = 0.5, OPEN_TOP = 3.25, BAND0 = 2.64, PIER = 0.62;
-const IN_FLOOR = 0.2, IN_CEIL = 3.4;
+const ID = 1537677045, ID_W = 1537677046;     // the corner block; the next block west on Rua Combatentes
+const GF_TOP = 4.4;                            // first-floor level: the tall showroom storey
+const SILL = 0.32, OPEN_TOP = 4.0, BAND0 = 3.36, PIER = 0.62;
+const IN_FLOOR = 0.2, IN_CEIL = 4.15;
 const BAND_W = 3.2;                            // metres of glass one logo band texture spans
 
 type V3 = [number, number, number];
@@ -309,16 +315,33 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   if (at(2).distanceTo(new THREE.Vector2(-236.0, 198.2)) > 1 || at(4).distanceTo(new THREE.Vector2(-232.6, 220.4)) > 1) {
     console.warn('suldrive: footprint moved, keeping the generic building'); return null;
   }
-  let wallH = 11.9;
+  // The next block west (the showroom's left part): OSM way 1537677046, sharing the party wall P0-P5.
+  const bW = world.buildings.find((x) => x.id === ID_W);
+  if (!bW || bW.pts.length !== 8 || new THREE.Vector2(bW.pts[4], bW.pts[5]).distanceTo(new THREE.Vector2(-260.0, 227.8)) > 1) {
+    console.warn('suldrive: OSM way', ID_W, 'not as expected, keeping the generic buildings'); return null;
+  }
+  const W1 = new THREE.Vector2(bW.pts[4], bW.pts[5]), W2 = new THREE.Vector2(bW.pts[6], bW.pts[7]);   // front west end, back west end
+  let wallH = 11.9, wallHW = 14.2;
   try {
     const r = await fetch('/world/heights.json');
-    if (r.ok) { const h = (await r.json()) as Record<string, [number, number]>; if (h[ID]?.[0] > 8) wallH = h[ID][0]; }
-  } catch { /* keep the measured default */ }
+    if (r.ok) {
+      const h = (await r.json()) as Record<string, [number, number]>;
+      if (h[ID]?.[0] > 8) wallH = h[ID][0];
+      if (h[ID_W]?.[0] > 8) wallHW = h[ID_W][0];
+    }
+  } catch { /* keep the measured defaults */ }
 
-  // Same ground as buildings.ts so the generic roof sits exactly on these walls.
-  let g = Infinity;
-  for (let i = 0; i < 6; i++) g = Math.min(g, terrain.heightAt(bld.pts[i * 2], bld.pts[i * 2 + 1]));
-  if (g < -0.5) g = -0.5;
+  // Same ground as buildings.ts (each block's lowest corner) so the generic roofs sit exactly on these walls; the
+  // ground floor of both is drawn from the lower one, and each block's eaves are measured from that.
+  const ground = (b: typeof bld) => { let m = Infinity; for (let i = 0; i < b.pts.length / 2; i++) m = Math.min(m, terrain.heightAt(b.pts[i * 2], b.pts[i * 2 + 1])); return Math.max(-0.5, m); };
+  const gC = ground(bld), gW = ground(bW), g = Math.min(gC, gW);
+  const eavesC = gC - g + wallH, eavesW = gW - g + wallHW;
+  // Storeys over the showroom, one per OSM level above the ground floor, filling up to each block's own eaves.
+  const storeys = (lv: number, eaves: number, fallback: number) => {
+    const n = lv >= 2 && lv <= 8 ? lv - 1 : fallback, fh = (eaves - GF_TOP - 0.45) / n;
+    return { fh, fl: Array.from({ length: n }, (_, i) => GF_TOP + i * fh) };
+  };
+  const SC = storeys(bld.levels, eavesC, 3), SW = storeys(bW.levels, eavesW, 4);
 
   // ---- materials
   const plaster = kitTextures().plaster.clone(); plaster.repeat.set(1 / 1.2, 1 / 1.2); plaster.needsUpdate = true;
@@ -407,26 +430,32 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   // cut corner facing the junction, P5 the side street front's west end.
   const P = [0, 1, 2, 3, 4, 5].map(at), ring = P;
   const cen = P.reduce((acc, q) => acc.add(q), new THREE.Vector2()).multiplyScalar(1 / P.length);
-  /** Straight wall a -> b with its normal pointing away from the block (u runs a -> b). */
-  const out = (a: THREE.Vector2, b: THREE.Vector2): Path => {
-    for (const [c, d] of [[a, b], [b, a]]) {
-      const L = c.distanceTo(d), p = linePath(c.x, c.y, (d.x - c.x) / L, (d.y - c.y) / L, L);
+  const ringW = [P[0], P[5], W1, W2];                       // the west block, counter-clockwise like OSM
+  const cenW = ringW.reduce((acc, q) => acc.clone().add(q), new THREE.Vector2()).multiplyScalar(1 / 4);
+  const ringAll = [P[0], P[1], P[2], P[3], P[4], P[5], W1, W2];   // the showroom floor: both blocks, party wall gone
+  /** Straight wall a -> b with its normal pointing away from the block centred at c (u runs a -> b). */
+  const out = (a: THREE.Vector2, b: THREE.Vector2, c = cen): Path => {
+    for (const [p0, p1] of [[a, b], [b, a]]) {
+      const L = p0.distanceTo(p1), p = linePath(p0.x, p0.y, (p1.x - p0.x) / L, (p1.y - p0.y) / L, L);
       const [x0, z0] = p.pt(L / 2, 0), [nx, nz] = p.nrm(0);
-      if (nx * (x0 - cen.x) + nz * (z0 - cen.y) > 0) return p;
+      if (nx * (x0 - c.x) + nz * (z0 - c.y) > 0) return p;
     }
     throw new Error('suldrive: degenerate wall');
   };
   const east = out(P[3], P[2]);    // the avenue front, u from the corner north to the party wall
   const cut = out(P[4], P[3]);     // the cut corner
   const south = out(P[5], P[4]);   // the side street front, u from the party wall east to the corner
+  const southW = out(W1, P[5], cenW);   // the west block's front on the side street, u from its west end (the big door)
+  const backW = out(W2, P[0], cenW);    // its back over the yard
+  const partyW = out(W1, W2, cenW);     // its party wall with the next block (1537677047)
   // The ground floor is the showroom: OSM shop nodes inside it are stale.
   for (let i = world.shops.length - 1; i >= 0; i--) {
     const s = world.shops[i];
-    if (insideRing(s.x, s.z, ring)) { console.info('suldrive: stale shop node dropped', s.kind, s.name); world.shops.splice(i, 1); }
+    if (insideRing(s.x, s.z, ringAll)) { console.info('suldrive: stale shop node dropped', s.kind, s.name); world.shops.splice(i, 1); }
   }
 
   // ================================================================ ground floor (the showroom)
-  type Kind = 'show' | 'shop' | 'arch' | 'corner' | 'entry';
+  type Kind = 'show' | 'shop' | 'arch' | 'corner' | 'entry' | 'big';
   interface Bay { u0: number; u1: number; k: Kind; ac?: boolean }
   const vents = (p: Path, a: number, b: number) => { for (let u = a + 0.55; u < b - 0.4; u += 1.15) box(vent, p, u, 0.46, 0.14, 0.3, 0.07, 0.085); };
   /** Door(s) under a round arch, the arch's fanlight glazed, render around (arched double doors, corner door). */
@@ -485,18 +514,38 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   };
   /** The flats' street door (dark bronze, glazed, with a transom light). */
   const entryDoor = (p: Path, oa: number, ob: number) => {
-    const uc = (oa + ob) / 2, f = frameAt(p, uc), h = 0.6, dt = 2.42;
+    const uc = (oa + ob) / 2, f = frameAt(p, uc), h = 0.6, dt = 2.5, tr = OPEN_TOP - 0.62;   // door, transom light top
     ledge(marble, p, oa, ob, -0.4, 0.06, -0.12, 0.13, false);
     strip(render, p, oa, uc - h - 0.08, 0.06, OPEN_TOP, -0.03);
     strip(render, p, uc + h + 0.08, ob, 0.06, OPEN_TOP, -0.03);
-    fquad(render, f, -h - 0.08, h + 0.08, 3.12, OPEN_TOP, -0.03);
+    fquad(render, f, -h - 0.08, h + 0.08, tr, OPEN_TOP, -0.03);
     fbox(white, f, -h - 0.08, h + 0.08, dt, dt + 0.07, -0.05, 0.03);
-    fbox(white, f, -h - 0.08, -h, 0.06, 3.12, -0.05, 0.03); fbox(white, f, h, h + 0.08, 0.06, 3.12, -0.05, 0.03);
-    fbox(white, f, -h - 0.08, h + 0.08, 3.06, 3.12, -0.05, 0.03);
-    fquad(glassDark, f, -h, h, dt + 0.07, 3.06, -0.035);
+    fbox(white, f, -h - 0.08, -h, 0.06, tr, -0.05, 0.03); fbox(white, f, h, h + 0.08, 0.06, tr, -0.05, 0.03);
+    fbox(white, f, -h - 0.08, h + 0.08, tr - 0.06, tr, -0.05, 0.03);
+    fquad(glassDark, f, -h, h, dt + 0.07, tr - 0.06, -0.035);
     fbox(bronze, f, -h, h, 0.06, dt, -0.07, -0.04);
     fquad(glassDark, f, -h + 0.12, h - 0.12, 0.9, dt - 0.15, -0.035);
     fbox(metal, f, h - 0.2, h - 0.17, 0.95, 1.35, -0.04, 0.02);
+  };
+  /** The big vehicle door: a glazed sectional door (white rails, clear panels, a solid bottom panel) from the
+   *  pavement up to the logo band, no plinth, so cars drive in and out. */
+  const bigDoor = (p: Path, oa: number, ob: number) => {
+    const top = BAND0 - 0.06;
+    ledge(marble, p, oa, ob, -0.4, 0.04, -0.14, 0.12, false);                                  // flush threshold
+    strip(showGlass, p, oa, ob, 0.62, top, -0.07);
+    strip(white, p, oa + 0.06, ob - 0.06, 0.04, 0.62, -0.06);                                 // solid bottom section
+    const n = 5;
+    for (let i = 0; i <= n; i++) {                                                             // section rails
+      const v = 0.62 + ((top - 0.62) * i) / n;
+      ledge(white, p, oa, ob, v - 0.035, v + 0.035, -0.09, -0.04, false);
+    }
+    for (const u of [oa + 0.05, ob - 0.05]) box(white, p, u, 0.1, 0.04, top, -0.1, -0.02);    // guides
+    for (let k = 1; k < 4; k++) box(white, p, oa + ((ob - oa) * k) / 4, 0.05, 0.62, top, -0.085, -0.05);
+    box(metal, p, (oa + ob) / 2, 0.5, 0.95, 1.0, -0.05, 0.0);                                  // handle bar
+    ledge(white, p, oa, ob, top, BAND0, -0.08, -0.01, false);
+    const um = (oa + ob) / 2;
+    strip(band, p, oa + 0.07, ob - 0.07, BAND0, OPEN_TOP - 0.07, -0.05, 1, (u, v) => [0.5 + (u - um) / BAND_W, (v - BAND0) / (OPEN_TOP - 0.07 - BAND0)]);
+    ledge(white, p, oa, ob, OPEN_TOP - 0.07, OPEN_TOP, -0.08, -0.005, false);
   };
   const groundFloor = (p: Path, bays: Bay[], piers: [boolean, boolean]) => {
     const u0 = bays[0].u0, u1 = bays[bays.length - 1].u1;
@@ -516,6 +565,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
       if (bay.k === 'show' || bay.k === 'shop') showWindow(p, oa, ob, bay.k === 'show');
       else if (bay.k === 'arch') archedDoor(p, oa, ob, 2);
       else if (bay.k === 'corner') archedDoor(p, oa, ob, 1);
+      else if (bay.k === 'big') bigDoor(p, oa, ob);
       else entryDoor(p, oa, ob);
       if (bay.ac) {                                                                              // the three AC units
         const f = frameAt(p, (oa + ob) / 2);
@@ -536,15 +586,17 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   groundFloor(east, eastBays, [true, true]);
   groundFloor(cut, [{ u0: 0, u1: cut.L, k: 'corner' }], [false, false]);
   groundFloor(south, evenBays(0, south.L, ['show', 'arch', 'show']), [true, true]);
-
-  // storeys fitted to the LiDAR eaves
-  const nUp = Math.max(1, Math.round((wallH - GF_TOP - 0.45) / FH)), fh = (wallH - GF_TOP - 0.45) / nUp;
-  const floors = Array.from({ length: nUp }, (_, i) => GF_TOP + i * fh);
+  // ...and on to the left through the west block: the big vehicle door at its west end, then glass. Its east end
+  // shares the corner block's pier at the party wall.
+  const BIG = 5.0;
+  groundFloor(southW, [{ u0: 0, u1: BIG, k: 'big' }, ...evenBays(BIG, southW.L, ['show', 'show', 'show'])], [true, false]);
+  const floors = SC.fl;
   // ================================================================ upper floors
   const shutterK = () => { const x = r(); return x < 0.3 ? 0 : x < 0.55 ? 0.18 : x < 0.8 ? 0.45 : 0.85; };
   /** Window or balcony door in the local frame at u: surround, glass, mullion, sill, shutter box, roller shutter. */
-  const opening = (p: Path, uc: number, F: number, door: boolean) => {
-    const f = frameAt(p, uc), h = door ? 0.66 : 0.6, v0 = door ? F + 0.06 : F + 0.95, v1 = F + 2.2;
+  const opening = (p: Path, uc: number, F: number, door: boolean, fh: number) => {
+    // head 0.35 m under the next floor (shutter box included), so it fits the storey height
+    const f = frameAt(p, uc), h = door ? 0.66 : 0.6, v1 = F + fh - 0.35, v0 = door ? F + 0.06 : Math.min(F + 0.9, v1 - 1.0);
     const lit = r() < 0.38, k = shutterK();
     fquad(lit ? glassLit : glassDark, f, -h, h, v0, v1, 0.012);
     fbox(white, f, -h - 0.09, -h, v0, v1, -0.06, 0.055); fbox(white, f, h, h + 0.09, v0, v1, -0.06, 0.055);
@@ -564,30 +616,40 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     }
     fbox(railSolid, f, -h, h, F + 0.99, F + 1.04, d - 0.06, d);
   };
-  const upper = (p: Path, u0: number, u1: number, kinds: ('W' | 'B')[], fl: number[], ownBalconies = true) => {
+  const upper = (p: Path, u0: number, u1: number, kinds: ('W' | 'B')[], S: { fh: number; fl: number[] }, ownBalconies = true) => {
     const bw = (u1 - u0) / kinds.length;
-    for (const F of fl) kinds.forEach((k, i) => {
+    for (const F of S.fl) kinds.forEach((k, i) => {
       const uc = u0 + (i + 0.5) * bw;
-      opening(p, uc, F, k === 'B');
+      opening(p, uc, F, k === 'B', S.fh);
       if (k === 'B' && ownBalconies) balcony(p, uc, F);
     });
   };
-  const bands = (p: Path, u0: number, u1: number, top: number) => {
-    for (const F of floors.slice(1)) if (F < top - 1) ledge(white, p, u0, u1, F - 0.1, F + 0.08, -0.02, 0.035, true);
+  const bands = (p: Path, u0: number, u1: number, top: number, fl: number[]) => {
+    for (const F of fl.slice(1)) if (F < top - 1) ledge(white, p, u0, u1, F - 0.1, F + 0.08, -0.02, 0.035, true);
     ledge(white, p, u0, u1, top - 0.34, top, -0.05, 0.34, true);                               // cornice under the eaves
   };
 
   for (const [pa, kinds] of [[east, ['W', 'B', 'W', 'W', 'B', 'W']], [south, ['W', 'B', 'W']], [cut, ['B']]] as [Path, ('W' | 'B')[]][]) {
-    strip(render, pa, 0, pa.L, GF_TOP, wallH, 0);
-    upper(pa, 0, pa.L, kinds, floors);
-    bands(pa, 0, pa.L, wallH);
+    strip(render, pa, 0, pa.L, GF_TOP, eavesC, 0);
+    upper(pa, 0, pa.L, kinds, SC);
+    bands(pa, 0, pa.L, eavesC, SC.fl);
   }
-  // back: the west face over the yard (windows above the ground floor), the two party walls (plain render)
+  // back: the west face over the yard (windows above the ground floor), the north party wall (plain render)
   const back = out(P[0], P[1]);
-  strip(render, back, 0, back.L, -0.4, wallH, 0);
-  for (const F of floors) for (let k = 0; k < 3; k++) opening(back, (back.L * (k + 0.5)) / 3, F, false);
-  ledge(white, back, 0, back.L, wallH - 0.34, wallH, -0.05, 0.34, true);
-  for (const [a, b] of [[P[1], P[2]], [P[5], P[0]]]) { const pw = out(a, b); strip(render, pw, 0, pw.L, -0.4, wallH, 0); }
+  strip(render, back, 0, back.L, -0.4, eavesC, 0);
+  for (const F of floors) for (let k = 0; k < 3; k++) opening(back, (back.L * (k + 0.5)) / 3, F, false, SC.fh);
+  ledge(white, back, 0, back.L, eavesC - 0.34, eavesC, -0.05, 0.34, true);
+  { const pw = out(P[1], P[2]); strip(render, pw, 0, pw.L, -0.4, eavesC, 0); }
+
+  // the west block: one storey more (G+4), same peach facade over the glass, windows over the yard behind
+  strip(render, southW, 0, southW.L, GF_TOP, eavesW, 0);
+  upper(southW, 0, southW.L, ['W', 'B', 'W', 'W', 'B', 'W'], SW);
+  bands(southW, 0, southW.L, eavesW, SW.fl);
+  strip(render, backW, 0, backW.L, -0.4, eavesW, 0);
+  for (const F of SW.fl) for (let k = 0; k < 5; k++) opening(backW, (backW.L * (k + 0.5)) / 5, F, false, SW.fh);
+  ledge(white, backW, 0, backW.L, eavesW - 0.34, eavesW, -0.05, 0.34, true);
+  strip(render, partyW, 0, partyW.L, -0.4, eavesW, 0);
+  { const pw = out(P[0], P[5], cenW); strip(render, pw, 0, pw.L, eavesC - 0.4, eavesW, 0); }   // above the corner block
 
   /** Flat polygon (floor, ceiling, roof) at height v facing up/down; optionally solid. */
   const poly = (m: THREE.Material, pts: THREE.Vector2[], v: number, up: number, solid = false) => {
@@ -600,12 +662,10 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   };
 
   // ================================================================ interior (the showroom; the shop unit walled off)
-  poly(inFloor, ring, IN_FLOOR, 1);
-  poly(ceil, ring, IN_CEIL, -1);
-  for (const [a, b] of [[P[5], P[0]], [P[0], P[1]], [P[1], P[2]]]) {
-    const pw = out(a, b);
-    strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1);
-  }
+  // one floor through both blocks (the party wall is open at showroom level)
+  poly(inFloor, ringAll, IN_FLOOR, 1);
+  poly(ceil, ringAll, IN_CEIL, -1);
+  for (const pw of [out(P[0], P[1]), out(P[1], P[2]), backW, partyW]) strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1);
   {
     const u = eastBays[4].u0, [nx, nz] = east.nrm(u);
     let d = 0.4; for (; d < 30; d += 0.1) { const [x, z] = east.pt(u, -d); if (!insideRing(x, z, ring)) break; }
@@ -614,11 +674,13 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, 0.05, 1);
     strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.05, -1);
   }
-  // the logo on the party wall facing the glass, and a reception desk
-  {
-    const pw = out(P[5], P[0]), [nx, nz] = pw.nrm(0), [mx, mz] = pw.pt(pw.L * 0.5, -0.12);
+  // the logo on the back walls facing each glass front, and a reception desk
+  for (const [pw, k] of [[backW, 0.55], [out(P[0], P[1]), 0.45]] as [Path, number][]) {
+    const [nx, nz] = pw.nrm(0), [mx, mz] = pw.pt(pw.L * k, -0.12);
     const f: Frame = { ox: mx, oz: mz, nx: -nx, nz: -nz, tx: -nz, tz: nx };
-    fquad(sign, f, -1.55, 1.55, 1.85, 2.72, 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    fquad(sign, f, -1.55, 1.55, 2.45, 3.32, 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+  {
     const d = frameAt(south, south.L * 0.3);
     fbox(white, d, -1.1, 1.1, IN_FLOOR, IN_FLOOR + 1.02, -7.4, -6.65, true);
     fbox(bronze, d, -1.15, 1.15, IN_FLOOR + 1.02, IN_FLOOR + 1.07, -7.45, -6.6, true);
@@ -640,7 +702,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   };
   const kerbW = (p: Path, u: number, back: number) => { for (let w = 0.8; w < 9; w += 0.05) { const [x, z] = p.pt(u, w); if (kerbDist(x, z) < back) return w; } return -1; };
   const lift = (dy: number) => ([x, z]: [number, number]): V3 => [x, terrain.heightAt(x, z) + dy, z];
-  for (const pa of [east, cut, south]) {
+  for (const pa of [east, cut, south, southW]) {
     const k = Math.max(1, Math.ceil(pa.L / 1.5));
     for (let i = 0; i < k; i++) {
       const ua = (pa.L * i) / k, ub = (pa.L * (i + 1)) / k, w1 = Math.max(0.6, Math.min(3.4, kerbW(pa, (ua + ub) / 2, 0) - 0.1));
@@ -649,10 +711,11 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     }
   }
 
-  // block collider: the outer walls up to the eaves (the generic roof brings its own)
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length];
-    colQuad([[a.x, g - 0.4, a.y], [b.x, g - 0.4, b.y], [b.x, g + wallH, b.y], [a.x, g + wallH, a.y]]);
+  // Collider: the outer walls of both blocks up to their eaves (the generic roofs bring their own). Glass, doors and
+  // the big door included: the showroom is seen, not entered (only the church is enterable).
+  for (let i = 0; i < ringAll.length; i++) {
+    const a = ringAll[i], b = ringAll[(i + 1) % ringAll.length], top = i < 5 ? eavesC : eavesW;
+    colQuad([[a.x, g - 0.4, a.y], [b.x, g - 0.4, b.y], [b.x, g + top, b.y], [a.x, g + top, a.y]]);
   }
 
   const group = new THREE.Group();
@@ -664,8 +727,9 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   const cars = new THREE.Group();
   cars.name = 'suldrive-cars';
   try {
-    // Static cars: a mid-detail shell (57k tris instead of 132k) and the traffic's cheap merged wheels.
-    const bodyGeo = buildBodyGeometry(BODY_HI), showGeo = buildBodyGeometry(0.032);
+    // Static cars seen through glass: a mid-detail shell (step 0.044; the 0.032 one was 132k tris a car) and the
+    // traffic's cheap merged wheels.
+    const bodyGeo = buildBodyGeometry(BODY_HI), showGeo = buildBodyGeometry(0.044);
     const wl = wheelPartsLite();
     const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
     const push = (mat: THREE.Material, geo: THREE.BufferGeometry) => { let list = byMat.get(mat); if (!list) byMat.set(mat, (list = [])); list.push(geo); };
@@ -702,9 +766,18 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
           .multiply(new THREE.Matrix4().makeScale(side, 1, 1));
         wheel(root.matrixWorld.clone().multiply(m4), side);
       });
+      // The body comes split (shell rest + hinged panels, all in the paint material, panels at rest): swap the
+      // lot for one mid-detail shell in the shell's frame.
+      const paintMat = vis.panels?.[0]?.mesh.material as THREE.Material | undefined, shellObj = vis.panels?.[0]?.pivot.parent;
+      if (paintMat && shellObj) {
+        const body = new THREE.Mesh(showGeo, paintMat);
+        shellObj.matrixWorld.decompose(body.position, body.quaternion, body.scale);
+        cars.add(body);
+      }
       root.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh || Array.isArray(m.material)) return;
+        if (paintMat && shellObj && m.material === paintMat) return;
         if (m.geometry === bodyGeo) {
           const body = new THREE.Mesh(showGeo, m.material);
           m.matrixWorld.decompose(body.position, body.quaternion, body.scale);
@@ -722,6 +795,8 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     place('#eceae4', east, 3.3, -3.4, 0.62);
     place('#8f1d22', east, 8.6, -3.5, -0.6);
     place('#2e3238', south, 2.6, -4.6, 0.5);
+    place('#1f3d6b', southW, 9.4, -4.3, 0.55);       // the west block's floor
+    place('#c9cbcc', southW, 15.0, -4.6, -0.55);
     for (const [mat, list] of byMat) {
       const geo = mergeGeometries(list, false);
       if (geo) cars.add(new THREE.Mesh(geo, mat));
@@ -750,7 +825,8 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   for (const m of meshes) m.onBeforeRender = (_r, _s, cam) => sync(cam);
 
   bld.shell = true; // buildings.ts: roof only, these walls stand in for the generic ones
-  console.info('suldrive: built', { meshes: meshes.length, cars: cars.children.length, wallH, floors: floors.length });
+  bW.shell = true;
+  console.info('suldrive: built', { meshes: meshes.length, cars: cars.children.length, eavesC, eavesW, storeyC: +SC.fh.toFixed(2), storeyW: +SW.fh.toFixed(2) });
   return { group };
 }
 
