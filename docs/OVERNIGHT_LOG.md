@@ -313,6 +313,28 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Perf (`tools/spots-bench.mjs`, settled round): grid 7.79/7.88, praça 8.70/8.80, north 4.94/5.06, west
   18.34/18.32, river 8.03/7.86 ms (base / now).
 
+### Batch: crouch/dodge/takedown, city round 2, bike B2, and a big CPU win (3 Dec)
+- Crouch on Left Ctrl + crouch-walk 1.3 m/s, camera 0.35 m lower (agent; it also fixed the retargeted crouch-walk
+  clip's feet sitting 0.46 m underground, which cover used too). Dodge on Space in a fight (0.35 s, 0.8 m, jab
+  slips), counter (Power blow, always knocks down, 0.18 s hit-stop), takedown from behind (unaware, ±60°, ≤ 1.6 m).
+  Ctrl+W would close the tab: a "Leave site?" guard once playing (can't be blocked outright without fullscreen).
+- Knockdowns fell into backflips: the player's movement controller shoved the fresh ragdoll during the step-in, and
+  the shins got a forward kick. Now the player's movement ignores ragdoll bodies (native interaction groups, not a JS
+  predicate), knees give only a little, punch head impulse 2 N s. Measured legs-over-head height: ≤ 0.25 m in 4/5
+  knockdowns (one 0.36), no somersaults in the sheets.
+- City round 2 (agent): Bombeiros ground-floor arcade (round arches, shops set back 2.6 m), port: 5 gabled sheds on
+  OSM 665223630 (the 2023 ortho shows 5, not 6), praça limestone flagstone apron (3.8 m band, slot drains). The
+  'blank wall' from the audit was the audit camera standing inside a footprint.
+- Bike B2 (agent): tumble above 50 km/h, highside, lowside, sourced; thresholds made GTA-forgiving by me on dry
+  tarmac (lowside only on wet/loose ground or past the lean cap; highside from > 60 km/h at > 32° held 0.5 s).
+- **CPU win**: a profile showed `updateMatrixWorld` at ~2 ms/frame, ~1.2 ms of it the ~10k bones of the ~100 people
+  NOT on screen (three r187 walks every child; matrixWorldAutoUpdate only skips the object's own multiply). Hidden
+  people now get a no-op updateMatrixWorld (restored when drawn / ragdolling / getting up); the scene root and the
+  people's container are static. scene.updateMatrixWorld 1.30 → 0.17 ms.
+- Perf vs the ORIGINAL baseline (c671238), `tools/spots-bench.mjs`, 2 rounds: grid 7.3 → 5.35 ms, praça 8.25 → 6.47,
+  north 4.8 → 3.06, west 16.8 → 14.9, river 7.5 → 5.5; phys-bench idle 7.3, ragdolls 7.6, drive 8.4 ms; warm load
+  13.7/13.8 vs 13.9/14.0 s. The goal's "never slower than today" is met with room to spare.
+
 ## Approved by Diogo (3 Dec)
 - Q on foot = take cover (Q stays the radio in vehicles).
 - Left Ctrl = crouch / crouch-walk on foot.

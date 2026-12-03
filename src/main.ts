@@ -900,6 +900,11 @@ async function boot() {
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => peds.startLate(), 3000);
+  // The scene root and the people's container never move: with their own matrices auto-updated every frame, three.js
+  // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let
+  // the per-person skip in peds.update() work (hidden people aren't updated).
+  scene.matrixAutoUpdate = false; scene.updateMatrix();
+  peds.group.matrixAutoUpdate = false; peds.group.updateMatrix();
   // Left Ctrl crouches: Ctrl+W (crouch + walk) would close the tab and the game with it. Once playing, the browser asks
   // "Leave site?" first (it can't be blocked outright without fullscreen keyboard lock).
   addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; });   // fight / get-up clips, retargeted once the game is running

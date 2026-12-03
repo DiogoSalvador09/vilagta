@@ -58,6 +58,7 @@ interface Ped {
   dodgeCool?: number;
 }
 
+const SKIP_UPDATE = () => {};
 /** People who don't walk (chatting pairs, café customers): they can still be hit, shot or run over. */
 interface Extra {
   obj: THREE.Object3D; mixer: THREE.AnimationMixer; shadow?: boolean; acc?: number;
@@ -856,6 +857,25 @@ export class Peds {
 
   private frame = 0;
   update(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
+    this.updateInner(dt, playerPos, carSpeed, carPos, carVel);
+    // Only people being drawn (or ragdolling / getting up: that code reads their world matrices) have their ~85 bone
+    // transforms recomputed by three.js each frame: of ~119 people usually ~15 are on screen, and the hidden ones cost
+    // ~1.8 ms a frame in updateMatrixWorld (CPU profile, praça view).
+    const busy = this.busyHolders;
+    busy.clear();
+    for (const p of this.list) if (p.rag || p.gu) busy.add(p.mesh);
+    for (const e of this.idlers) if (e.rag) busy.add(e.obj);
+    for (const e of this.sitters) if (e.rag) busy.add(e.obj);
+    // (three r187 always walks every child, matrixWorldAutoUpdate only skips the object's own multiply: a hidden person
+    //  gets a no-op updateMatrixWorld, removed again the frame they're drawn or ragdoll / get up)
+    for (const c of this.group.children) {
+      const want = c.visible || busy.has(c), skipping = Object.prototype.hasOwnProperty.call(c, 'updateMatrixWorld');
+      if (want && skipping) delete (c as { updateMatrixWorld?: unknown }).updateMatrixWorld;
+      else if (!want && !skipping) c.updateMatrixWorld = SKIP_UPDATE;
+    }
+  }
+  private busyHolders = new Set<THREE.Object3D>();
+  private updateInner(dt: number, playerPos: THREE.Vector3, carSpeed: number, carPos?: THREE.Vector3, carVel?: THREE.Vector3) {
     this.frame++;
     if (this.camera) {
       this.camera.updateMatrixWorld();

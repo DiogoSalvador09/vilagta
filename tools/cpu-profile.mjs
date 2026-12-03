@@ -1,0 +1,23 @@
+// CPU profile at a fixed view: top functions by self time (ms over the sample). Usage: node tools/cpu-profile.mjs [url] [x,y,z] [lx,ly,lz]
+import { chromium } from 'playwright';
+const url = process.argv[2] ?? 'http://localhost:5391/';
+const pos = (process.argv[3] ?? '30,6,40').split(',').map(Number), look = (process.argv[4] ?? '0,2,0').split(',').map(Number);
+const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+await p.goto(url); await p.waitForFunction(() => window.__vila, null, { timeout: 120000 });
+await p.click('#game').catch(() => {}); await p.waitForTimeout(9000);
+await p.evaluate(([pos, look]) => window.__vila.view(pos, look, 60), [pos, look]);
+await p.waitForTimeout(2000);
+const cdp = await p.context().newCDPSession(p);
+await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+await cdp.send('Profiler.start');
+const frames = await p.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 4000) requestAnimationFrame(f); else res(n); }; requestAnimationFrame(f); }));
+const { profile } = await cdp.send('Profiler.stop');
+const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+const self = new Map();
+const dt = profile.timeDeltas; let total = 0;
+profile.samples.forEach((id, i) => { const n = byId.get(id), d = (dt[i] ?? 0) / 1000; total += d; const cf = n.callFrame; const key = `${cf.functionName || '(anon)'} ${cf.url.split('/').pop()}:${cf.lineNumber}`; self.set(key, (self.get(key) ?? 0) + d); });
+const top = [...self.entries()].sort((a, c) => c[1] - a[1]).slice(0, 22);
+console.log(`frames ${frames} in 4 s; per frame ms:`);
+for (const [k, v] of top) console.log((v / frames).toFixed(3), k);
+await b.close();

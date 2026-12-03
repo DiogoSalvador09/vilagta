@@ -670,20 +670,23 @@ export class Bike {
     const lean = Math.abs(this.roll || 0), kmh = vF * 3.6;
     if (brk && !this._brkT) { this._lean0 = lean; this._kmh0 = kmh; }   // the lean + speed when the brake went on
     this._brkT = brk ? (this._brkT || 0) + dt : 0;
-    if (brk && kmh > 30 && lean > (32 / 57.3) * Math.min(1, this.gripMul)) {
+    // GTA-forgiving on dry tarmac (Diogo tuned the bikes to be fun and easy): there the limit sits past the bike's own
+    // lean cap, so braking in a turn never tucks the front; on wet / sand / dirt it's real (32 deg x grip, 0.4 s)
+    const tuckLean = this.gripMul >= 0.9 ? 40 / 57.3 : (32 / 57.3) * this.gripMul;
+    if (brk && kmh > 30 && lean > tuckLean) {
       this._tuckT = (this._tuckT || 0) + dt;
-      if (this._tuckT > 0.25) { this._tuckT = 0; return this.fall('low'); }
+      if (this._tuckT > 0.4) { this._tuckT = 0; return this.fall('low'); }
     } else this._tuckT = 0;
     // rear brake let go after a locked, leaned slide (braked from > 40 km/h leaned > 25 deg; the bike sheds speed and
     // lean fast at ~1.5 g, so the gate is on the state when the brake went on; still > 25 km/h when it's let go)
-    if (brk) { this._lockT = this._kmh0 > 40 && this._lean0 > 25 / 57.3 ? (this._lockT || 0) + dt : 0; }
-    else if ((this._lockT || 0) >= 0.3) { this._lockT = 0; if (kmh > 25) return this.fall('high'); }
+    if (brk) { this._lockT = this._kmh0 > 60 && this._lean0 > 32 / 57.3 ? (this._lockT || 0) + dt : 0; }
+    else if ((this._lockT || 0) >= 0.5) { this._lockT = 0; if (kmh > 30) return this.fall('high'); }
     else this._lockT = 0;
     // a big rear slide (Space) that regrips abruptly: slip angle above ~17 deg collapsing by > 0.2 rad within 0.15 s
     const b = Math.abs(this.beta || 0);
     this._bHist = (this._bHist || []); this._bHist.push(b); if (this._bHist.length > 9) this._bHist.shift();   // ~0.15 s at 60 Hz
     const bMax = Math.max(...this._bHist);
-    if (kmh > 40 && bMax > 0.3 && bMax - b > 0.25) { this._bHist.length = 0; return this.fall('high'); }
+    if (kmh > 55 && bMax > 0.3 && bMax - b > 0.25) { this._bHist.length = 0; return this.fall('high'); }
   }
   /** Cartwheel / roll after a fast crash: the bike spins about its long axis at roughly the rate it would roll
    *  along the road on its ~0.35 m half-width (omega ~ v / 2.5 m, capped 8 rad/s: tumbling bikes bounce and skid, they don't roll freely), pitches end over end slower, hops on each

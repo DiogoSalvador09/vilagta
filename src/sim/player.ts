@@ -472,6 +472,11 @@ function rotW(o: THREE.Object3D, axis: THREE.Vector3, ang: number) {
   o.quaternion.copy(pq.invert().multiply(dq.multiply(wq))); o.updateMatrixWorld(true);
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** The body's movement ignores ragdolls (stepping in for a counter launched the fresh ragdoll into a backflip: the
+ *  controller pushes dynamic bodies it walks into; bodies on the ground are stepped over via foot IK). As interaction
+ *  groups, tested natively by Rapier: a JS predicate here was called for every nearby collider on every step. Ragdoll
+ *  membership is exactly 0x0008; everything else (default groups: all bits) still passes the filter. */
+const NOT_RAGDOLL = (0xffff << 16) | (0xffff & ~0x0008);
 
 const locoMeta = (l: Locomotion) => (l as unknown as { meta: Record<string, { dur: number; speed?: number }> }).meta;
 /** What the get-in / get-out needs from the car (main.ts wires it to Car). Car-root frame: +x = the car's left. */
@@ -812,9 +817,7 @@ export class Player {
   }
 
   private shoveV = new THREE.Vector3();
-  /** The body's movement ignores ragdolls: stepping in for a counter launched the fresh ragdoll into a backflip (the
-   *  controller pushes dynamic bodies it walks into); bodies on the ground are stepped over via foot IK. */
-  private notRagdoll = (c: { collisionGroups(): number }) => (c.collisionGroups() >>> 16) !== 0x0008;
+
   private react: { t: number; kind: 'head' | 'body'; side: number } | null = null;
   /** Hit while standing (a punch taken): the reaction shows on the body for ~0.5 s. */
   takeHit(kind: 'head' | 'body', side: number) { if (!this.down) this.react = { t: 0, kind, side }; }
@@ -1126,14 +1129,14 @@ export class Player {
     const desired = { x: move.x * dt, y: this.vy * dt, z: move.z * dt };
     // Right after a teleport the collider is stale until the physics steps: don't move.
     if (this.holdFrames > 0) { this.holdFrames--; desired.x = desired.y = desired.z = 0; this.vy = 0; }
-    this.kcc.computeColliderMovement(this.collider, desired, undefined, undefined, this.notRagdoll);
+    this.kcc.computeColliderMovement(this.collider, desired, undefined, NOT_RAGDOLL);
     let c = this.kcc.computedMovement();
     // Snagged on a triangle seam (no real wall ahead): retry lifted a few cm so the run never stalls.
     const dh = Math.hypot(desired.x, desired.z);
     if (this.grounded && dh > 1e-3 && Math.hypot(c.x, c.z) < dh * 0.6) {
       const pp = this.body.translation();
       const wall = this.phys.world.castRay(new R.Ray({ x: pp.x, y: pp.y - 0.35, z: pp.z }, { x: desired.x / dh, y: 0, z: desired.z / dh }), 0.32 + dh + 0.05, true, undefined, undefined, this.collider);
-      if (!wall) { this.kcc.computeColliderMovement(this.collider, { x: desired.x, y: Math.max(desired.y, 0) + 0.05, z: desired.z }, undefined, undefined, this.notRagdoll); c = this.kcc.computedMovement(); }
+      if (!wall) { this.kcc.computeColliderMovement(this.collider, { x: desired.x, y: Math.max(desired.y, 0) + 0.05, z: desired.z }, undefined, NOT_RAGDOLL); c = this.kcc.computedMovement(); }
     }
     const p = this.body.translation();
     const np = { x: p.x + c.x, y: p.y + c.y, z: p.z + c.z };
