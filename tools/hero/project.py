@@ -14,6 +14,8 @@ for poly in me.data.polygons:
         p=mw@me.data.vertices[me.data.loops[li].vertex_index].co
         px=500+p.x/0.0002; py=625-(p.z-1.640)/0.0002
         rx=RX+abs(px-MX)/S; ry=RY+(py-PY)/S          # right half of the photo, mirrored
+        vv=me.data.vertices[me.data.loops[li].vertex_index]; nz=(mw.to_3x3()@vv.normal).normalized().z
+        if abs(p.x)<0.03 and 1.625<p.z<1.655 and nz<-0.2: ry-=10*min(1,(-nz-0.2)/0.4)   # under the nose: sample the skin above, not the nostril shadow
         pj.data[li].uv=(rx/RW, 1-ry/RH)
 # face zone: only skin above his jaw line (chin bottom rising to the jaw angle) takes the photo; the under-jaw and neck
 # keep the normal skin (they picked up the photo's cheek colour as a pale patch)
@@ -23,7 +25,8 @@ fz=me.data.color_attributes.new(name="fz",type='FLOAT_COLOR',domain='POINT')
 for v in me.data.vertices:
     p=mw@v.co; zt=1.568+(min(p.y,-0.021)+0.107)*0.465
     w=_ss(zt-0.002,zt+0.005,p.z)*(1-_ss(-0.012,0.0,p.y))
-    fz.data[v.index].color=(w,w,w,1)
+    nfo=_ss(0.032,0.022,abs(p.x))*_ss(1.618,1.626,p.z)*(1-_ss(1.66,1.67,p.z))*_ss(-0.09,-0.11,p.y)   # nose: facing doesn't matter
+    fz.data[v.index].color=(w,nfo,w,1)
 uvl.active=uvl[base]
 for u in uvl: u.active_render = (u.name==base)
 def bake(src_img, out_name, mask_mode=False):
@@ -44,9 +47,12 @@ def bake(src_img, out_name, mask_mode=False):
         nt.links.new(dot.outputs['Value'],mr.inputs[0])
         mul=nt.nodes.new('ShaderNodeMath'); mul.name='PJ_mul'; mul.operation='MULTIPLY'
         at=nt.nodes.new('ShaderNodeAttribute'); at.name='PJ_at'; at.attribute_name='fz'
+        sp=nt.nodes.new('ShaderNodeSeparateColor'); sp.name='PJ_sp'; nt.links.new(at.outputs['Color'],sp.inputs[0])
+        mx=nt.nodes.new('ShaderNodeMath'); mx.name='PJ_mx'; mx.operation='MAXIMUM'
         mul2=nt.nodes.new('ShaderNodeMath'); mul2.name='PJ_mul2'; mul2.operation='MULTIPLY'
-        nt.links.new(tx.outputs[0],mul.inputs[0]); nt.links.new(mr.outputs[0],mul.inputs[1])
-        nt.links.new(mul.outputs[0],mul2.inputs[0]); nt.links.new(at.outputs['Fac'],mul2.inputs[1]); nt.links.new(mul2.outputs[0],em.inputs[0])
+        nt.links.new(mr.outputs[0],mx.inputs[0]); nt.links.new(sp.outputs[1],mx.inputs[1])
+        nt.links.new(tx.outputs[0],mul.inputs[0]); nt.links.new(mx.outputs[0],mul.inputs[1])
+        nt.links.new(mul.outputs[0],mul2.inputs[0]); nt.links.new(sp.outputs[0],mul2.inputs[1]); nt.links.new(mul2.outputs[0],em.inputs[0])
     else: nt.links.new(tx.outputs[0],em.inputs[0])
     outn=[n for n in nt.nodes if n.type=='OUTPUT_MATERIAL'][0]; nt.links.new(em.outputs[0],outn.inputs[0])
     tgt=nt.nodes.new('ShaderNodeTexImage'); tgt.name='PJ_tgt'; tgt.image=img
