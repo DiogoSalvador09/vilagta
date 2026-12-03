@@ -30,17 +30,17 @@ import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
 import { buildTrees } from './world/trees';
 import { buildTreePits } from './world/trees/pits';
-import type { GreenMap } from './world/vegetation/green';
+import { carveGreen, type GreenMap } from './world/vegetation/green';
 import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
 import { buildSuldrive } from './world/suldrive';
-import { buildStadium, flattenStadium } from './world/landmarks/stadium';
+import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
-import { buildComplexo } from './world/landmarks/complexo';
+import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmarks/complexo';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -159,6 +159,9 @@ async function boot() {
   // Vegetation on the ground: photoscanned grass (Poly Haven, CC0) on the real lawns (aerial + infrared), standing on the walkable
   // surface and pressed down by feet and wheels (world/vegetation/*).
   const green = (nearMat.userData.green ?? null) as GreenMap | null;
+  // The photo saw lawn on the stadium's north bend (outer lanes, apron): grass grew through the tartan. No lawn on
+  // the track, its kerbs and aprons, under the stands or on the complex's courts.
+  if (green) { carveGreen(green, stadiumHardBounds(), stadiumHardSD, 0.6); carveGreen(green, COMPLEXO_BOUNDS, complexoHardSD, 0.4); }
   const vegInteract = new VegInteract(renderer, { terrain: nearMesh, raised: extras.filter((o) => o.name === 'sidewalks' || o.name === 'kerbs') }, nearMat.userData.masks);
   const grass = green ? buildGrass(green, terrain) : null;
   if (grass) scene.add(grass.group);

@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
+import type { Box } from '../data';
 import { Batch, beam, paintMat } from './kit';
 
 export const STADIUM = { x: -286.1, z: 670.9, rot: (14.3 * Math.PI) / 180 };
@@ -634,6 +635,33 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
   cuboid(len / 2, 0.15, (MS.z1 - MS.z0) / 2, X0 - dx / 2, Y1 + dy / 2 - 0.12, (MS.z0 + MS.z1) / 2, -ang);
 
   return { group };
+}
+
+/**
+ * The stadium's hard ground as a signed distance (m, < 0 inside): the floor (track, kerbs, aprons, infield, pitch)
+ * and the ground under both stands. The aerial saw lawn on the north bend's outer lanes and apron, and the grass
+ * cards grew through the tartan: main.ts takes this out of the lawn map (vegetation/green.ts carveGreen).
+ */
+export function stadiumHardSD(x: number, z: number): number {
+  const c = Math.cos(STADIUM.rot), s = Math.sin(STADIUM.rot);
+  const dx = x - STADIUM.x, dz = z - STADIUM.z;
+  const lx = c * dx - s * dz, lz = s * dx + c * dz;
+  const floor = Math.hypot(lx, Math.max(Math.abs(lz) - HALF, 0)) - (lz > 40 ? 54.5 : 50.6);
+  const qx = Math.abs(lx - (MS.back + MS.edge) / 2) - (MS.edge - MS.back) / 2, qz = Math.abs(lz - (MS.z0 + MS.z1) / 2) - (MS.z1 - MS.z0) / 2;
+  const main = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
+  const r = Math.hypot(lx, lz - HALF), phi = Math.atan2(lx, lz - HALF);
+  const curved = Math.max(WR.canopy - r, r - CR.back, Math.max(CS.phi0 - phi, phi - CS.phi1) * r);
+  return Math.min(floor, main, curved);
+}
+/** The world box stadiumHardSD's surface fits in. */
+export function stadiumHardBounds(): Box {
+  const c = Math.cos(STADIUM.rot), s = Math.sin(STADIUM.rot);
+  const b: Box = { minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity };
+  for (const [x, z] of [[MS.back, -HALF - 50.6], [72, -HALF - 50.6], [MS.back, HALF + CR.back], [72, HALF + CR.back]]) {
+    const wx = STADIUM.x + c * x + s * z, wz = STADIUM.z - s * x + c * z;
+    b.minx = Math.min(b.minx, wx); b.maxx = Math.max(b.maxx, wx); b.minz = Math.min(b.minz, wz); b.maxz = Math.max(b.maxz, wz);
+  }
+  return b;
 }
 
 /**

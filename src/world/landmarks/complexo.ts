@@ -53,12 +53,24 @@ const CLAY: { c: [number, number]; q: Quad }[] = [
   { c: [-114.46, 786.07], q: [[-127.5, 772.7], [-119, 804.2], [-101.6, 798.9], [-109.9, 767.6]] },
 ];
 const CLAY_DEG = 74.6;
-// Padel (20 x 10 m, OSM): terracotta, blue, green.
+// Padel (20 x 10 m): terracotta, blue, green (OSM); two more blue ones end to end west of the first two (fitted on
+// a top view of the 3D tiles, newer than the 2023 ortho); one under the white tent (OSM 1348052523, its roof
+// 23.7 x 10.8 m on the ortho).
 const PADEL: { c: [number, number]; deg: number; col: string }[] = [
   { c: [-216.35, 814.64], deg: 74.4, col: '#a84b3b' },
   { c: [-208.95, 839.9], deg: 74.4, col: '#2f62b0' },
   { c: [-193.61, 761.25], deg: 74.4, col: '#3a9a5c' },
+  { c: [-229.84, 817.11], deg: 73.5, col: '#2f62b0' },
+  { c: [-223.0, 840.2], deg: 73.5, col: '#2f62b0' },
+  { c: [-229.54, 792.09], deg: -14.0, col: '#2f62b0' },
 ];
+const PADEL_F = PADEL.map((p) => frame(p.c[0], p.c[1], p.deg));
+/** The tent over the covered padel court: a barrel of white membrane on six steel arches, open below the skirt. */
+const TENT = { f: PADEL_F[5], ha: 11.87, hb: 5.6, eave: 3.0, crown: 7.2, skirt: 1.6 };
+/** The padel courts' kiosk (its tan roof on the 3D tiles) and the two portakabins north of the blue court (white
+ *  15.6 m roofs on the ortho at a = 10.0 and -9.8, just outside the court's fence). */
+const KIOSK = { f: frame(-212.66, 826.01, -16.1), ha: 5.2, hb: 1.6, h: 2.9 };
+const CABINS = [10.0, -9.8].map((a) => ({ f: frame(...toW(H2.f, a, -14.35), H2.f.deg), ha: 7.8, hb: 2.5 }));
 // Training field (OSM 80653794): two 69.5 x 36 m pitches, measured on an axis-aligned top view of the 3D tiles.
 const TRAIN = [
   { f: frame(-480.81, 742.65, -77.0), L: 69.7, W: 35.93, cr: 4.8, side: 1, boxes: [[5.0, 14.9], [-15.1, -5.0]], inner: [20.5, 22.84] },
@@ -217,6 +229,9 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
   const netDark = new THREE.MeshStandardMaterial({ color: '#2a2d2c', map: netTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 });
   const padelGlass = new THREE.MeshStandardMaterial({ color: '#cfe3e6', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
   const black = paintMat('#1d1f21', 0.5, 0.4);
+  const membrane = paintMat('#f1f2ee', 0.8, 0.0);            // the padel tent's PVC
+  membrane.side = THREE.DoubleSide;
+  const kioskRoof = paintMat('#d6a684', 0.85, 0.0);
 
   const b = new Batch();
   b.setUV(roofWhite, 6); b.setUV(wall, 4); b.setUV(annexRoof, 4); b.setUV(brownRoof, 4);
@@ -538,6 +553,67 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     for (const sb of [-1, 1]) b.add(black, beam(P(0, sb * 5.02, -0.1), P(0, sb * 5.02, 0.95), 0.07));
   }
 
+  /** A box in frame f standing on the ground at its centre: a0..a1 x b0..b1, y0..y1. */
+  const fbox = (f: Frame, mat: THREE.Material, a0: number, a1: number, b0: number, b1: number, y0: number, y1: number, col = false) => {
+    const g = new THREE.BoxGeometry(a1 - a0, y1 - y0, b1 - b0);
+    const m = frameM(f, H(f.cx, f.cz)).multiply(trs((a0 + a1) / 2, (y0 + y1) / 2, (b0 + b1) / 2));
+    b.add(mat, g, m);
+    if (col) solid(g, m);
+  };
+
+  // ---- the tent over the covered padel court
+  {
+    const { f, ha, hb, eave, crown, skirt } = TENT;
+    const M = frameM(f, H(f.cx, f.cz));
+    const R = (hb * hb + (crown - eave) ** 2) / (2 * (crown - eave));
+    const y = (bb: number) => crown - (R - Math.sqrt(R * R - bb * bb));
+    const top = sheet((u, w) => { const bb = -hb + 2 * hb * w; return new THREE.Vector3(-ha + 2 * ha * u, y(bb), bb); }, 1, 24, true);
+    b.add(membrane, top, M); solid(top, M);
+    for (const sb of [-1, 1]) {
+      const g = sheet((u, w) => new THREE.Vector3(-ha + 2 * ha * u, skirt + (eave - skirt) * w, sb * hb), 1, 1);
+      b.add(membrane, g, M); solid(g, M);
+    }
+    for (const sa of [-1, 1]) {
+      // the gable: membrane down to 2.4 m, open below
+      const s = new THREE.Shape();
+      s.moveTo(-hb, 2.4); s.lineTo(hb, 2.4);
+      for (let i = 0; i <= 24; i++) { const bb = hb - (2 * hb * i) / 24; s.lineTo(bb, y(bb)); }
+      const g = new THREE.ShapeGeometry(s);
+      g.rotateY(Math.PI / 2); g.translate(sa * ha, 0, 0);
+      b.add(membrane, g, M);
+    }
+    // six arches: posts to the eave, then the arch, a little proud of the membrane
+    for (let k = 0; k < 6; k++) {
+      const a = -ha + (2 * ha * k) / 5;
+      const V = (bb: number, yy: number) => new THREE.Vector3(a, yy, bb).applyMatrix4(M);
+      for (const sb of [-1, 1]) b.add(steel, beam(V(sb * (hb + 0.08), -0.2), V(sb * (hb + 0.08), eave), 0.14));
+      for (let i = 0; i < 12; i++) {
+        const b0 = -hb + (2 * hb * i) / 12, b1 = -hb + (2 * hb * (i + 1)) / 12;
+        b.add(steel, beam(V(b0 * 1.012, y(b0) + 0.08), V(b1 * 1.012, y(b1) + 0.08), 0.12));
+      }
+    }
+  }
+
+  // ---- the padel courts' kiosk (light walls, tan roof) and the two portakabins north of the blue handball court
+  {
+    const { f, ha, hb, h } = KIOSK;
+    fbox(f, wall, -ha, ha, -hb, hb, -0.5, h, true);
+    fbox(f, kioskRoof, -ha - 0.2, ha + 0.2, -hb - 0.2, hb + 0.2, h, h + 0.18);
+    for (const sb of [-1, 1]) {
+      fbox(f, door, -3.6, -2.6, sb * hb - 0.03, sb * hb + 0.03, 0, 2.1);
+      fbox(f, glass, -1.2, 3.8, sb * hb - 0.03, sb * hb + 0.03, 1.0, 2.2);
+    }
+  }
+  for (const c of CABINS) {
+    const { f, ha, hb } = c;
+    fbox(f, wall, -ha, ha, -hb, hb, -0.5, 2.9, true);
+    fbox(f, trim, -ha - 0.06, ha + 0.06, -hb - 0.06, hb + 0.06, 2.9, 3.05);
+    for (const sb of [-1, 1]) {
+      for (let k = 0; k < 4; k++) { const a = -ha + 1.6 + k * 3.9; fbox(f, glass, a, a + 1.3, sb * hb - 0.03, sb * hb + 0.03, 1.05, 2.05); }
+      fbox(f, door, ha - 1.6, ha - 0.7, sb * hb - 0.03, sb * hb + 0.03, 0, 2.05);
+    }
+  }
+
   // ---- training field: two pitches with their lines, the marked boxes between them, two portable goals
   for (const t of TRAIN) {
     const f = t.f, a = t.L / 2, w = t.W / 2;
@@ -575,4 +651,42 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
 
   if (colTris.length) phys.addStaticMesh(Float32Array.from(colTris), Uint32Array.from({ length: colTris.length / 3 }, (_, i) => i));
   return group;
+}
+
+// ---------------------------------------------------------------- footprints for the rest of the game
+/** The world box the courts and the structures below lie in. */
+export const COMPLEXO_BOUNDS = { minx: -310, minz: 495, maxx: -95, maxz: 860 };
+const rectSD = (f: Frame, ha: number, hb: number, x: number, z: number) => {
+  const dx = x - f.cx, dz = z - f.cz;
+  const a = Math.abs(dx * f.ux + dz * f.uz) - ha, b = Math.abs(-dx * f.uz + dz * f.ux) - hb;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+};
+const quadSD = (q: Quad, x: number, z: number) => {
+  let area = 0, d = -Infinity;
+  for (let i = 0; i < q.length; i++) { const [ax, az] = q[i], [bx, bz] = q[(i + 1) % q.length]; area += ax * bz - bx * az; }
+  for (let i = 0; i < q.length; i++) {
+    const [ax, az] = q[i], [bx, bz] = q[(i + 1) % q.length];
+    d = Math.max(d, (Math.sign(area) * ((bz - az) * (x - ax) - (bx - ax) * (z - az))) / Math.hypot(bx - ax, bz - az));
+  }
+  return d;
+};
+/** The courts as a signed distance (m, < 0 inside): main.ts keeps the lawn map's grass off them. */
+export function complexoHardSD(x: number, z: number): number {
+  let d = Math.min(rectSD(H1.f, H1.L / 2, H1.W / 2, x, z), rectSD(H2.f, H2.L / 2, H2.W / 2, x, z));
+  for (const c of HARD) d = Math.min(d, quadSD(c.q, x, z));
+  for (const c of CLAY) d = Math.min(d, quadSD(c.q, x, z));
+  for (const f of PADEL_F) d = Math.min(d, rectSD(f, 10.3, 5.3, x, z));
+  return d;
+}
+// the padel block (both columns of courts and the kiosk between them) and the strip north of the blue court
+const PADEL_BLOCK = frame(-219.49, 828.5, 74.4), CABIN_STRIP = frame(...toW(H2.f, 1, -15.9), H2.f.deg);
+/**
+ * Inside what this module draws itself (the pavilion with its annexes, the courts, the tent, the kiosk, the
+ * portakabins): data.ts drops the machine-detected footprints (extra-buildings.json) lying there, a 12 m block
+ * over the pavilion's low south annex, a house standing on a padel court, the cabins and kiosk at the wrong size.
+ */
+export function insideComplexo(x: number, z: number): boolean {
+  if (x < COMPLEXO_BOUNDS.minx || x > COMPLEXO_BOUNDS.maxx || z < COMPLEXO_BOUNDS.minz || z > COMPLEXO_BOUNDS.maxz) return false;
+  return rectSD(PAV, 26.2, 20.1, x, z) < 0 || rectSD(PADEL_BLOCK, 24, 12.25, x, z) < 0 || rectSD(CABIN_STRIP, 23, 4.6, x, z) < 0
+    || rectSD(TENT.f, TENT.ha + 0.3, TENT.hb + 0.3, x, z) < 0 || complexoHardSD(x, z) < 0;
 }

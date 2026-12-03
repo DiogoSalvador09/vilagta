@@ -22,6 +22,27 @@ export interface GreenMap {
   shrub(x: number, z: number): number;
 }
 
+/**
+ * Takes a hard surface the photo saw as lawn out of the map (a running track, courts, a stand): within `margin`
+ * metres of it there is no lawn paint, no grass card and no shrub. `sd` is the surface's signed distance
+ * (metres, < 0 inside), `bounds` its world box. Call before buildGrass (it lists the lawn tiles once).
+ */
+export function carveGreen(green: GreenMap, bounds: Box, sd: (x: number, z: number) => number, margin = 0.5): void {
+  const { data, w, h, box } = green, pad = margin + 4;
+  const x0 = Math.max(0, Math.floor(bounds.minx - pad - box.minx)), x1 = Math.min(w - 1, Math.ceil(bounds.maxx + pad - box.minx));
+  const z0 = Math.max(0, Math.floor(bounds.minz - pad - box.minz)), z1 = Math.min(h - 1, Math.ceil(bounds.maxz + pad - box.minz));
+  let n = 0;
+  for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
+    const d = sd(box.minx + ix + 0.5, box.minz + iz + 0.5) - margin;   // distance to the surface grown by the margin
+    if (d >= 4) continue;                                             // past the lawn SDF's range
+    const i = (iz * w + ix) * 4;
+    const v = Math.min(255, Math.round(128 - 32 * d));                // lawn minus surface: max(lawn sd, -d)
+    if (data[i] < v) { data[i] = v; n++; }
+    if (d < 0) data[i + 2] = 0;
+  }
+  if (n) green.tex.needsUpdate = true;
+}
+
 export async function loadGreen(box: Box, anisotropy: number): Promise<GreenMap | null> {
   let data: Uint8Array, w: number, h: number;
   try {
