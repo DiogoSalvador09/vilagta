@@ -40,6 +40,7 @@ import { buildSuldrive } from './world/suldrive';
 import { buildStadium, flattenStadium } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
+import { buildComplexo } from './world/landmarks/complexo';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -145,6 +146,9 @@ async function boot() {
   // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
   let stadium: THREE.Group | null = null;
   try { stadium = buildStadium(terrain, phys).group; scene.add(stadium); } catch (e) { console.error('landmark stadium failed', e); }
+  // Its sports complex (pavilion, courts, tennis club, training field): same, outside the mirror.
+  let complexo: THREE.Group | null = null;
+  try { complexo = buildComplexo(terrain, phys); scene.add(complexo); } catch (e) { console.error('landmark complexo failed', e); }
   // What stands on the roundabouts (sculptures, a fountain, a sundial, a compass rose): inland, kept out of the mirror.
   const monuments = buildRoundaboutMonuments(world, terrain, phys);
   scene.add(monuments);
@@ -256,7 +260,7 @@ async function boot() {
   car.onCrash = (at, k) => { if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : []), monuments]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());

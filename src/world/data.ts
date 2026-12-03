@@ -48,6 +48,8 @@ for (const id of GALP_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Galp canopy + 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
 for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
   1348052541, 1348052542, 1348052543, 1348052545, 1348052546]) LANDMARK_BUILDINGS.add(id);
+/** The Complexo Desportivo's Pavilhão João Ilídio Setúbal: src/world/landmarks/complexo.ts. */
+LANDMARK_BUILDINGS.add(473361657);
 
 export interface Area {
   kind: string;
