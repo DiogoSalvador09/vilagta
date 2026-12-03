@@ -77,7 +77,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     let acc = tiles.get(key);
     if (!acc) tiles.set(key, (acc = new Acc()));
 
-    const seed = hash01(b.id);
+    // on a 1/65536 grid: the facade shader rounds the interpolated seed back onto the same grid (buildings.ts shader top)
+    const seed = Math.round(hash01(b.id) * 65536) / 65536;
     const shop = shopBuildings.has(b.id);
     const lidar = heights?.[b.id] ?? b.heights;
     const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
@@ -931,14 +932,19 @@ function facadeMaterial(): THREE.MeshStandardMaterial {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec3 trim; attribute vec4 fac; attribute vec4 wall2; attribute vec4 spec;
-varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpec;`)
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = trim; vFac = fac; vF = uv; vW2 = wall2; vSpec = spec; vWn = normalize(mat3(modelMatrix) * normal);')
+varying vec3 vTrim; varying vec4 vFacRaw; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpecRaw;`)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvTrim = trim; vFacRaw = fac; vF = uv; vW2 = wall2; vSpecRaw = spec; vWn = normalize(mat3(modelMatrix) * normal);')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBwp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 ${LAMP_GLSL}
 uniform sampler2D tPlaster; uniform sampler2D tPlasterN; uniform sampler2D tPlasterA; uniform sampler2D tRoof; uniform sampler2D tRoofN;
-varying vec3 vTrim; varying vec4 vFac; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpec;
+varying vec3 vTrim; varying vec4 vFacRaw; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpecRaw;
+// Per-wall constants arrive as interpolated varyings, a few float steps off and differently on every pixel: the
+// balcony bitmask (mod(floor(mask / 2^fl), 2)) and the seed hashes (x 43758) then flipped from pixel to pixel:
+// streaked French windows, dashed glazing bars, speckled rooms and purple blotches (3 Dec). Rounded back onto
+// their exact values once, at the top of main (the CPU stores the seed on the same 1/65536 grid).
+vec4 vFac; vec4 vSpec;
 ${LAYOUT_GLSL}
 float gRoofN = 0.0; vec2 gRoofUv = vec2(0.0);
 // Wall plaster relief: uv (metres / tile), strength (0 on glass), roughness from the ARM map.
@@ -975,7 +981,7 @@ vec3 room(vec2 q, vec3 d, float hw, float rs) {
     c = wallC;
     // a picture on the back wall, a dark piece of furniture below it
     float pic = step(abs(h.x - (fract(rs * 9.0) - 0.5) * hw), 0.45) * step(abs(h.y - 1.6), 0.32);
-    c = mix(c, vec3(0.25 + 0.5 * fract(rs * 11.0), 0.3, 0.35 + 0.4 * fract(rs * 13.0)) * 0.6, pic);
+    c = mix(c, mix(wallC * 0.55, vec3(0.3 + 0.25 * fract(rs * 11.0), 0.3 + 0.15 * fract(rs * 17.0), 0.28 + 0.2 * fract(rs * 13.0)), 0.5), pic);   // muted framed print (bright purples read as glitches)
     float furn = step(h.y, 0.85 + 0.9 * step(0.6, fract(rs * 5.0))) * step(abs(h.x - (fract(rs * 3.0) - 0.5) * hw * 0.6), hw * 0.55);
     c = mix(c, vec3(0.28, 0.21, 0.16), furn);
   } else if (t == ty) {
@@ -985,6 +991,8 @@ vec3 room(vec2 q, vec3 d, float hw, float rs) {
   }
   return c * exp(-h.z * 0.22);
 }`)
+      .replace('#include <clipping_planes_fragment>', `vSpec = floor(vSpecRaw + 0.5); vFac = vec4(vFacRaw.xy, floor(vFacRaw.z * 65536.0 + 0.5) / 65536.0, floor(vFacRaw.w + 0.5));
+#include <clipping_planes_fragment>`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 dF = fwidth(vF) * 0.75 + 0.0015;
 {
