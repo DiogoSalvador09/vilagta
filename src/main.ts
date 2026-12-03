@@ -15,8 +15,9 @@ import { findSpawn } from './world/spawn';
 import { Player, FootCam, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { BikeSim } from './vrsa/bikeSim.js';
-// ?bike=sim: the bikes as real rigid bodies (vrsa/bikeSim.js), A/B against the tuned kinematic bike until approved
-const BIKE_SIM = new URLSearchParams(location.search).get('bike') === 'sim';
+// The bikes are real rigid bodies (vrsa/bikeSim.js: physical crashes, bike-shaped hitbox, real suspension / tyres);
+// ?bike=old brings back the tuned kinematic bike for comparison
+const BIKE_SIM = new URLSearchParams(location.search).get('bike') !== 'old';
 import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';

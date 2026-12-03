@@ -226,6 +226,7 @@ export class BikeSim extends Bike {
       if (back && thr && P.pop && !this._popArmed && av > 1 && pitchRel < 0.15) { this._popArmed = true; tp -= m * P.pop * this.comH * 3; }
       if (!(back && thr)) this._popArmed = false;
       if (pitchRel > 0.3 && !back) tp += m * G * 0.34 * Math.cos(this.pitchB);   // rider over the bars: balance point ~60 deg, not ~49
+      if (!thr && pitchRel > 0.04) tp += m * G * 0.3 * Math.cos(this.pitchB);    // off the gas: his weight goes forward at once (Diogo: the front came down too slowly)
     } else {
       tp += (frontLean ? 1 : 0) * m * 2.2 - (back ? 1 : 0) * m * 2.2;   // air: lean back / forward
     }
@@ -233,7 +234,7 @@ export class BikeSim extends Bike {
     // the rider feathers the clutch: the front climbs at most ~45 deg/s (Diogo: wheelies climbed too fast); it slows the
     // rise, it never holds an angle (gravity and the throttle still decide where it goes)
     if (!this.air && pitchRel > 0.05) {
-      const w3 = B.angvel(), up = -(w3.x * _a.x + w3.y * _a.y + w3.z * _a.z), cap = P.pitchUp ?? 0.8;
+      const w3 = B.angvel(), up = -(w3.x * _a.x + w3.y * _a.y + w3.z * _a.z), cap = thr ? (P.pitchUp ?? 0.8) : 0;   // off the gas it stops rising at once
       if (up > cap) { const d = up - cap; B.setAngvel({ x: w3.x + _a.x * d, y: w3.y + _a.y * d, z: w3.z + _a.z * d }, true); }
     }
     // ---- wheels: suspension, then the tyres
