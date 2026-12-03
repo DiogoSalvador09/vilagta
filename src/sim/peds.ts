@@ -872,6 +872,15 @@ export class Peds {
       if (st.look) this.tickLook(st, dt, vis && d < 40);
     }
     for (const p of this.list) {
+      // A vehicle hits anyone standing, whatever they're doing (watching, fighting, cowering, running off, getting
+      // up): those states used to skip this and the car went through them.
+      if (p.down <= 0 && carPos && carVel && carVel.lengthSq() > 9) {
+        const m = p.mesh.position;
+        if (Math.abs(m.x - carPos.x) < 2.6 && Math.abs(m.z - carPos.z) < 2.6 && m.distanceTo(carPos) < 2.3) {
+          if (p.gu) this.endGetUp(p);
+          p.dodge = null; this.hit(p, carVel); continue;
+        }
+      }
       if (p.gu) { this.tickGetUp(p, dt); continue; }
       if (p.fight > 0 && p.down <= 0) { this.tickFight(p, dt, playerPos); continue; }
       if (p.cower > 0 && p.down <= 0) { this.tickCower(p, dt, playerPos); continue; }

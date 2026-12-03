@@ -175,9 +175,13 @@ export class Ragdoll {
     for (const p of this.parts) {
       const n = p.def.name;
       if (hard) {
-        // A vehicle: the whole body is carried along (legs a little more), no extra spin: thrown, then tumbles.
-        const k = /thigh|calf/.test(n) ? 1 : 0.85;
-        p.body.setLinvel({ x: vel.x * k, y: vel.y * k, z: vel.z * k }, true);
+        // A vehicle: the bumper sweeps the legs (full speed, scooped up a little) while the trunk and head lag behind:
+        // the body folds over the front and the car's own body carries it onto the bonnet / windscreen (the "wrap" of
+        // real pedestrian impacts); very fast hits throw it (kept: legs 1, upper body 0.85).
+        const sp = Math.hypot(vel.x, vel.z), wrap = sp > 4 && sp < 16;
+        const k = /thigh|calf/.test(n) ? 1 : !wrap ? 0.85 : n === 'pelvis' ? 0.7 : /arm/.test(n) ? 0.45 : n === 'chest' ? 0.35 : 0.25;
+        const up = wrap && /calf/.test(n) ? sp * 0.12 : wrap && /thigh/.test(n) ? sp * 0.07 : 0;
+        p.body.setLinvel({ x: vel.x * k, y: vel.y * k + up, z: vel.z * k }, true);
       } else {
         // A shot / punch: the legs give way and the hips drop, the trunk takes the small push: they crumple.
         const k = /chest|head/.test(n) ? 1 : /upperarm|lowerarm/.test(n) ? 0.6 : 0.15;

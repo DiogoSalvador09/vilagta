@@ -286,6 +286,15 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   apart sideways to your run (the walker gives way more), so you slide past their shoulder instead of through them.
 - QA `node tools/bump-qa.mjs` (walk / sprint, side camera).
 
+### R2 Pedestrians onto the bonnet + cars hit everyone (3 Dec) — DONE
+- `ragdoll.ts`: a car hit between ~15 and 57 km/h now sweeps the legs (full speed, scooped up 7-12%) while the
+  pelvis/arms/chest/head take 70/45/35/25% of it: the body folds over the front and the car carries it onto the
+  bonnet (the wrap trajectory of real pedestrian impacts); faster hits still throw the body.
+- Bug fixed (`peds.ts`): anyone watching, fighting, cowering, running off or getting up skipped the vehicle-hit check:
+  cars drove through bystanders. The check now runs first for every standing person.
+- QA `node tools/carhit-qa.mjs 35` (a person held in the road, the car driven into them, side camera): legs taken,
+  folds onto the bonnet, carried, slides off.
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)
