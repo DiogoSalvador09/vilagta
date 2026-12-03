@@ -14,6 +14,7 @@ import { buildHotel } from './landmarks/hotel';
 import { buildLusitano } from './landmarks/lusitano';
 import { buildGalp } from './landmarks/galp';
 import { buildNautico } from './landmarks/nautico';
+import { buildPlaces } from './landmarks/places';
 
 export interface Landmarks { group: THREE.Group; update(time: number): void }
 
@@ -43,6 +44,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (ma) { group.add(ma.group); parts.push(ma); }
   const na = safe('nautico', () => buildNautico(terrain, phys));
   if (na) { group.add(na.group); parts.push(na); }
+  const pl = safe('places', () => buildPlaces(_world, terrain, phys));
+  if (pl) group.add(pl);
   return {
     group,
     update(time: number) { for (const p of parts) p.update(time); },
