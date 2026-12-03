@@ -57,9 +57,37 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
   // every 3rd frame while the camera moves fast. At street level nothing changes.
   const heavy: THREE.Object3D[] = [];
   const findHeavy = () => { heavy.length = 0; for (const c of scene.children) if (c.name === 'balconies' || c.name === 'landmarks' || c.name === 'stadium' || c.name === 'streetlife' || c.name === 'clutter' || c.name === 'facade-relief') heavy.push(c); };
+  // Small landmark pieces (bollards, benches, signs, railings, boat fittings: ~100 draw calls) are left out of the
+  // mirror too; the big shapes (quays, boats, lighthouse, church) stay. In a rippled 512 px reflection they were
+  // invisible, and the mirror was ~3 ms of every other frame on the promenade. Meshes only: hiding a light would
+  // change the light count and need other shaders.
+  const small: THREE.Mesh[] = [];
+  let smallAt = -1;
+  const findSmall = () => {
+    small.length = 0; const s = new THREE.Sphere();
+    for (const c of scene.children) if (c.name === 'landmarks') c.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.Light).isLight) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      s.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld);
+      if (s.radius < 2.5) small.push(m);
+    });
+  };
+  // Lights are never hidden for the mirror: the light count is part of every lit material's program, so a mirror
+  // pass with the lamps' point lights hidden made three.js re-derive the program of every material twice a frame
+  // (getParameters / getProgram: ~4 ms a frame in a CPU profile), besides needing a second set of shaders.
+  // Groups that hold a light are hidden piecewise: everything in them except the lights. Expanded once and again
+  // every ~10 s (cars and people come and go inside their groups).
+  const expand = (o: THREE.Object3D, out: THREE.Object3D[]) => {
+    if ((o as THREE.Light).isLight) return;
+    let lit = false; o.traverse((c) => { if ((c as THREE.Light).isLight) lit = true; });
+    if (!lit) { out.push(o); return; }
+    for (const c of o.children) expand(c, out);
+  };
+  const hideList: THREE.Object3D[] = [];
+  let hideAt = -1;
   const lastCam = new THREE.Vector3(1e9, 0, 0);
   let speed = 0, lastTime = 0;
-  water.onBeforeRender = function (...a: Parameters<THREE.Object3D['onBeforeRender']>) {
+  const mirror = function (this: THREE.Object3D, ...a: Parameters<THREE.Object3D['onBeforeRender']>) {
     const sc = a[1] as THREE.Scene;
     if (sc.overrideMaterial) return;
     const t = waterUniforms.uTime.value;
@@ -71,16 +99,39 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
     lastCam.copy(cam.position); lastTime = now;
     const high = cam.position.y > 35, fast = speed > 40;
     if ((frames++ % (fast || high ? 3 : 2)) !== 0) return;
-    if (!heavy.length) findHeavy();
+    if (!heavy.length) { findHeavy(); const h = heavy.splice(0); for (const o of h) expand(o, heavy); }
+    if (hideAt < 0 || frames - hideAt > 300) { hideAt = frames; hideList.length = 0; for (const o of hide) if (o.parent === scene) expand(o, hideList); }
     const hidden: THREE.Object3D[] = [];
-    for (const o of hide) if (o.visible && o.parent === scene) { o.visible = false; hidden.push(o); }
+    for (const o of hideList) if (o.visible) { o.visible = false; hidden.push(o); }
     if (high) for (const o of heavy) if (o.visible) { o.visible = false; hidden.push(o); }
+    if (smallAt < 0 || frames - smallAt > 600) { findSmall(); smallAt = frames; }   // (landmarks stream in: refreshed every ~20 s)
+    for (const o of small) if (o.visible) { o.visible = false; hidden.push(o); }
     render.apply(this, a);
     for (const o of hidden) o.visible = true;
   };
+  // The mirror is rendered BEFORE the frame's main render (main.ts calls prerender), not from inside it. A render
+  // nested in another gets its own render state, so its lights state had another version number, and every material
+  // drawn both in the mirror and in the main view had its program re-derived on every switch (three.js
+  // getParameters / getProgram: ~400 a frame, ~4 ms, in a CPU profile). Called from inside the main render it does
+  // nothing; the reflection texture keeps the last refresh.
+  let pre = false;
+  water.onBeforeRender = function (...a: Parameters<THREE.Object3D['onBeforeRender']>) { if (pre) mirror.apply(this, a); };
+  const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sphere = new THREE.Sphere();
+  water.userData.prerender = (renderer: THREE.WebGLRenderer, cam: THREE.Camera) => {
+    if (!water.visible) return;
+    cam.updateMatrixWorld();
+    pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(pv);
+    if (!water.geometry.boundingSphere) water.geometry.computeBoundingSphere();
+    sphere.copy(water.geometry.boundingSphere!).applyMatrix4(water.matrixWorld);
+    if (!frustum.intersectsSphere(sphere)) return;
+    pre = true;
+    try { mirror.call(water, renderer, scene, cam, water.geometry, water.material as THREE.Material, null as unknown as THREE.Group); }
+    finally { pre = false; }
+  };
   return <T>(fn: () => T): T => {
-    const hidden: THREE.Object3D[] = [];
-    for (const o of hide) if (o.visible && o.parent === scene) { o.visible = false; hidden.push(o); }
+    const hidden: THREE.Object3D[] = [], list: THREE.Object3D[] = [];
+    for (const o of hide) if (o.parent === scene) expand(o, list);
+    for (const o of list) if (o.visible) { o.visible = false; hidden.push(o); }
     try { return fn(); } finally { for (const o of hidden) o.visible = true; }
   };
 }

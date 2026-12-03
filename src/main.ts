@@ -351,6 +351,16 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
+  let singlePassT = 3;
+  const singlePass = () => {
+    const keep = new Set<THREE.Object3D>([car.root, traffic.group, police.group, ...bikes.map((b) => (b as unknown as { root: THREE.Object3D }).root)]);
+    const walk = (o: THREE.Object3D) => {
+      if (keep.has(o)) return;
+      const ms = (o as THREE.Mesh).material; if (ms) for (const mt of Array.isArray(ms) ? ms : [ms]) if (mt.transparent && mt.side === THREE.DoubleSide && !mt.forceSinglePass) mt.forceSinglePass = true;
+      for (const c of o.children) walk(c);
+    };
+    walk(scene);
+  };
   const asReflected = limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
@@ -972,12 +982,18 @@ async function boot() {
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
     updateDistanceCull(camera.position);
+    // See-through double-sided materials (fence nets, parasols, landmark glass) are drawn by three.js in two passes,
+    // back faces then front, flagging the material needsUpdate in between: its shader was re-derived twice per object
+    // every frame (~800 getProgram a frame). For these thin surfaces one pass looks the same. Cars and bikes keep two
+    // passes (closed glass). Re-checked every ~10 s for things loaded later.
+    if ((singlePassT -= dt) <= 0) { singlePassT = 10; singlePass(); }
     lamps.update(camera, sky.preset.night);
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
     const street = streets.nearest(activePos.x, activePos.z);
     const camDir = camera.getWorldDirection(new THREE.Vector3());
     hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null, { view: Math.atan2(camDir.x, camDir.z), vehicle: !!riding || !player.active });
 
+    water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
     post.render(dt);
     input.endFrame();
     requestAnimationFrame(frame);
