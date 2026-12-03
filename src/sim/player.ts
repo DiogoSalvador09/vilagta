@@ -43,12 +43,13 @@ const KINDS: Record<string, string> = {
 };
 /** Capsule centre above the feet (half height 0.55 + radius 0.32). */
 const HALF = 0.87;
-/** Crouch: spring rate (rad/s), how far the camera drops, ground speed crouched / crouched and aiming (m/s), the
- *  crouch-walk clip's own ground speed at 1x (m/s), and the foot bone's height over the sole when standing (m). */
-const CR_K = 16, CR_CAM = 0.45, CR_SPEED = 1.05, CR_AIM_SPEED = 0.9, CR_CLIP_SPEED = 0.75, ANKLE = 0.104;
-/** Crouch: how much of the library crouch the legs take (1 = its full squat), the chest's forward lean (rad) still /
- *  on the move / aiming, and where in the crouch-walk the left foot leads (fraction of the clip). */
-const CR_DEPTH = 0.85, CR_LEAN = 0.68, CR_LEAN_MOVE = 0.75, CR_LEAN_AIM = 0.5, CR_LEAD = 0.1375;
+/** Crouch: spring rate (rad/s), how far the camera drops (m), ground speed crouched / crouched and aiming (m/s). */
+const CR_K = 16, CR_CAM = 0.31, CR_SPEED = 1.05, CR_AIM_SPEED = 0.9;
+/** Crouch body: hips down / back (m); still, the left foot ahead / right foot back / each out (m), the back heel's
+ *  lift (rad) about the ball of the foot (ankle to ball, m); knees out (share of forward); chest lean (rad) still /
+ *  on the move / aiming. */
+const CR_DROP = 0.28, CR_BACK = 0.1, CR_STAG_F = 0.1, CR_STAG_B = 0.14, CR_WIDE = 0.03, CR_HEEL = 0.38, CR_BALL = 0.13;
+const CR_KNEE_OUT = 0.22, CR_LEAN = 0.34, CR_LEAN_MOVE = 0.4, CR_LEAN_AIM = 0.2;
 
 /** 1×1 transparent PNG: stands in for the .tga textures the avatar FBX names (it gets the .jpg set below). */
 const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -867,106 +868,99 @@ export class Player {
     return new THREE.Vector3(p.x, p.y + HALF + 0.75 - CR_CAM * this.crDraw, p.z);
   }
 
-  // ---- Crouch (Ctrl: a toggle). The real crouch mocap blended in under everything else: the knees bend, the hips
-  // sink and the back leans as one body, on a spring, so a spammed key bobs smoothly. Aiming works crouched (the legs
-  // walk toward the step, the chest stays on the aim, as standing). Space or a fresh Shift press while moving stands. --
+  // ---- Crouch (Ctrl: a toggle), shooter style: the short combat crouch of PUBG / Fortnite, not a squat. It's the
+  // standing animation itself with the hips lowered about a third and a touch back, and the legs bent by two-bone IK so
+  // every foot stays exactly where the standing clip plants it (flat on the ground: nothing can sink), knees forward and
+  // a little out. Still: a staggered stance, left foot ahead, the back heel up on the ball of the foot. Walking it's the
+  // walk cycle on bent knees. The chest leans in a little and the head stays on the horizon. On a spring, so a spammed
+  // key bobs smoothly. Aiming works crouched (legs toward the step, chest on the aim, as standing). Space, or a fresh
+  // Shift press on the move, stands up. ----
   private crouched = false;
-  /** The crouch's blend weight (0 standing, 1 down), its spring velocity, and the crouch-walk share of it. */
+  /** The crouch's weight (0 standing, 1 down), its spring velocity, and how much of it is on the move. */
   private crW = 0;
   private crV = 0;
   private crMv = 0;
   private crOn = false;
-  /** How far the body is lifted / lowered so the crouched feet stand on the ground (the clip's hips sit too low). */
+  /** How far the model is lowered this step (negative; applied again after the jump shaping, which owns model y). */
   private crLift = 0;
   /** crW as drawn (between the last two steps), for the camera. */
   private crDraw = 0;
   private sprintWas = false;
+  private crToes: (THREE.Object3D | undefined)[] = [];
   get crouching() { return this.crouched; }
   /** Ctrl: crouch / stand up. */
   toggleCrouch() {
-    if (!this.active || this.down || this.cover || this.trav || this.cs || this.blow >= 0 || !this.loco?.act.Crouch_Idle_Loop) return;
+    if (!this.active || this.down || this.cover || this.trav || this.cs || this.blow >= 0 || !this.model || !this.legs.LT) return;
     if (!this.crouched && !this.grounded) return;
     this.crouched = !this.crouched;
   }
-  /** Straight back to standing, no blend (getting in a car or on a bike, a knockdown, a respawn, cover). */
+  /** Straight back to standing, no blend (getting in a car or on a bike, a knockdown, a respawn, cover, a vault). */
   private resetCrouch() {
     this.crouched = false; this.crW = this.crV = this.crMv = this.crLift = this.crDraw = 0; this.crOn = false;
     this.vis.c0 = this.vis.c1 = 0;
-    if (this.model) this.model.position.y = 0;
-    const L = this.loco;
-    if (L) for (const a of [L.act.Crouch_Idle_Loop, L.act.Crouch_Fwd_Loop]) if (a && !L.w.has(a)) a.setEffectiveWeight(0);
+    if (this.model) this.model.position.set(0, 0, 0);
   }
-  /** Spine1 and every bone above it (the thighs hang off Spine, below it), and their standing pose this step. */
-  private crUpper: THREE.Object3D[] = [];
-  private crSnap: THREE.Quaternion[] = [];
-  /**
-   * After the legs' clips are posed. The LEGS take the crouch mocap: the crouch clips blended in by crW (every other
-   * clip scaled down so the weights still add up to 1), the crouch-walk by how much he's moving, backwards when
-   * stepping back while aiming. The UPPER BODY stays the standing one (the library crouch hunches 66 deg forward with
-   * the arms trailing on the ground), leaned a set amount forward, the head brought back level; walking, the standing
-   * walk is kept in step with the crouched legs so the arms swing with them. Then the feet are measured and the body
-   * lifted so the lower foot stands where a standing one would (the clip's hips sit too low for these legs).
-   */
-  private crouchLayer(dt: number, loco: Locomotion, moving: boolean, speed: number) {
-    const A = loco.act, ci = A.Crouch_Idle_Loop, cf = A.Crouch_Fwd_Loop ?? ci;
-    const tgt = this.crouched && ci ? 1 : 0;
+  /** After the standing clips are posed: lower the body and bend the legs onto the feet (see above). */
+  private crouchLayer(dt: number, moving: boolean) {
+    const tgt = this.crouched ? 1 : 0;
     // critically damped spring (~0.25 s down / up, no overshoot); a press halfway reverses it smoothly
     this.crV += (CR_K * CR_K * (tgt - this.crW) - 2 * CR_K * this.crV) * dt;
     this.crW += this.crV * dt;
     if (this.crW <= 0) { this.crW = 0; this.crV = Math.max(0, this.crV); } else if (this.crW >= 1) { this.crW = 1; this.crV = Math.min(0, this.crV); }
     this.crMv += ((moving && this.crouched ? 1 : 0) - this.crMv) * Math.min(1, dt * 8);
-    const w = this.crW, m = this.model;
-    if (!ci || !m || w < 1e-3) {
-      if (this.crOn && ci) for (const a of [ci, cf]) if (!loco.w.has(a)) a.setEffectiveWeight(0);
+    const w = this.crW, m = this.model, L = this.legs;
+    if (!m || w < 1e-3 || !L.LT || !L.LC || !L.LFoot || !L.RT || !L.RC || !L.RFoot) {
+      if (this.crOn && m) { m.position.y -= this.crLift; m.position.z = 0; }   // (the rest of y is the jump shaping's)
       this.crOn = false; this.crLift = 0;
       return;
     }
     this.crOn = true;
-    if (!this.crUpper.length) {
-      m.getObjectByName('Bip01_Spine1')?.traverse((o) => { if ((o as THREE.Bone).isBone) this.crUpper.push(o); });
-      this.crSnap = this.crUpper.map(() => new THREE.Quaternion());
+    if (!this.crToes.length) this.crToes = [m.getObjectByName('Bip01_L_Toe0'), m.getObjectByName('Bip01_R_Toe0')];
+    const mesh = this.mesh;
+    // the feet are read on the standing body: last step's lowering comes off first (else they'd be read underground)
+    m.position.y -= this.crLift; m.position.z = 0;
+    mesh.updateMatrixWorld(true);
+    const mq = mesh.getWorldQuaternion(new THREE.Quaternion());
+    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(mq), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(mq), up = new THREE.Vector3(0, 1, 0).applyQuaternion(mq);
+    // where the standing clip puts each foot and how it's turned; standing still: the staggered stance
+    const still = w * (1 - this.crMv);
+    const feet = (['L', 'R'] as const).map((s, i) => {
+      const T = L[s + 'T']!, C = L[s + 'C']!, Fo = L[s + 'Foot']!, sg = s === 'L' ? 1 : -1;
+      const P = Fo.getWorldPosition(new THREE.Vector3()), q = Fo.getWorldQuaternion(new THREE.Quaternion());
+      P.addScaledVector(fwd, (s === 'L' ? CR_STAG_F : -CR_STAG_B) * still).addScaledVector(left, sg * CR_WIDE * still);
+      // the back foot on its ball: heel up (pivoting on the ball the ankle rises)
+      const heel = s === 'R' ? CR_HEEL * still : 0;
+      if (heel) { P.addScaledVector(up, CR_BALL * Math.sin(heel)); q.premultiply(new THREE.Quaternion().setFromAxisAngle(left, heel)); }
+      return { T, C, Fo, P, q, sg, heel, toe: this.crToes[i] };
+    });
+    // the body down, the hips a little back over the feet
+    this.crLift = -CR_DROP * w;
+    m.position.y += this.crLift; m.position.z = -CR_BACK * w;
+    mesh.updateMatrixWorld(true);
+    // each leg onto its foot: two-bone IK, the knee pushed forward and a little out
+    for (const f of feet) {
+      const A = f.T.getWorldPosition(new THREE.Vector3()), B = f.C.getWorldPosition(new THREE.Vector3()), Cc = f.Fo.getWorldPosition(new THREE.Vector3());
+      const l1 = A.distanceTo(B), l2 = B.distanceTo(Cc);
+      const toT = f.P.clone().sub(A);
+      const d = THREE.MathUtils.clamp(toT.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3); toT.normalize();
+      const n = fwd.clone().addScaledVector(left, f.sg * CR_KNEE_OUT); n.addScaledVector(toT, -n.dot(toT)).normalize();
+      const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+      const K = A.clone().addScaledVector(toT, a).addScaledVector(n, h);
+      aimBone(f.T, B.clone().sub(A), K.sub(A));
+      const B2 = f.C.getWorldPosition(new THREE.Vector3()), C2 = f.Fo.getWorldPosition(new THREE.Vector3());
+      aimBone(f.C, C2.sub(B2), A.clone().addScaledVector(toT, d).sub(B2));
+      // the foot keeps its turn on the ground (the leg moved over it); a lifted heel bends the toes back flat
+      const pq = f.Fo.parent!.getWorldQuaternion(new THREE.Quaternion());
+      f.Fo.quaternion.copy(pq.invert().multiply(f.q)); f.Fo.updateMatrixWorld(true);
+      if (f.heel && f.toe) rotW(f.toe, left, -f.heel);
     }
-    const adv = (a: THREE.AnimationAction, k: number) => { const d = a.getClip().duration; a.time = (((a.time + dt * k) % d) + d) % d; };
-    adv(ci, 1);
-    if (cf !== ci) adv(cf, THREE.MathUtils.clamp(speed / CR_CLIP_SPEED, 0.55, 1.5) * (this.aimBack ? -1 : 1));
-    // the standing walk on the crouched legs' beat (its phase 0 = left foot forward, as at CR_LEAD in the crouch-walk)
-    if (cf !== ci && loco.state === 'move') {
-      loco.phase = (((cf.time / cf.getClip().duration - CR_LEAD) % 1) + 1) % 1;
-      loco.placeGaits(); loco.mixer.update(0);
-    }
-    for (let i = 0; i < this.crUpper.length; i++) this.crSnap[i].copy(this.crUpper[i].quaternion);
-    const d = w * CR_DEPTH;
-    const mine = (a: THREE.AnimationAction) => (a === ci || a === cf) && !loco.w.has(a);
-    for (const a of Object.values(A)) a.setEffectiveWeight(mine(a) ? 0 : a.getEffectiveWeight() * (1 - d));
-    const mv = cf === ci ? 0 : this.crMv;
-    ci.setEffectiveWeight(ci.getEffectiveWeight() + d * (1 - mv));
-    if (cf !== ci) cf.setEffectiveWeight(cf.getEffectiveWeight() + d * mv);
-    loco.mixer.update(0);
-    // used: the next step's standing pose must not carry them (the locomotion only resets the weights it owns)
-    for (const a of [ci, cf]) if (mine(a)) a.setEffectiveWeight(0);
-    for (let i = 0; i < this.crUpper.length; i++) this.crUpper[i].quaternion.slerp(this.crSnap[i], w);
-    // the chest's forward lean (Spine1 -> Neck in the body's side view), set: a little when aiming, more on the move
-    const mesh = this.mesh, s1 = this.crUpper[0], nk = this.bones.Bip01_Neck, hd = this.bones.Bip01_Head, s2 = this.bones.Bip01_Spine2;
-    if (s1 && nk) {
-      const a = mesh.worldToLocal(s1.getWorldPosition(new THREE.Vector3())), c = mesh.worldToLocal(nk.getWorldPosition(new THREE.Vector3()));
-      const tilt = Math.atan2(c.z - a.z, c.y - a.y);
-      const lean = w * (this.aimingNow ? CR_LEAN_AIM : THREE.MathUtils.lerp(CR_LEAN, CR_LEAN_MOVE, this.crMv));
-      const left = new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
-      const fix = lean - tilt;
-      rotW(s1, left, fix * 0.55);
-      if (s2) rotW(s2, left, fix * 0.45);
-      // head up: the eyes stay on the horizon
-      rotW(nk, left, -lean * 0.35);
-      if (hd) rotW(hd, left, -lean * 0.45);
-    }
-    // feet: the lower one where a standing foot is (ankle height over the sole), faded in with the crouch
-    const lf = this.legs.LFoot, rf = this.legs.RFoot;
-    if (lf && rf && this.model) {
-      // in the body's frame, without the offset the model already carries (last step's lift, the landing dip)
-      const y0 = this.model.position.y;
-      const a = this.mesh.worldToLocal(lf.getWorldPosition(new THREE.Vector3())).y - y0, b = this.mesh.worldToLocal(rf.getWorldPosition(new THREE.Vector3())).y - y0;
-      this.crLift = (ANKLE - Math.min(a, b)) * w;
-    }
+    // the chest a little forward (more on the move, least aiming), the head back to the horizon
+    const lean = w * (this.aimingNow ? CR_LEAN_AIM : THREE.MathUtils.lerp(CR_LEAN, CR_LEAN_MOVE, this.crMv));
+    const B = this.bones;
+    if (B.Bip01_Spine1) rotW(B.Bip01_Spine1, left, lean * 0.5);
+    if (B.Bip01_Spine2) rotW(B.Bip01_Spine2, left, lean * 0.5);
+    if (B.Bip01_Neck) rotW(B.Bip01_Neck, left, -lean * 0.4);
+    if (B.Bip01_Head) rotW(B.Bip01_Head, left, -lean * 0.5);
   }
   get heading() { return this.facing; }
 
@@ -995,7 +989,7 @@ export class Player {
     // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
     if (this.jumpBuf > 0 && this.grounded && loco && this.blow < 0 && !this.aimingNow) {
       const tv = this.probeTraversal(has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
-      if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; }
+      if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
     }
     if (this.trav) { this.tickTrav(dt, loco!, gait); return; }
     if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco); return; }
@@ -1049,10 +1043,11 @@ export class Player {
       this.facing += this.aimingNow ? turn : THREE.MathUtils.clamp(turn, -9 * dt, 9 * dt);
       const fwd = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
       const out = loco.update(dt, { dir: has ? fwd : null, gait: 'walk', facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow, back: has && this.aimBack, strafe: true });
-      this.speed = out.speed;
-      // crouching from a run: the speed bleeds off over the crouch's blend, not in one step
+      // crouched: the walk cycle runs at the crouch's pace (its stride stays planted); from a run the speed bleeds off
+      // over the crouch's blend, not in one step
       const cap = this.crouched ? (this.aimingNow ? CR_AIM_SPEED : CR_SPEED) + (1 - this.crW) * 6 : 1.6;
-      move = has ? dir.clone().multiplyScalar(Math.min(this.speed, cap)) : new THREE.Vector3();
+      this.speed = Math.min(out.speed, cap);
+      move = has ? dir.clone().multiplyScalar(this.speed) : new THREE.Vector3();
     } else if (loco) {
       const out = loco.update(dt, { dir: has ? dir : null, gait, facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow });
       this.facing = out.facing; this.speed = out.speed;
@@ -1063,7 +1058,7 @@ export class Player {
       if (has) this.facing = Math.atan2(dir.x, dir.z);
       move = has ? dir.clone().multiplyScalar(3.4) : new THREE.Vector3();
     }
-    if (loco) this.crouchLayer(dt, loco, has, Math.hypot(move.x, move.z));
+    if (loco) this.crouchLayer(dt, has);
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
     this.jumpShape(dt);
