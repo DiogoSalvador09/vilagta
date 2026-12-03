@@ -471,8 +471,10 @@ async function boot() {
       const a = performance.now();
       footCam.update(player.camTarget(), 0.016);
       post.render(0.016);
+      // Black-frame safety check, here behind the wall (it stalls the GPU pipeline). Before the frame is shown:
+      // once presented, the canvas reads back cleared (black), which switched post-processing off on every load.
+      post.checkBlack();
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      post.checkBlack();   // black-frame safety check, here behind the wall (it stalls the GPU pipeline)
       fast = performance.now() - a < 40 ? fast + 1 : 0;
     }
   }
