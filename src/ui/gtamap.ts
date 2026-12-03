@@ -23,6 +23,15 @@ export const C = {
   labelWater: 'rgba(150,185,210,0.75)',
 };
 
+/** The minimap's palette: light and faded (pale ground, grey blocks, near-white streets, soft water), so the
+ *  GPS line and the blips read at a glance over it. */
+export const C_MINI: typeof C = {
+  ...C,
+  bg: '#a9a7a1', land: '#c3c1ba', block: '#a6a8ad', blockEdge: '#9c9ea3', park: '#afbca4', field: '#bfbba5',
+  sand: '#d3cbb0', water: '#93a8b6', waterEdge: '#8a9fad', road: '#e2dfd8', roadMain: '#eeebe3', path: '#b6b3ab',
+  route: '#2fd3dc',
+};
+
 interface Label { name: string; x: number; z: number; kind: string }
 export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' }
 
@@ -89,21 +98,35 @@ export class GtaMap {
    * Draw the map into `g` (canvas pixels W x H) centred on (cx, cz) metres, `ppm` pixels per metre, rotated
    * by `rot` radians (0 = north up). Labels/blips are drawn upright.
    */
-  draw(g: CanvasRenderingContext2D, W: number, H: number, cx: number, cz: number, ppm: number, rot = 0, opts: { labels?: boolean; blips?: boolean; route?: number[] | null; waypoint?: { x: number; z: number } | null; dpr?: number; anchorY?: number } = {}) {
-    const dpr = opts.dpr ?? 1, ay = opts.anchorY ?? 0.5;
+  draw(g: CanvasRenderingContext2D, W: number, H: number, cx: number, cz: number, ppm: number, rot = 0, opts: {
+    labels?: boolean; blips?: boolean; route?: number[] | null; waypoint?: { x: number; z: number } | null; dpr?: number; anchorY?: number;
+    /** colours (default: the dark pause-map look) */ pal?: typeof C; /** multiply wash over the ground */ tint?: string;
+    /** GPS line width in screen px (default 4.2), and the radius in px round the anchor over which it fades in */ routePx?: number; routeFade?: [number, number];
+  } = {}) {
+    const dpr = opts.dpr ?? 1, ay = opts.anchorY ?? 0.5, P = opts.pal ?? C;
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = P.bg; g.fillRect(0, 0, W, H);
     g.translate(W / 2, H * ay); g.rotate(rot); g.scale(ppm, ppm); g.translate(-cx, -cz);
     // Radius (metres) from the anchor to the farthest screen corner: everything the rotated view can show.
     const rad = Math.hypot(W / 2, H * Math.max(ay, 1 - ay)) / ppm;
-    this.drawLayers(g, ppm, dpr, cx - rad, cz - rad, cx + rad, cz + rad);
+    this.drawLayers(g, ppm, dpr, cx - rad, cz - rad, cx + rad, cz + rad, P);
+    if (opts.tint) {   // a colour wash over the ground only (multiply), under the route and blips
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = opts.tint; g.fillRect(0, 0, W, H); g.restore();
+    }
     const px = (w: number, minPx: number) => Math.max(w, (minPx * dpr) / ppm);
     g.lineCap = 'round'; g.lineJoin = 'round';
     if (opts.route && opts.route.length >= 4) {
       const r = new Path2D(); r.moveTo(opts.route[0], opts.route[1]);
       for (let i = 2; i < opts.route.length; i += 2) r.lineTo(opts.route[i], opts.route[i + 1]);
-      g.strokeStyle = C.route; g.lineWidth = px(5, 4.2); g.stroke(r);
+      let stroke: string | CanvasGradient = P.route;
+      if (opts.routeFade) {
+        // transparent under the player, full a little ahead (gradient in metres: the canvas maps metres here)
+        const gr = g.createRadialGradient(cx, cz, (opts.routeFade[0] * dpr) / ppm, cx, cz, (opts.routeFade[1] * dpr) / ppm);
+        gr.addColorStop(0, 'rgba(47,211,220,0)'); gr.addColorStop(1, P.route);
+        stroke = gr;
+      }
+      g.strokeStyle = stroke; g.lineWidth = px(5, opts.routePx ?? 4.2); g.stroke(r);
     }
     g.restore();
     const toScreen = (x: number, z: number) => {
@@ -130,7 +153,7 @@ export class GtaMap {
   }
 
   /** Vector layers for the world rect [x0,x1]x[z0,z1]; `g` already maps metres to pixels at `ppm`. */
-  private drawLayers(g: CanvasRenderingContext2D, ppm: number, dpr: number, x0: number, z0: number, x1: number, z1: number) {
+  private drawLayers(g: CanvasRenderingContext2D, ppm: number, dpr: number, x0: number, z0: number, x1: number, z1: number, C: typeof C_MINI) {
     // land inside the data box, background beyond it (no grey bands)
     g.fillStyle = C.land; g.fillRect(this.box.minx, this.box.minz, this.box.maxx - this.box.minx, this.box.maxz - this.box.minz);
     const vt: Partial<Record<Layer, Path2D>>[] = [this.big];
@@ -153,11 +176,11 @@ export class GtaMap {
   }
 }
 
-/** Player arrow (white, dark outline), pointing along `heading` on screen. */
-export function drawPlayer(g: CanvasRenderingContext2D, x: number, y: number, screenAngle: number, s: number) {
+/** Player arrow (white, dark outline unless `bare`), pointing along `heading` on screen. */
+export function drawPlayer(g: CanvasRenderingContext2D, x: number, y: number, screenAngle: number, s: number, bare = false) {
   g.save(); g.translate(x, y); g.rotate(screenAngle);
   g.beginPath(); g.moveTo(0, -s); g.lineTo(s * 0.72, s * 0.85); g.lineTo(0, s * 0.42); g.lineTo(-s * 0.72, s * 0.85); g.closePath();
-  g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = s * 0.16; g.strokeStyle = '#111'; g.stroke();
+  g.fillStyle = '#ffffff'; g.fill(); if (!bare) { g.lineWidth = s * 0.16; g.strokeStyle = '#111'; g.stroke(); }
   g.restore();
 }
 

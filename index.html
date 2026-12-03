@@ -68,8 +68,18 @@
 
     /* ---------- HUD ---------- */
     .hud { position: fixed; pointer-events: none; z-index: 10; text-shadow: 0 1px 2px rgba(14,18,20,.7), 0 0 12px rgba(14,18,20,.35); }
-    #minimap-wrap { left: 28px; bottom: 28px; width: 280px; height: 180px; border-radius: 3px; overflow: hidden; box-shadow: 0 2px 16px rgba(0,0,0,.5); border: 2px solid rgba(12,14,16,.85); }
+    /* minimap: rounded, light and a little see-through, a soft lift off the picture */
+    #minimap-wrap { left: 28px; bottom: 28px; width: 280px; height: 180px; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 22px rgba(0,0,0,.35); opacity: .9; }
     #minimap { width: 100%; height: 100%; display: block; }
+    /* the turn card over the minimap while a route is set */
+    #nav { left: 28px; bottom: 216px; width: 280px; height: 58px; display: flex; border-radius: 13px; overflow: hidden; background: rgba(20,22,28,.9); box-shadow: 0 4px 18px rgba(0,0,0,.3); opacity: 0; transform: translateY(6px); transition: opacity .3s ease, transform .3s ease; text-shadow: none; font-family: VilaUi, Bahnschrift, sans-serif; }
+    #nav.on { opacity: 1; transform: none; }
+    #nav .t { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 14px; min-width: 0; }
+    #nav b { font-weight: 800; font-size: 20px; line-height: 1.05; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #nav span { font-weight: 600; font-size: 16px; line-height: 1.1; color: rgba(255,255,255,.85); }
+    #nav .ic { width: 58px; flex: none; background: #2fd3dc; display: flex; align-items: center; justify-content: center; }
+    #nav svg { width: 34px; height: 34px; fill: none; stroke: #0c1a1d; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    body.nav-on #plaque { bottom: 286px; }
     #north { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: .1em; color: var(--cal); opacity: .8; }
 
     /* azulejo street plaque */
@@ -218,6 +228,7 @@
   </div>
 
   <div id="minimap-wrap" class="hud"><canvas id="minimap"></canvas></div>
+  <div id="nav" class="hud"><div class="t"><b id="nav-what"></b><span id="nav-dist"></span></div><div class="ic"><svg id="nav-ic" viewBox="0 0 24 24"><path id="nav-path" d=""/></svg></div></div>
   <div id="plaque" class="hud"><div class="inner"><span id="plaque-text"></span></div></div>
   <div id="speed" class="hud"><span id="speed-n">0</span><small>KM/H</small></div>
   <div id="radio" class="hud"><img id="radio-logo" alt=""><div id="radio-name"></div><span id="radio-sub"></span></div>

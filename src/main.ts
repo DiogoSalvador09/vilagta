@@ -304,7 +304,7 @@ async function boot() {
   // One wanted system: the mission loop's stars feed the physics police, and its own police are off.
   (game as unknown as { policeTpl: unknown }).policeTpl = null;
   game.addWanted = (level: number) => { if (level > police.wanted) police.crime(level - police.wanted); };
-  police.onChange = (n) => { starsEl.textContent = n ? '★'.repeat(n) + '☆'.repeat(5 - n) : ''; if (n) hud.say('Procurado pela polícia'); };
+  police.onChange = (n) => { hud.wanted = n; starsEl.textContent = n ? '★'.repeat(n) + '☆'.repeat(5 - n) : ''; if (n) hud.say('Procurado pela polícia'); };
   // Always in the scene, dark until a shot: switching a light on/off by visibility changes the light count and
   // recompiles every material (a freeze on the first shot).
   const muzzle = new THREE.PointLight(0xffc070, 0, 6);
