@@ -881,7 +881,7 @@ async function boot() {
     wfx.update(dt);
     if (onFoot) hud.weaponHud(dt, { weapon: player.weapon, aiming: player.aimingNow, onPed, ammo: player.ammo, reloading: player.reloading, used: fired });
     else hud.weaponHudOff();
-    for (const b of bikes) b.interp(alpha);
+    for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera); } }   // engine sound: wind / tyres by speed, heard from where the bike is
     if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding);
       riding.root.updateMatrixWorld(true);

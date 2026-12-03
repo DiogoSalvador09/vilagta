@@ -163,9 +163,10 @@ Known issues / next:
     suppressed shot "Springfield Armory 1911 Operator (Suppressed)" by areniporgen, ricochet by morganpurkis,
     holster by nioczkus, the empty magazine hitting the ground "Magazine Hitting Surface" by MootMcnoodles, dry
     fire by serøutōnin--deprivəd, body hit by magnuswaker (CC0)
-  - Bike engines (src/audio/bikeEngine.ts, loops cut from Freesound recordings): the Panigale from "Ducati
-    Panigale V4 sample 2" by rsn267 (CC0); the dirt bike's idle from "motorcycle dirt bike motocross start idle,
-    rev, stop, kick" by kyles (CC0) and its on-the-gas sound from "YZ450F-Jumping" by madmini (CC BY)
+  - Bike engines (src/audio/bikeEngine.ts, granular banks built by tools/engine-bank.py from Freesound recordings):
+    the superbike from "S1000R Black Widow Exhaust Road Test" by Joe.L85 (CC0) and "Ducati Panigale V4" by rsn267
+    (CC0), its overrun pops from "Large backfiring motorbike passes by." by mudflea2 (CC0); the dirt bike from
+    "YZ450F-Jumping" by madmini (CC BY 4.0) and "motorcycle dirt bike motocross onboard lav ..." by kyles (CC0)
 - HUD font (money, weapon wheel): "Barlow Condensed" by The Barlow Project Authors (SIL Open Font License 1.1,
   `public/assets/fonts/BarlowCondensed-OFL.txt`); the cash icon is drawn in code
 - Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):

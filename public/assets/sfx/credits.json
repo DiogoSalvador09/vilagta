@@ -98,7 +98,7 @@
   "dry_fire": {
     "id": 674568,
     "name": "9mm Handgun Being Dry Fired",
-    "author": "ser\u00f8ut\u014dnin--depriv\u0259d",
+    "author": "serøutōnin--deprivəd",
     "license": "CC0",
     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674568/",
     "seconds": 0.29
@@ -118,54 +118,6 @@
     "license": "CC0",
     "url": "https://freesound.org/people/magnuswaker/sounds/522091/",
     "seconds": 0.62
-  },
-  "eng_sport_idle": {
-    "id": 584116,
-    "name": "Ducati Panigale V4 sample 2.wav",
-    "author": "rsn267",
-    "license": "CC0",
-    "url": "https://freesound.org/people/rsn267/sounds/584116/",
-    "part": "idle loop, 1.0-6.4 s (seamless loop, loudness-matched)"
-  },
-  "eng_sport_mid": {
-    "id": 584116,
-    "name": "Ducati Panigale V4 sample 2.wav",
-    "author": "rsn267",
-    "license": "CC0",
-    "url": "https://freesound.org/people/rsn267/sounds/584116/",
-    "part": "mid-revs hold, 7.05-8.15 s (seamless loop, loudness-matched)"
-  },
-  "eng_sport_high": {
-    "id": 584116,
-    "name": "Ducati Panigale V4 sample 2.wav",
-    "author": "rsn267",
-    "license": "CC0",
-    "url": "https://freesound.org/people/rsn267/sounds/584116/",
-    "part": "high-revs hold, 8.9-9.3 s (seamless loop, loudness-matched)"
-  },
-  "eng_dirt_idle": {
-    "id": 450034,
-    "name": "motorcycle dirt bike motocross start idle, rev, stop, kick",
-    "author": "kyles",
-    "license": "CC0",
-    "url": "https://freesound.org/people/kyles/sounds/450034/",
-    "part": "idle loop, 69-75 s (seamless loop, loudness-matched)"
-  },
-  "eng_dirt_mid": {
-    "id": 192399,
-    "name": "YZ450F-Jumping.mp3",
-    "author": "madmini",
-    "license": "CC-BY",
-    "url": "https://freesound.org/people/madmini/sounds/192399/",
-    "part": "on the gas, 2.6-3.1 s (seamless loop, loudness-matched)"
-  },
-  "eng_dirt_high": {
-    "id": 192399,
-    "name": "YZ450F-Jumping.mp3",
-    "author": "madmini",
-    "license": "CC-BY",
-    "url": "https://freesound.org/people/madmini/sounds/192399/",
-    "part": "on the gas, 2.0-2.5 s (seamless loop, loudness-matched)"
   },
   "rain_street": {
     "id": 202899,
@@ -191,5 +143,67 @@
     "license": "CC0",
     "url": "https://freesound.org/people/eRobb4/sounds/344460/",
     "seconds": 32.0
+  },
+  "eng2_sport_on": {
+    "id": 578059,
+    "name": "S1000R Black Widow Exhaust Road Test.m4a",
+    "author": "Joe.L85",
+    "license": "CC0",
+    "url": "https://freesound.org/s/578059/",
+    "part": "full-throttle pull 414.30-420.85 s, time-warped to an RPM index (tools/engine-bank.py)"
+  },
+  "eng2_sport_off": {
+    "id": 578059,
+    "name": "S1000R Black Widow Exhaust Road Test.m4a",
+    "author": "Joe.L85",
+    "license": "CC0",
+    "url": "https://freesound.org/s/578059/",
+    "part": "throttle-shut decel 738.90-744.40 s"
+  },
+  "eng2_sport_idle": {
+    "id": 584115,
+    "name": "Ducati Panigale V4.wav",
+    "author": "rsn267",
+    "license": "CC0",
+    "url": "https://freesound.org/s/584115/",
+    "part": "idle 2.30-6.90 s"
+  },
+  "eng2_dirt_on": {
+    "id": 192399,
+    "name": "YZ450F-Jumping.mp3",
+    "author": "madmini",
+    "license": "CC-BY 4.0",
+    "url": "https://freesound.org/s/192399/",
+    "part": "on the gas 0.42-3.20 s"
+  },
+  "eng2_dirt_off": {
+    "id": [
+      192399,
+      450019
+    ],
+    "name": "YZ450F-Jumping.mp3 + motorcycle dirt bike motocross onboard lav",
+    "author": "madmini (CC-BY 4.0), kyles (CC0)",
+    "license": "CC-BY 4.0 / CC0",
+    "url": [
+      "https://freesound.org/s/192399/",
+      "https://freesound.org/s/450019/"
+    ],
+    "part": "decels 5.31-5.95 s + 21.30-23.95 s"
+  },
+  "eng2_dirt_idle": {
+    "id": 450019,
+    "name": "motorcycle dirt bike motocross onboard lav idle take off accelerate decelerate",
+    "author": "kyles",
+    "license": "CC0",
+    "url": "https://freesound.org/s/450019/",
+    "part": "idle 2.0-9.0 s"
+  },
+  "eng2_pops": {
+    "id": 705363,
+    "name": "Large backfiring motorbike passes by.",
+    "author": "mudflea2",
+    "license": "CC0",
+    "url": "https://freesound.org/s/705363/",
+    "part": "4 backfire pops 6.3-6.8 s"
   }
 }
