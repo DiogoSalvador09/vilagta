@@ -200,7 +200,6 @@ async function boot() {
   ]);
   const spawn = findSpawn(world, terrain);
   const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#c83228'));
-  (window as unknown as { __vilaCar: Car }).__vilaCar = car;   // test hook: __vilaCar.burstTyre(0), __vilaCar.engineHealth = 80
   scene.add(car.root);
   const breakables = new Breakables(phys, life.breakables, car, () => bikes);
   scene.add(breakables.group);

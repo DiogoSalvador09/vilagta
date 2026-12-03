@@ -433,6 +433,8 @@ export class Car {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.curPos.copy(pos); this.prevPos.copy(pos);
     this.curRot.copy(quatY3(heading)); this.prevRot.copy(this.curRot);
+    // a teleport is not a crash: forget the old velocity (it read as a 60->0 km/h hit: dents, glass, dead engine)
+    this.prevVel.set(0, 0, 0); this.stepVel.set(0, 0, 0); this.accL.set(0, 0, 0);
   }
 
   get upright(): boolean { return new THREE.Vector3(0, 1, 0).applyQuaternion(this.root.quaternion).y > 0.3; }

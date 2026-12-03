@@ -74,7 +74,8 @@ export class Skids {
     this.debris = this.debris.filter((d) => { if (d.age > 60) { this.group.remove(d.mesh); return false; } return true; });
     // engine smoke from the bonnet (thin grey < 300 health, thick < 100)
     const lvl = car.smokeLevel;
-    if (lvl > 0 && Math.random() < dt * (lvl === 2 ? 22 : 6)) this.smoke(car.bonnetPoint(this.tmpB), lvl === 2 ? 1.1 : 0.4);
+    // (these sprites grow as they rise: a thin plume, not a wall: 22/s at 1.1 whited out the whole view)
+    if (lvl > 0 && Math.random() < dt * (lvl === 2 ? 8 : 4)) this.smoke(car.bonnetPoint(this.tmpB), lvl === 2 ? 0.45 : 0.22);
     // smoke
     const q = camera.quaternion;
     let n = 0;
