@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { gripAt } from '../sim/surface';
+import { gripAt, surfaceAt } from '../sim/surface';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeSubtree, optimizerReady } from './optimize.js';
@@ -299,6 +299,8 @@ export class Bike {
     this.prevVis = { x: t0.x, y: this.visY ?? t0.y, z: t0.z, h: this.h };
     const { thr = 0, brk = 0, st = 0, back = 0, frontLean = 0, hand = 0 } = input || {};
     this.gripMul = gripAt(t0.x, t0.z);   // surface + rain grip (sim/surface.ts): scales lean grip, braking, traction
+    // knobbly motocross tyres bite into dirt and grass (and lose a little on tarmac): the dirt bike keeps ~0.8 off-road
+    if (this.kind === 'dirt') { const k = surfaceAt(t0.x, t0.z); if (k === 'dirt' || k === 'grass') this.gripMul = Math.max(this.gripMul, 0.8); }
     const f = this.fwd(), r = new THREE.Vector2(f.y, -f.x);
     let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip

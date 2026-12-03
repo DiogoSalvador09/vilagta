@@ -203,6 +203,7 @@ async function boot() {
   scene.add(car.root);
   const breakables = new Breakables(phys, life.breakables, car, () => bikes);
   scene.add(breakables.group);
+  breakables.onBreak = (kind, x, z, vx, vz) => { if (kind === 'chair') peds.chairGone(x, z, new THREE.Vector3(vx, 0, vz)); };
   const player = new Player(phys, spawn.pos);
   scene.add(player.mesh);
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).

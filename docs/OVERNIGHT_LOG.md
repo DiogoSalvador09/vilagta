@@ -156,6 +156,32 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   Walking across it (50 planted-foot samples): worst error 8.2 → 3.5 cm, frames with a foot sunk >3 cm 2 → 0.
 - Perf: two rays + a little IK on the player only; A/B idle 9.7 vs 9.9 ms (noise).
 
+### W1 Knockable street furniture + every NPC hittable (3 Dec) — DONE
+- Built by helper agent 2 (commit 9998bb3, `src/world/breakables.ts` + registration in `streetlife.ts`), reviewed
+  and extended by me. Café chairs (break at 1.5 m/s, 4 kg), menu boards (2 m/s, 8 kg), café tables (2.5, 12 kg),
+  bins (2.5, 15 kg), benches (4, 40 kg): a car/bike touching one faster than that knocks it loose (static collider
+  removed, a dynamic body takes its place with the vehicle's velocity, lift and spin) and the vehicle loses speed
+  by the prop's mass. ≤ 40 simulating, then the oldest freeze where they lie. 4 m grid: no work when nothing is near.
+  No bollards exist in the town data; lamp posts not yet (snap at the base: later).
+- Mine: the chatting pairs and café customers (`peds.ts` "extras") can now be run over (car or bike), punched,
+  and shot (head/torso fatal, legs not) like walkers: active ragdoll, put back only when out of sight. A café
+  chair knocked loose takes its customer with it (`breakables.onBreak` -> `peds.chairGone`).
+- QA `node tools/props-qa.mjs` (side camera on a terrace, data/props.png): 35 km/h into a café terrace: 3 pieces
+  loose (ended 0.8-1.7 m away, against the building wall), the seated customer and a bystander knocked down.
+- Seen and queued: the chatting woman beside the crash doesn't react at all (extras have no danger reaction yet).
+
+### W2 Surface + rain grip (3 Dec) — DONE
+- Built by helper agent 1 (commit f6b4e30, `src/sim/surface.ts`): grip multiplier per surface (asphalt 1.0,
+  paving 0.95, dirt 0.6, grass 0.5; from μ dry 0.8 / wet 0.5 / loose 0.47 / grass 0.4) × wetness (paved ×0.62 when
+  soaked, dirt/grass ×0.85), read from the rain system's ground wetness. Applied per wheel to the car's friction
+  and to the bikes' lean grip, braking and launch traction.
+- Mine: the dirt bike's knobbly tyres keep ≥ 0.8 on dirt and grass; the car's brake force per wheel is held at
+  what its tyre can pass (brake × grip, ABS-like), because the vehicle model's grip cap alone left wet braking
+  unchanged (17.5 m both).
+- QA `node tools/grip-qa.mjs`: 60 km/h to a stop: dry 17.3 m, soaked 22.9 m = 1.32x (real ABS figures 14 -> 19 m,
+  1.36x).
+- Perf (A/B, two runs): drive base 10.2/10.5 vs W1+W2 10.7/10.4 ms; idle 9.0 vs 9.2 (noise).
+
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)

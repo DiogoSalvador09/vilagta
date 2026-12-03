@@ -53,6 +53,15 @@ interface Ped {
   bones: Record<string, THREE.Object3D | undefined> | null;
 }
 
+/** People who don't walk (chatting pairs, café customers): they can still be hit, shot or run over. */
+interface Extra {
+  obj: THREE.Object3D; mixer: THREE.AnimationMixer; shadow?: boolean; acc?: number;
+  /** Knocked down: their ragdoll, seconds before they may be put back (only out of sight). */
+  rag?: Ragdoll | null; down?: number;
+  /** Where a chatting person stands (put back there afterwards). */
+  home?: { p: THREE.Vector3; r: number };
+}
+
 /** Nobody is drawn beyond this (a person is a few pixels tall there); shadows only near the player. */
 const DRAW_DIST = 85, SHADOW_DIST = 25;
 /** Café customers: pool size, how far round the player chairs get filled, and how the sitting clip is lined up
@@ -65,7 +74,7 @@ const RADIUS = 170;
 export class Peds {
   readonly group = new THREE.Group();
   readonly list: Ped[] = [];
-  private idlers: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; shadow?: boolean; acc?: number }[] = [];
+  private idlers: Extra[] = [];
   /** Set by main: people outside the view are not drawn at all (their meshes can't frustum-cull themselves). */
   camera: THREE.Camera | null = null;
   private frustum = new THREE.Frustum();
@@ -98,7 +107,7 @@ export class Peds {
   /** Café customers: a pool of seated people moved onto the occupied terrace chairs nearest the player. */
   private seats: Seat[] = [];
   private occupied: number[] = [];
-  private sitters: { obj: THREE.Object3D; mixer: THREE.AnimationMixer; seat: number; shadow?: boolean; acc?: number }[] = [];
+  private sitters: (Extra & { seat: number })[] = [];
   private cups: THREE.InstancedMesh | null = null;
   private seatTimer = 0;
 
@@ -194,7 +203,7 @@ export class Peds {
           const talk = h.action(k % 3 === 0 ? 'Idle_Loop' : 'Idle_Talking_Loop');
           talk?.play(); if (talk) talk.time = (k * 0.7 + side) % 3;
           h.mixer.update(0.01);
-          this.idlers.push({ obj: h.object, mixer: h.mixer });
+          this.idlers.push({ obj: h.object, mixer: h.mixer, home: { p: h.object.position.clone(), r: h.object.rotation.y } });
           this.group.add(h.object);
         }
       });
@@ -234,11 +243,12 @@ export class Peds {
     const keep = new Set(want.slice(0, this.sitters.length).map((w) => w.i));
     const used = new Set<number>();
     for (const st of this.sitters) {
+      if (st.rag) continue;                          // lying where they fell
       // Someone the player can see stays put (no popping); only off-screen / far ones are moved.
       const seen = st.seat >= 0 && st.obj.visible && st.obj.position.distanceTo(near) < DRAW_DIST;
       if (keep.has(st.seat) || seen) used.add(st.seat); else st.seat = -1;
     }
-    const free = this.sitters.filter((st) => st.seat < 0);
+    const free = this.sitters.filter((st) => st.seat < 0 && !st.rag);
     for (const w of want.slice(0, this.sitters.length)) {
       if (used.has(w.i) || !free.length) continue;
       const st = free.pop()!, s = this.seats[w.i];
@@ -316,7 +326,16 @@ export class Peds {
       const q = this.at(p), d = Math.hypot(q.x - at.x, q.z - at.z);
       if (d < bd) { bd = d; best = p; }
     }
-    if (!best) return 'miss';
+    if (!best) {
+      for (const e of this.extras()) {
+        if (e.rag || !e.obj.visible) continue;
+        if (Math.hypot(e.obj.position.x - at.x, e.obj.position.z - at.z) < r * 0.8) {
+          this.knockExtra(e, push.clone().setY(0).setLength(Math.min(1.6, push.length() * 0.4)).setY(0.1), false, { kind: 'punch', lethal: false, at });
+          return 'down';
+        }
+      }
+      return 'miss';
+    }
     this.alarm(best.pos, 15, best);
     if (knock || best.hurt >= 2 || !best.flinch.length) { this.hit(best, push, { kind: 'punch', lethal: false, at }); return 'down'; }
     this.rock(best, push, at.y - best.pos.y > 1.35 ? 'head' : 'body');
@@ -361,10 +380,67 @@ export class Peds {
       if (y < 0 || y > 1.75) return;
       bt = t; best = { i, t, point: o.clone().addScaledVector(d, t) };
     });
+    // chatting pairs and café customers (index past the walkers)
+    this.extras().forEach((e, k) => {
+      if (e.rag || !e.obj.visible) return;
+      const P = e.obj.position, ox = o.x - P.x, oz = o.z - P.z;
+      if (a < 1e-9) return;
+      const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - R * R, disc = b * b - a * c;
+      if (disc < 0) return;
+      let t = (-b - Math.sqrt(disc)) / a; if (t < 0) t = (-b + Math.sqrt(disc)) / a;
+      if (t < 0 || t >= bt) return;
+      const y = o.y + d.y * t - P.y;
+      if (y < 0 || y > ('seat' in e ? 1.35 : 1.75)) return;
+      bt = t; best = { i: this.list.length + k, t, point: o.clone().addScaledVector(d, t) };
+    });
     return best;
+  }
+  private extras(): Extra[] { return [...this.idlers, ...this.sitters.filter((st) => st.seat >= 0 || st.rag)]; }
+  /** Knock a chatting person / café customer down: a ragdoll from the pose they're in. */
+  private knockExtra(e: Extra, vel: THREE.Vector3, hard: boolean, opts: HitOpts) {
+    if (e.rag || !this.phys) return;
+    try {
+      if (this.rags.length >= MAX_RAGS) this.rags.shift()!.freeze();
+      e.obj.visible = true; e.mixer.update(0); e.obj.updateMatrixWorld(true);
+      e.rag = new Ragdoll(this.phys, e.obj, vel, hard, opts);
+      e.down = 30;
+      this.rags.push(e.rag);
+      this.alarm(e.obj.position, 15);
+      this.onHit?.();
+    } catch (err) { console.warn(err); e.rag = null; }
+  }
+  /** A café chair knocked loose (breakables): whoever sits on it goes over with it. */
+  chairGone(x: number, z: number, vel: THREE.Vector3) {
+    for (const st of this.sitters) {
+      if (st.seat < 0 || st.rag) continue;
+      const P = st.obj.position;
+      if (Math.hypot(P.x - x, P.z - z) < 0.7) this.knockExtra(st, vel.clone().multiplyScalar(0.8).setY(1), true, { kind: 'car', lethal: vel.length() > 11 });
+    }
+  }
+  /** Ragdolled extras: physics, then put back once they've been down a while and nobody is looking. */
+  private tickExtra(e: Extra, dt: number, playerPos: THREE.Vector3): boolean {
+    if (!e.rag) return false;
+    if (e.rag.alive && !e.rag.update(dt)) this.rags = this.rags.filter((r) => r !== e.rag);
+    e.down = (e.down ?? 0) - dt;
+    const pel = e.rag.pelvis.getWorldPosition(this.tmp), vis = pel.distanceTo(playerPos) < DRAW_DIST && this.onScreen(pel);
+    if (e.obj.visible !== vis) e.obj.visible = vis;
+    if ((e.down ?? 0) <= 0 && !vis) {
+      e.rag.dispose(); this.rags = this.rags.filter((r) => r !== e.rag); e.rag = null;
+      if (e.home) { e.obj.position.copy(e.home.p); e.obj.rotation.set(0, e.home.r, 0); }
+      if ('seat' in e) (e as Extra & { seat: number }).seat = -1;   // back in the café pool
+      e.mixer.update(0.01);
+    }
+    return true;
   }
   /** A bullet: down they go, pushed along it. True if it dropped someone standing (a kill). */
   shoot(i: number, dir: THREE.Vector3, at?: THREE.Vector3): boolean {
+    if (i >= this.list.length) {
+      const e = this.extras()[i - this.list.length];
+      if (!e || e.rag) return false;
+      const leg = !!at && at.y - e.obj.position.y < ('seat' in e ? 0.45 : 0.85);
+      this.knockExtra(e, dir.clone().setY(0).setLength(1.2).setY(0.1), false, { kind: 'shot', lethal: !leg, at });
+      return !leg;
+    }
     const p = this.list[i];
     if (!p || p.down > 0) return false;
     // a leg wound is not fatal: down, clutching it, then up and away (no kill)
@@ -596,7 +672,16 @@ export class Peds {
       this.camera.updateMatrixWorld();
       this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     }
+    const carHit = (e: Extra, r: number) => {
+      if (!carPos || !carVel || carVel.lengthSq() < 9 || e.rag || !e.obj.visible) return false;
+      const P = e.obj.position;
+      if (Math.abs(P.x - carPos.x) > 3 || Math.abs(P.z - carPos.z) > 3 || P.distanceTo(carPos) > r) return false;
+      const sp = carVel.length();
+      this.knockExtra(e, carVel.clone().multiplyScalar(0.75).setY(sp < 7 ? 0 : Math.min(2.2, sp * 0.12)), true, { kind: 'car', lethal: sp > 11, at: P.clone().setY(P.y + 0.6) });
+      return true;
+    };
     for (const it of this.idlers) {
+      if (this.tickExtra(it, dt, playerPos) || carHit(it, 2.3)) continue;
       const d = it.obj.position.distanceTo(playerPos);
       const vis = d < DRAW_DIST && this.onScreen(it.obj.position);
       if (it.obj.visible !== vis) it.obj.visible = vis;
@@ -606,7 +691,9 @@ export class Peds {
     }
     if (this.sitters.length && (this.seatTimer -= dt) <= 0) { this.seatTimer = 0.8; this.seatPeople(playerPos); }
     for (const st of this.sitters) {
+      if (this.tickExtra(st, dt, playerPos)) continue;
       if (st.seat < 0) continue;
+      if (carHit(st, 2.0)) continue;
       const d = st.obj.position.distanceTo(playerPos);
       const vis = d < DRAW_DIST && this.onScreen(st.obj.position);
       if (st.obj.visible !== vis) st.obj.visible = vis;

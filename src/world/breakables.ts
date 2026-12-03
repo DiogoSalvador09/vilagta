@@ -19,6 +19,8 @@ export class Breakables {
   private broken: Uint8Array;
   private loose: Loose[] = [];
   private q = new THREE.Quaternion();
+  /** A piece was knocked loose (kind, where, the vehicle's velocity): e.g. a café chair takes its customer with it. */
+  onBreak?: (kind: string, x: number, z: number, vx: number, vz: number) => void;
 
   constructor(private phys: Physics, private spots: BreakableSpot[], private car: CarLike, private bikes: () => BikeLike[]) {
     this.group.name = 'breakables';
@@ -82,6 +84,7 @@ export class Breakables {
   private breakLoose(i: number, vx: number, vy: number, vz: number) {
     const s = this.spots[i], { R, world } = this.phys;
     this.broken[i] = 1;
+    this.onBreak?.(s.kind, s.x, s.z, vx, vz);
     if (s.collider) { world.removeCollider(s.collider, false); s.collider = null; }
     s.batch.hide(s.i);
     const m = s.batch.matrix(s.i), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), sc = new THREE.Vector3();
