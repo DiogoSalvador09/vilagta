@@ -1,6 +1,7 @@
 // Lived-in clutter on the real buildings: wall AC units on upper floors, striped awnings over shops,
 // satellite dishes and solar water heaters on flat terraces. All instanced (a few draw calls).
 import * as THREE from 'three';
+import { FOOD_WALLS } from './landmarks/foodData';
 import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { PLAIN_FRONTS } from './landmarks/esplanadasFacades';
@@ -75,18 +76,23 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
         for (let k = 0; k < count; k++) {
           const u = 1 + hash01(b.id + i * 7 + k * 13) * (len - 2);
           const floor = 1 + Math.floor(hash01(b.id * 3 + k) * Math.max(1, Math.floor((h - 3.4) / 3.1)));
-          const y = ground + 3.4 + (floor - 1) * 3.1 + 0.4;
-          if (y > ground + h - 0.8) continue;
+          // floors counted from the ground at this spot, not the building's first corner (a slope put units on the fascias)
+          const gl = terrain.heightAt(ax + tx * u + nx * 0.3, az + tz * u + nz * 0.3);
+          const y = gl + 3.4 + (floor - 1) * 3.1 + 0.4;
+          if (y > ground + h - 0.8 || y < gl + 3.6) continue;
+          if ((shop || FOOD_WALLS.has(b.id + ':' + i)) && floor === 1) continue;   // first floor over a shopfront: that's where the fascia is
           tmp.position.set(ax + tx * u + nx * 0.22, y, az + tz * u + nz * 0.22);
           tmp.rotation.set(0, yaw, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix();
           ac.push(tmp.matrix.clone());
         }
       }
       // Awnings over shopfronts (fold-out, striped), roughly every 3 m along the front.
-      if (shop && seed < 0.7 && !PLAIN_FRONTS.has(b.id)) {
+      if (shop && seed < 0.7 && !PLAIN_FRONTS.has(b.id) && !FOOD_WALLS.has(b.id + ':' + i)) {   // food fronts bring their own (landmarks/food.ts)
         const c = AWNING[Math.floor(hash01(b.id * 5) * AWNING.length)];
         for (let u = 1.6; u < len - 1.2; u += 3.1) {
-          tmp.position.set(ax + tx * u + nx * 0.6, ground + 2.95, az + tz * u + nz * 0.6);
+          // on the ground under it (the building's first corner can stand a storey higher on a slope)
+          const wx = ax + tx * u, wz = az + tz * u;
+          tmp.position.set(wx + nx * 0.6, terrain.heightAt(wx + nx * 0.3, wz + nz * 0.3) + 2.95, wz + nz * 0.6);
           tmp.rotation.set(0, yaw, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix();
           awn.push({ m: tmp.matrix.clone(), c });
         }

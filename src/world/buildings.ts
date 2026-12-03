@@ -4,6 +4,7 @@
 // "ears", string courses, plinth, cornice), windows with an interior-mapped room behind the glass,
 // terracotta roofs with overhanging eaves, flat terraces with parapets.
 import * as THREE from 'three';
+import { foodSignColours } from './landmarks/food';
 import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
@@ -167,7 +168,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       // a name the photos already gave this building isn't repeated
       for (const sg of bSigns) {
         if (sg.edge !== i || len < 2.5 || (!sg.fix && photoSign && norm(spec!.sign!.text).includes(norm(sg.text).slice(0, 6)))) continue;
-        const [bg, fg] = sg.bg && sg.fg ? [sg.bg, sg.fg] : signColours(sg.kind);
+        const [bg, fg] = sg.bg && sg.fg ? [sg.bg, sg.fg] : foodSignColours(sg.kind, sg.text) ?? signColours(sg.kind);
         const text = sg.label ?? sg.text;
         const w = sg.w ?? Math.min(len - 0.3, Math.max(1.8, text.length * 0.27), 5.5);
         const tt = THREE.MathUtils.clamp(sg.t * len, w / 2 + 0.1, len - w / 2 - 0.1) / len;
