@@ -32,6 +32,7 @@ const MOCAP: Record<string, string> = { Walk_Loop: 'm_walk_neutral_01', Jog_Fwd_
 /** Quaternius UAL clips retargeted onto each avatar. */
 const UAL = ['Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Death01', 'Hit_Head', 'Hit_Chest'];
 
+const FACE = /^Bip01_[LRM]?(Eye|EyeBlink|InnerEyebrow|OuterEyebrow|MiddleEyebrow|Cheek|Mouth|Upperlip|UpperLip|BottomLip|Jaw|Nose|Tongue|Ear)/;
 const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 export interface CrowdTemplate { model: THREE.Group; clips: Record<string, THREE.AnimationClip>; female: boolean; walkSpeed: number }
@@ -120,7 +121,10 @@ export function loadCrowd(): Promise<CrowdTemplate[]> {
       mocap.forEach((a, i) => {
         const c = a.animations[0].clone();
         c.name = mocapNames[i];
-        c.tracks = c.tracks.filter((t) => !t.name.endsWith('.scale') && !t.name.startsWith('MotionExtractionHelper') && !t.name.startsWith('Bip01_Footsteps'));
+        // Face bones (lids, brows, mouth, jaw, eyes) are animated by fixed POSITIONS measured on the mocap actor's
+        // face: on these other faces (the women's are smaller) they pulled the lids wide open into a stare. NPCs keep
+        // their own neutral face.
+        c.tracks = c.tracks.filter((t) => !t.name.endsWith('.scale') && !t.name.startsWith('MotionExtractionHelper') && !t.name.startsWith('Bip01_Footsteps') && !FACE.test(t.name));
         raw[c.name] = c;
       });
       const { clips, meta } = prepareClips(model, raw, { Walk_Loop: 'loop', Jog_Fwd_Loop: 'loop' }) as { clips: Record<string, THREE.AnimationClip>; meta: Record<string, { speed?: number }> };
