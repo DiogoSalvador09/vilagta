@@ -72,6 +72,9 @@ export class Skids {
       } else { d.mesh.position.y = gy + 0.08; d.vel.multiplyScalar(0); d.mesh.rotation.x = 0; d.mesh.rotation.z = 0; }
     }
     this.debris = this.debris.filter((d) => { if (d.age > 60) { this.group.remove(d.mesh); return false; } return true; });
+    // engine smoke from the bonnet (thin grey < 300 health, thick < 100)
+    const lvl = car.smokeLevel;
+    if (lvl > 0 && Math.random() < dt * (lvl === 2 ? 22 : 6)) this.smoke(car.bonnetPoint(this.tmpB), lvl === 2 ? 1.1 : 0.4);
     // smoke
     const q = camera.quaternion;
     let n = 0;
@@ -143,6 +146,17 @@ export class Skids {
     this.next = (this.next + 1) % MAX_MARKS;
     this.marks.count = Math.max(this.marks.count, this.next === 0 ? MAX_MARKS : this.next);
     this.marks.instanceMatrix.needsUpdate = true;
+  }
+
+  private tmpB = new THREE.Vector3();
+  /** One rising smoke puff at a point (size ~0.4 thin .. 1.2 thick). */
+  smoke(p: THREE.Vector3, size: number) {
+    if (this.puffData.length >= MAX_PUFFS) return;
+    this.puffData.push({
+      pos: p.clone(),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.2 + Math.random() * 0.6, (Math.random() - 0.5) * 0.4),
+      age: 0, life: 1.2 + Math.random() * (size > 0.8 ? 1.5 : 0.6), size: size * (0.7 + Math.random() * 0.6),
+    });
   }
 
   private addPuff(p: THREE.Vector3) {

@@ -74,6 +74,13 @@ export class Car {
   rpm = IDLE_RPM;
   gear = 1;
   brakeLights = 0;
+  /** Engine health, GTA-style: 1000 = new; <400 weak, <300 grey smoke, <100 dark smoke + stalls, 0 dead. */
+  engineHealth = 1000;
+  /** Burst tyres (FL, FR, BL, BR). */
+  readonly tyreFlat = [false, false, false, false];
+  /** 0..1 deflation progress per tyre (0.4 s after a burst). */
+  private deflate = [0, 0, 0, 0];
+  private stallT = 0; private stallCd = 3;
   readonly lights: { tail: THREE.MeshStandardMaterial[]; head: THREE.MeshStandardMaterial[] } = { tail: [], head: [] };
 
   constructor(phys: Physics, model: THREE.Object3D, pos: THREE.Vector3, heading: number, readonly spec: CarSpec = DEFAULT_SPEC, paint?: THREE.Color) {
@@ -180,10 +187,24 @@ export class Car {
     this.ctrl.setWheelSteering(0, this.steer > 0 ? inner : outer);
     this.ctrl.setWheelSteering(1, this.steer > 0 ? outer : inner);
 
+    // Flat tyres: deflate over 0.4 s to 70% radius (rim almost on the road).
+    for (let i = 0; i < 4; i++) {
+      if (!this.tyreFlat[i] || this.deflate[i] >= 1) continue;
+      this.deflate[i] = Math.min(1, this.deflate[i] + dt / 0.4);
+      this.ctrl.setWheelRadius(i, WHEEL_RADIUS * (1 - 0.3 * this.deflate[i]));
+    }
+    // Engine: stalls now and then below 100, dead at 0.
+    let engineOn = this.engineHealth > 0;
+    if (this.engineHealth < 100 && engineOn) {
+      if (this.stallT > 0) { this.stallT -= dt; engineOn = false; }
+      else if ((this.stallCd -= dt) <= 0) { this.stallT = 0.5; this.stallCd = 2.5 + Math.random() * 3; }
+    }
+
     // Pedals: W drives (or brakes while rolling backwards); S brakes, then reverses once stopped.
     let throttle = 0, brake = 0;
     if (inp.throttle > 0) { if (this.speed < -0.5) brake = inp.throttle; else throttle = inp.throttle; }
     if (inp.brake > 0) { if (this.speed > 0.5) brake = Math.max(brake, inp.brake); else throttle = -0.6 * inp.brake; }
+    if (!engineOn) throttle = 0;
 
     // Gearbox + torque curve -> force at the front wheels.
     const wheelRpm = v / (2 * Math.PI * WHEEL_RADIUS) * 60;
@@ -194,7 +215,8 @@ export class Car {
     this.gear = g;
     const rpmTarget = Math.max(IDLE_RPM, wheelRpm * RATIOS[g - 1] * FINAL) + Math.abs(throttle) * 600;
     this.rpm += (rpmTarget - this.rpm) * Math.min(1, dt * 8);
-    const force = throttle * torqueAt(this.rpm) * s.torque * RATIOS[g - 1] * FINAL / WHEEL_RADIUS;
+    const weak = this.engineHealth < 400 ? 0.5 + this.engineHealth / 800 : 1;
+    const force = throttle * torqueAt(this.rpm) * s.torque * weak * RATIOS[g - 1] * FINAL / WHEEL_RADIUS;
     this.ctrl.setWheelEngineForce(0, force / 2);
     this.ctrl.setWheelEngineForce(1, force / 2);
     this.ctrl.setWheelEngineForce(2, 0);
@@ -217,7 +239,18 @@ export class Car {
       if (m < 0.99) this.ctrl.setWheelBrake(i, (this.ctrl.wheelBrake(i) ?? 0) * m);
       gm += m / 4;
       const base = i < 2 ? s.grip : hb ? s.handbrakeGrip : s.rearGrip;
-      this.ctrl.setWheelFrictionSlip(i, base * m);
+      const flat = this.tyreFlat[i] ? 1 - 0.65 * this.deflate[i] : 1; // a flat keeps ~35% of its grip
+      this.ctrl.setWheelFrictionSlip(i, base * m * flat);
+      // rolling drag of a flat: extra brake on that wheel while moving
+      if (this.tyreFlat[i] && v > 0.5) this.ctrl.setWheelBrake(i, (this.ctrl.wheelBrake(i) ?? 0) + 6 * this.deflate[i]);
+    }
+    // steady pull toward the flat side (yaw torque ~ speed); +x wheels (0, 2) are on the left
+    let pull = 0;
+    for (let i = 0; i < 4; i++) if (this.tyreFlat[i]) pull += (i % 2 === 0 ? 1 : -1) * (i < 2 ? 1 : 0.6) * this.deflate[i];
+    if (pull !== 0 && v > 1) {
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qq);
+      const k = pull * Math.min(v, 25) * 28 * dt * Math.sign(this.speed);
+      this.body.applyTorqueImpulse({ x: up.x * k, y: up.y * k, z: up.z * k }, true);
     }
     this.gripMul = gm;
     this.brakeLights = brake > 0 ? 1 : 0;
@@ -250,6 +283,8 @@ export class Car {
       const w = this.wheels[i];
       w.position.set(c.x, c.y - len, c.z);
       w.rotation.set(0, 0, 0);
+      const sq = 1 - 0.3 * this.deflate[i];
+      w.scale.set(1, sq, sq); // deflated tyre: smaller round, hub sits lower with the physics radius
       w.rotateY(this.ctrl.wheelSteering(i) ?? 0);
       if (this.spins) this.spins[i].rotation.x = this.ctrl.wheelRotation(i) ?? 0;
       else w.rotateX(this.ctrl.wheelRotation(i) ?? 0);
@@ -283,6 +318,7 @@ export class Car {
       // Crash damage: a sudden speed change dents the body around the impact point.
       const dv = vel.clone().sub(this.prevVel);
       if (dv.length() > 5.5 && dt < 0.2) this.onCrash?.(this.root.position.clone(), dv.length());
+      if (dv.length() > 5.5 && dt < 0.2) this.damageEngine(dv.lengthSq() * 4);
       if (dv.length() > 5.5 && dt < 0.2) this.dent(dv.clone().applyQuaternion(this.root.quaternion.clone().invert()), dv.length());
       this.prevVel.copy(vel);
     }
@@ -359,7 +395,38 @@ export class Car {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 
+  damageEngine(n: number) { this.engineHealth = Math.max(0, this.engineHealth - n); }
+
+  /** Burst one tyre (0 FL, 1 FR, 2 BL, 3 BR). */
+  burstTyre(i: number) { this.tyreFlat[i] = true; }
+
+  /** Undo all damage (new car / teleport). */
+  repair() {
+    this.engineHealth = 1000; this.stallT = 0;
+    for (let i = 0; i < 4; i++) { this.tyreFlat[i] = false; this.deflate[i] = 0; this.ctrl.setWheelRadius(i, WHEEL_RADIUS); }
+  }
+
+  /** A bullet hit the world at `point`: burst a tyre if it hit one (true), or hurt the engine if it hit the front. */
+  shootAt(point: THREE.Vector3, dir: THREE.Vector3): boolean {
+    const p = new THREE.Vector3(), d = dir.clone().normalize();
+    for (let i = 0; i < 4; i++) {
+      this.wheels[i].getWorldPosition(p);
+      // the tyre has no collider: count the hit point near it, or a ray that passed through it before hitting the road
+      const v = p.sub(point), t = v.dot(d);
+      if (v.length() < 0.38 || (t <= 0 && t > -3 && v.addScaledVector(d, -t).length() < 0.38)) { const was = this.tyreFlat[i]; this.burstTyre(i); return !was; }
+    }
+    const l = this.root.worldToLocal(point.clone());
+    const front = 2.05 + 0.15;
+    if (Math.abs(l.x) < 1.1 && l.y > -0.2 && l.y < 1.6 && l.z > front - 1.2 && l.z < front + 0.2) this.damageEngine(25);
+    return false;
+  }
+
+  /** Bonnet smoke: 0 none, 1 thin grey, 2 thick dark. */
+  get smokeLevel(): number { return this.engineHealth < 100 ? 2 : this.engineHealth < 300 ? 1 : 0; }
+  bonnetPoint(out: THREE.Vector3): THREE.Vector3 { return out.set(0, 1.15, 1.5).applyMatrix4(this.root.matrixWorld); }
+
   teleport(pos: THREE.Vector3, heading: number) {
+    this.repair();
     this.body.setTranslation(pos, true);
     this.body.setRotation(quatY(heading), true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
