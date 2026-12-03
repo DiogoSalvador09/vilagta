@@ -39,6 +39,13 @@ const BUSHES: { name: string; p: BushParams }[] = [
   { name: 'hedge', p: { seed: 587, H: 1.05, R: 0.75, cards: 64, cardSize: 0.6, cells: [[Cell.Ficus, 0.6], [Cell.Broad, 0.4]] } },
 ];
 const LENTISK = 0, JUNIPER = 1, BROOM = 2, CUSHION = 3, HEDGE = 4;
+/** Ponta da Areia's dunes (Commons photos of its boardwalk): tall weeping white broom (Retama monosperma), silver
+ *  grey-green, with big junipers and lentisks; 2-4 m, seen from further off than the Mata's understory. */
+const RETAMA_P: BushParams = { seed: 611, H: 2.2, R: 1.3, cards: 96, cardSize: 0.95, cells: [[Cell.Olive, 0.75], [Cell.MaritimePine, 0.25]], tint: [0.93, 0.98, 0.9] };
+const DUNE_STEP = 2.6, DUNE_RANGE = 120;
+
+/** Where else shrubs grow: Ponta da Areia (world/ponta.ts), its photo's shrub cover and its own ground. */
+export interface ShrubLand { box: { minx: number; minz: number; maxx: number; maxz: number }; veg(x: number, z: number): number; ground(x: number, z: number): number }
 
 export interface Shrubs {
   group: THREE.Group;
@@ -65,7 +72,7 @@ type Slot = { mesh: THREE.InstancedMesh; mat: Float32Array; col: Float32Array; n
 /** One kind of plant: its levels of detail (1 or 2), where the lighter one takes over, and how far it shows. */
 interface Kind { name: string; levels: Slot[]; lod1: number; range: number }
 
-export async function buildShrubs(world: World, terrain: Terrain, green: GreenMap, trees: Trees): Promise<Shrubs | null> {
+export async function buildShrubs(world: World, terrain: Terrain, green: GreenMap, trees: Trees, dunes?: ShrubLand | null): Promise<Shrubs | null> {
   const group = new THREE.Group();
   group.name = 'shrubs';
   const box = green.box;
@@ -91,6 +98,14 @@ export async function buildShrubs(world: World, terrain: Terrain, green: GreenMa
   // ---- the understory: leaf-card bushes in the trees' own leaf material
   for (const B of BUSHES) {
     kinds.push({ name: B.name, levels: [slot(bush(B.p), trees.foliage.material, trees.foliage.depth, 2400, `shrubs-${B.name}`, true)], lod1: Infinity, range: 80 });
+  }
+  // ---- Ponta da Areia's dune scrub (own kinds: bigger, drawn further)
+  let RETAMA = -1, JUN_D = -1, LEN_D = -1;
+  if (dunes) {
+    const k = (name: string, p: BushParams) => { kinds.push({ name, levels: [slot(bush(p), trees.foliage.material, trees.foliage.depth, 2400, `shrubs-${name}`, true)], lod1: Infinity, range: DUNE_RANGE }); return kinds.length - 1; };
+    RETAMA = k('retama', RETAMA_P);
+    JUN_D = k('juniper-dune', BUSHES[JUNIPER].p);
+    LEN_D = k('lentisk-dune', BUSHES[LENTISK].p);
   }
 
   // ---- the town's flower beds: Poly Haven models
@@ -250,6 +265,23 @@ export async function buildShrubs(world: World, terrain: Terrain, green: GreenMa
         // garden beds and hedges
         const s = 0.6 + 0.5 * (shrub / 255) * (0.7 + 0.6 * hash(ix, iz, 17));
         push(x, z, hash(ix, iz, 19) * 6.283, s, 0.9 + 0.25 * hash(ix, iz, 21), HEDGE, t, t, t * 0.95);
+      }
+    }
+    // Ponta da Areia: where its photo sees the dune scrub, thick in the thickets, single bushes at their edges
+    const pb = dunes?.box;
+    if (dunes && pb && x0 + CELL > pb.minx && x0 < pb.maxx && z0 + CELL > pb.minz && z0 < pb.maxz) {
+      for (let iz = Math.ceil(z0 / DUNE_STEP); iz * DUNE_STEP < z0 + CELL; iz++) for (let ix = Math.ceil(x0 / DUNE_STEP); ix * DUNE_STEP < x0 + CELL; ix++) {
+        const x = (ix + 0.1 + hash(ix, iz, 41) * 0.8) * DUNE_STEP, z = (iz + 0.1 + hash(ix, iz, 42) * 0.8) * DUNE_STEP;
+        const v = dunes.veg(x, z);
+        if (v < 0.3) continue;
+        const patch = vnoise(x / 9, z / 9, 43);
+        const keep = Math.min(1, Math.max(0, (v - 0.3) / 0.45)) * (0.55 + 0.45 * patch);
+        if (hash(ix, iz, 44) > keep) continue;
+        const r = hash(ix, iz, 45);
+        const k = r < 0.45 ? RETAMA : r < 0.75 ? JUN_D : LEN_D;
+        const s = (k === RETAMA ? 0.9 : 1.1) + 0.9 * hash(ix, iz, 46) * (0.5 + 0.5 * v);
+        const t = 0.88 + 0.2 * hash(ix, iz, 47);
+        out.push(x, dunes.ground(x, z) - 0.06 * s, z, hash(ix, iz, 48) * 6.283, s, 0.85 + 0.3 * hash(ix, iz, 49), k, t, t * (0.97 + 0.06 * hash(ix, iz, 50)), t * 0.95);
       }
     }
     return Float32Array.from(out);

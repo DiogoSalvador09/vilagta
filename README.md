@@ -89,6 +89,7 @@ Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
 | OSM streets/buildings/areas | `node tools/fetch-osm.mjs` → `node tools/bake.mjs` | world.json | nothing |
 | Aerial photo 2023 (30 cm, DGT) | `tools/fetch-ortho.mjs` → `tools/bake-ortho.mjs` | ortho.jpg, roofs.json, trees.json | nothing |
 | LiDAR 2024 (50 cm, DGT) | `tools/fetch-lidar.mjs` → `tools/bake-lidar.mjs` | heights.json, dtm.bin/json, tree heights | free DGT account in `~/.dgt` |
+| Ponta da Areia (DGT 2023 photo CC BY 4.0 + OSM) | `tools/fetch-ponta.mjs` → `tools/bake-ponta.mjs` | ponta.json/bin/webp, ponta-mask.png | nothing |
 | Street photos (Mapillary) | `tools/*mapillary*` | facades.json (real wall colours) | free Mapillary token in `~/.mapillary` |
 | Skies + textures | `tools/fetch-assets.mjs`, `tools/fetch-ground-assets.mjs` | public/assets | nothing |
 | Marina boats | `tools/landmark-marina.mjs` | src/world/landmarks/marinaData.ts | ortho tiles |

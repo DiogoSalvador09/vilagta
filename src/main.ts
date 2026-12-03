@@ -37,6 +37,7 @@ import { carveGreen, type GreenMap } from './world/vegetation/green';
 import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
 import { buildShrubs } from './world/vegetation/shrubs';
+import { loadPonta, fitFar, farCollider } from './world/ponta';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
@@ -143,11 +144,14 @@ async function boot() {
   // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
   const coast = await loadCoast();
   if (coast) shapeCoast(far, farMesh, coast);
-  const water = buildWater(world, coast ? seaPolygons(coast) : []);
+  // Ponta da Areia (world/ponta.ts): the spit's own ground, the molhe and its jetty, the boardwalks; walkable.
+  const ponta = await loadPonta(world, terrain, maxAniso);
+  if (ponta) { scene.add(ponta.group); fitFar(far, farMesh, ponta); }
+  const water = buildWater(world, [...(coast ? seaPolygons(coast) : []), ...(ponta ? ponta.pools : [])]);
   scene.add(water);
-  const shore = coast ? buildShore(coast, far) : null;
+  const shore = coast ? buildShore(coast, far, ponta ? (x, z) => (ponta.inside(x, z) ? ponta.heightAt(x, z) : far.heightAt(x, z)) : undefined, ponta ? (x, z) => (ponta.inside(x, z) ? 0 : 1) : undefined) : null;
   if (shore) scene.add(shore.mesh);
-  const jetties = coast ? buildJetties(coast) : null;
+  const jetties = coast ? buildJetties(coast, ponta ? [1] : undefined) : null;
   if (jetties) scene.add(jetties);
   const clutter = await buildClutter(world, terrain);
   scene.add(clutter);
@@ -185,7 +189,7 @@ async function boot() {
   const grass = green ? buildGrass(green, terrain) : null;
   if (grass) scene.add(grass.group);
   // Shrubs (Poly Haven, CC0): the Mata's understory and the town's garden beds, where the infrared sees them.
-  const shrubs = green ? await buildShrubs(world, terrain, green, trees) : null;
+  const shrubs = green ? await buildShrubs(world, terrain, green, trees, ponta ? { box: ponta.meta.box, veg: ponta.vegAt, ground: ponta.heightAt } : null) : null;
   if (shrubs) scene.add(shrubs.group);
   // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
@@ -210,6 +214,9 @@ async function boot() {
   await tick();
   phys.addTerrain(terrain);
   phys.addStaticMesh(built.colliderVerts, built.colliderIdx);
+  // Ponta da Areia's ground, rocks and boardwalks, and the far ring beyond both: nowhere to fall out of the world.
+  if (ponta) ponta.addColliders(phys);
+  { const fc = farCollider(far, ponta ? [terrain, ponta.terrain] : [terrain]); phys.addStaticMesh(fc.verts, fc.idx); }
 
   setLoading(0.82, 'A ligar o motor');
   const loader = new GLTFLoader();
@@ -337,7 +344,7 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -808,13 +815,13 @@ async function boot() {
 
     // Into the river: sink, then put the car back where it last was on a road.
     const p = car.position;
-    if (terrain.isWater(p.x, p.z) && p.y < WATER_LEVEL + 0.4) {
+    if ((terrain.isWater(p.x, p.z) || ponta?.isWater(p.x, p.z)) && p.y < WATER_LEVEL + 0.4) {
       if ((sinkTimer += dt) > 1.6) { car.teleport(lastSafe.pos, lastSafe.heading); sinkTimer = 0; hud.say('Ao Guadiana. Carro de volta à estrada.'); }
     } else sinkTimer = 0;
     // The motorbike into the river: back to where it last was on a street.
     if (riding) {
       const bp = riding.pos;
-      if (terrain.isWater(bp.x, bp.z) && bp.y < WATER_LEVEL + 0.5) {
+      if ((terrain.isWater(bp.x, bp.z) || ponta?.isWater(bp.x, bp.z)) && bp.y < WATER_LEVEL + 0.5) {
         if (bikeSafe) { riding.place(bikeSafe.pos, bikeSafe.h); hud.say('Ao Guadiana. Mota de volta à estrada.'); }
       } else if (safeTimer + dt > 1.5 && Math.abs(riding.speed()) > 2 && riding.crash <= 0 && streets.nearest(bp.x, bp.z, 4)) bikeSafe = { pos: bp.clone().setY(bp.y + 0.3), h: riding.h };
     }
@@ -884,6 +891,7 @@ async function boot() {
       vegInteract.update(dt, camera.position, ref, stamps);
       grass?.update(camera);
       shrubs?.update(camera);
+      ponta?.update(camera);
     }
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
@@ -956,7 +964,7 @@ async function boot() {
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life,
-    green, grass, shrubs, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
+    green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
 }

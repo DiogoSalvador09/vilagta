@@ -85,8 +85,13 @@ export function shapeCoast(far: Terrain, farMesh: THREE.Mesh, coast: Coast) {
     const y = coast.mouth.length >= 6 && inPolygon(coast.mouth, x, z) ? WATER_LEVEL - 3 : d < -80 ? h[i] : profile(d);
     if (y < h[i]) { h[i] = y; changed++; }
   }
-  if (!changed) return;
-  const pos = farMesh.geometry.getAttribute('position') as THREE.BufferAttribute, nrm = farMesh.geometry.getAttribute('normal') as THREE.BufferAttribute;
+  if (changed) refreshGridMesh(far, farMesh);
+}
+
+/** Rewrite a one-piece grid mesh (Terrain.mesh) from its terrain's heights: positions and normals. */
+export function refreshGridMesh(t: Terrain, mesh: THREE.Mesh) {
+  const { nx, nz, step, h } = t;
+  const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute, nrm = mesh.geometry.getAttribute('normal') as THREE.BufferAttribute;
   if (pos.count !== nx * nz) return;
   const H = (ix: number, iz: number) => h[Math.min(nz - 1, Math.max(0, iz)) * nx + Math.min(nx - 1, Math.max(0, ix))];
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
@@ -97,7 +102,7 @@ export function shapeCoast(far: Terrain, farMesh: THREE.Mesh, coast: Coast) {
     nrm.setXYZ(k, -gx / l, 1 / l, -gz / l);
   }
   pos.needsUpdate = nrm.needsUpdate = true;
-  farMesh.geometry.computeBoundingSphere(); farMesh.geometry.computeBoundingBox();
+  mesh.geometry.computeBoundingSphere(); mesh.geometry.computeBoundingBox();
 }
 
 /** The sea's polygons for the water surface: the coastline closed far out to the south, and the river's mouth. */
@@ -109,13 +114,15 @@ export function seaPolygons(coast: Coast): Float32Array[] {
   return out;
 }
 
-/** The breakwaters at the Guadiana's mouth: rubble mounds of grey stone along OSM's line, over the water. */
-export function buildJetties(coast: Coast): THREE.Mesh | null {
+/** The breakwaters at the Guadiana's mouth: rubble mounds of grey stone along OSM's line, over the water.
+ *  `only`: which of coast.jetties (0 Portuguese, 1 Spanish); Ponta da Areia (ponta.ts) builds the Portuguese one. */
+export function buildJetties(coast: Coast, only?: number[]): THREE.Mesh | null {
   if (!coast.jetties.length) return null;
   const XS = [-8, -5, -2.8, -1, 1, 2.8, 5, 8], YS = [-1.6, 0.6, 2.4, 2.9, 2.9, 2.4, 0.6, -1.6];
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const hash = (a: number, b: number) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  for (const j of coast.jetties) {
+  for (const [ji, j] of coast.jetties.entries()) {
+    if (only && !only.includes(ji)) continue;
     const pts: number[][] = [];
     for (let i = 0; i < j.length / 2 - 1; i++) {
       const ax = j[i * 2], az = j[i * 2 + 1], bx = j[i * 2 + 2], bz = j[i * 2 + 3];
@@ -156,11 +163,14 @@ export function buildJetties(coast: Coast): THREE.Mesh | null {
 
 const SHORE_V = /* glsl */`
 attribute vec2 aShore;
+attribute float aKeep;
 varying vec2 vShore;
+varying float vKeep;
 `;
 const SHORE_F = /* glsl */`
 uniform float uSeaTime;
 varying vec2 vShore;
+varying float vKeep;
 float seaHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float seaNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -186,6 +196,8 @@ float wetK = smoothstep(-13.0 + tN * 5.0, -5.0, sd);
 vec3 sand = mix(dry, vec3(0.25, 0.19, 0.11) * (0.9 + 0.2 * seaNoise(vec2(ss, sd) * 0.3)), wetK);
 sand = mix(sand, vec3(0.14, 0.13, 0.1), sheet * 0.8);
 float sandA = smoothstep(-215.0, -180.0, sd) * mix(0.8, 1.0, smoothstep(-112.0, -95.0, sd)) * (1.0 - smoothstep(0.5, 3.0, sd));
+// where the ground is already the real beach (Ponta da Areia's photo), only the wet band and the water
+sandA *= mix(smoothstep(-24.0, -14.0, sd), 1.0, vKeep);
 // shallow water over the sand: turquoise fading out to the deep blue past the bar
 float shallow = smoothstep(-0.5, 2.0, sd) * (1.0 - smoothstep(20.0, 170.0, sd)) * 0.55;
 sand = mix(sand, vec3(0.03, 0.2, 0.19), step(0.5, sd));
@@ -215,11 +227,13 @@ seaRough = mix(seaRough, 0.6, foam);
 
 export interface Shore { mesh: THREE.Mesh; update(time: number): void }
 
-/** The beach ribbons: upper beach, wet band, swash and surf, on the shaped ground and the water. */
-export function buildShore(coast: Coast, far: Terrain): Shore {
+/** The beach ribbons: upper beach, wet band, swash and surf, on the shaped ground and the water.
+ *  `ground`: the surface they lie on (default the far ground); `keep`: 1 = draw the dunes and the dry sand too,
+ *  0 = only the wet band, swash and surf (where the ground already shows the real beach). */
+export function buildShore(coast: Coast, far: Terrain, ground: (x: number, z: number) => number = (x, z) => far.heightAt(x, z), keep: (x: number, z: number) => number = () => 1): Shore {
   const OFF = [-215, -180, -150, -125, -105, -90, -75, -60, -45, -32, -22, -15, -9, -5, -2.5, 0, 2, 5, 9, 15, 24, 36, 50, 66, 90, 125, 170];
   const fb = far.box, M = 60;
-  const pos: number[] = [], shore: number[] = [], idx: number[] = [];
+  const pos: number[] = [], shore: number[] = [], kept: number[] = [], idx: number[] = [];
   const rows = OFF.length;
   for (const b of coast.beaches) {
     // resample every 8 m
@@ -251,8 +265,9 @@ export function buildShore(coast: Coast, far: Terrain): Shore {
     const base = pos.length / 3;
     for (let i = 0; i < pts.length; i++) for (let r = 0; r < rows; r++) {
       const d = OFF[r], x = pts[i][0] + N[i][0] * d, z = pts[i][1] + N[i][1] * d;
-      pos.push(x, Math.max(far.heightAt(x, z) + 0.14, WATER_LEVEL + 0.04), z);
+      pos.push(x, Math.max(ground(x, z) + 0.14, WATER_LEVEL + 0.04), z);
       shore.push(d, pts[i][2]);
+      kept.push(keep(x, z));
     }
     for (let i = 0; i < pts.length - 1; i++) for (let r = 0; r < rows - 1; r++) {
       const a = base + i * rows + r, c = a + rows;
@@ -263,6 +278,7 @@ export function buildShore(coast: Coast, far: Terrain): Shore {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('aShore', new THREE.Float32BufferAttribute(shore, 2));
+  g.setAttribute('aKeep', new THREE.Float32BufferAttribute(kept, 1));
   g.setIndex(idx);
   g.computeBoundingSphere();
   const uSeaTime = { value: 0 };
@@ -270,7 +286,7 @@ export function buildShore(coast: Coast, far: Terrain): Shore {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uSeaTime = uSeaTime;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SHORE_V}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShore = aShore;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShore = aShore; vKeep = aKeep;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SHORE_F}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${SHORE_COLOUR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = seaRough;');
