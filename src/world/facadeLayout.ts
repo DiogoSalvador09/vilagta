@@ -31,8 +31,9 @@ export function balcBay(bay: number, seed: number, mask: number): boolean {
   const p = Math.floor((seed * 3.7 - Math.floor(seed * 3.7)) * 3);
   return p === 0 ? true : p === 1 ? bay % 2 === 0 : bay % 3 !== 1;
 }
-/** Ground: 0 = procedural, 1 = shopfronts, 2 = a house (windows and doors). */
-export const GROUND_SHOP = 1, GROUND_HOUSE = 2;
+/** Ground: 0 = procedural, 1 = shopfronts, 2 = a house (windows and doors), 3 = an arcade (galeria): shops set
+ *  back behind arches, the wall's own ground floor is cut away and landmarks/arcade.ts draws the arches. */
+export const GROUND_SHOP = 1, GROUND_HOUSE = 2, GROUND_ARCADE = 3;
 
 export interface Storeys { gH: number; storey: number; nUp: number }
 
@@ -76,7 +77,7 @@ export function hasBalcony(fl: number, pomb: boolean, style: number, seed: numbe
 
 /** The ground floor is shops? (spec first, then the OSM shop guess). */
 export function isShop(shop: boolean, ground: number): boolean {
-  return ground === GROUND_SHOP ? true : ground === GROUND_HOUSE ? false : shop;
+  return ground === GROUND_SHOP || ground === GROUND_ARCADE ? true : ground === GROUND_HOUSE ? false : shop;
 }
 
 /** GLSL twin of the functions above (keep in step). */

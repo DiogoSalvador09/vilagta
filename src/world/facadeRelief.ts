@@ -11,7 +11,7 @@
 // shader still paints all of it.
 import * as THREE from 'three';
 import { LAMP_GLSL, bindNight } from './lighting';
-import { storeyGrid, bayGrid, hasBalcony, isShop, isBlockStyle, winHalf, NO_SPEC, type WallSpec } from './facadeLayout';
+import { storeyGrid, bayGrid, hasBalcony, isShop, isBlockStyle, winHalf, NO_SPEC, GROUND_ARCADE, type WallSpec } from './facadeLayout';
 
 const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6 } as const;
 const fract = (x: number) => x - Math.floor(x);
@@ -41,6 +41,7 @@ function layout(runLen: number, height: number, seed: number, style: number, sho
     for (let fl = 0; fl <= nUp; fl++) {
       const base = fl === 0 ? 0 : gH + (fl - 1) * storey;
       if (fl === 0 && gH > height - 0.15) break;
+      if (fl === 0 && spec[3] === GROUND_ARCADE) continue;   // the ground floor is the arcade (landmarks/arcade.ts)
       if (fl === 0) {
         let isDoor = fract(seed * 91.3 + k * 0.37) <= (shop ? 0.4 : pomb ? 0.3 : 0.22);
         if (pomb && nUp === 0 && !shop) isDoor = Math.floor(k) % 2 === 0;   // single-storey plots: door + window (shader twin)
@@ -340,6 +341,7 @@ export class ReliefBuilder {
     }
     cuts.sort((p, q) => p[0] - q[0]);
     const base = (y1: number, d: number, c: ArrayLike<number>) => {
+      if (spec[3] === GROUND_ARCADE) return;   // no plinth / barra on the arcade's piers
       let s = -eS * d;
       for (const [c0, c1] of cuts) { if (c0 > s) run(s, Math.min(c0, len), ground - 0.35, y1, d, c); s = Math.max(s, c1); }
       if (s < len + eE * d) run(s, len + eE * d, ground - 0.35, y1, d, c);

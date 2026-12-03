@@ -8,7 +8,8 @@ import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
-import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, isBlockStyle, BALC_AUTO, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, type WallSpec } from './facadeLayout';
+import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, isBlockStyle, BALC_AUTO, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, GROUND_ARCADE, type WallSpec } from './facadeLayout';
+import { ArcadeBuilder, ARCADE_BUILDINGS, isArcadeFront } from './landmarks/arcade';
 const t0col = new THREE.Color();
 const WHITE_C = new THREE.Color('#f2f0ea');
 
@@ -54,6 +55,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   const index = new FootprintIndex(world.buildings);
   const material = facadeMaterial();
   const relief = new ReliefBuilder();
+  const arcade = new ArcadeBuilder();
   const TILE = 400;
   const tiles = new Map<string, Acc>();
   const colV: number[] = [];
@@ -119,6 +121,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       if (style === S.Modern || hash01(b.id * 13 + 5) < 0.72) { autoBalc |= BALC_PARAPET | BALC_AUTO; for (let f = 1; f <= Math.min(nUp, 5); f++) autoBalc |= 1 << f; }
     }
 
+    const arcaded = ARCADE_BUILDINGS.has(b.id);
     const party: boolean[] = [];
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -141,6 +144,10 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       const main = !!(spec && sure && spec.edges?.includes(i));
       let ws = wallSpec(spec && sure ? spec : null, main);
       if (isBlockStyle(st) && !(ws[2] & BALC_EXPLICIT)) ws = [ws[0], ws[1], autoBalc, ws[3]];
+      if (arcaded && !party[i] && isArcadeFront(nx, nz) && len >= 1.5) {
+        ws = [ws[0], ws[1], ws[2], GROUND_ARCADE];
+        arcade.wall(ax, az, bx, bz, nx, nz, ground, storeyGrid(height, st === S.Pombaline, true, ws[1]).gH);
+      }
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
       // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
@@ -230,6 +237,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     m.name = 'buildings';
     meshes.push(m);
   }
+  const arc = arcade.finish();
+  if (arc) meshes.push(arc);
   const rel = relief.finish();
   console.info('facade relief', rel.counts);
   return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material, relief: rel };
@@ -924,9 +933,11 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     bool blk = style > 0.5 && style < 2.5;        // 1950s-80s "prédio" (1) or modern block (2)
     bool modern = style > 1.5 && style < 2.5;
     bool shed = industrial && (height < 6.5 || len < 12.0);   // sheet-metal shed; else a cannery hall
-    bool shop = vSpec.w > 1.5 ? false : vSpec.w > 0.5 ? true : vW2.z > 0.5;
+    bool arcadeW = vSpec.w > 2.5;
+    bool shop = arcadeW ? true : vSpec.w > 1.5 ? false : vSpec.w > 0.5 ? true : vW2.z > 0.5;
     bool eave = vW2.w > 0.5;
     vec3 sg = storeyGrid(height, pomb, shop, vSpec.y);
+    if (arcadeW && v < sg.x) discard;   // ground floor = the arcade (landmarks/arcade.ts), set back behind its arches
     vec3 wall = diffuseColor.rgb;
     // Lime plaster: the photographed texture's light/shade around its mean (keeps each building's own
     // colour), its micro-occlusion, and its relief (normal map, below). 2.4 m per tile, offset per building.
