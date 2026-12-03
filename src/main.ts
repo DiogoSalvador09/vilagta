@@ -41,6 +41,7 @@ import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
 import { buildSuldrive } from './world/suldrive';
+import { Dealership } from './game/dealership/dealership';
 import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
@@ -343,6 +344,10 @@ async function boot() {
   const streets = new StreetIndex(world);
   const hud = new Hud(map);
   game.onToast = (msg) => hud.say(msg);
+  // SULDRIVE sells cars (src/game/dealership): E at its corner door opens the list; a car bought is the player's car,
+  // resprayed and left at the kerb in front of the stand's big door.
+  const dealer = suldrive ? new Dealership(suldrive.site, game, (c, at) => { car.teleport(at.pos.clone(), at.heading); car.repaint(new THREE.Color(c.colour)); }) : null;
+  if (dealer) dealer.onSay = (msg) => hud.say(msg, 4);
   const radio = new Radio();
   radio.onChange = (s) => hud.showStation(s);
 
@@ -528,6 +533,7 @@ async function boot() {
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
 
     const inVehicle = !player.active || !!riding;
+    if (dealer?.open) { dealer.input(input); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
     if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
     radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
@@ -585,6 +591,7 @@ async function boot() {
     if (input.pressed('KeyQ') && player.active && !riding && !player.downed && !fly.on) player.toggleCover(footCam.lookYaw);
     // Ctrl on foot: crouch while held (it can be tapped as fast as you like)
     player.holdCrouch(input.held('ControlLeft', 'ControlRight') && player.active && !riding && !player.downed && !fly.on && !hud.wheelOpen);
+    dealer?.update(onFoot && !player.downed ? player.position() : null, () => input.pressed('KeyE'));   // E at SULDRIVE's door
     if (input.pressed('KeyF') && !player.downed) {
       const pp = player.position();
       let near: Bike | null = null, nd = 3;
@@ -940,7 +947,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, wfx, sfx,
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, wfx, sfx, game, dealer,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

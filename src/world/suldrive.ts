@@ -4,15 +4,16 @@
 //    block of Av. Ministro Duarte Pacheco x Rua Combatentes da Grande Guerra; Diogo confirmed it (3 Dec 2026). It used
 //    to sit on way 1537677059 (the rounded-prow block on Rua Dr. José Sequeira Colaço Fernandes), which was wrong.
 //  - Size: the block's real footprint and LiDAR eaves (11.9 m -> ground floor + 3 storeys); no annex, no parking bays.
-//  - Facade (kept from the first build, from the owner's photos): peach render, white bands and cornice, red-brick
-//    pilaster stripes, a marble plinth with vents, white-framed glass with the frosted SULDRIVE band, arched double
-//    doors, the corner door with its arched transom on the cut corner, 3 AC units, the flats' bronze door.
+//  - Upper floors (from the owner's photos): peach render, white bands and cornice, balconies, roller shutters.
+//  - The showroom storey has the look of the owner's reference picture: a cream fascia box carrying the navy logo
+//    (the stand's own artwork, public/assets/suldrive/logo.png, from suldrive.pt), full-height glass in slim pale
+//    frames, cream piers, glass doors, a glass corner entrance and a navy banner on a pole by the corner. Also the
+//    flats' bronze door and the small shop with its 3 AC units.
 //  - Inside: a white floor, a lit ceiling, the logo on the back walls and 5 cars (the game's own car, no badges).
 //    It reads by day and glows at night.
-//  - The showroom carries on to the left along Rua Combatentes da Grande Guerra through the ground floor of the next
-//    block, OSM way 1537677046 (the owner: "expand a bit to left ... theres a biiiig door left ... the whole facade is
-//    just windows"): all glass, the big vehicle door at its west end. That block (G+4, LiDAR eaves 14.2 m, peach like
-//    the owner's street photo) is drawn here too.
+//  - The showroom carries on to the left along Rua Combatentes da Grande Guerra into the next block, OSM way
+//    1537677046: the big vehicle door, then glass. The rest of that block's ground floor is its flats' own (windows,
+//    their street door). The block (G+4, LiDAR eaves 14.2 m) is drawn here too.
 //  - A tall glazed storey (owner: "higher ceiling"): the first floor at 4.4 m; the storeys above share one ~2.35 m grid,
 //    fitted so both blocks' eaves stay on their LiDAR heights (and their bands line up along the street).
 // The roofs stay the generic LiDAR ones: buildings.ts draws only the roof of "shell" buildings.
@@ -21,18 +22,25 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { World } from './data';
 import type { Terrain } from './ground';
 import type { Physics } from '../sim/physics';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { nightUniforms } from './lighting';
 import { textures as kitTextures } from './landmarks/kit';
 import { buildCarVisual, buildBodyGeometry, BODY_HI } from '../sim/carModel';
 import { wheelPartsLite } from '../sim/car/wheel';
 
-export interface Suldrive { group: THREE.Group }
+/** Where a car bought is left: teleport position (1 m over the road) and heading. */
+export interface KerbSpot { pos: THREE.Vector3; heading: number }
+/** The stand for the game side (src/game/dealership): where its door is, and a free kerb spot outside (found when
+ *  asked, among the parked cars of the moment). */
+export interface DealerSite { door: THREE.Vector3; kerb(): KerbSpot }
+export interface Suldrive { group: THREE.Group; site: DealerSite }
 
 const ID = 1537677045, ID_W = 1537677046;     // the corner block; the next block west on Rua Combatentes
 const GF_TOP = 4.4;                            // first-floor level: the tall showroom storey
-const SILL = 0.32, OPEN_TOP = 4.0, BAND0 = 3.36, PIER = 0.62;
+const SILL = 0.1, FAS0 = 3.25, PIER = 0.62;   // glass from a low base up to the fascia box (FAS0 .. GF_TOP)
 const IN_FLOOR = 0.2, IN_CEIL = 4.15;
-const BAND_W = 3.2;                            // metres of glass one logo band texture spans
+const LOGO_AR = 1222 / 318;                    // the logo artwork's width / height
+const NAVY = '#1b2244', CREAM = '#f1ead9';
 
 type V3 = [number, number, number];
 type UV = [number, number];
@@ -129,24 +137,6 @@ function ctex(c: HTMLCanvasElement, repeat: boolean, tile?: [number, number]): T
   t.anisotropy = 8;
   if (tile) t.repeat.set(1 / tile[0], 1 / tile[1]);
   return t;
-}
-
-/** Red brick, running bond, 0.24 x 0.08 m courses (tile 0.48 m). */
-function brickTex() {
-  const S = 256, { c, g } = cvs(S, S), r = rng(7);
-  g.fillStyle = '#cfc6b7'; g.fillRect(0, 0, S, S);
-  const rows = 6, bw = S / 2, bh = S / rows, m = 4;
-  for (let j = 0; j < rows; j++) for (let i = -1; i < 3; i++) {
-    const x = i * bw + (j % 2 ? bw / 2 : 0), y = j * bh, v = 150 + r() * 50;
-    g.fillStyle = `rgb(${Math.round(v * 1.04)},${Math.round(v * 0.42)},${Math.round(v * 0.29)})`;
-    g.fillRect(x + m / 2, y + m / 2, bw - m, bh - m);
-    for (let k = 0; k < 70; k++) {
-      g.fillStyle = r() < 0.5 ? `rgba(70,22,12,${0.12 + r() * 0.2})` : `rgba(235,150,118,${0.1 + r() * 0.18})`;
-      g.fillRect(x + m / 2 + r() * (bw - m), y + m / 2 + r() * (bh - m), 2, 2);
-    }
-    g.fillStyle = 'rgba(40,12,6,0.18)'; g.fillRect(x + m / 2, y + bh - m / 2 - 3, bw - m, 3);
-  }
-  return ctex(c, true, [0.48, 0.48]);
 }
 
 /** Polished light marble with soft clouds, veins and 0.6 m slab joints (tile 1.2 m). */
@@ -290,20 +280,35 @@ function drawLogo(g: CanvasRenderingContext2D, cx: number, cy: number, capH: num
   g.fillText('E', xv + L.wV + L.sp, base);
 }
 
-/** The frosted vinyl band on the showroom glass (3.2 m x 0.54 m). */
-function bandTex() {
-  const W = 2048, H = 352, { c, g } = cvs(W, H), r = rng(3);
-  g.fillStyle = 'rgba(236,241,242,0.93)'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${r() * 0.18})`; g.fillRect(r() * W, r() * H, 2, 2); }
-  drawLogo(g, W / 2, H / 2, H * 0.36, W * 0.66);
+/** The logo in one ink on a clear canvas: the stand's own artwork, or the drawn one above if it didn't load. */
+function logoInk(img: HTMLImageElement | null, ink: string, w = 1222, h = 318): HTMLCanvasElement {
+  const { c, g } = cvs(w, h);
+  if (img) {
+    g.drawImage(img, 0, 0, w, h);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = ink; g.fillRect(0, 0, w, h);
+  } else drawLogo(g, w / 2, h / 2, h * 0.5, w * 0.94, ink);
+  return c;
+}
+
+/** The fascia's logo decal: navy on clear. */
+function logoTex(img: HTMLImageElement | null) { return ctex(logoInk(img, NAVY), false); }
+
+/** The logo panel on the showroom's back walls: navy on white. */
+function signTex(img: HTMLImageElement | null) {
+  const W = 1024, H = 288, { c, g } = cvs(W, H), lw = W * 0.86, lh = lw / LOGO_AR;
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.drawImage(logoInk(img, NAVY), (W - lw) / 2, (H - lh) / 2, lw, lh);
   return ctex(c, false);
 }
 
-/** The logo on the showroom's back wall. */
-function signTex() {
-  const W = 1024, H = 288, { c, g } = cvs(W, H);
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-  drawLogo(g, W / 2, H / 2, H * 0.34, W * 0.86);
+/** The street banner: navy cloth with a cream hem line, the logo in cream reading upwards (the road at the foot). */
+function bannerTex(img: HTMLImageElement | null) {
+  const W = 256, H = 1024, { c, g } = cvs(W, H), lw = H * 0.8, lh = lw / LOGO_AR;
+  g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(241,234,217,0.55)'; g.lineWidth = 3; g.strokeRect(9, 9, W - 18, H - 18);
+  g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 2);
+  g.drawImage(logoInk(img, CREAM), -lw / 2, -lh / 2, lw, lh);
+  g.restore();
   return ctex(c, false);
 }
 
@@ -330,6 +335,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
       if (h[ID_W]?.[0] > 8) wallHW = h[ID_W][0];
     }
   } catch { /* keep the measured defaults */ }
+  const logoImg = await new THREE.ImageLoader().loadAsync('/assets/suldrive/logo.png').catch(() => null);
 
   // Same ground as buildings.ts (each block's lowest corner) so the generic roofs sit exactly on these walls; the
   // ground floor of both is drawn from the lower one, and each block's eaves are measured from that.
@@ -348,29 +354,31 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
   const render = std({ color: '#eaa98b', map: plaster, roughness: 0.92 });
   const white = std({ color: '#f3f1ec', roughness: 0.55 });
-  const brick = std({ map: brickTex(), roughness: 0.86 });
   const marble = std({ map: marbleTex(), roughness: 0.3 });
+  const cream = std({ color: '#e3d6b8', roughness: 0.62 });                                    // pier cladding
+  const fascia = std({ color: '#ecdfc0', roughness: 0.5, emissive: '#fff1d6', emissiveIntensity: 0 });
+  const frame = std({ color: '#eee8da', roughness: 0.32, metalness: 0.3 });                    // slim pale frames
+  const logoMat = std({ map: logoTex(logoImg), transparent: true, roughness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const bannerMat = std({ map: bannerTex(logoImg), roughness: 0.85 });
   const metal = std({ color: '#b9bec2', roughness: 0.32, metalness: 0.85 });
   const glassDark = std({ color: '#26303a', roughness: 0.06, metalness: 0.7 });
   const glassLit = std({ color: '#26303a', roughness: 0.06, metalness: 0.7, emissive: '#ffcf8c', emissiveIntensity: 0 });
   const shutter = std({ map: shutterTex(), roughness: 0.5 });
   const rail = std({ color: '#151617', map: railTex(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.5 });
   const railSolid = std({ color: '#151617', roughness: 0.45, metalness: 0.5 });
-  const vent = railSolid, bronze = railSolid;   // vent grilles, the flats' door, the desk top: same dark metal
-  const showGlass = std({ color: '#d4e2e8', transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.2, depthWrite: false });
-  const bandMap = bandTex();
-  const band = std({ map: bandMap, transparent: true, roughness: 0.45, emissive: '#ffffff', emissiveMap: bandMap, emissiveIntensity: 0.15 });
+  const bronze = railSolid;   // the flats' door, the desk top, the banner pole: same dark metal
+  const showGlass = std({ color: '#d4e2e8', transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0.2, depthWrite: false });
   const inFloor = std({ map: floorTex(), roughness: 0.14, emissive: '#ffffff', emissiveIntensity: 0.12 });
   const inWall = std({ color: '#f4f4f1', roughness: 0.85, emissive: '#ffffff', emissiveIntensity: 0.35 });
   const ceilMap = ceilTex();
   const ceil = std({ color: '#f2f2f0', roughness: 0.9, emissive: '#ffffff', emissiveMap: ceilMap, emissiveIntensity: 1 });
-  const signMap = signTex();
+  const signMap = signTex(logoImg);
   const sign = std({ map: signMap, roughness: 0.5, emissive: '#ffffff', emissiveMap: signMap, emissiveIntensity: 0.3 });
   const acFront = std({ map: acTex(), roughness: 0.6 });
   const glow = new THREE.MeshBasicMaterial({ map: glowTex(), color: '#fff0d6', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  // Shadow casters: the walls, cornices/balconies and railings. Brick stripes sit flush on the render piers, and the
-  // plinth, kerbs and small metal parts throw nothing visible, so they skip the shadow passes (fewer draw calls).
-  const cast = new Set<THREE.Material>([render, white, railSolid, rail]);
+  // Shadow casters: the walls, cornices/balconies, railings and the fascia box. The piers sit nearly flush, and the
+  // plinth, frames and small metal parts throw nothing visible, so they skip the shadow passes (fewer draw calls).
+  const cast = new Set<THREE.Material>([render, white, railSolid, rail, fascia]);
 
   const M = new Mesher();
   const colV: number[] = [], colI: number[] = [];
@@ -455,116 +463,89 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   }
 
   // ================================================================ ground floor (the showroom)
-  type Kind = 'show' | 'shop' | 'arch' | 'corner' | 'entry' | 'big';
+  // The owner's reference picture: a cream fascia box with the navy logos over full-height glass in slim pale frames,
+  // cream piers, glass doors, the cars on show in plain view.
+  type Kind = 'show' | 'shop' | 'door' | 'corner' | 'entry' | 'big';
   interface Bay { u0: number; u1: number; k: Kind; ac?: boolean }
-  const vents = (p: Path, a: number, b: number) => { for (let u = a + 0.55; u < b - 0.4; u += 1.15) box(vent, p, u, 0.46, 0.14, 0.3, 0.07, 0.085); };
-  /** Door(s) under a round arch, the arch's fanlight glazed, render around (arched double doors, corner door). */
-  const archedDoor = (p: Path, oa: number, ob: number, leaves: 1 | 2) => {
-    const uc = (oa + ob) / 2, f = frameAt(p, uc);
-    const rad = leaves === 2 ? Math.min(0.95, (ob - oa) / 2 - 0.2) : 0.68, top = OPEN_TOP - 0.03, dt = top - rad;
-    ledge(marble, p, oa, ob, -0.4, 0.06, -0.12, 0.13, false);                                   // threshold
-    strip(render, p, oa, uc - rad - 0.08, 0.06, OPEN_TOP, -0.03);                               // side panels
-    strip(render, p, uc + rad + 0.08, ob, 0.06, OPEN_TOP, -0.03);
-    const n = 14;
-    for (let i = 0; i < n; i++) {                                                               // spandrels over the arch
-      const xa = -rad - 0.08 + ((2 * rad + 0.16) * i) / n, xb = -rad - 0.08 + ((2 * rad + 0.16) * (i + 1)) / n;
-      const ya = dt + Math.sqrt(Math.max(0, (rad + 0.08) ** 2 - xa * xa)), yb = dt + Math.sqrt(Math.max(0, (rad + 0.08) ** 2 - xb * xb));
-      M.quad(render, [L3(f, xa, ya, -0.03), L3(f, xb, yb, -0.03), L3(f, xb, OPEN_TOP, -0.03), L3(f, xa, OPEN_TOP, -0.03)], [[xa, ya], [xb, yb], [xb, OPEN_TOP], [xa, OPEN_TOP]], [f.nx, 0, f.nz]);
-      // white arch frame (annulus rad .. rad + 0.08) and the fanlight glass
-      const ta = Math.PI - (Math.PI * i) / n, tb = Math.PI - (Math.PI * (i + 1)) / n;
-      const ring2 = (ra: number, t: number, v: number): V3 => L3(f, Math.cos(t) * ra, dt + Math.sin(t) * ra, v);
-      M.quad(white, [ring2(rad, ta, 0.02), ring2(rad, tb, 0.02), ring2(rad + 0.08, tb, 0.02), ring2(rad + 0.08, ta, 0.02)], [[0, 0], [1, 0], [1, 1], [0, 1]], [f.nx, 0, f.nz]);
-      M.quad(white, [ring2(rad, ta, -0.04), ring2(rad, tb, -0.04), ring2(rad, tb, 0.02), ring2(rad, ta, 0.02)], [[0, 0], [1, 0], [1, 1], [0, 1]], [-Math.cos((ta + tb) / 2) * f.tx, -Math.sin((ta + tb) / 2), -Math.cos((ta + tb) / 2) * f.tz]);
-      M.tri(glassDark, [L3(f, 0, dt, -0.035), ring2(rad, ta, -0.035), ring2(rad, tb, -0.035)], [[0, 0], [1, 0], [0, 1]], [f.nx, 0, f.nz]);
-    }
-    for (const t of [Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4]) {                           // glazing bars of the fan
-      const c = Math.cos(t), s = Math.sin(t), q = 0.018;
-      M.quad(white, [L3(f, -s * q, dt + c * q, -0.02), L3(f, c * rad - s * q, dt + s * rad + c * q, -0.02), L3(f, c * rad + s * q, dt + s * rad - c * q, -0.02), L3(f, s * q, dt - c * q, -0.02)],
-        [[0, 0], [1, 0], [1, 1], [0, 1]], [f.nx, 0, f.nz]);
-    }
-    fbox(white, f, -rad - 0.08, rad + 0.08, dt - 0.05, dt + 0.02, -0.05, 0.03);                // transom bar
-    fbox(white, f, -rad - 0.08, -rad, 0.06, dt, -0.05, 0.03);                                  // jambs
-    fbox(white, f, rad, rad + 0.08, 0.06, dt, -0.05, 0.03);
-    const lw = (2 * rad) / leaves;
-    for (let l = 0; l < leaves; l++) {
-      const a = -rad + l * lw, b = a + lw;
-      fquad(showGlass, f, a, b, 0.06, dt - 0.05, -0.04);
-      fbox(white, f, a, a + 0.07, 0.06, dt - 0.05, -0.05, -0.02); fbox(white, f, b - 0.07, b, 0.06, dt - 0.05, -0.05, -0.02);
-      fbox(white, f, a, b, 0.06, 0.2, -0.05, -0.02);
-      const hx = leaves === 2 ? (l === 0 ? b - 0.16 : a + 0.16) : b - 0.16;                    // push bars
-      fbox(metal, f, hx - 0.016, hx + 0.016, 0.95, 1.85, -0.02, 0.05);
-    }
+  /** Glass from v0 up to the fascia in a slim pale frame (sill and head rails, jambs). */
+  const glazing = (p: Path, oa: number, ob: number, v0: number) => {
+    strip(showGlass, p, oa, ob, v0, FAS0, -0.06);
+    ledge(frame, p, oa, ob, v0, v0 + 0.05, -0.085, -0.035, false);
+    ledge(frame, p, oa, ob, FAS0 - 0.05, FAS0, -0.085, -0.035, false);
+    box(frame, p, oa + 0.025, 0.05, v0, FAS0, -0.085, -0.035);
+    box(frame, p, ob - 0.025, 0.05, v0, FAS0, -0.085, -0.035);
   };
-  /** Shop window: white aluminium, transom, optional frosted logo band, marble plinth with a vent below. */
-  const showWindow = (p: Path, oa: number, ob: number, logo: boolean) => {
-    ledge(marble, p, oa, ob, -0.4, SILL, -0.12, 0.075, false);
-    vents(p, oa, ob);
-    strip(showGlass, p, oa, ob, SILL, OPEN_TOP, -0.06);
-    ledge(white, p, oa, ob, SILL, SILL + 0.07, -0.08, -0.005, false);
-    ledge(white, p, oa, ob, OPEN_TOP - 0.07, OPEN_TOP, -0.08, -0.005, false);
-    ledge(white, p, oa, ob, BAND0 - 0.06, BAND0, -0.08, -0.01, false);
-    box(white, p, oa + 0.035, 0.07, SILL, OPEN_TOP, -0.08, -0.005);
-    box(white, p, ob - 0.035, 0.07, SILL, OPEN_TOP, -0.08, -0.005);
-    const panes = Math.max(1, Math.round((ob - oa) / 2.1));
-    for (let i = 1; i < panes; i++) box(white, p, oa + ((ob - oa) * i) / panes, 0.06, SILL + 0.07, BAND0 - 0.06, -0.08, -0.01);
-    if (logo) {
-      const um = (oa + ob) / 2;
-      strip(band, p, oa + 0.07, ob - 0.07, BAND0, OPEN_TOP - 0.07, -0.05, 1, (u, v) => [0.5 + (u - um) / BAND_W, (v - BAND0) / (OPEN_TOP - 0.07 - BAND0)]);
-    }
+  /** Slim mullions splitting oa..ob into ~1.6 m panes. */
+  const mullions = (p: Path, oa: number, ob: number, v0: number) => {
+    const n = Math.max(1, Math.round((ob - oa) / 1.6));
+    for (let i = 1; i < n; i++) box(frame, p, oa + ((ob - oa) * i) / n, 0.045, v0, FAS0, -0.085, -0.035);
+  };
+  /** Showroom window: full-height glass on a low stone base. */
+  const showWindow = (p: Path, oa: number, ob: number) => {
+    ledge(marble, p, oa, ob, -0.4, SILL, -0.1, 0.05, false);
+    glazing(p, oa, ob, SILL);
+    mullions(p, oa, ob, SILL);
+  };
+  /** Glass door(s) in the glass wall: door frame and transom rail, long push bars, glass side lights. */
+  const glassDoor = (p: Path, oa: number, ob: number, leaves: 1 | 2) => {
+    const uc = (oa + ob) / 2, dw = Math.min(leaves * 1.0, ob - oa - 0.4), DT = 2.55;
+    ledge(marble, p, oa, ob, -0.4, 0.04, -0.12, 0.06, false);                                   // flush threshold
+    glazing(p, oa, ob, 0.04);
+    for (const s of [-1, 1]) box(frame, p, uc + s * (dw / 2 + 0.03), 0.06, 0.04, FAS0, -0.09, -0.03);   // door jambs
+    mullions(p, oa, uc - dw / 2 - 0.06, 0.04);
+    mullions(p, uc + dw / 2 + 0.06, ob, 0.04);
+    ledge(frame, p, uc - dw / 2, uc + dw / 2, DT, DT + 0.06, -0.09, -0.03, false);             // transom rail
+    if (leaves === 2) box(frame, p, uc, 0.05, 0.04, DT, -0.09, -0.03);
+    for (const x of leaves === 2 ? [uc - 0.13, uc + 0.13] : [uc + dw / 2 - 0.16]) box(metal, p, x, 0.035, 0.75, 1.95, -0.02, 0.05);   // push bars
   };
   /** The flats' street door (dark bronze, glazed, with a transom light). */
   const entryDoor = (p: Path, oa: number, ob: number) => {
-    const uc = (oa + ob) / 2, f = frameAt(p, uc), h = 0.6, dt = 2.5, tr = OPEN_TOP - 0.62;   // door, transom light top
+    const uc = (oa + ob) / 2, f = frameAt(p, uc), h = 0.6, dt = 2.45, tr = FAS0 - 0.05;        // door, transom light top
     ledge(marble, p, oa, ob, -0.4, 0.06, -0.12, 0.13, false);
-    strip(render, p, oa, uc - h - 0.08, 0.06, OPEN_TOP, -0.03);
-    strip(render, p, uc + h + 0.08, ob, 0.06, OPEN_TOP, -0.03);
-    fquad(render, f, -h - 0.08, h + 0.08, tr, OPEN_TOP, -0.03);
+    strip(render, p, oa, uc - h - 0.08, 0.06, FAS0, -0.03);
+    strip(render, p, uc + h + 0.08, ob, 0.06, FAS0, -0.03);
     fbox(white, f, -h - 0.08, h + 0.08, dt, dt + 0.07, -0.05, 0.03);
     fbox(white, f, -h - 0.08, -h, 0.06, tr, -0.05, 0.03); fbox(white, f, h, h + 0.08, 0.06, tr, -0.05, 0.03);
     fbox(white, f, -h - 0.08, h + 0.08, tr - 0.06, tr, -0.05, 0.03);
+    fquad(render, f, -h - 0.08, h + 0.08, tr, FAS0, -0.03);
     fquad(glassDark, f, -h, h, dt + 0.07, tr - 0.06, -0.035);
     fbox(bronze, f, -h, h, 0.06, dt, -0.07, -0.04);
     fquad(glassDark, f, -h + 0.12, h - 0.12, 0.9, dt - 0.15, -0.035);
     fbox(metal, f, h - 0.2, h - 0.17, 0.95, 1.35, -0.04, 0.02);
   };
-  /** The big vehicle door: a glazed sectional door (white rails, clear panels, a solid bottom panel) from the
-   *  pavement up to the logo band, no plinth, so cars drive in and out. */
+  /** The big vehicle door: a glazed sectional door (pale rails, clear panels, a solid bottom panel) from the
+   *  pavement up to the fascia, no plinth, so cars drive in and out. */
   const bigDoor = (p: Path, oa: number, ob: number) => {
-    const top = BAND0 - 0.06;
-    ledge(marble, p, oa, ob, -0.4, 0.04, -0.14, 0.12, false);                                  // flush threshold
+    const top = FAS0 - 0.05;
+    ledge(marble, p, oa, ob, -0.4, 0.04, -0.14, 0.06, false);                                  // flush threshold
     strip(showGlass, p, oa, ob, 0.62, top, -0.07);
-    strip(white, p, oa + 0.06, ob - 0.06, 0.04, 0.62, -0.06);                                 // solid bottom section
-    const n = 5;
-    for (let i = 0; i <= n; i++) {                                                             // section rails
-      const v = 0.62 + ((top - 0.62) * i) / n;
-      ledge(white, p, oa, ob, v - 0.035, v + 0.035, -0.09, -0.04, false);
+    strip(frame, p, oa + 0.06, ob - 0.06, 0.04, 0.62, -0.06);                                 // solid bottom section
+    for (let i = 0; i <= 5; i++) {                                                             // section rails
+      const v = 0.62 + ((top - 0.62) * i) / 5;
+      ledge(frame, p, oa, ob, v - 0.03, v + 0.03, -0.09, -0.04, false);
     }
-    for (const u of [oa + 0.05, ob - 0.05]) box(white, p, u, 0.1, 0.04, top, -0.1, -0.02);    // guides
-    for (let k = 1; k < 4; k++) box(white, p, oa + ((ob - oa) * k) / 4, 0.05, 0.62, top, -0.085, -0.05);
+    for (const u of [oa + 0.05, ob - 0.05]) box(frame, p, u, 0.1, 0.04, FAS0, -0.1, -0.02);   // guides
+    for (let k = 1; k < 4; k++) box(frame, p, oa + ((ob - oa) * k) / 4, 0.045, 0.62, top, -0.085, -0.05);
     box(metal, p, (oa + ob) / 2, 0.5, 0.95, 1.0, -0.05, 0.0);                                  // handle bar
-    ledge(white, p, oa, ob, top, BAND0, -0.08, -0.01, false);
-    const um = (oa + ob) / 2;
-    strip(band, p, oa + 0.07, ob - 0.07, BAND0, OPEN_TOP - 0.07, -0.05, 1, (u, v) => [0.5 + (u - um) / BAND_W, (v - BAND0) / (OPEN_TOP - 0.07 - BAND0)]);
-    ledge(white, p, oa, ob, OPEN_TOP - 0.07, OPEN_TOP, -0.08, -0.005, false);
+    ledge(frame, p, oa, ob, top, FAS0, -0.08, -0.01, false);
   };
+  /** One run of the showroom front: the fascia box over it, cream piers, then each bay. */
   const groundFloor = (p: Path, bays: Bay[], piers: [boolean, boolean]) => {
     const u0 = bays[0].u0, u1 = bays[bays.length - 1].u1;
-    ledge(white, p, u0, u1, OPEN_TOP, GF_TOP, -0.36, 0.1, true);                               // fascia
+    ledge(fascia, p, u0, u1, FAS0, GF_TOP - 0.02, -0.34, 0.16, true);
     const bounds = [u0, ...bays.map((b) => b.u1)];
     bounds.forEach((u, i) => {
       const first = i === 0, last = i === bounds.length - 1;
       if ((first && !piers[0]) || (last && !piers[1])) return;
       const uc = first ? u + PIER / 2 : last ? u - PIER / 2 : u;
-      box(render, p, uc, PIER, -0.4, OPEN_TOP, -0.32, 0.06);
-      box(brick, p, uc, 0.3, SILL, OPEN_TOP, 0.06, 0.088);
-      box(marble, p, uc, PIER + 0.03, -0.4, SILL, -0.12, 0.082);
+      box(cream, p, uc, PIER, -0.4, FAS0, -0.32, 0.06);
+      box(marble, p, uc, PIER + 0.02, -0.4, SILL, -0.12, 0.075);
     });
     bays.forEach((bay, i) => {
       const oa = bay.u0 + (i === 0 ? (piers[0] ? PIER : 0) : PIER / 2);
       const ob = bay.u1 - (i === bays.length - 1 ? (piers[1] ? PIER : 0) : PIER / 2);
-      if (bay.k === 'show' || bay.k === 'shop') showWindow(p, oa, ob, bay.k === 'show');
-      else if (bay.k === 'arch') archedDoor(p, oa, ob, 2);
-      else if (bay.k === 'corner') archedDoor(p, oa, ob, 1);
+      if (bay.k === 'show' || bay.k === 'shop') showWindow(p, oa, ob);
+      else if (bay.k === 'door' || bay.k === 'corner') glassDoor(p, oa, ob, 2);
       else if (bay.k === 'big') bigDoor(p, oa, ob);
       else entryDoor(p, oa, ob);
       if (bay.ac) {                                                                              // the three AC units
@@ -576,20 +557,32 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
       }
     });
   };
+  /** The navy logos along the fascia over a showroom stretch a..b: one per ~6.5 m, centred in its share. */
+  const logos = (p: Path, a: number, b: number) => {
+    const n = Math.max(1, Math.round((b - a) / 6.5)), lw = Math.min(3.4, (b - a) / n - 0.7), lh = lw / LOGO_AR;
+    const vc = (FAS0 + GF_TOP - 0.02) / 2;
+    for (let i = 0; i < n; i++) {
+      const f = frameAt(p, a + ((i + 0.5) * (b - a)) / n);
+      fquad(logoMat, f, -lw / 2, lw / 2, vc - lh / 2, vc + lh / 2, 0.165, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    }
+  };
   const evenBays = (u0: number, u1: number, kinds: Kind[]): Bay[] => kinds.map((k, i) => ({ u0: u0 + ((u1 - u0) * i) / kinds.length, u1: u0 + ((u1 - u0) * (i + 1)) / kinds.length, k }));
 
-  // Avenue front from the corner: two showroom windows, the arched double doors, a window, then the flats' door and
-  // the small shop at the party wall (AC units over it). Side street: showroom, doors, showroom. The cut corner: the
-  // corner door with its arched transom.
-  const eastBays = evenBays(0, east.L, ['show', 'show', 'arch', 'show', 'entry', 'shop']);
+  // Avenue front from the corner: two showroom windows, the glass doors, a window, then the flats' door and the small
+  // shop at the party wall (AC units over it). Side street: showroom, doors, showroom. The cut corner: the entrance.
+  const eastBays = evenBays(0, east.L, ['show', 'show', 'door', 'show', 'entry', 'shop']);
   eastBays[5].ac = true;
   groundFloor(east, eastBays, [true, true]);
   groundFloor(cut, [{ u0: 0, u1: cut.L, k: 'corner' }], [false, false]);
-  groundFloor(south, evenBays(0, south.L, ['show', 'arch', 'show']), [true, true]);
-  // ...and on to the left through the west block: the big vehicle door at its west end, then glass. Its east end
-  // shares the corner block's pier at the party wall.
-  const BIG = 5.0;
-  groundFloor(southW, [{ u0: 0, u1: BIG, k: 'big' }, ...evenBays(BIG, southW.L, ['show', 'show', 'show'])], [true, false]);
+  groundFloor(south, evenBays(0, south.L, ['show', 'door', 'show']), [true, true]);
+  // ...and on to the left into the west block: the big vehicle door, then one window (its east end shares the corner
+  // block's pier). West of the big door the ground floor is the flats' own (below).
+  const BIG = 5.0, uCut = southW.L - BIG - 4.7;
+  groundFloor(southW, [{ u0: uCut, u1: uCut + BIG, k: 'big' }, { u0: uCut + BIG, u1: southW.L, k: 'show' }], [true, false]);
+  logos(east, 0, eastBays[3].u1);
+  logos(cut, 0, cut.L);
+  logos(south, 0, south.L);
+  logos(southW, uCut, southW.L);
   const floors = SC.fl;
   // ================================================================ upper floors
   const shutterK = () => { const x = r(); return x < 0.3 ? 0 : x < 0.55 ? 0.18 : x < 0.8 ? 0.45 : 0.85; };
@@ -650,6 +643,19 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   ledge(white, backW, 0, backW.L, eavesW - 0.34, eavesW, -0.05, 0.34, true);
   strip(render, partyW, 0, partyW.L, -0.4, eavesW, 0);
   { const pw = out(P[0], P[5], cenW); strip(render, pw, 0, pw.L, eavesC - 0.4, eavesW, 0); }   // above the corner block
+  // ...and its ground floor west of the big door, the flats' own: render on a stone plinth, two windows, their door
+  {
+    const bw = uCut / 3;
+    for (const i of [0, 2]) {
+      const a = i * bw, b = a + bw;
+      strip(render, southW, a, b, -0.4, GF_TOP, 0);
+      ledge(marble, southW, a, b, -0.4, 0.45, -0.02, 0.04, i === 0);
+      opening(southW, (a + b) / 2, 0, false, 3.05);
+    }
+    entryDoor(southW, bw, 2 * bw);
+    strip(render, southW, bw, 2 * bw, FAS0, GF_TOP, 0);
+    ledge(white, southW, 0, uCut, GF_TOP - 0.1, GF_TOP + 0.08, -0.02, 0.035, true);           // first-floor band
+  }
 
   /** Flat polygon (floor, ceiling, roof) at height v facing up/down; optionally solid. */
   const poly = (m: THREE.Material, pts: THREE.Vector2[], v: number, up: number, solid = false) => {
@@ -662,10 +668,16 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   };
 
   // ================================================================ interior (the showroom; the shop unit walled off)
-  // one floor through both blocks (the party wall is open at showroom level)
-  poly(inFloor, ringAll, IN_FLOOR, 1);
-  poly(ceil, ringAll, IN_CEIL, -1);
-  for (const pw of [out(P[0], P[1]), out(P[1], P[2]), backW, partyW]) strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1);
+  // One floor through the corner block and the east part of the west block (the party wall is open at showroom
+  // level), closed by a partition across the west block where the flats' ground floor begins.
+  const tCut = uCut / southW.L;
+  const cutF = new THREE.Vector2().lerpVectors(W1, P[5], tCut), cutB = new THREE.Vector2().lerpVectors(W2, P[0], tCut);
+  const ringShow = [P[0], P[1], P[2], P[3], P[4], P[5], cutF, cutB];
+  poly(inFloor, ringShow, IN_FLOOR, 1);
+  poly(ceil, ringShow, IN_CEIL, -1);
+  for (const pw of [out(P[0], P[1]), out(P[1], P[2])]) strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1);
+  strip(inWall, backW, backW.L * tCut, backW.L, IN_FLOOR, IN_CEIL, -0.08, -1);
+  { const pw = out(cutF, cutB, cen); strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.08, -1); }
   {
     const u = eastBays[4].u0, [nx, nz] = east.nrm(u);
     let d = 0.4; for (; d < 30; d += 0.1) { const [x, z] = east.pt(u, -d); if (!insideRing(x, z, ring)) break; }
@@ -675,7 +687,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     strip(inWall, pw, 0, pw.L, IN_FLOOR, IN_CEIL, -0.05, -1);
   }
   // the logo on the back walls facing each glass front, and a reception desk
-  for (const [pw, k] of [[backW, 0.55], [out(P[0], P[1]), 0.45]] as [Path, number][]) {
+  for (const [pw, k] of [[backW, (tCut + 1) / 2], [out(P[0], P[1]), 0.45]] as [Path, number][]) {
     const [nx, nz] = pw.nrm(0), [mx, mz] = pw.pt(pw.L * k, -0.12);
     const f: Frame = { ox: mx, oz: mz, nx: -nx, nz: -nz, tx: -nz, tz: nx };
     fquad(sign, f, -1.55, 1.55, 2.45, 3.32, 0, [[0, 0], [1, 0], [1, 1], [0, 1]]);
@@ -702,14 +714,61 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   };
   const kerbW = (p: Path, u: number, back: number) => { for (let w = 0.8; w < 9; w += 0.05) { const [x, z] = p.pt(u, w); if (kerbDist(x, z) < back) return w; } return -1; };
   const lift = (dy: number) => ([x, z]: [number, number]): V3 => [x, terrain.heightAt(x, z) + dy, z];
-  for (const pa of [east, cut, south, southW]) {
-    const k = Math.max(1, Math.ceil(pa.L / 1.5));
+  for (const [pa, u0, u1] of [[east, 0, east.L], [cut, 0, cut.L], [south, 0, south.L], [southW, uCut, southW.L]] as [Path, number, number][]) {
+    const k = Math.max(1, Math.ceil((u1 - u0) / 1.5));
     for (let i = 0; i < k; i++) {
-      const ua = (pa.L * i) / k, ub = (pa.L * (i + 1)) / k, w1 = Math.max(0.6, Math.min(3.4, kerbW(pa, (ua + ub) / 2, 0) - 0.1));
+      const ua = u0 + ((u1 - u0) * i) / k, ub = u0 + ((u1 - u0) * (i + 1)) / k, w1 = Math.max(0.6, Math.min(3.4, kerbW(pa, (ua + ub) / 2, 0) - 0.1));
       const q = [pa.pt(ua, 0.12), pa.pt(ub, 0.12), pa.pt(ub, w1), pa.pt(ua, w1)].map(lift(0.025));
       M.quad(glow, q, [[0, 0], [1, 0], [1, (w1 - 0.12) / 3.28], [0, (w1 - 0.12) / 3.28]], [0, 1, 0]);
     }
   }
+
+  // The banner by the corner (owner's reference picture): a navy flag on a dark pole on the pavement off the corner's
+  // south end, facing the junction, the logo reading upwards on both sides.
+  {
+    const kw = kerbW(cut, 0.2, 0), w = kw > 0 ? Math.min(3.0, Math.max(1.3, kw - 0.6)) : 2.0;
+    const [px, pz] = cut.pt(0.2, w), fc = frameAt(cut, 0.2);
+    const F: Frame = { ...fc, ox: px, oz: pz };
+    const base = terrain.heightAt(px, pz) + 0.16 - g, top = base + 6.6, b0 = base + 2.75, b1 = base + 6.25, bw = 0.9;
+    fbox(bronze, F, -0.05, 0.05, base, top, -0.05, 0.05, true);                                   // the pole
+    fbox(bronze, F, -0.08, 0.08, base, base + 0.12, -0.08, 0.08, true);                          // its foot
+    for (const v of [b0 - 0.05, b1]) fbox(bronze, F, -bw - 0.12, -0.05, v, v + 0.05, -0.02, 0.02, true);   // arms
+    fquad(bannerMat, F, -bw - 0.1, -0.1, b0, b1, 0.006, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    fquad(bannerMat, F, -bw - 0.1, -0.1, b0, b1, -0.006, [[1, 0], [0, 0], [0, 1], [1, 1]], -1);
+    const c = (lu: number, w2: number): V3 => L3(F, lu, base, w2), d = (lu: number, w2: number): V3 => L3(F, lu, base + 2.4, w2);
+    for (const [a, b] of [[[-0.05, -0.05], [0.05, -0.05]], [[0.05, -0.05], [0.05, 0.05]], [[0.05, 0.05], [-0.05, 0.05]], [[-0.05, 0.05], [-0.05, -0.05]]] as [number, number][][]) {
+      colQuad([c(a[0], a[1]), c(b[0], b[1]), d(b[0], b[1]), d(a[0], a[1])]);
+    }
+  }
+
+  // For the game side: the door the stand's list opens at (in front of the corner entrance), and the kerb outside the
+  // big door where a car bought is left: out from the door to the carriageway's edge (the drawn kerb's step, by
+  // physics rays), facing west in the lane on the stand's side, sliding along until a car-sized box touches nothing
+  // fixed (parked cars, trees, posts).
+  const fixedOnly = (c: RAPIER.Collider) => { const b = c.parent(); return !b || b.isFixed(); };
+  const groundAt = (x: number, z: number) => {
+    const top = g + 3.2, hit = phys.world.castRay(new phys.R.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 8, true, undefined, undefined, undefined, undefined, fixedOnly);
+    return hit ? top - hit.timeOfImpact : terrain.heightAt(x, z);
+  };
+  const kerbSpot = (): KerbSpot => {
+    // the drivable road nearest the big door, the lane on the stand's side, facing that lane's (right-hand) traffic
+    const [dx, dz] = southW.pt(uCut + BIG / 2, 0);
+    let best = Infinity, px = dx, pz = dz, tx = 1, tz = 0, hw = 3;
+    for (const rd of drive) {
+      for (let i = 0; i + 3 < rd.pts.length; i += 2) {
+        const ax = rd.pts[i], az = rd.pts[i + 1], sx = rd.pts[i + 2] - ax, sz = rd.pts[i + 3] - az, l2 = sx * sx + sz * sz || 1;
+        const t = Math.max(0, Math.min(1, ((dx - ax) * sx + (dz - az) * sz) / l2)), qx = ax + t * sx, qz = az + t * sz, d = Math.hypot(dx - qx, dz - qz);
+        if (d < best) { best = d; px = qx; pz = qz; const l = Math.sqrt(l2); tx = sx / l; tz = sz / l; hw = rd.width / 2; }
+      }
+    }
+    let nx = dx - px, nz = dz - pz; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+    const off = Math.max(0, Math.min(hw * 0.5, hw - 1.2)), x = px + nx * off, z = pz + nz * off;
+    // a car facing f has its right side at (-fz, fx): pick the way along the road that puts the stand on its right
+    const s = -tz * nx + tx * nz > 0 ? 1 : -1;
+    return { pos: new THREE.Vector3(x, groundAt(x, z) + 1.0, z), heading: Math.atan2(tx * s, tz * s) };
+  };
+  const [doorX, doorZ] = cut.pt(cut.L / 2, 1.3);
+  const site: DealerSite = { door: new THREE.Vector3(doorX, terrain.heightAt(doorX, doorZ), doorZ), kerb: kerbSpot };
 
   // Collider: the outer walls of both blocks up to their eaves (the generic roofs bring their own). Glass, doors and
   // the big door included: the showroom is seen, not entered (only the church is enterable).
@@ -795,8 +854,8 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     place('#eceae4', east, 3.3, -3.4, 0.62);
     place('#8f1d22', east, 8.6, -3.5, -0.6);
     place('#2e3238', south, 2.6, -4.6, 0.5);
-    place('#1f3d6b', southW, 9.4, -4.3, 0.55);       // the west block's floor
-    place('#c9cbcc', southW, 15.0, -4.6, -0.55);
+    place('#1f3d6b', southW, uCut + 2.6, -4.2, 0.55);   // the west block's part, behind the big door
+    place('#c9cbcc', southW, uCut + 7.0, -7.4, -0.5);
     for (const [mat, list] of byMat) {
       const geo = mergeGeometries(list, false);
       if (geo) cars.add(new THREE.Mesh(geo, mat));
@@ -814,7 +873,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
     if (Math.abs(n - lastN) < 0.002) return;
     lastN = n;
     glassLit.emissiveIntensity = n * 1.5;
-    band.emissiveIntensity = 0.15 + n * 0.95;
+    fascia.emissiveIntensity = n * 0.42;   // a backlit sign box after dusk
     inWall.emissiveIntensity = 0.35 + n * 0.6;
     inFloor.emissiveIntensity = 0.12 + n * 0.3;
     ceil.emissiveIntensity = 1 + n * 1.8;
@@ -827,7 +886,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   bld.shell = true; // buildings.ts: roof only, these walls stand in for the generic ones
   bW.shell = true;
   console.info('suldrive: built', { meshes: meshes.length, cars: cars.children.length, eavesC, eavesW, storeyC: +SC.fh.toFixed(2), storeyW: +SW.fh.toFixed(2) });
-  return { group };
+  return { group, site };
 }
 
 function insideRing(x: number, z: number, r: THREE.Vector2[]): boolean {

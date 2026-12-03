@@ -572,6 +572,19 @@ export class Car {
   }
 
   get upright(): boolean { return new THREE.Vector3(0, 1, 0).applyQuaternion(this.root.quaternion).y > 0.3; }
+
+  /** Respray (a car bought at the stand): every material in the current paint colour takes the new one. */
+  repaint(paint: THREE.Color) {
+    const old = (this.visual?.panels?.[0]?.mesh.material as THREE.MeshStandardMaterial | undefined)?.color.clone();
+    if (!old) return;
+    this.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+        const c = (x as THREE.MeshStandardMaterial).color;
+        if (c?.equals(old)) c.copy(paint);
+      }
+    });
+  }
 }
 
 function quatY(a: number) { return { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }; }
