@@ -28,6 +28,8 @@ export interface Runner {
   /** Looking back over the shoulder: seconds until the next glance, seconds left of this one. */
   glanceIn: number; glance: number;
   seed: number;
+  /** Time not yet stepped (hidden runners are stepped every few frames, see Peds.stepRunner). */
+  lodAcc: number;
 }
 
 const BODY = 0.27, LOOK = 3.2, FAN = 6, STEP = 0.22, RAY_LO = 0.35, RAY_HI = 1.05;
@@ -168,7 +170,7 @@ export function newRunner(heading: number, from: THREE.Vector3 | null, seed: num
   const h = (k: number) => { const s = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
   return {
     heading, want: heading, sp: 0.6 + h(1) * 0.6, top: top ?? 2.8 + h(2) * 1.5, open: LOOK,
-    pickT: h(3) * 0.15, stuck: 0, squeeze: 0, from, glanceIn: 1.2 + h(4) * 2.5, glance: 0, seed,
+    pickT: h(3) * 0.15, stuck: 0, squeeze: 0, from, glanceIn: 1.2 + h(4) * 2.5, glance: 0, seed, lodAcc: 0,
   };
 }
 
@@ -177,6 +179,7 @@ export class FleeSteer {
   people = new Float32Array(512); n = 0;
   private spots: Spot[] = [];
   private sn = 0;
+  private ray: InstanceType<NonNullable<FleeWorld["phys"]>["R"]["Ray"]> | null = null;
   /** The way out from the latest gunshot (null: none / too old). */
   field: EscapeField | null = null;
   constructor(private w: FleeWorld) {}
@@ -213,10 +216,13 @@ export class FleeSteer {
   private rayDist(x: number, y: number, z: number, a: number) {
     const P = this.w.phys;
     if (!P) return LOOK;
-    const R = P.R, d = { x: Math.sin(a), y: 0, z: Math.cos(a) };
+    const R = P.R;
+    const ray = this.ray ??= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });   // one reused ray (no WASM/GC churn)
+    ray.dir.x = Math.sin(a); ray.dir.y = 0; ray.dir.z = Math.cos(a);
     let best = LOOK;
     for (const h of [RAY_LO, RAY_HI]) {
-      const hit = P.world.castRay(new R.Ray({ x, y: y + h, z }, d), LOOK, true, undefined, undefined, undefined, undefined, this.w.fixedOnly as never);
+      ray.origin.x = x; ray.origin.y = y + h; ray.origin.z = z;
+      const hit = P.world.castRay(ray, LOOK, true, undefined, undefined, undefined, undefined, this.w.fixedOnly as never);
       if (hit && hit.timeOfImpact < best) best = hit.timeOfImpact;
     }
     return best;

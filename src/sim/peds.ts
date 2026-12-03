@@ -704,7 +704,8 @@ export class Peds {
       const d = Math.atan2(Math.sin(away - e.obj.rotation.y), Math.cos(away - e.obj.rotation.y));
       e.obj.rotation.y += THREE.MathUtils.clamp(d, -2.5 * dt, 2.5 * dt);
     }
-    e.mixer.update(dt);
+    e.acc = (e.acc ?? 0) + dt;                         // hidden: not animated (time saved up for when they show)
+    if (e.obj.visible || s.t >= s.dur) { e.mixer.update(e.acc); e.acc = 0; }
     if (s.t >= s.dur) { s.act?.stop(); this.startRun(e, e.panicFrom ?? e.obj.position.clone().add(new THREE.Vector3(0, 0, -5))); }
   }
   /** Running off: steered round buildings, furniture, posts and each other until out of sight; then back home
@@ -715,15 +716,19 @@ export class Peds {
     if (!e.fr) e.fr = newRunner(f.heading, null, 5);
     const run = e.fr;
     if (f.t < 2) run.top = Math.max(1.4, run.top - dt * 0.8);   // easing off once well away
-    this.steer?.step(run, P, dt, playerPos);
-    P.y = this.surfaceY(P.x, P.z, true);
+    this.stepRunner(run, P, dt, playerPos, e.obj.visible, 7);
+    { const ty = this.surfaceY(P.x, P.z, e.obj.visible); P.y = Math.abs(ty - P.y) > 0.6 ? ty : P.y + (ty - P.y) * 0.35; }   // the ray only for people drawn
     f.heading = run.heading; f.sp = run.sp;
     e.obj.rotation.y = run.heading;
-    const vis = P.distanceTo(playerPos) < DRAW_DIST && this.onScreen(P);
+    const d = P.distanceTo(playerPos), vis = d < DRAW_DIST && this.onScreen(P);
     if (e.obj.visible !== vis) e.obj.visible = vis;
     if (vis) {
-      e.mixer.update(dt * THREE.MathUtils.clamp(run.sp / 3.2, 0.45, 1.3));
-      if (run.glance > 0 && e.bones && e.panicFrom) this.glanceBack(e.bones, run, P, e.panicFrom);
+      // animation LOD as for walkers: every frame near, every 2nd / 4th further out (time saved up)
+      e.acc = (e.acc ?? 0) + dt * THREE.MathUtils.clamp(run.sp / 3.2, 0.45, 1.3);
+      if (d < 30 || this.frame % (d < 70 ? 2 : 4) === 0) {
+        e.mixer.update(e.acc); e.acc = 0;
+        if (run.glance > 0 && e.bones && e.panicFrom) this.glanceBack(e.bones, run, P, e.panicFrom);
+      }
     }
     if (f.t > 0) return;
     if (vis) { f.t = 1; return; }
@@ -1013,9 +1018,8 @@ export class Peds {
       this.faceTo(p, from, dt, 3);
       this.setW(p, { idle: 1 });
       p.pos.copy(p.mesh.position);
-      p.mixer?.update(dt);
-      this.applyReact(p, dt);
       this.visible(p, playerPos);
+      if (this.animLod(p, dt, playerPos)) this.applyReact(p, dt);
       return;
     }
     p.panicT = undefined;
@@ -1036,18 +1040,22 @@ export class Peds {
     }
     const run = p.fr;
     if (p.free < 2.5) run.top = Math.max(1.35, run.top - dt * 0.9);   // well away: slowing down, then walking
-    this.steer?.step(run, p.pos, dt, playerPos);
+    this.stepRunner(run, p.pos, dt, playerPos, p.mesh.visible, i);
     p.heading = run.heading;
-    p.pos.y = this.surfaceY(p.pos.x, p.pos.z, true);
+    // the exact surface (a ray) only for people drawn; eased so coming into view is a step, not a pop
+    const ty = this.surfaceY(p.pos.x, p.pos.z, p.mesh.visible);
+    p.pos.y = Math.abs(ty - p.pos.y) > 0.6 ? ty : p.pos.y + (ty - p.pos.y) * 0.35;
     p.mesh.position.copy(p.pos); p.mesh.rotation.y = p.heading;
     // the run while fast, the walk when it's dropped to a walking pace
     const r = THREE.MathUtils.smoothstep(run.sp, 1.5, 2.3);
     this.setW(p, { run: r, walk: 1 - r });
-    p.mixer?.update(dt * (r > 0.5 ? THREE.MathUtils.clamp(run.sp / 3.2, 0.5, 1.3) : run.sp / p.clipSpeed));
-    if (run.glance > 0 && p.bones && (p.panicFrom || playerPos)) this.glanceBack(p.bones, run, p.pos, p.panicFrom ?? playerPos);
-    this.applyReact(p, dt);
     const vis = p.pos.distanceTo(playerPos) < DRAW_DIST && this.onScreen(p.pos);
     if (p.mesh.visible !== vis) p.mesh.visible = vis;
+    // hidden: not animated; far: every 2nd / 4th frame. Bone tweaks only on a freshly mixed pose.
+    if (this.animLod(p, dt * (r > 0.5 ? THREE.MathUtils.clamp(run.sp / 3.2, 0.5, 1.3) : run.sp / p.clipSpeed), playerPos)) {
+      if (run.glance > 0 && p.bones && (p.panicFrom || playerPos)) this.glanceBack(p.bones, run, p.pos, p.panicFrom ?? playerPos);
+      this.applyReact(p, dt);
+    }
     if (p.free <= 0) {
       if (vis) p.free = 1;
       else { p.free = 0; p.fr = null; p.panicFrom = null; p.scared = 0; this.setW(p, { walk: 1 }); p.running = false; this.respawn(p, playerPos); }
@@ -1101,12 +1109,33 @@ export class Peds {
   /** Off the pavement line, keeping clear of buildings: move toward / away along `heading` at `sp`. */
   private stepFree(p: Ped, sp: number, dt: number) {
     const nx = p.mesh.position.x + Math.sin(p.heading) * sp * dt, nz = p.mesh.position.z + Math.cos(p.heading) * sp * dt;
-    if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.surfaceY(nx, nz, true), nz);
+    if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.surfaceY(nx, nz, p.mesh.visible), nz);
   }
   private leaveLine(p: Ped, from?: THREE.Vector3) {
     p.pos.copy(p.mesh.position); p.kickOff.set(0, 0, 0);
     // breaking off: turn their back on the threat before running (they were squared up facing it)
     if (from) { p.heading = Math.atan2(p.pos.x - from.x, p.pos.z - from.z); p.mesh.rotation.y = p.heading; }
+  }
+  /** Off-path states (fight, cower, watch, dodge, running free): the same animation LOD as walkers. Hidden people
+   *  aren't animated at all (time saved up for when they show), far ones every 2nd / 4th frame. Returns true when
+   *  the mixer ran this frame (additive bone tweaks may only go on a freshly mixed pose). Call after visible(). */
+  private animLod(p: Ped, dt: number, playerPos: THREE.Vector3) {
+    p.animAcc += dt;
+    if (!p.mixer || !p.mesh.visible) return false;
+    const d = p.mesh.position.distanceTo(playerPos), every = d < 30 ? 1 : d < 70 ? 2 : 4;
+    if (++p.animK < every) return false;
+    p.animK = 0; p.mixer.update(p.animAcc); p.animAcc = 0;
+    return true;
+  }
+  /** Steering a runner costs ~50 free-space probes and a few rays per pick: people not drawn (and not right by the
+   *  player) are steered every 3rd frame with the time saved up, staggered so the work spreads over frames. */
+  private stepRunner(run: Runner, pos: THREE.Vector3, dt: number, playerPos: THREE.Vector3, drawn: boolean, idx: number) {
+    if (!this.steer) return;
+    run.lodAcc += dt;
+    const near = Math.abs(pos.x - playerPos.x) < 12 && Math.abs(pos.z - playerPos.z) < 12;
+    if (!drawn && !near && (this.frame + idx) % 3 !== 0) return;
+    this.steer.step(run, pos, Math.min(run.lodAcc, 0.1), playerPos);
+    run.lodAcc = 0;
   }
   private visible(p: Ped, playerPos: THREE.Vector3) {
     const vis = p.mesh.position.distanceTo(playerPos) < DRAW_DIST && this.onScreen(p.mesh.position);
@@ -1133,9 +1162,8 @@ export class Peds {
       if (p.punchWait <= 0 && !this.playerDown && d < 1.4 && p.punch) { p.punchT = 0; p.punchHit = false; p.punch.reset().play(); }
       this.setW(p, { idle: 1 });
     }
-    p.mixer?.update(dt * rate);
-    this.applyReact(p, dt);
     this.visible(p, playerPos);
+    if (this.animLod(p, dt * rate, playerPos)) this.applyReact(p, dt);
   }
   /** Cowering: crouched, turned to the threat, until they dare run. */
   private tickCower(p: Ped, dt: number, playerPos: THREE.Vector3) {
@@ -1144,9 +1172,8 @@ export class Peds {
     this.faceTo(p, playerPos, dt, 4);
     if (p.cower <= 0) { this.leaveLine(p, playerPos); this.setW(p, { run: 1 }); p.running = true; p.scared = 8; p.free = 7; return; }
     this.setW(p, { crouch: 1 });
-    p.mixer?.update(dt);
-    this.applyReact(p, dt);
     this.visible(p, playerPos);
+    if (this.animLod(p, dt, playerPos)) this.applyReact(p, dt);
   }
   /** A bystander stopped to watch: faces it, stands, then walks on. */
   private tickWatch(p: Ped, dt: number, playerPos: THREE.Vector3) {
@@ -1160,8 +1187,9 @@ export class Peds {
       return;
     }
     this.setW(p, { idle: 1 });
-    p.mixer?.update(dt);
-    this.stagger(p, dt); this.applyReact(p, dt);   // a bump / blow they're reacting to while they look
+    this.visible(p, playerPos);
+    this.stagger(p, dt);
+    if (this.animLod(p, dt, playerPos)) this.applyReact(p, dt);   // a bump / blow they're reacting to while they look
     if (p.phone) {
       p.phoneT = (p.phoneT ?? 0) + dt;
       // a caller gets through after 3-5 s and reports it (once per event; not crashes)
@@ -1180,14 +1208,14 @@ export class Peds {
     else {
       dg.t += dt;
       const nx = p.mesh.position.x + dg.dx * 4.5 * dt, nz = p.mesh.position.z + dg.dz * 4.5 * dt;
-      if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.surfaceY(nx, nz, true), nz);
+      if (!this.bidx?.inside(nx, nz)) p.mesh.position.set(nx, this.surfaceY(nx, nz, p.mesh.visible), nz);
       this.setW(p, { run: 1 });
     }
     if (carPos) dg.face = Math.atan2(carPos.x - p.mesh.position.x, carPos.z - p.mesh.position.z);
     p.heading = dg.face; p.mesh.rotation.y = dg.face;
     p.pos.copy(p.mesh.position);
-    p.mixer?.update(dt * 1.4);
     this.visible(p, playerPos);
+    this.animLod(p, dt * 1.4, playerPos);
     if (dg.t >= 0.4) {
       p.dodge = null; p.dodgeCool = 3;
       this.leaveLine(p, carPos); this.setW(p, { run: 1 }); p.running = true; p.scared = 8; p.free = 6;
@@ -1200,9 +1228,12 @@ export class Peds {
     const t = this.terrain.heightAt(x, z);
     if (!near || !this.phys) return t + 0.13;
     const R = this.phys.R;
-    const hit = this.phys.world.castRay(new R.Ray({ x, y: t + 1.2, z }, { x: 0, y: -1, z: 0 }), 1.8, true, undefined, undefined, undefined, undefined, this.fixedOnly as never);
+    const ray = this.ray ??= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+    ray.origin.x = x; ray.origin.y = t + 1.2; ray.origin.z = z;   // one reused ray: no WASM/GC allocation per person per frame
+    const hit = this.phys.world.castRay(ray, 1.8, true, undefined, undefined, undefined, undefined, this.fixedOnly as never);
     return hit ? t + 1.2 - hit.timeOfImpact : t + 0.13;
   }
+  private ray: InstanceType<NonNullable<Peds['phys']>['R']['Ray']> | null = null;
   private fixedOnly = (c: { parent(): { isFixed(): boolean } | null }) => { const b = c.parent(); return !b || b.isFixed(); };
 
   /** Set by main each frame: the player on foot (null in a vehicle / knocked down) and their ground velocity. */
