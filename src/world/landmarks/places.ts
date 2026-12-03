@@ -402,7 +402,8 @@ function buildSculptures(terrain: Terrain, phys: Physics): THREE.Group {
     phys.world.createCollider(phys.R.ColliderDesc.cylinder(h / 2, r).setTranslation(x, y + h / 2, z));
   };
   // (a) Cubist woman in a long skirt, ~2.2 m, standing straight on the calçada in front of the Millennium bank.
-  place(119.2, -26.6, -Math.PI / 2, (add) => {
+  // Position (river.fixes[0], photo 421 + ortho): on the garden in line with Rua Dr. Teófilo Braga, facing west up it.
+  place(110, -56, -Math.PI / 2, (add) => {
     add(marble, facet([[-0.5, 0, -0.35], [0.5, 0, -0.35], [0.55, 0, 0.3], [-0.45, 0, 0.38], [-0.3, 0.95, -0.22], [0.32, 0.95, -0.2], [0.3, 0.95, 0.2], [-0.28, 0.95, 0.24]]));
     add(marble, facet([[-0.3, 0.9, -0.22], [0.32, 0.9, -0.2], [0.3, 0.9, 0.22], [-0.28, 0.9, 0.24], [-0.22, 1.25, -0.16], [0.2, 1.25, -0.15], [0.24, 1.25, 0.2], [-0.25, 1.25, 0.16]]));
     // torso, broad shoulders cut in planes, arms folded behind
@@ -415,7 +416,8 @@ function buildSculptures(terrain: Terrain, phys: Physics): THREE.Group {
   }, 0.55, 2.2);
   // (b) "Marquês" in stacked travertine-veined blocks, ~4.3 m: three base slabs, two drums, three blocks with a
   // folded cloak, and the curly wig of little cubes on top.
-  place(116.8, -8.5, -Math.PI / 2, (add) => {
+  // Position (river.fixes[0], photos 52/418): the ortho shadow blob north of the south pool, where the woman stood before.
+  place(119, -25, -Math.PI / 2, (add) => {
     const slab = (w: number, h: number, d: number, x: number, y: number, z: number, r = 0) => add(veined, new THREE.BoxGeometry(w, h, d), trs(x, y + h / 2, z, r));
     slab(1.7, 0.42, 1.05, 0, 0, 0, 0.04); slab(1.6, 0.42, 1.0, 0.04, 0.42, 0.02, -0.05); slab(1.5, 0.4, 0.95, -0.03, 0.84, 0, 0.06);
     add(veined, new THREE.CylinderGeometry(0.32, 0.32, 0.85, 14), trs(-0.38, 1.24 + 0.425, 0));
