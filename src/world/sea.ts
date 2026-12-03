@@ -262,6 +262,29 @@ export function buildShore(coast: Coast, far: Terrain, ground: (x: number, z: nu
       const x = N[i - 1][0] + 2 * N[i][0] + N[i + 1][0], z = N[i - 1][1] + 2 * N[i][1] + N[i + 1][1], L = Math.hypot(x, z) || 1;
       N[i] = [x / L, z / L];
     }
+    // where a beach ends on a breakwater, its last rows swing round to run along the wall, so the shallows reach
+    // it (no straight-cut wedge of deep water between the beach's end and the molhe)
+    for (const end of [0, pts.length - 1]) {
+      const e = pts[end];
+      for (const j of coast.jetties) {
+        const n = j.length / 2, atStart = Math.hypot(j[0] - e[0], j[1] - e[1]) < 20, atEnd = Math.hypot(j[(n - 1) * 2] - e[0], j[(n - 1) * 2 + 1] - e[1]) < 20;
+        if (!atStart && !atEnd) continue;
+        const r = atStart ? 0 : n - 1, s = atStart ? 1 : -1;
+        let k = r + s;
+        while (k > 0 && k < n - 1 && Math.hypot(j[k * 2] - j[r * 2], j[k * 2 + 1] - j[r * 2 + 1]) < 50) k += s;
+        let dx = j[k * 2] - j[r * 2], dz = j[k * 2 + 1] - j[r * 2 + 1];
+        const L = Math.hypot(dx, dz) || 1;
+        dx /= L; dz /= L;
+        if (dx * N[end][0] + dz * N[end][1] <= 0) continue;   // the wall runs inland: nothing to reach
+        for (let i = 0; i < pts.length; i++) {
+          const along = Math.abs(pts[i][2] - e[2]);
+          if (along > 160) continue;
+          const w = (1 - along / 160) ** 2, x = N[i][0] + (dx - N[i][0]) * w, z = N[i][1] + (dz - N[i][1]) * w, l = Math.hypot(x, z) || 1;
+          N[i] = [x / l, z / l];
+        }
+        break;
+      }
+    }
     const base = pos.length / 3;
     for (let i = 0; i < pts.length; i++) for (let r = 0; r < rows; r++) {
       const d = OFF[r], x = pts[i][0] + N[i][0] * d, z = pts[i][1] + N[i][1] * d;

@@ -456,6 +456,14 @@ export async function loadPonta(world: World, near: Terrain, maxAniso: number): 
     const i = Math.floor(((x - box.minx) / (box.maxx - box.minx)) * mw), j = Math.floor(((z - box.minz) / (box.maxz - box.minz)) * mh);
     return i < 0 || j < 0 || i >= mw || j >= mh ? 0 : mpx[(j * mw + i) * 4 + ch] / 255;
   };
+  // the photo's brightness on the mask's grid (bare sand is bright, scrub dark): no bush on open sand
+  cx.drawImage(photoBm, 0, 0, mw, mh);
+  const ppx = cx.getImageData(0, 0, mw, mh).data, luma = new Uint8Array(mw * mh);
+  for (let k = 0; k < luma.length; k++) luma[k] = (ppx[k * 4] * 77 + ppx[k * 4 + 1] * 150 + ppx[k * 4 + 2] * 29) >> 8;
+  const lumaAt = (x: number, z: number) => {
+    const i = Math.floor(((x - box.minx) / (box.maxx - box.minx)) * mw), j = Math.floor(((z - box.minz) / (box.maxz - box.minz)) * mh);
+    return i < 0 || j < 0 || i >= mw || j >= mh ? 255 : luma[j * mw + i];
+  };
 
   const group = new THREE.Group();
   group.name = 'ponta';
@@ -485,8 +493,18 @@ export async function loadPonta(world: World, near: Terrain, maxAniso: number): 
     if (maskAt(x, z, 2) > 0.05 || walks.clear(x, z) < 1.7) return 0;
     const mo = line.near(x, z);
     if (mo.off > -6.5 && mo.d < 30) return 0;
+    // where the molhe runs out into the sea: its sandy foot and the beach's tip are wet, nothing grows there
+    if (mo.s > meta.molheRoadLen && mo.d < 45 && heightAt(x, z) < WATER_LEVEL + 1.2) return 0;
     for (const r of roads) if (r.l.near(x, z).d < r.half + 0.8) return 0;
-    return maskAt(x, z, 0) * (1 - maskAt(x, z, 1) * 0.8);
+    // only inside the scrub, never on the open sand round it: the cover all round the bush's footprint, and the
+    // photo not bright sand under it
+    let v = maskAt(x, z, 0);
+    for (const [ox, oz] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) v = Math.min(v, maskAt(x + ox, z + oz, 0));
+    if (v < 0.05) return 0;
+    let L = 0;
+    for (const [ox, oz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) L += lumaAt(x + ox, z + oz);
+    if (L / 5 > 100) return 0;
+    return v * (1 - maskAt(x, z, 1) * 0.8);
   };
   const last = new THREE.Vector3(1e9, 0, 0), cp = new THREE.Vector3();
   return {
@@ -516,7 +534,10 @@ export function fitFar(far: Terrain, farMesh: THREE.Mesh, p: Ponta) {
     if (x > b.minx && x < b.maxx && z < b.maxz) { h[i] = Math.min(h[i], p.heightAt(x, z) - 2.5); continue; }
     const dx = Math.max(b.minx - x, 0, x - b.maxx), dz = Math.max(0, z - b.maxz), d = Math.hypot(dx, dz);
     if (d > M) continue;
-    const ye = p.heightAt(Math.min(b.maxx - 0.5, Math.max(b.minx + 0.5, x)), Math.min(b.maxz - 0.5, Math.max(b.minz + 0.5, z)));
+    let ye = p.heightAt(Math.min(b.maxx - 0.5, Math.max(b.minx + 0.5, x)), Math.min(b.maxz - 0.5, Math.max(b.minz + 0.5, z)));
+    // south and east of it there is only the sea and the river: the molhe's road where it crosses the edge mustn't
+    // lift the far ground out of the water (its rocks carry on past the box on their own)
+    if (x > b.maxx || z > b.maxz) ye = Math.min(ye, WATER_LEVEL - 1.5);
     h[i] = ye + (h[i] - ye) * smooth(0, M, d);
   }
   refreshGridMesh(far, farMesh);
