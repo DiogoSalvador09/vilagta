@@ -569,8 +569,8 @@ async function boot() {
     if (input.pressed('F8')) game.addWanted(Math.min(5, game.stars + 1));
     // Q on foot: take cover / leave it (Q is the radio only in a car or on a bike)
     if (input.pressed('KeyQ') && player.active && !riding && !player.downed && !fly.on) player.toggleCover(footCam.lookYaw);
-    // Ctrl on foot: crouch / stand up (a toggle; it can be tapped as fast as you like)
-    if ((input.pressed('ControlLeft') || input.pressed('ControlRight')) && player.active && !riding && !player.downed && !fly.on && !hud.wheelOpen) player.toggleCrouch();
+    // Ctrl on foot: crouch while held (it can be tapped as fast as you like)
+    player.holdCrouch(input.held('ControlLeft', 'ControlRight') && player.active && !riding && !player.downed && !fly.on && !hud.wheelOpen);
     if (input.pressed('KeyF') && !player.downed) {
       const pp = player.position();
       let near: Bike | null = null, nd = 3;

@@ -873,8 +873,8 @@ export class Player {
   // every foot stays exactly where the standing clip plants it (flat on the ground: nothing can sink), knees forward and
   // a little out. Still: a staggered stance, left foot ahead, the back heel up on the ball of the foot. Walking it's the
   // walk cycle on bent knees. The chest leans in a little and the head stays on the horizon. On a spring, so a spammed
-  // key bobs smoothly. Aiming works crouched (legs toward the step, chest on the aim, as standing). Space, or a fresh
-  // Shift press on the move, stands up. ----
+  // key bobs smoothly. Aiming works crouched (legs toward the step, chest on the aim, as standing). Held, not toggled:
+  // Space jumps out of it, Shift on the move sprints out of it. ----
   private crouched = false;
   /** The crouch's weight (0 standing, 1 down), its spring velocity, and how much of it is on the move. */
   private crW = 0;
@@ -885,15 +885,12 @@ export class Player {
   private crLift = 0;
   /** crW as drawn (between the last two steps), for the camera. */
   private crDraw = 0;
-  private sprintWas = false;
+  /** Ctrl is held (set every frame by main). */
+  private crHeld = false;
   private crToes: (THREE.Object3D | undefined)[] = [];
   get crouching() { return this.crouched; }
-  /** Ctrl: crouch / stand up. */
-  toggleCrouch() {
-    if (!this.active || this.down || this.cover || this.trav || this.cs || this.blow >= 0 || !this.model || !this.legs.LT) return;
-    if (!this.crouched && !this.grounded) return;
-    this.crouched = !this.crouched;
-  }
+  /** Ctrl: crouched while held. */
+  holdCrouch(held: boolean) { this.crHeld = held; }
   /** Straight back to standing, no blend (getting in a car or on a bike, a knockdown, a respawn, cover, a vault). */
   private resetCrouch() {
     this.crouched = false; this.crW = this.crV = this.crMv = this.crLift = this.crDraw = 0; this.crOn = false;
@@ -981,9 +978,11 @@ export class Player {
     // Jump: one press = one jump, with coyote time and a short input buffer.
     this.coyote = this.grounded ? 0.12 : this.coyote - dt;
     this.jumpBuf = inp.jump ? 0.15 : this.jumpBuf - dt;
-    // crouched: Space stands up (no jump), so does a fresh Shift press on the move (then he sprints), or leaving the ground
-    if (this.crouched && (this.jumpBuf > 0 || (inp.sprint && !this.sprintWas && has) || this.airT > 0.3)) { this.crouched = false; this.jumpBuf = 0; }
-    this.sprintWas = inp.sprint;
+    // Crouched while Ctrl is held, on the ground. Space jumps out of it, Shift on the move sprints out of it; still holding
+    // Ctrl he drops back down on landing / when Shift is let go.
+    const canCr = this.crHeld && this.active && !this.down && !this.cover && !this.trav && !this.cs && this.blow < 0 && !!this.model && !!this.legs.LT;
+    if (this.crouched) { if (!canCr || this.jumpBuf > 0 || (inp.sprint && has) || this.airT > 0.3) this.crouched = false; }
+    else if (canCr && this.grounded && this.jumpBuf <= 0 && !(inp.sprint && has)) this.crouched = true;
     if (this.crouched) this.sprintNow = false;
     let jumpNow = false;
     // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
