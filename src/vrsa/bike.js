@@ -266,7 +266,14 @@ export class Bike {
     this.kcc = W.createCharacterController(0.03);
     this.kcc.setSlideEnabled(true);
     this.kcc.setApplyImpulsesToDynamicBodies(true);
-    this.groundFilter = (c) => { const p = c.parent(); return !p || p.isFixed(); };
+    // ground = the town (fixed) and ragdoll bodies (group bit 0x0008): a wheel rolls up over a body like a kerb
+    this.groundFilter = (c) => { const p = c.parent(); return !p || p.isFixed() || ((c.collisionGroups() >>> 16) & 0x0008) !== 0; };
+    // the tyres as kinematic spheres that only touch ragdolls: they push / roll a body the bike runs into
+    this.wheelBodies = [0, 1].map(() => {
+      const b = W.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + this.R * this.SC, pos.z));
+      W.createCollider(RAPIER.ColliderDesc.ball(this.R * this.SC * 0.92).setCollisionGroups((0x0004 << 16) | 0x0008).setFriction(0.9), b);
+      return b;
+    });
     this.h = heading; this.vel = new THREE.Vector2(0, 0); // world-space horizontal velocity (x,z)
     this.vy = 0; this.steer = 0; this.leanA = 0; this.pitch = 0; this.pv = 0; this.crash = 0; this.spin = 0;
     this.sync();
@@ -525,6 +532,11 @@ export class Bike {
       return best === -Infinity ? np.y : best;
     };
     const gF = wheel(half), gR = wheel(-half);
+    if (this.wheelBodies) {
+      // follow the tyres (contact height + radius) so bodies get pushed by the wheels themselves
+      this.wheelBodies[0].setNextKinematicTranslation({ x: np.x + f.x * half, y: (this.S ? this.S.yF : np.y) + RW, z: np.z + f.y * half });
+      this.wheelBodies[1].setNextKinematicTranslation({ x: np.x - f.x * half, y: (this.S ? this.S.yR : np.y) + RW, z: np.z - f.y * half });
+    }
     const k = this.P.susK, c = this.P.susC;                                  // spring rate / damping (sport slightly bouncy, dirt soft)
     // braking: the fork dives (deep on the long-travel dirt bike), accelerating: the rear squats
     const load = THREE.MathUtils.clamp((this.accel || 0) * 0.0055, -this.P.dive, 0.03);   // + squat rear, - dive front

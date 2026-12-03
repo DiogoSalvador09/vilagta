@@ -37,7 +37,7 @@ interface Ped {
 const DRAW_DIST = 85, SHADOW_DIST = 25;
 /** Café customers: pool size, how far round the player chairs get filled, and how the sitting clip is lined up
  *  on a monobloc chair (seat ~0.45 m) and a café table top. */
-const MAX_RAGS = 6;
+const MAX_RAGS = 10;
 const SIT_N = 48, SIT_RANGE = 115, SIT_BACK = 0.0, SIT_DY = 0.0, TABLE_TOP = 0.73;
 
 const RADIUS = 170;
@@ -345,10 +345,14 @@ export class Peds {
     if (this.phys && p.mixer) {
       try {
         const hard = carVel.length() > 5;      // a vehicle (shots and punches push ~3 m/s)
-        const v = hard ? carVel.clone().multiplyScalar(0.85).setY(Math.min(5, carVel.length() * 0.3))
-          : carVel.clone().setLength(Math.max(3.5, carVel.length() * 1.2)).setY(0.6);
+        // Realistic, not film physics: a vehicle carries the body along with little lift (wrap / forward
+        // projection, ~0.1 g of the impact speed upward); a shot or a punch barely pushes, the person collapses.
+        const sp = carVel.length();
+        const v = hard ? carVel.clone().multiplyScalar(0.75).setY(Math.min(2.2, sp * 0.12))
+          : carVel.clone().setY(0).setLength(Math.min(1.6, Math.max(0.8, sp * 0.45))).setY(0.1);
         if (this.rags.length >= MAX_RAGS) this.rags.shift()!.freeze();
         p.rag = new Ragdoll(this.phys, p.mesh, v, hard);
+        p.down = 30;                                                   // lies there 30 s (a body you can still hit)
         this.rags.push(p.rag);
         this.onHit?.();
         return;
@@ -391,6 +395,7 @@ export class Peds {
         { const pel = p.rag.pelvis.getWorldPosition(this.tmp), d = pel.distanceTo(playerPos);
           const vis = d < DRAW_DIST && this.onScreen(pel);
           if (p.mesh.visible !== vis) p.mesh.visible = vis; }
+        if (p.down <= 0 && p.mesh.visible) p.down = 3;          // never vanish while looked at
         if (p.down <= 0) {
           p.rag.dispose(); this.rags = this.rags.filter((r) => r !== p.rag); p.rag = null;
           p.walk?.reset().play(); p.run?.reset().play(); p.run?.setEffectiveWeight(0); p.running = false; p.hurt = 0; p.scared = 0;
