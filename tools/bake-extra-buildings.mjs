@@ -27,8 +27,8 @@ const near = { minx: world.play[0] - 200, minz: world.play[1] - 200, maxx: world
 
 // Checked by eye on the aerial photo / oblique 3D imagery: footprints that are not buildings: an open yard of
 // building materials; the cafés' awnings on the open paving of Praça Marquês de Pombal (two); parked cars in a
-// courtyard.
-const NOT_BUILDINGS = [[339, 1061], [-8.1, 3.8], [-3.9, 25.4], [33, 724]];
+// courtyard; the 818 Centro Náutico's car park beside its hangar (open ground in the 3D imagery and the LiDAR).
+const NOT_BUILDINGS = [[339, 1061], [-8.1, 3.8], [-3.9, 25.4], [33, 724], [440.9, 1417]];
 // Checked against oblique 3D imagery (visual reference): footprints whose kind/height the estimate gets wrong.
 //  - the hotel school on Rua Teófilo Braga (antiga escola primária): two storeys of tiled wings round a courtyard,
 //  - the old cannery north of the centre: long low gabled sheds and roofless ruins, not a block of flats.

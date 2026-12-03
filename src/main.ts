@@ -35,6 +35,7 @@ import { buildGrass } from './world/vegetation/grass';
 import { buildLamps } from './world/lamps';
 import { buildLandmarks } from './world/landmarks';
 import { buildStadium, flattenStadium } from './world/landmarks/stadium';
+import { flattenNautico } from './world/landmarks/nautico';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -84,6 +85,7 @@ async function boot() {
     ]);
     terrain.applyDtm(new Float32Array(bin), meta);
     flattenStadium(terrain);
+    flattenNautico(terrain);
   } catch (e) { console.warn('[ground] no DTM, flat terrain', e); }
   far.follow(terrain, { minx: near.minx + 40, minz: near.minz + 40, maxx: near.maxx - 40, maxz: near.maxz - 40 });
   const nearMat = await nearGroundMaterial(world, near, maxAniso);

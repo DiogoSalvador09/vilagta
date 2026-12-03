@@ -36,6 +36,10 @@ export interface Building {
  *  (with the Centro Médico in its west end), see src/world/landmarks/stadium.ts. */
 const LANDMARK_BUILDINGS = new Set([292210648, 686641189, 473305055]);
 
+/** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
+for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
+  1348052541, 1348052542, 1348052543, 1348052545, 1348052546]) LANDMARK_BUILDINGS.add(id);
+
 export interface Area {
   kind: string;
   pts: Float32Array;

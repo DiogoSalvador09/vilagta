@@ -150,4 +150,7 @@ Known issues / next:
     magnuswaker (CC0)
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
+- 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM
+  footprints, checked by eye against Google Photorealistic 3D Tiles (Cesium ion) used as reference only; nothing
+  from them is stored or shipped
 - Radio: live public streams of each station (no audio stored here)
