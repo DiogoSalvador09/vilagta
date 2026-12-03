@@ -27,7 +27,7 @@ function buildDirt() {
   // cut each mesh by triangle centroid (in glb space): wheels split front/rear, fork + bars + fender steer,
   // the fork lowers steer too, the swingarm rides with the rear suspension
   const invInner = inner.matrixWorld.clone().invert();
-  const parts = { fw: [], rw: [], steer: [], rear: [] };
+  const parts = { fw: [], rw: [], bars: [], fork: [], rear: [] };
   const meshes = []; inner.traverse((o) => { if (o.isMesh) meshes.push(o); });
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const m of meshes) {
@@ -43,8 +43,8 @@ function buildDirt() {
       const cx = (a.x + b.x + c.x) / 3;
       let lab = 'body';
       if (/Object_2/.test(name)) lab = cx < (YZ.fx + YZ.rx) / 2 ? 'fw' : 'rw';
-      else if (/Object_5/.test(name)) lab = 'steer';
-      else if (/Object_6/.test(name)) lab = cx < -12.3 ? 'steer' : 'rear';
+      else if (/Object_5/.test(name)) lab = 'bars';                       // bars, clamps, upper fork tubes, fender, plate: steer only
+      else if (/Object_6/.test(name)) lab = cx < -12.3 ? 'fork' : 'rear';  // lower fork legs ride the suspension with the wheel
       (buckets[lab] ||= []).push(i0, i1, i2);
     }
     for (const [lab, list] of Object.entries(buckets)) {
@@ -69,7 +69,8 @@ function buildDirt() {
   const rear = new THREE.Group(); g.add(rear);
   const rSpin = new THREE.Group(); rear.add(rSpin); rSpin.position.copy(M(YZ.rx, YZ.ry, YZ.zc)); rear.userData.spin = rSpin;
   g.updateMatrixWorld(true);
-  for (const p of parts.steer) front.attach(p);
+  for (const p of parts.bars) bars.attach(p);     // turn with the steering, do NOT move with fork travel
+  for (const p of parts.fork) front.attach(p);    // fork lowers + wheel slide along the steering axis (suspension)
   for (const p of parts.fw) fSpin.attach(p);
   for (const p of parts.rw) rSpin.attach(p);
   for (const p of parts.rear) rear.attach(p);
