@@ -109,7 +109,10 @@ function startMusic() {
 function intro() {
   const first = new Image(); first.src = A(SLIDES[0]);
   const shown0 = performance.now();
+  let started = false;
   const go = () => {
+    if (started) return;           // decode() resolving AND the 6 s fallback both called this: slide 1 showed twice
+    started = true;
     const wait = Math.max(0, 1800 - (performance.now() - shown0));
     setTimeout(() => { gate.classList.add('out'); si = 0; show(); setTimeout(() => (gate.hidden = true), 900); }, wait);
   };
