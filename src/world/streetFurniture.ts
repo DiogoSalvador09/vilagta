@@ -6,6 +6,7 @@
 // - Benches, planters and bins along the avenues; extra ecoponto clusters where OSM has none nearby.
 // - A few scooters parked at the kerb in the gaps between cars.
 // Benches, bins, planters, ecopontos, bollards and scooters are knockable (breakables.ts); cars are static boxes.
+import { spawnPoint } from './spawn';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from '../sim/physics';
@@ -35,8 +36,6 @@ export interface FurnitureCtx<T extends BatchLike> {
 /** The Pombaline grid of the old town (bollard-lined pavements). */
 const GRID = { minx: -270, maxx: 225, minz: -240, maxz: 270 };
 const inGrid = (x: number, z: number) => x > GRID.minx && x < GRID.maxx && z > GRID.minz && z < GRID.maxz;
-/** The player starts next to his car here (main.ts findSpawn): keep it clear. */
-const SPAWN = [150, 30];
 
 function rand(seed: number) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; }; }
 
@@ -66,6 +65,8 @@ function pip(x: number, z: number, p: Float32Array) {
 }
 
 export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<T>) {
+  // the real start (the player's car and both bikes stand there): no parked cars or props within 25 m
+  const sp0 = spawnPoint(c.world), SPAWN = [sp0.x, sp0.z];
   const { world, net, idx, trees, groundAt, sdf, B } = c;
   // Junction centres (degree >= 3) with their radius.
   const junc: number[] = [];
@@ -117,7 +118,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             if (gap > 0) { gap--; continue; }
             if (rnd() < 0.12) { gap = 1 + Math.floor(rnd() * 2); continue; }      // a free stretch now and then
             // clear of the junction box and its zebra crossing (roads.ts paints it 0.4-3.9 m past the box)
-            if (nearJunction(x, z, 10) || Math.hypot(x - SPAWN[0], z - SPAWN[1]) < 18) continue;
+            if (nearJunction(x, z, 10) || Math.hypot(x - SPAWN[0], z - SPAWN[1]) < 25) continue;
             if (busy.near(x, z, 5) || stops.near(x, z, 13) || !c.inPlay(x, z)) continue;
             let bad = false;
             for (const [u, v] of [[2.5, 1.05], [2.5, -1.05], [-2.5, 1.05], [-2.5, -1.05], [0, 0]]) {
@@ -126,7 +127,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             }
             const yaw = Math.atan2(tx * s, tz * s);   // right-hand traffic: facing the flow of its side
             if (bad || trees.inBox(x, z, yaw, 1.0, 2.4)) continue;
-            if (inGrid(x, z) && rnd() < 0.06) {
+            if (inGrid(x, z) && rnd() < 0) {   // scooters off until there's a proper model (the box stand-in looked crude)
               // two scooters across the slot instead of a car
               for (const u of [-0.7, 0.7]) {
                 const sx = x + tx * u + nx * s * 0.3, sz = z + tz * u + nz * s * 0.3, sy = groundAt(sx, sz), sw = yaw + Math.PI / 2 * s + 0.15;
@@ -223,7 +224,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             const px = x + tx * du + nx * dv2, pz = z + tz * du + nz * dv2;
             if (!pip(px, pz, p) || idx.inside(px, pz) || sdf(px, pz) < 0.3) { bad = true; break; }
           }
-          if (bad || trees.inBox(x, z, yaw, 1.0, 2.4) || Math.hypot(x - SPAWN[0], z - SPAWN[1]) < 18) continue;
+          if (bad || trees.inBox(x, z, yaw, 1.0, 2.4) || Math.hypot(x - SPAWN[0], z - SPAWN[1]) < 25) continue;
           kerb.push({ x, y: groundAt(x, z), z, yaw: yaw + (dv ? Math.PI : 0) + (rnd() - 0.5) * 0.08 });
           lot++;
         }

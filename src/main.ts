@@ -1,7 +1,7 @@
 import { assetsIdle, assetsPending } from './core/base';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, type World } from './world/data';
+import { loadWorld } from './world/data';
 import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, makeGroundMaterial, WATER_LEVEL } from './world/ground';
 import { buildRoads } from './world/roads';
 import { buildBuildings } from './world/buildings';
@@ -10,6 +10,7 @@ import { SkySystem } from './world/sky';
 import { Physics } from './sim/physics';
 import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
+import { findSpawn } from './world/spawn';
 import { Player, FootCam, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { initSurface } from './sim/surface';
@@ -871,26 +872,6 @@ async function boot() {
     green, grass, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
-}
-
-/** Spawn on the riverfront avenue just east of the praça, pointing along the road. */
-function findSpawn(world: World, terrain: Terrain): { pos: THREE.Vector3; heading: number } {
-  const want = new THREE.Vector2(150, 30);
-  let best = { d: Infinity, x: 0, z: 0, h: 0 };
-  for (const r of world.roads) {
-    if (!r.drivable || r.cls === 'service' || r.cls === 'track') continue;
-    for (let i = 0; i < r.pts.length / 2 - 1; i++) {
-      const x = (r.pts[i * 2] + r.pts[i * 2 + 2]) / 2, z = (r.pts[i * 2 + 1] + r.pts[i * 2 + 3]) / 2;
-      const d = want.distanceTo(new THREE.Vector2(x, z));
-      const len = Math.hypot(r.pts[i * 2 + 2] - r.pts[i * 2], r.pts[i * 2 + 3] - r.pts[i * 2 + 1]);
-      if (d < best.d && len > 12) {
-        let h = Math.atan2(r.pts[i * 2 + 2] - r.pts[i * 2], r.pts[i * 2 + 3] - r.pts[i * 2 + 1]);
-        if (r.oneway === -1) h += Math.PI;
-        best = { d, x, z, h };
-      }
-    }
-  }
-  return { pos: new THREE.Vector3(best.x, terrain.heightAt(best.x, best.z) + 1.0, best.z), heading: best.h };
 }
 
 boot().catch((e) => {
