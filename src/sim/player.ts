@@ -1254,6 +1254,24 @@ export class Player {
     const desired = { x: move.x * dt, y: this.vy * dt, z: move.z * dt };
     // Right after a teleport the collider is stale until the physics steps: don't move.
     if (this.holdFrames > 0) { this.holdFrames--; desired.x = desired.y = desired.z = 0; this.vy = 0; }
+    // Kerbs and steps met at an angle: Rapier's autostep only climbs a step met head-on (at an angle the capsule
+    // slides along the edge). The ground just past the capsule's front, straight ahead and fanned out to the sides
+    // (wherever the capsule can touch the edge first), 3-36 cm above the feet: lift onto it this frame.
+    const dh0 = Math.hypot(desired.x, desired.z);
+    if (this.grounded && dh0 > 1e-4 && this.vy <= 0.5 && !this.down) {
+      const pp = this.body.translation(), feet = pp.y - HALF, ux = desired.x / dh0, uz = desired.z / dh0;
+      const fixed = (c: { parent(): { isFixed(): boolean } | null }) => { const b = c.parent(); return !b || b.isFixed(); };
+      let lift = 0;
+      for (const ang of [0, 0.61, -0.61, 1.05, -1.05]) {
+        const cs = Math.cos(ang), sn = Math.sin(ang), dx = ux * cs - uz * sn, dz = ux * sn + uz * cs, r = 0.4 + dh0;
+        const o = { x: pp.x + dx * r, y: feet + 0.45, z: pp.z + dz * r };
+        const hit = this.phys.world.castRay(new R.Ray(o, { x: 0, y: -1, z: 0 }), 0.6, true, undefined, undefined, this.collider, undefined, fixed as never);
+        if (!hit) continue;
+        const step = 0.45 - hit.timeOfImpact;
+        if (step > 0.03 && step < 0.36) lift = Math.max(lift, step);
+      }
+      if (lift > 0) desired.y = Math.max(desired.y, lift + 0.01);
+    }
     this.kcc.computeColliderMovement(this.collider, desired, undefined, NOT_RAGDOLL);
     let c = this.kcc.computedMovement();
     // Snagged on a triangle seam (no real wall ahead): retry lifted a few cm so the run never stalls.

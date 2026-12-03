@@ -164,10 +164,13 @@ export class Locomotion {
     for (let k = 0; k < n - 1; k++) { const up = d[k + 1] > d[k]; if (up !== rising) continue; const e = Math.abs(d[k] - dz0); if (e < be) { be = e; best = k; } }
     return ((best / (n - 1)) - M.phase0 + 1) % 1;
   }
-  playRM(name, yawScale = 1, fade = 0.2) {
+  // rate: the clip's (and its root motion's) speed; t0: seconds of its start skipped (the slow weight shift before
+  // the first step: the start from standing read heavy)
+  playRM(name, yawScale = 1, fade = 0.2, rate = 1, t0 = 0) {
     const a = this.act[name]; if (!a) return false;
-    this.state = 'rm'; this.cur = name; this.t = 0; this.yawScale = yawScale; this.prevRM = { x: 0, z: 0, yaw: 0 };
-    a.time = 0; this.setTarget({ [name]: 1 }, fade);
+    this.state = 'rm'; this.cur = name; this.t = t0; this.yawScale = yawScale; this.rate = rate;
+    this.prevRM = sampleRM(this.meta[name].rm, t0);
+    a.time = t0; this.setTarget({ [name]: 1 }, fade);
     return true;
   }
   // in: { dir (unit world vec or null), gait 'walk'|'jog'|'sprint', facing, speed, grounded, air, jumpNow }
@@ -235,7 +238,7 @@ export class Locomotion {
     } else if (this.state === 'rm') {
       // ---- root-motion transition clip ----
       const a = this.act[this.cur], M = this.meta[this.cur];
-      this.t += dt; a.time = Math.min(M.dur, this.t);
+      this.t += dt * (this.rate || 1); a.time = Math.min(M.dur, this.t);
       const s = sampleRM(M.rm, this.t), p = this.prevRM;
       const dx = s.x - p.x, dz = s.z - p.z, dy = (s.yaw - p.yaw) * this.yawScale;
       this.prevRM = s;
@@ -250,7 +253,7 @@ export class Locomotion {
         this.toMove(I, Math.max(speed, 1.2), 0.15);  // changed mind: go again at once (GTA cancels the stop)
       } else if (isStart && !I.dir && this.t < M.dur * 0.45) {
         this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.35); speed = 0;
-      } else if (remain < (isStop ? 0.3 : 0.22) || (isStop && this.t > (this.cur === 'RunStop' ? 0.8 : 0.9))) {   // stops settle fast, then idle
+      } else if (remain < (isStop ? 0.3 : this.cur === 'WalkStart' ? 0.3 : 0.22) || (isStop && this.t > (this.cur === 'RunStop' ? 0.8 : 0.9))) {   // stops settle fast, then idle
         if (isStop || !I.dir) { this.state = 'idle'; this.setTarget({ Idle: 1 }, 0.3); speed = 0; }
         else this.toMove(I, M.endSpeed, 0.22);
       }
@@ -260,10 +263,11 @@ export class Locomotion {
       else if (I.dir) {
         const ang = Math.abs(need), run = I.gait !== 'walk';
         this.rmFacing0 = facing;
-        if (!run && ang > 2.2 && this.playRM(need > 0 ? 'TurnL180' : 'TurnR180', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL180' : 'TurnR180']?.totalYaw || Math.PI))) {}
-        else if (!run && ang > 0.6 && this.playRM(need > 0 ? 'TurnL60' : 'TurnR60', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL60' : 'TurnR60']?.totalYaw || 1.05))) {}
+        // (start and turn clips a third quicker, their first beat skipped: the first step comes at once)
+        if (!run && ang > 2.2 && this.playRM(need > 0 ? 'TurnL180' : 'TurnR180', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL180' : 'TurnR180']?.totalYaw || Math.PI), 0.12, 1.3, 0.08)) {}
+        else if (!run && ang > 0.6 && this.playRM(need > 0 ? 'TurnL60' : 'TurnR60', Math.abs(need) / Math.abs(this.meta[need > 0 ? 'TurnL60' : 'TurnR60']?.totalYaw || 1.05), 0.12, 1.3, 0.08)) {}
         else if (run) { this.toMove(I, 1.0, 0.12); }   // GTA: jog/sprint just goes, the body swings round on the move
-        else { facing = want; this.rmFacing0 = facing; if (!this.playRM('WalkStart', 1, 0.15)) this.toMove(I, 0.5, 0.2); }
+        else { facing = want; this.rmFacing0 = facing; if (!this.playRM('WalkStart', 1, 0.1, 1.35, 0.21)) this.toMove(I, 0.5, 0.2); }
       } else {
         // idle variations every ~6-10 s
         this.idleT += dt;
