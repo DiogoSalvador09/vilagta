@@ -148,7 +148,7 @@ async function loadCharacter() {
  * Smooth falloffs over the skin weights (thighs included where they meet the hips): no seams.
  */
 function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
-  const CLAV = 1.36;
+  const CLAV = 1.18;
   for (const s of ['L', 'R']) model.getObjectByName(`Bip01_${s}_UpperArm`)?.position.multiplyScalar(CLAV);
   for (const c of clips) for (const t of c.tracks) {
     if (/^Bip01_[LR]_UpperArm\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= CLAV;
@@ -185,7 +185,7 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the belt narrowest,
   // then one steady widening to the lats under the armpits, back to the original toward the neck (the collarbones
   // carry the shoulders from there).
-  const HIP = 0.91, WAIST = 0.86, LAT_F = 1.08, LAT_B = 1.15;
+  const HIP = 0.955, WAIST = 0.93, LAT_F = 1.04, LAT_B = 1.075;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
@@ -196,7 +196,7 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
       const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
       const lats = LAT_F + (LAT_B - LAT_F) * (0.5 - 0.5 * Math.tanh(z / (0.07 * T)));
       const sx = 1 + (HIP - 1) * ss(h, -0.5, -0.1) + (WAIST - HIP) * ss(h, -0.1, 0.14) + (lats - WAIST) * ss(h, 0.14, 0.72) + (1 - lats) * ss(h, 0.82, 1.02);
-      const sz = 1 - 0.06 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.07 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0);
+      const sz = 1 - 0.03 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.035 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0);
       v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w);
       moved = true;
     }
@@ -213,7 +213,7 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
         const rl = r.length();
         if (rl > 1e-6) {
           const out = ss(-r.dot(S.inw) / rl, -0.35, 0.35);
-          const k = 0.27 * bell(t, 0.12, 0.2) * out + 0.07 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
+          const k = 0.135 * bell(t, 0.12, 0.2) * out + 0.035 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
           v.addScaledVector(r, k * wa); moved = true;
         }
       }
