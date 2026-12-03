@@ -1,19 +1,35 @@
-// Rain (R): GPU streaks that fall all the way to the street and the roofs (rain/streaks.ts), splashes where
+// Rain (Y): GPU streaks that fall all the way to the street and the roofs (rain/streaks.ts), splashes where
 // they land and rings on the river (rain/splashes.ts), both stopped by a top-down map of the town
-// (rain/occlusion.ts) and lit by the sky, the nearest street lamps and the car's headlights. The ground and
-// road shaders read nightUniforms.uWet for the wet look (darker, glossier stone and asphalt, puddles).
+// (rain/occlusion.ts) and lit by the sky, the nearest street lamps and the car's headlights. The street gets
+// wet over ~20 s and puddles fill over a minute (ground/wet.ts: darker, glossier, mirrors the clouds, the town
+// and the lamps); it dries again over a few minutes when the rain stops.
 import * as THREE from 'three';
+import { CopyShader } from 'three/addons/shaders/CopyShader.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { nightUniforms } from './lighting';
 import { WATER_LEVEL, type Terrain } from './ground';
 import type { LampSpot } from './lamps/place';
-import { RAIN_LAMPS, RAIN_SPOTS, rainUniforms } from './rain/shared';
+import { RAIN_LAMPS, RAIN_SPOTS, rainLid, rainUniforms } from './rain/shared';
 import { RainOcclusion } from './rain/occlusion';
 import { buildStreaks } from './rain/streaks';
 import { buildSplashes } from './rain/splashes';
+import { buildMist } from './rain/mist';
 
 export { rainUniforms } from './rain/shared';
 
 const TIME_WRAP = 3600;
+/** Seconds of rain to soak the street / to fill the puddles; seconds of dry weather to dry them. */
+const SOAK = 20, FILL = 60, DRY_FILM = 90, DRY_PUDDLES = 150;
+/** Irradiance the cloud deck gives a level surface (by day, before the sky's gain). */
+const OVERCAST_FILL = 1.4;
+
+/** What the rain needs of the sky (sky.ts SkySystem). */
+export interface RainSky {
+  preset: { skyGain: number; fogDensity: number };
+  sun: THREE.DirectionalLight;
+  bounce: THREE.HemisphereLight;
+  setOvercast(k: number): void;
+}
 
 export interface RainHookup {
   renderer: THREE.WebGLRenderer;
@@ -26,6 +42,11 @@ export interface RainHookup {
   spots: LampSpot[];
   /** Where to look for headlight SpotLights (the player's car). */
   beams?: THREE.Object3D[];
+  /** The sky: its sun, its hemisphere light, its clouds and haze (how bright at this hour). */
+  sky?: RainSky;
+  /** The post chain: hands over the lit frame each frame (copied for the wet street's reflections); its grade's
+   *  saturation eases off in the rain. */
+  post?: { onBeauty: ((r: THREE.WebGLRenderer, frame: THREE.WebGLRenderTarget) => void) | null; composer?: { passes: unknown[] } };
 }
 
 export class Rain {
@@ -44,10 +65,24 @@ export class Rain {
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
   private size = new THREE.Vector2();
+  /** Last frame's lit picture, half resolution with mips (sharp for puddles, blurred for the wet film). */
+  private prev = new THREE.WebGLRenderTarget(2, 2, {
+    type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+  });
+  private copy = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms), vertexShader: CopyShader.vertexShader, fragmentShader: CopyShader.fragmentShader,
+    depthTest: false, depthWrite: false,
+  }));
+  private grabbed = false;
+  private wetNow = false;
+  private col = new THREE.Color();
+  private grade: THREE.IUniform<number> | null = null;
+  private gradeSat = 1;
 
   constructor() {
     this.mesh.name = 'rain';
-    this.mesh.add(buildStreaks(), buildSplashes());
+    this.mesh.add(buildStreaks(), buildSplashes(), buildMist());
     rainUniforms.uWaterY.value = WATER_LEVEL;
   }
 
@@ -56,6 +91,18 @@ export class Rain {
     this.hook = h;
     this.occ = new RainOcclusion(h.renderer, h.occluders);
     this.occ.update(h.camera.position);   // now, behind the loading screen: its shaders compile here, not on the first Y
+    if (h.post) {
+      h.post.onBeauty = (r, frame) => this.grab(r, frame);
+      for (const p of h.post.composer?.passes ?? []) {
+        const un = (p as { uniforms?: Record<string, THREE.IUniform> }).uniforms;
+        if (un?.uSat && typeof un.uSat.value === 'number') { this.grade = un.uSat as THREE.IUniform<number>; this.gradeSat = un.uSat.value; }
+      }
+      // compile the copy now too
+      const was = h.renderer.getRenderTarget();
+      h.renderer.setRenderTarget(this.prev);
+      this.copy.render(h.renderer);
+      h.renderer.setRenderTarget(was);
+    }
     // Luminous intensity of each lamp, as lamps.ts gives its point lights (~0.8 pi h^2 x gain x power).
     this.lampI = new Float32Array(h.spots.length);
     h.spots.forEach((l, i) => {
@@ -68,16 +115,41 @@ export class Rain {
 
   toggle() { this.raining = !this.raining; return this.raining; }
 
-  /** Tests: jump straight to a soaked (1) or dry (0) street. */
-  soak(k: number) { nightUniforms.uWet.value = k; }
+  /** Tests: jump straight to a soaked (1) or dry (0) street, puddles included. */
+  soak(k: number) { nightUniforms.uWet.value = k; rainUniforms.uPuddle.value = k; }
+
+  /** Keep a copy of the lit frame for next frame's reflections (only while the street is wet). */
+  private grab(r: THREE.WebGLRenderer, frame: THREE.WebGLRenderTarget) {
+    if (!this.wetNow || !this.hook) return;
+    const w = Math.max(1, frame.width >> 1), h = Math.max(1, frame.height >> 1);
+    if (this.prev.width !== w || this.prev.height !== h) this.prev.setSize(w, h);
+    (this.copy.material as THREE.ShaderMaterial).uniforms.tDiffuse.value = frame.texture;
+    const was = r.getRenderTarget();
+    r.setRenderTarget(this.prev);
+    this.copy.render(r);
+    r.setRenderTarget(was);
+    const cam = this.hook.camera;
+    rainUniforms.uRainPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    rainUniforms.tRainPrev.value = this.prev.texture;
+    this.grabbed = true;
+  }
 
   update(dt: number, eye: THREE.Vector3) {
     const target = this.raining ? 1 : 0;
     this.intensity += (target - this.intensity) * Math.min(1, dt * 0.5);
     if (Math.abs(target - this.intensity) < 1e-3) this.intensity = target;
-    // Ground soaks faster than it dries.
-    const wet = nightUniforms.uWet;
-    wet.value += ((this.raining ? 1 : 0) - wet.value) * Math.min(1, dt * (this.raining ? 0.25 : 0.05));
+    // The street soaks in ~20 s (spots first), puddles fill over a minute once it is wet; drying takes minutes.
+    const wet = nightUniforms.uWet, pud = rainUniforms.uPuddle;
+    if (this.raining) {
+      wet.value = Math.min(1, wet.value + dt / SOAK);
+      if (wet.value > 0.35) pud.value = Math.min(1, pud.value + dt / FILL);
+    } else {
+      wet.value = Math.max(0, wet.value - dt / DRY_FILM);
+      pud.value = Math.max(0, pud.value - dt / DRY_PUDDLES);
+    }
+    this.wetNow = wet.value > 0.002 || pud.value > 0.002;
+    rainUniforms.uRainPrevK.value = this.grabbed ? 1 : 0;
+    this.grabbed = false;
 
     const u = rainUniforms;
     this.t = (this.t + dt) % TIME_WRAP;
@@ -100,9 +172,15 @@ export class Rain {
     u.uRainCamVel.value.copy(this.camVel).multiplyScalar(0.85);
 
     this.mesh.visible = this.intensity > 0.002;
-    if (!this.mesh.visible || !this.hook) return;
+    if ((!this.mesh.visible && !this.wetNow) || !this.hook) return;
     const { renderer, scene, camera, terrain } = this.hook;
     this.occ!.update(eye);
+    // The clouds as the sky draws them (sky.ts), and a wall standing in that light (plus lamp spill at night).
+    const g = this.hook.sky?.preset.skyGain ?? 1, night = nightUniforms.uNight.value;
+    rainLid(u.uRainSkyZ.value, 1, g, night);
+    rainLid(u.uRainSkyH.value, 0, g, night);
+    const spill = 0.006 * THREE.MathUtils.smoothstep(night, 0.25, 0.6) * nightUniforms.uLampGain.value;
+    u.uRainWall.value.copy(u.uRainSkyH.value).multiplyScalar(0.32).add(this.v2.set(spill, spill * 0.72, spill * 0.45));
     // The streak box starts a little under the ground below the eye (river and quays a few metres lower
     // included), so no drop is wasted underground.
     const below = THREE.MathUtils.clamp(eye.y - terrain.heightAt(eye.x, eye.z) + 4, 4, 16);
@@ -111,13 +189,41 @@ export class Rain {
     u.uRainPx.value = this.size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     const fog = scene.fog as THREE.FogExp2 | null;
     u.uRainFog.value = fog?.isFogExp2 ? fog.density : 0;
-    // A drop by itself shows the sky it refracts (a whole hemisphere of it, brighter than the haze at the
-    // horizon): a little desaturated, so streaks read light against walls and faint against the sky.
-    if (fog) {
-      const c = fog.color, l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-      u.uRainAmb.value.set(l + (c.r - l) * 0.5, l + (c.g - l) * 0.5, l + (c.b - l) * 0.5).multiplyScalar(1.5);
-    }
+    // A drop by itself shows the clouds it refracts (most of the sky, through a tiny lens): blue-grey, a little
+    // brighter than the lid's average, so streaks read light against walls and all but vanish against the sky;
+    // at night mostly where a lamp or headlight catches them.
+    rainLid(this.v, 0.5, g, night);
+    u.uRainAmb.value.set(this.v.x * 1.4, this.v.y * 1.48, this.v.z * 1.62);
     this.lights(eye, camera);
+  }
+
+  /** Overcast while it rains (call after sky.tick): no sun and no shadows, a grey cloud deck that lights
+   *  everything flat from above, a little less exposure, a thick grey haze. */
+  weather() {
+    const h = this.hook;
+    if (!h?.sky) return;
+    const sky = h.sky, k = this.intensity, scene = h.scene;
+    sky.sun.intensity *= 1 - 0.97 * k;
+    sky.sun.shadow.intensity *= 1 - k;
+    sky.setOvercast(k);
+    scene.environmentIntensity *= 1 - 0.3 * k;          // less of the clear photographed sky's blue
+    const g = sky.preset.skyGain;
+    // The clouds' light from above: the sky half of the hemisphere 'bounce' light (black when dry); less
+    // bounce from the dark wet ground below.
+    const b = sky.bounce;
+    b.intensity = b.intensity * (1 - 0.6 * k) + 1e-4;
+    const E = (k * g * OVERCAST_FILL) / b.intensity;
+    b.color.setRGB(E * 0.93, E * 0.97, E);
+    h.renderer.toneMappingExposure *= 1 - 0.1 * k;
+    // Rain mutes the colours (the grade's saturation boost eases off).
+    if (this.grade) this.grade.value = this.gradeSat * (1 - 0.2 * k);
+    const fog = scene.fog as THREE.FogExp2 | null;
+    if (fog?.isFogExp2) {
+      fog.density = sky.preset.fogDensity * (1 + 30 * k);    // heavy rain: half hazed at 100 m, gone by 200 m
+      rainLid(this.v, 0.15, g, nightUniforms.uNight.value);
+      this.col.setRGB(this.v.x, this.v.y, this.v.z);
+      fog.color.lerp(this.col, k * 0.85);
+    }
   }
 
   /** The lamps (and headlights) that light the rain: the closest ones, those ahead of the eye first. */

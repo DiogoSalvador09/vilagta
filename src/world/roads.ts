@@ -190,6 +190,7 @@ void surface() {
     if (kerbed) {
       float g = 1.0 - smoothstep(0.05, 0.5, edgeD);
       alb = mix(alb, alb * 0.75 + vec3(0.03, 0.027, 0.022), g);
+      gPuddleBias = 1.0 - smoothstep(0.1, 0.9, edgeD);   // rain runs to the kerb (ground/wet.ts)
     } else {
       float g = 1.0 - smoothstep(0.0, 0.35, edgeD + (vn(p * 2.3) - 0.5) * 0.35);
       alb = mix(alb, vec3(0.16, 0.14, 0.11), g * 0.8);

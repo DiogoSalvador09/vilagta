@@ -218,7 +218,7 @@ async function boot() {
   const rain = new Rain();
   scene.add(rain.mesh);
   // What the rain lands on (static town), and the lamps and headlights that light it.
-  rain.attach({ renderer, scene, camera, terrain, spots: lamps.group.userData.spots, beams: [car.root],
+  rain.attach({ renderer, scene, camera, terrain, sky, post, spots: lamps.group.userData.spots, beams: [car.root],
     occluders: [nearMesh, ...extras, roads, ...built.meshes, built.relief.group, clutter, landmarks.group, life.group, ...(stadium ? [stadium] : [])] });
   const police = new Police(world, terrain, phys, gltf.scene);
   scene.add(police.group);
@@ -614,14 +614,12 @@ async function boot() {
       ssrCheck = 0.5;
       post.ssr.enabled = false;   // SSR blacked out the frame in rain (and re-drew the town): wet look comes from the ground shaders
     }
-    // Overcast while it rains: weaker sun, thicker haze.
+    // Overcast while it rains: no sun or shadows, grey clouds and flat light, thick haze (rain.ts).
     sky.tick(dt);
-    sky.sun.intensity *= 1 - rain.intensity * 0.75;
-    sky.setOvercast(rain.intensity);
+    rain.weather();
     // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
     post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
     post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom);
-    (scene.fog as THREE.FogExp2).density = sky.preset.fogDensity * (1 + rain.intensity * 5);
 
     const activePos = target();
     const activeHeading = riding ? riding.h : player.active ? player.mesh.rotation.y : car.heading;

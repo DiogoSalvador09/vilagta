@@ -11,6 +11,22 @@ export const RAIN_SPOTS = 2;
 // Until the first occlusion render: "nothing here" (depth 1 = the bottom of the map: the rain falls to the water level).
 const noOcc = new THREE.DataTexture(new Float32Array([1]), 1, 1, THREE.RedFormat, THREE.FloatType);
 noOcc.needsUpdate = true;
+const noPrev = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+noPrev.needsUpdate = true;
+
+/** The rain clouds as the sky dome draws them (sky.ts), linear: overhead and at the horizon (times the sky's
+ *  gain), and the glow of the town's lights on the cloud base at night (times the night factor). */
+export const RAIN_LID = { zenith: [0.3, 0.32, 0.35], horizon: [0.48, 0.5, 0.53], glow: [0.024, 0.018, 0.013] } as const;
+
+/** The cloud lid colour overhead (up = 1) or at the horizon (up = 0), for a sky gain and night factor. */
+export function rainLid(out: THREE.Vector3, up: number, gain: number, night: number): THREE.Vector3 {
+  const Z = RAIN_LID.zenith, H = RAIN_LID.horizon, G = RAIN_LID.glow;
+  return out.set(
+    (H[0] + (Z[0] - H[0]) * up) * gain + G[0] * night,
+    (H[1] + (Z[1] - H[1]) * up) * gain + G[1] * night,
+    (H[2] + (Z[2] - H[2]) * up) * gain + G[2] * night,
+  );
+}
 
 const v3s = (n: number) => Array.from({ length: n }, () => new THREE.Vector3());
 const v4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
@@ -20,6 +36,8 @@ export const rainUniforms = {
   uRainTime: { value: 0 },
   /** 0 dry .. 1 full rain (eased). */
   uRain: { value: 0 },
+  /** How full the puddles are: 0 none .. 1 after a couple of minutes of rain (nightUniforms.uWet is the film). */
+  uPuddle: { value: 0 },
   /** Wind velocity (m/s, x/z) and how far it has carried the rain so far (m). */
   uRainWind: { value: new THREE.Vector2(1.6, 0.6) },
   uRainWindOff: { value: new THREE.Vector2() },
@@ -46,6 +64,15 @@ export const rainUniforms = {
   uRainFog: { value: 0 },
   /** How far the streak box reaches under the eye: just below the ground, so no drop is spent underground. */
   uRainBelow: { value: 3 },
+  /** The rain clouds overhead and at the horizon (linear, with the sky's gain): what wet ground mirrors. */
+  uRainSkyZ: { value: new THREE.Vector3() },
+  uRainSkyH: { value: new THREE.Vector3() },
+  /** A wall in the rain light, for mirrored walls last frame didn't show. */
+  uRainWall: { value: new THREE.Vector3() },
+  /** Last frame's lit picture (half resolution, mipmapped), its camera's view-projection, and 1 when it is fresh. */
+  tRainPrev: { value: noPrev as THREE.Texture },
+  uRainPrevVP: { value: new THREE.Matrix4() },
+  uRainPrevK: { value: 0 },
 };
 
 export const RAIN_GLSL = /* glsl */ `

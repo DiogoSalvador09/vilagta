@@ -1,13 +1,13 @@
 // Where the drops land: short-lived splashes on whatever the occlusion map says is there (calçada, asphalt,
-// roofs, café umbrellas), and rings on the river and the marina. Each instance lives ~0.3 s, then reappears
-// at a new random spot (world-fixed for its life, so they don't slide when you move). Two sets: a dense one at
-// your feet and a sparser one out to 20 m.
+// roofs, café umbrellas), and rings on the river and the marina. Small, translucent and short: each instance lives
+// ~0.2 s, then reappears at a new random spot (world-fixed for its life, so they don't slide when you move).
+// Two sets: a dense one at your feet and a sparser one out to 18 m.
 import * as THREE from 'three';
 import { RAIN_GLSL, rainUniforms } from './shared';
 
-const NEAR = { n: 1800, r: 7 };
-const FAR = { n: 2600, r: 20 };
-const LIFE = 0.3;
+const NEAR = { n: 2400, r: 6 };
+const FAR = { n: 2600, r: 18 };
+const LIFE = 0.2;
 
 const vertexShader = /* glsl */ `
 ${RAIN_GLSL}
@@ -32,7 +32,7 @@ void main() {
   vec3 base = vec3(xz.x, g, xz.y);
   vec3 toEye = cameraPosition - base;
   float dist = max(length(toEye), 1e-3);
-  float sz = (0.07 + 0.06 * aSeed.z) * mix(1.0, 1.4, water);
+  float sz = (0.035 + 0.03 * aSeed.z) * mix(1.0, 2.2, water);
   vec3 pos;
   if (water > 0.5) {
     pos = base + vec3(position.x * sz, 0.03, (position.y * 2.0 - 1.0) * sz);       // a ring lying on the water
@@ -46,8 +46,8 @@ void main() {
   }
   float px = sz / (dist / uRainPx);              // its size on screen, pixels
   float rad = length(xz - cameraPosition.xz) / aRange;
-  float a = smoothstep(1.5, 4.0, px) * (1.0 - smoothstep(0.8, 1.0, rad)) * exp(-uRainFog * uRainFog * dist * dist) * smoothstep(0.6, 1.6, dist);
-  vCol = vec4(rainLight(base + vec3(0.0, 0.06, 0.0), toEye / dist) * 1.1, a);
+  float a = smoothstep(1.2, 3.5, px) * (1.0 - smoothstep(0.8, 1.0, rad)) * exp(-uRainFog * uRainFog * dist * dist) * smoothstep(0.6, 1.6, dist);
+  vCol = vec4(rainLight(base + vec3(0.0, 0.06, 0.0), toEye / dist) * 1.4, a);
   vInfo = vec3(ph, water, r2.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(pos, 1.0);
   if (gone || a < 0.003) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -72,28 +72,29 @@ void main() {
   } else {
     vec2 q = vQ;   // x -1..1 across, y 0..1.2 up
     // The crown: a thin sheet flaring up and out, gone after the first third.
-    float tc = clamp(t / 0.32, 0.0, 1.0);
+    float tc = clamp(t / 0.45, 0.0, 1.0);
     float ch = 0.5 * sin(3.14159 * tc);
     float yy = clamp(q.y / max(ch, 1e-3), 0.0, 1.0);
     float wx = (0.1 + 0.45 * tc) * (0.55 + 0.45 * yy);
     a = smoothstep(0.09, 0.0, abs(abs(q.x) - wx)) * step(q.y, ch) * (1.0 - tc);
     // Its foot: a little film spreading on the stone.
-    a = max(a, smoothstep(0.07, 0.0, q.y) * smoothstep(0.75, 0.25, abs(q.x)) * (1.0 - t) * 0.5);
+    a = max(a, smoothstep(0.07, 0.0, q.y) * smoothstep(0.75, 0.25, abs(q.x)) * (1.0 - smoothstep(0.0, 0.5, t)) * 0.35);
     // Droplets flung out of the crown, falling back.
     float tt = t * 0.95;
-    for (int k = 0; k < 6; k++) {
+    for (int k = 0; k < 4; k++) {
       float fk = float(k);
       float vx = (sh(rnd * 91.7 + fk * 13.1) * 2.0 - 1.0) * 1.5;
       float vy = 1.4 + 1.3 * sh(rnd * 37.3 + fk * 7.9);
       vec2 dp = vec2(vx * tt, vy * tt - 3.0 * tt * tt);
       if (dp.y < -0.02) continue;
-      float rr = 0.08 * (1.0 - 0.45 * t);
+      float rr = 0.07 * (1.0 - 0.45 * t);
       a = max(a, smoothstep(rr, rr * 0.2, length(q - dp)) * (1.0 - smoothstep(0.65, 1.0, t)));
     }
   }
   a *= vCol.a;
   if (a < 0.003) discard;
-  gl_FragColor = vec4(vCol.rgb * a * 0.65, a * 0.5);
+  a *= 0.5;   // translucent water, not paint
+  gl_FragColor = vec4(vCol.rgb * a, a * 0.5);
 }`;
 
 export function buildSplashes(): THREE.Mesh {

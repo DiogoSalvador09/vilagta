@@ -9,7 +9,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { N8AOPass } from 'n8ao';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -54,6 +54,9 @@ export class Post {
    */
   readonly skipInAO: THREE.Object3D[] = [];
   // (frame counter removed: the black-frame check runs only in the loading warm-up now)
+  /** Called every frame with the lit HDR frame (after AO, before grade/bloom): the rain keeps a copy for the
+   *  wet street's reflections. Draws nothing itself. */
+  onBeauty: ((r: THREE.WebGLRenderer, frame: THREE.WebGLRenderTarget) => void) | null = null;
   private blackFrames = 0;
   private _direct = false;
 
@@ -74,6 +77,10 @@ export class Post {
     this.plain.enabled = false;
     this.composer.addPass(this.ao);
     this.composer.addPass(this.plain);
+    const tap = new Pass();
+    tap.needsSwap = false;
+    tap.render = (r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) => { this.onBeauty?.(r, read); };
+    this.composer.addPass(tap);
 
     // Reflections (SSRPass). On its own it draws a half-resolution copy of the scene and replaces the frame with
     // it (no AO, half resolution, the skipped crowds gone): here it only makes the reflection layer, which is

@@ -6,6 +6,7 @@
 import type * as THREE from 'three';
 import { LAMP_GLSL, bindNight } from '../lighting';
 import { groundShared, L_ASPHALT, L_CONCRETE, L_DIRT, L_FOREST, L_GRASS, L_SAND } from './detail';
+import { WET_GLSL, bindWet, wetLights, wetLightsBegin } from './wet';
 
 /** Town grid orientation (Pombaline baixa, measured from the praça polygon): -15.29 deg. */
 export const GRID_ANGLE = -0.26686;
@@ -123,6 +124,7 @@ void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nr
   nrm = vec2(cs * nGrid.x - sn * nGrid.y, sn * nGrid.x + cs * nGrid.y);
   // Worn limestone: satin, not glossy (a lower value turned the whole square into glare looking into the sun).
   rough = mix(0.95, 0.72 - 0.08 * black, smoothstep(0.5, 1.0, k));
+  gJoint = 1.0 - smoothstep(0.35, 0.75, k);   // rain fills the joints first (ground/wet.ts)
 }
 
 // Original procedural VILA stones (kept for reference / fallback).
@@ -328,26 +330,22 @@ export function patchStandard(s: Shader, pars: string, extraVertPars = '', extra
   bindNight(s);
   s.uniforms.tDetail = groundShared.tDetail;
   s.uniforms.uDetailMean = groundShared.uDetailMean;
+  bindWet(s);
   s.vertexShader = s.vertexShader
     .replace('#include <common>', `#include <common>\n${VERT_PARS}${extraVertPars}`)
     .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERT_MAIN}${extraVertMain}`);
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${LIB}\n${pars}`)
+    .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\n${WET_GLSL}\n${LIB}\n${pars}`)
     .replace('#include <map_fragment>', 'surface();\ndiffuseColor.rgb = gAlb;')
-    .replace('#include <roughnessmap_fragment>', `{
-  // Rain: everything darkens and turns glossy; low spots hold puddles that mirror the sky and lamps.
-  vec2 wq = vWp.xz * 0.11;
-  vec2 wi = floor(wq), wf = fract(wq); wf = wf * wf * (3.0 - 2.0 * wf);
-  float h00 = fract(sin(dot(wi, vec2(127.1, 311.7))) * 43758.5), h10 = fract(sin(dot(wi + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5);
-  float h01 = fract(sin(dot(wi + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5), h11 = fract(sin(dot(wi + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5);
-  float pn = mix(mix(h00, h10, wf.x), mix(h01, h11, wf.x), wf.y);
-  float puddle = smoothstep(0.55, 0.7, pn) * uWet;
-  diffuseColor.rgb *= mix(1.0, 0.62, uWet) * mix(1.0, 0.75, puddle);
-  gRough = mix(mix(gRough, 0.32, uWet * 0.8), 0.03, puddle);
-  gN = normalize(mix(gN, vec3(0.0, 1.0, 0.0), puddle));
-}
+    // Rain (ground/wet.ts): darker, glossier, puddles with ripples, dry under cover; mirrors clouds, town, lamps.
+    .replace('#include <roughnessmap_fragment>', `vec3 wetA = gAlb;
+wetSurface(vWp, normalize(vNw), wetA, gRough, gN);
+diffuseColor.rgb *= wetA / max(gAlb, vec3(1e-5));
+gAlb = wetA;
 float roughnessFactor = gRough;`)
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
     .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vWp) * gAlb;');
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vWp) * gAlb;')
+    .replace('#include <lights_fragment_begin>', wetLightsBegin())
+    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${wetLights('vWp', 'gN')}`);
 }

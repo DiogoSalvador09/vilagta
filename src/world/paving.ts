@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { World } from './data';
 import type { Terrain } from './ground';
 import { LAMP_GLSL, bindNight } from './lighting';
+import { WET_GLSL, bindWet, wetLights, wetLightsBegin } from './ground/wet';
 
 const NAME = /Te[oó]filo Braga/i;
 const MAX_HALF = 7.5;
@@ -123,6 +124,7 @@ function pavingMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (s) => {
     bindNight(s);
+    bindWet(s);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vSt; varying vec3 vPw;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSt = uv;')
@@ -130,6 +132,7 @@ function pavingMaterial(): THREE.MeshStandardMaterial {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 ${LAMP_GLSL}
+${WET_GLSL}
 varying vec2 vSt; varying vec3 vPw;
 float ph(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -181,8 +184,10 @@ vec4 paving(vec2 st, float fw) {
       .replace('#include <color_fragment>', `#include <color_fragment>
   float fw = max(fwidth(vSt.x), fwidth(vSt.y));
   vec4 pv = paving(vSt, fw);
-  diffuseColor.rgb = pv.rgb * mix(1.0, 0.62, uWet);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pv.a, 0.12, uWet * 0.9);')
+  diffuseColor.rgb = pv.rgb;
+  // rain (ground/wet.ts): water runs to the drain, so puddles sit along it, never on the grating
+  gPuddleBias = abs(vSt.y) < 0.19 ? -1.0 : 0.6 * (1.0 - smoothstep(0.2, 1.0, abs(vSt.y)));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pv.a;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMet;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   {
@@ -193,8 +198,13 @@ vec4 paving(vec2 st, float fw) {
     float det = dot(dpdx, r1);
     vec3 grad = sign(det) * (hx * r1 + hy * r2);
     normal = normalize(abs(det) * normal - grad);
-  }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vPw) * diffuseColor.rgb;');
+  }
+  vec3 wetNw = inverseTransformDirection(normal, viewMatrix);
+  wetSurface(vPw, inverseTransformDirection(nonPerturbedNormal, viewMatrix), diffuseColor.rgb, roughnessFactor, wetNw);
+  normal = normalize((viewMatrix * vec4(wetNw, 0.0)).xyz);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vPw) * diffuseColor.rgb;')
+      .replace('#include <lights_fragment_begin>', wetLightsBegin())
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${wetLights('vPw', 'wetNw')}`);
   };
   m.customProgramCacheKey = () => 'vila-paving';
   return m;

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { nightUniforms } from './lighting';
+import { RAIN_LID } from './rain/shared';
 
 export interface SkyPreset {
   id: string;
@@ -92,6 +93,7 @@ export class SkySystem {
         tSkyA: { value: null }, tSkyB: { value: null }, uRotA: { value: new THREE.Matrix3() }, uRotB: { value: new THREE.Matrix3() },
         uMix: { value: 0 }, uGain: { value: 1 }, uHaze: { value: new THREE.Color() }, uOver: { value: 0 },
         uMoonDir: { value: this.moonDir }, uMoon: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+        uGlow: { value: new THREE.Vector3() },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -102,7 +104,7 @@ export class SkySystem {
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D tSkyA; uniform sampler2D tSkyB; uniform mat3 uRotA; uniform mat3 uRotB; uniform float uMix;
-        uniform float uGain; uniform vec3 uHaze; uniform float uOver;
+        uniform float uGain; uniform vec3 uHaze; uniform float uOver; uniform vec3 uGlow;
         uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
         varying vec3 vDir;
         #include <common>
@@ -144,9 +146,9 @@ export class SkySystem {
           float h = smoothstep(-0.02, 0.06, dir.y);
           c = mix(uHaze, c, h);
           c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, dir.y)) * 0.55 * h);
-          // Rain clouds: a flat grey lid, darker overhead.
-          vec3 cloud = mix(vec3(0.42, 0.45, 0.5), vec3(0.62, 0.65, 0.68), 1.0 - smoothstep(0.0, 0.6, dir.y));
-          c = mix(c, cloud * uGain, uOver);
+          // Rain clouds (rain/shared.ts RAIN_LID): a flat grey lid, darker overhead, lit by the town at night.
+          vec3 cloud = mix(vec3(${RAIN_LID.zenith.join(', ')}), vec3(${RAIN_LID.horizon.join(', ')}), 1.0 - smoothstep(0.0, 0.6, dir.y));
+          c = mix(c, cloud * uGain + uGlow, uOver);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -212,6 +214,7 @@ export class SkySystem {
   setOvercast(k: number) {
     this.overcast = k;
     this.domeMat.uniforms.uOver.value = k;
+    this.domeMat.uniforms.uGlow.value.set(RAIN_LID.glow[0], RAIN_LID.glow[1], RAIN_LID.glow[2]).multiplyScalar(this.cur.night);
     this.scene.environmentIntensity = this.cur.env * (1 - k * 0.45);
   }
 
