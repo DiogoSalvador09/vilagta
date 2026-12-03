@@ -219,6 +219,33 @@ export class Hud {
     this.toastTimer = seconds;
   }
 
+  private meterEl: { box: HTMLDivElement; fill: HTMLDivElement; zone: HTMLDivElement; label: HTMLDivElement } | null = null;
+  /** The sports meter (a shot's power, a jump shot's timing) over the player: v 0..1, null hides it; `zone` a
+   *  green band (the good release), `label` a word under it. */
+  meter(v: number | null, o: { zone?: [number, number] | null; label?: string; color?: string } = {}) {
+    if (v === null) { if (this.meterEl) this.meterEl.box.style.opacity = '0'; return; }
+    if (!this.meterEl) {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:50%;top:58%;width:210px;height:9px;margin-left:-105px;border-radius:5px;background:rgba(12,14,18,.55);box-shadow:0 0 0 1.5px rgba(255,255,255,.75),0 2px 10px rgba(0,0,0,.35);overflow:visible;z-index:6;pointer-events:none;transition:opacity .15s ease;';
+      const zone = document.createElement('div');
+      zone.style.cssText = 'position:absolute;top:0;bottom:0;background:rgba(90,220,120,.55);border-radius:3px;';
+      const fill = document.createElement('div');
+      fill.style.cssText = 'position:absolute;left:0;top:0;bottom:0;border-radius:5px;';
+      const label = document.createElement('div');
+      label.style.cssText = 'position:absolute;left:0;right:0;top:14px;text-align:center;font:600 13px VilaUi,Bahnschrift,sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.04em;';
+      box.append(zone, fill, label);
+      document.body.appendChild(box);
+      this.meterEl = { box, fill, zone, label };
+    }
+    const m = this.meterEl, t = Math.max(0, Math.min(1, v));
+    m.box.style.opacity = '1';
+    m.fill.style.width = `${(t * 100).toFixed(1)}%`;
+    m.fill.style.background = o.color ?? `hsl(${(48 - 48 * t * t).toFixed(0)}, 95%, ${(58 - 6 * t).toFixed(0)}%)`;
+    if (o.zone) { m.zone.style.display = 'block'; m.zone.style.left = `${o.zone[0] * 100}%`; m.zone.style.width = `${(o.zone[1] - o.zone[0]) * 100}%`; }
+    else m.zone.style.display = 'none';
+    m.label.textContent = o.label ?? '';
+  }
+
   private buildWheel() {
     const items = [{ name: 'Desligar', region: '' }, ...STATIONS];
     const ring = $('wheel-ring');

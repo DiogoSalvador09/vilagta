@@ -39,6 +39,25 @@ export interface SportBody {
 }
 export const body0 = (): SportBody => ({ boost: 1, face: null, faceRate: 10, jump: null, airV: null, still: false, slide: null, pose: null });
 
+/** What a move asks of the body this step (Balls copies it onto Player.sport): `boost` multiplies the pitch's pace;
+ *  `jump` set once = take off on the next grounded step at that vertical speed (the player falls at 9.81 m/s²:
+ *  apex height vy²/19.62, time to apex vy/9.81); `airV` the drift while airborne (world m/s, replaces the run's). */
+export interface MoveOut {
+  boost: number; face: number | null; faceRate: number; pose: SportPose | null;
+  jump: { vy: number } | null; airV: THREE.Vector3 | null; still: boolean; slide: THREE.Vector3 | null;
+}
+export const out0 = (): MoveOut => ({ boost: 1, face: null, faceRate: 12, pose: null, jump: null, airV: null, still: false, slide: null });
+
+/** Where the hands go for a ball (Player.ballHands, each drawn frame): the ball's centre (world) and radius, how
+ *  it's held, the weight. 'dribble': the hand `hand` (1 right, -1 left) palm down over it, waiting at `low` (m over
+ *  the feet) while it's down; 'hold' both palms on its sides; 'shoot' the right hand under / behind it over the head,
+ *  the left on its side; 'palm' the right hand on it with the back of the hand along `D` (out of the ball) and the
+ *  fingers along `F` (a layup, a dunk), the left hand to `off` (world) at `offW`, or on the ball's left side. */
+export interface BallHands {
+  ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot' | 'palm'; w: number;
+  hand?: 1 | -1; low?: number; D?: THREE.Vector3; F?: THREE.Vector3; off?: THREE.Vector3 | null; offW?: number;
+}
+
 /**
  * Keyframed curves for a move: each key a time and any numbers; between keys a cubic Hermite through the
  * neighbours' slopes (Catmull-Rom on uneven times), flat at both ends, so the motion flows through the keys

@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, beam, paintMat, trs } from './kit';
-import { BALL_SPOTS, CAGES, GOALS, HOOPS, LIFTS, PITCHES } from '../sport';
+import { BALL_SPOTS, CAGES, GOALS, HOOPS, LIFTS, PITCHES, boxSd } from '../sport';
 
 const D2R = Math.PI / 180;
 
@@ -623,7 +623,7 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     return Math.abs(la) < c.L / 2 && Math.abs(lb) < c.W / 2 ? 0.033 : 0;
   });
   // the two fenced courts keep their balls in (over the fence and under a ceiling, the balls only)
-  for (const c of [H1, H2]) CAGES.push({ cx: c.f.cx, cz: c.f.cz, ux: c.f.ux, uz: c.f.uz, ha: c.L / 2 - 0.08, hb: c.W / 2 - 0.08, top: 7.5 });
+  for (const c of [H1, H2]) CAGES.push({ cx: c.f.cx, cz: c.f.cz, ux: c.f.ux, uz: c.f.uz, sd: boxSd(c.L / 2 - 0.08, c.W / 2 - 0.08), top: 7.5 });
   // where he runs like a player: the courts and the training pitches
   for (const c of [{ f: H1.f, L: H1.L, W: H1.W }, { f: H2.f, L: H2.L, W: H2.W }, ...TRAIN]) PITCHES.push((x, z) => {
     const dx = x - c.f.cx, dz = z - c.f.cz, la = dx * c.f.ux + dz * c.f.uz, lb = -dx * c.f.uz + dz * c.f.ux;

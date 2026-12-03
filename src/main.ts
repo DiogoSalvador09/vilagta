@@ -246,9 +246,10 @@ async function boot() {
   // (OSM sport=soccer: the schools' and the parks') get one on their centre too.
   const balls = new Balls(phys, (x, z) => terrain.heightAt(x, z), [[-542.9, 456.3], [-337.2, 288.1], [-872.2, 124.4], [-919.8, 147.4], [-1027.7, 13.5]].map(([x, z]) => ({ kind: 'foot' as const, x, z })));
   scene.add(balls.group);
+  balls.body = player.sport;
   const ballMe = () => {
     const free = player.active && !player.downed && !player.busy && player.weapon === 'fists' && !player.inCarSeq;
-    return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free };
+    return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free, grounded: player.onGround };
   };
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).
   player.spawnAt(new THREE.Vector3(spawn.pos.x + 2.2, spawn.pos.y, spawn.pos.z), spawn.heading);
@@ -596,6 +597,7 @@ async function boot() {
   let lastSafe = { pos: spawn.pos.clone(), heading: spawn.heading };
   let safeTimer = 0, sinkTimer = 0;
   let jumpLatch = false;
+  let sportSpace = false;   // this frame's Space press, for the sports moves
   let wasOnFoot = false, onFootT = 0;
   let radioStarted = false;
   let ssrCheck = 0;
@@ -771,12 +773,15 @@ async function boot() {
     }
     if (armed && input.mouseDown) player.pull();
     else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
-      // a ball at the feet or in the hands takes the click (kick / shot); otherwise a punch, the hit coming back
-      // through player.onStrike when the fist lands
-      if (!balls.click(ballMe(), camera.getWorldDirection(new THREE.Vector3()))) player.punch();
+      // a ball at the feet or in the hands takes the click (a pass / a charged shot, a basketball shot); otherwise a
+      // punch, the hit coming back through player.onStrike when the fist lands
+      if (!balls.press(ballMe(), camera.getWorldDirection(new THREE.Vector3()))) player.punch();
     }
     // Space in a fist fight (a fighter squared up within 2.5 m, or mid-combo): dodge instead of jumping
     let space = input.pressed('Space');
+    // with the ball at his feet Space is a skill move (the moves read it), not a jump
+    sportSpace = space;
+    if (space && onFoot && player.weapon === 'fists' && balls.wantsSpace) space = false;
     const fighter = onFoot && player.active ? peds.fighterNear(player.position(), 2.5) : null;
     if (space && onFoot && player.weapon === 'fists' && (fighter || player.inCombo)) {
       if (player.dodge(fighter?.pos ?? null, (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0))) space = false;
@@ -818,11 +823,19 @@ async function boot() {
     // rates most frames have no step, so hold the press until a step has used it.
     if (walk?.jump) jumpLatch = true;
     if (!walk) jumpLatch = false;
-    player.handsFull = !!balls.hands;
-    // on a pitch or a court he runs like a player (quicker), with his hands free
+    player.handsFull = !!balls.hands || balls.busy;
+    // on a pitch or a court he runs like a player (quicker), with his hands free; the moves read the mouse, A/D and
+    // the camera
     {
-      const pp = player.mesh.position;
-      player.sport.boost = player.active && player.weapon === 'fists' && onPitch(pp.x, pp.z) ? 1.18 : 1;
+      const pp = player.mesh.position, sporty = player.active && player.weapon === 'fists' && !hud.wheelOpen;
+      balls.input({
+        fire: sporty && input.fireHeld, alt: sporty && input.aiming, space: sporty && sportSpace, sprint: input.held('ShiftLeft', 'ShiftRight'),
+        fwd: (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0),
+        side: (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0),
+        camDir: camera.getWorldDirection(new THREE.Vector3()), boost: sporty && onPitch(pp.x, pp.z) ? 1.18 : 1,
+      });
+      const m = balls.meter;
+      hud.meter(m ? m.v : null, m ? { zone: m.zone, label: m.label, color: m.color } : {});
     }
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);

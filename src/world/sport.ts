@@ -7,9 +7,12 @@ import * as THREE from 'three';
  *  there; null: to where the ball started). */
 export interface Goal { c: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; w: number; h: number; d: number; home?: THREE.Vector3 | null }
 
-/** A fenced court the balls can't leave (invisible walls over the fence and a ceiling, for the balls only): its
- *  centre and axes, half length / width (m), the ceiling over the ground (m). */
-export interface Cage { cx: number; cz: number; ux: number; uz: number; ha: number; hb: number; top: number }
+/** A pitch or court the balls can't leave (invisible walls round it and a ceiling, for the balls only; nothing
+ *  else feels them): its centre and axes, `sd` the signed distance (m) from its edge in its own frame (a along u,
+ *  b across; < 0 inside), the ceiling over the centre's ground (m). */
+export interface Cage { cx: number; cz: number; ux: number; uz: number; sd: (a: number, b: number) => number; top: number }
+/** A rectangle's edge, half length ha along u and half width hb. */
+export const boxSd = (ha: number, hb: number) => (a: number, b: number) => Math.max(Math.abs(a) - ha, Math.abs(b) - hb);
 export const CAGES: Cage[] = [];
 /** A basketball hoop: the rim's centre (world), into the court (level), the rim's inner radius, whether a shot
  *  from (x, z) counts three, and whether (x, z) is in its key (the garrafão: a dunk starts there). */

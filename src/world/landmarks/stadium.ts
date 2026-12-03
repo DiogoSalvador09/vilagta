@@ -17,7 +17,7 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import type { Box } from '../data';
 import { Batch, beam, paintMat } from './kit';
-import { BALL_SPOTS, GOALS, LIFTS, PITCHES } from '../sport';
+import { BALL_SPOTS, CAGES, GOALS, LIFTS, PITCHES } from '../sport';
 import { bindNight, nightUniforms } from '../lighting';
 
 export const STADIUM = { x: -286.1, z: 670.9, rot: (14.3 * Math.PI) / 180 };
@@ -707,6 +707,9 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
       const dx = wx - STADIUM.x, dz = wz - STADIUM.z, x = c * dx - s * dz, z = s * dx + c * dz;
       return Math.hypot(x, Math.max(Math.abs(z) - HALF, 0)) < (z > 40 ? 54.5 : 50.6) ? 0.045 : 0;
     });
+    // the balls stay on the grass: an invisible wall (balls only) where the green meets the track (the floor
+    // shader's edge: inside the track's inner kerb, RI round the bends, and short of the tartan past |z| 55.5)
+    CAGES.push({ cx: STADIUM.x, cz: STADIUM.z, ux: c, uz: -s, top: 60, sd: (x, z) => Math.max(Math.hypot(x, Math.max(Math.abs(z) - HALF, 0)) - RI, Math.abs(z) - 55.5) });
     // the grass (and a little round it): he runs like a player there
     PITCHES.push((wx, wz) => {
       const dx = wx - STADIUM.x, dz = wz - STADIUM.z, x = c * dx - s * dz, z = s * dx + c * dz;

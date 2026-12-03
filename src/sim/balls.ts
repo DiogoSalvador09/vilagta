@@ -9,6 +9,17 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
 import { BALL_SPOTS, CAGES, GOALS, HOOPS, liftAt, type Goal, type Hoop } from '../world/sport';
+import { out0, type BallHands, type MoveOut, type SportBody } from './sportPose';
+import { PASS, PASS_CONTACT, SHOT, SHOT_CONTACT, poseAt, type MoveCurves } from './sportMoves';
+import { Dunk, type DunkFrame, type DunkMe } from './dunk';
+export type { BallHands } from './sportPose';
+
+/** What the moves read each frame (main.ts): left mouse held, right mouse held (`alt`), Space pressed (latched
+ *  until a step reads it), Shift held, W/S and A/D (-1..1), where the camera looks, the pitch's pace. */
+export interface SportIn { fire: boolean; alt: boolean; space: boolean; sprint: boolean; fwd: number; side: number; camDir: THREE.Vector3; boost: number }
+/** A kick going: time in, pass or shot, its power and overcharge, the direction (level), the camera's pitch, the
+ *  side key at the release (curl), the ball being brought to the foot, kicked yet. */
+interface Kick { t: number; kind: 'pass' | 'shot'; p: number; over: number; dir: THREE.Vector3; pitch: number; side: number; ball: Ball | null; done: boolean; C: MoveCurves; Tc: number }
 
 /** The balls' collision membership: the player's movement and capsule leave it out. */
 export const BALL_BIT = 0x0010;
@@ -29,18 +40,16 @@ interface Ball {
   /** Time since the player last touched it (s). */
   touchT: number;
   prev: THREE.Vector3;
-  /** A basketball shot in flight: where from (3 points?), at which hoop. */
-  shot: { three: boolean; hoop: Hoop } | null;
+  /** A basketball shot in flight: where from (3 points?), at which hoop, a dunk. */
+  shot: { three: boolean; hoop: Hoop; dunk?: boolean } | null;
   /** Inside a goal's net (came in through the mouth). */
   inGoal: number;
   /** A goal scored with it: seconds left before it goes back to the pitch's centre spot. */
   scored: number;
   scoredIn: Goal | null;
 }
-/** The player as the balls need him: feet, heading, on foot, hands free (no gun, no move going). */
-export interface BallPlayer { pos: THREE.Vector3; yaw: number; active: boolean; free: boolean }
-/** Where the hands go for a held ball (the player's IK): the ball, and how it is held. */
-export interface BallHands { ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot'; w: number }
+/** The player as the balls need him: feet, heading, on foot, hands free (no gun, no move going), on the ground. */
+export interface BallPlayer { pos: THREE.Vector3; yaw: number; active: boolean; free: boolean; grounded?: boolean }
 
 export class Balls {
   readonly group = new THREE.Group();
@@ -61,6 +70,22 @@ export class Balls {
   private follow = 0;
   private points = 0;
   private tidyT = 0;
+  /** The player's sport hooks (pace, heading, pose...), set by the game. */
+  body: SportBody | null = null;
+  /** The meter to show (a shot's power), null none. */
+  meter: { v: number; zone?: [number, number] | null; label: string; color?: string } | null = null;
+  private inp: SportIn = { fire: false, alt: false, space: false, sprint: false, fwd: 0, side: 0, camDir: new THREE.Vector3(0, 0, 1), boost: 1 };
+  /** Left mouse held at a football (s); null: not charging. */
+  private charge: number | null = null;
+  private kick: Kick | null = null;
+  /** A dunk going (src/sim/dunk.ts), its last step; the next one's kind (they take turns). */
+  private dunk: Dunk | null = null;
+  private dunkFr: DunkFrame | null = null;
+  private dunkNext: 'power' | 'windmill' = 'power';
+  /** A move going (no cigar then). */
+  get busy() { return this.charge !== null || !!this.kick || !!this.dunk; }
+  /** Space goes to the moves (a skill move with the ball at his feet), not to a jump. */
+  get wantsSpace() { return false; }
 
   constructor(phys: Physics, private heightAt: (x: number, z: number) => number, extra: { kind: Kind; x: number; z: number }[] = []) {
     this.group.name = 'balls';
@@ -93,14 +118,16 @@ export class Balls {
       this.pPrev.copy(me.pos); this.pOk = true;
     } else { this.pOk = false; this.pVel.set(0, 0, 0); }
     if (this.held && (!me.active || !me.free)) this.drop();
+    this.moves(h, me);
     const p = new THREE.Vector3();
     for (const b of this.balls) {
       if (b === this.held) continue;
       b.touchT += h;
       const t = b.body.translation();
       p.set(t.x, t.y, t.z);
-      if (me.active) this.touch(b, p, me);
+      if (me.active && b !== this.kick?.ball) this.touch(b, p, me);
       this.roll(b, p, h);
+      this.magnus(b, p, h);
       this.nets(b, p, h);
       this.hoops(b, p, h);
       this.cage(b, p);
@@ -129,7 +156,7 @@ export class Balls {
     const reach = BODY_R + b.r;
     if (dist > reach + 0.15) return;
     const v = b.body.linvel();
-    if (b.kind === 'basket' && me.free && !this.held && !this.shooting && this.follow <= 0 && b.touchT > 0.6 && above < 1.6 && Math.hypot(v.x, v.y, v.z) < 8) { this.pick(b); return; }
+    if (b.kind === 'basket' && me.free && !this.held && !this.shooting && !this.dunk && this.follow <= 0 && b.touchT > 0.6 && above < 1.6 && Math.hypot(v.x, v.y, v.z) < 8) { this.pick(b); return; }
     if (dist > reach) return;
     const nx = dist > 1e-4 ? dx / dist : Math.sin(me.yaw), nz = dist > 1e-4 ? dz / dist : Math.cos(me.yaw);
     const pv = this.pVel, sp = Math.hypot(pv.x, pv.z);
@@ -151,6 +178,174 @@ export class Balls {
     }
     const push = reach - dist;
     if (push > 0.01) b.body.setTranslation({ x: p.x + nx * push, y: p.y, z: p.z + nz * push }, true);
+  }
+
+  /** Each frame, before the physics: the buttons and keys the moves read. */
+  input(i: SportIn) { this.inp = { ...i, space: i.space || this.inp.space }; }
+
+  /**
+   * Left mouse pressed, on foot with empty hands: the basketball in hand shoots; a football near the feet starts a
+   * kick (a tap passes, a hold charges a shot: the meter). True if it took the click (no punch then).
+   */
+  press(me: BallPlayer, camDir: THREE.Vector3): boolean {
+    if (!me.active || !me.free) return false;
+    if (this.held) return this.click(me, camDir);
+    if (this.kick || this.charge !== null) return true;
+    if (!this.footNear(me.pos, 2.4)) return false;
+    this.charge = 0;
+    return true;
+  }
+
+  /** The nearest football on the ground within `reach` (m, level) of a point. */
+  private footNear(at: THREE.Vector3, reach: number): Ball | null {
+    let best: Ball | null = null, bd = reach;
+    for (const b of this.balls) {
+      if (b.kind !== 'foot' || b.scored > 0) continue;
+      const t = b.body.translation(), d = Math.hypot(t.x - at.x, t.z - at.z);
+      if (d < bd && t.y - at.y < 0.8 && t.y - at.y > -0.6) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  /** The moves each step (each writes `o`, copied onto the player's sport hooks): the football's (charge, kick,
+   *  close control, skill moves), the held basketball's, a dunk's; the meter. */
+  private moves(h: number, me: BallPlayer) {
+    const I = this.inp, sb = this.body, o = out0();
+    if (!me.active || !me.free) { this.charge = null; this.kick = null; }
+    this.footMoves(h, me, o);
+    this.basketMoves(h, me, o);
+    this.dunkMove(h, me, o);
+    this.inp.space = false;
+    if (sb) {
+      sb.boost = I.boost * o.boost; sb.face = o.face; sb.faceRate = o.faceRate; sb.pose = o.pose;
+      if (o.jump) sb.jump = o.jump;
+      sb.airV = o.airV; sb.still = o.still; sb.slide = o.slide;
+    }
+  }
+
+  /** The held basketball's moves (dribble, crossover, jump shot / fadeaway, layup): write `o`. */
+  private basketMoves(h: number, me: BallPlayer, o: MoveOut) {
+    void h; void me; void o;
+  }
+
+  private dunkMe(me: BallPlayer): DunkMe {
+    return { pos: me.pos.clone(), yaw: me.yaw, vel: this.pVel.clone(), grounded: me.grounded ?? true };
+  }
+
+  /** A dunk going: its step, the ball in the hands until the slam lets it go through the rim (it counts). */
+  private dunkMove(h: number, me: BallPlayer, o: MoveOut) {
+    const d = this.dunk;
+    if (!d) return;
+    if (!me.active) { this.dunk = null; this.dunkFr = null; if (this.held) this.drop(); return; }
+    const fr = d.step(h, this.dunkMe(me), o);
+    this.dunkFr = fr;
+    const b = this.held;
+    if (b) b.mesh.position.copy(fr.ball);
+    if (fr.release && b) {
+      this.held = null;
+      const p = fr.ball, v = fr.release.v, w = fr.release.w;
+      b.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      b.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+      b.body.setAngvel({ x: w.x, y: w.y, z: w.z }, true);
+      b.body.setEnabled(true);
+      b.prev.copy(p); b.touchT = 0;
+      b.shot = { three: false, hoop: d.hoop, dunk: true };
+    }
+    if (fr.done) { this.dunk = null; this.dunkFr = null; }
+  }
+
+  /** The football's moves: the charge and the kick (pose, heading, pace on the player), the meter. */
+  private footMoves(h: number, me: BallPlayer, o: MoveOut) {
+    const I = this.inp;
+    const camYaw = Math.atan2(I.camDir.x, I.camDir.z);
+    if (this.charge !== null) {
+      this.charge += h;
+      // held: he lines up the shot (turns to where the camera looks, eases off the pace)
+      if (this.charge > 0.18) { o.face = camYaw; o.boost *= 0.8; }
+      if (!I.fire) { const c = this.charge; this.charge = null; this.startKick(c); }
+    }
+    const k = this.kick;
+    if (k) {
+      k.t += h;
+      o.face = Math.atan2(k.dir.x, k.dir.z); o.faceRate = 14; o.boost *= k.kind === 'shot' ? 0.55 : 0.85;
+      const f = k.dir, right = new THREE.Vector3(-f.z, 0, f.x);
+      if (!k.done) {
+        // the ball brought onto the foot for the contact: where the right foot meets it then
+        const left = Math.max(k.Tc - k.t, h);
+        // (measured against the right ankle: the laces at 0.42 ahead / 0.2 right, the inside of the turned-out foot
+        // at 0.42 ahead in line with the body)
+        const at = me.pos.clone().addScaledVector(this.pVel, left).addScaledVector(f, 0.42).addScaledVector(right, k.kind === 'shot' ? 0.2 : 0.02);
+        if (!k.ball || k.ball.scored > 0) k.ball = this.footNear(me.pos, 1.8);
+        const b = k.ball;
+        if (b) {
+          const t = b.body.translation(), v = b.body.linvel();
+          const want = new THREE.Vector3(at.x - t.x, 0, at.z - t.z).divideScalar(left);
+          if (want.length() > 9) want.setLength(9);
+          b.body.wakeUp();
+          b.body.setLinvel({ x: want.x, y: v.y, z: want.z }, true);
+          b.touchT = 0;
+        }
+        if (k.t >= k.Tc) {
+          k.done = true;
+          if (b) {
+            const t = b.body.translation();
+            if (Math.hypot(t.x - at.x, t.z - at.z) < 0.8) this.kickBall(b, k);
+          }
+          k.ball = null;
+        }
+      }
+      o.pose = poseAt(k.C, k.t);
+      if (k.t >= k.C.end) this.kick = null;
+    }
+    // the meter: the shot's power while charging (red past full: an overhit)
+    if (this.charge !== null && this.charge > 0.18) {
+      const c = this.charge, over = c > 1.05;
+      this.meter = { v: Math.min(1, (c - 0.12) / 0.85), label: over ? 'Remate · forte demais' : 'Remate', color: over ? '#e0453a' : undefined };
+    } else if (!this.held) this.meter = null;
+  }
+
+  /** Let go of left mouse: under 0.18 s a pass along the ground, else a shot with the charge's power. */
+  private startKick(c: number) {
+    const I = this.inp, pass = c < 0.18;
+    const flat = new THREE.Vector3(I.camDir.x, 0, I.camDir.z);
+    if (flat.lengthSq() < 1e-6) flat.set(0, 0, 1);
+    flat.normalize();
+    this.kick = {
+      t: 0, kind: pass ? 'pass' : 'shot', p: pass ? 0 : Math.min(1, (c - 0.12) / 0.85), over: pass ? 0 : THREE.MathUtils.clamp((c - 1.05) / 0.4, 0, 1.5),
+      dir: flat, pitch: Math.asin(THREE.MathUtils.clamp(I.camDir.y, -1, 1)), side: I.side, ball: null, done: false,
+      C: pass ? PASS : SHOT, Tc: pass ? PASS_CONTACT : SHOT_CONTACT,
+    };
+  }
+
+  /** The foot meets the ball: a pass rolls along the ground; a shot flies at the power and the camera's lift, with
+   *  topspin when driven (it dips), backspin when lofted (it floats), A/D at the release bending it. */
+  private kickBall(b: Ball, k: Kick) {
+    const up = new THREE.Vector3(0, 1, 0), sp = Math.hypot(this.pVel.x, this.pVel.z);
+    let v: THREE.Vector3, w: THREE.Vector3;
+    if (k.kind === 'pass') {
+      const s = Math.min(18, 11 + 0.8 * sp);
+      const d = k.dir.clone().applyAxisAngle(up, gauss() * 0.012);
+      v = d.clone().multiplyScalar(s).setY(0.4);
+      w = up.clone().cross(d).multiplyScalar(s / b.r);
+    } else {
+      const s = 15 + 19 * k.p;
+      const lift = THREE.MathUtils.clamp(k.pitch + 0.06 + 0.22 * k.p * k.p, 0.02, 0.75) + gauss() * (0.008 + 0.04 * k.over);
+      const d = k.dir.clone().applyAxisAngle(up, gauss() * (0.01 + 0.035 * k.over));
+      v = d.clone().multiplyScalar(Math.cos(lift) * s).setY(Math.sin(lift) * s);
+      w = up.clone().cross(d).multiplyScalar(lift < 0.3 ? 14 : -10);
+      w.y = -k.side * 26;
+    }
+    b.body.wakeUp();
+    b.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    b.body.setAngvel({ x: w.x, y: w.y, z: w.z }, true);
+    b.touchT = 0;
+  }
+
+  /** In the air a spinning football swerves (Magnus): topspin dips it, backspin holds it up, sidespin bends it. */
+  private magnus(b: Ball, p: THREE.Vector3, h: number) {
+    if (b.kind !== 'foot' || p.y - this.heightAt(p.x, p.z) < b.r + 0.12) return;
+    const w = b.body.angvel(), v = b.body.linvel(), k = 0.004 * h;
+    b.body.setLinvel({ x: v.x + k * (w.y * v.z - w.z * v.y), y: v.y + k * (w.z * v.x - w.x * v.z), z: v.z + k * (w.x * v.y - w.y * v.x) }, true);
   }
 
   /** On the ground: rolling resistance (grass, the court), and a slow ball stops (no creeping down the survey's
@@ -210,7 +405,7 @@ export class Balls {
       if (rr > 0.5) continue;
       if (b.prev.y >= hp.rim.y && p.y < hp.rim.y && rr < hp.r - b.r * 0.35) {
         const pts = b.shot && b.shot.hoop === hp ? (b.shot.three ? 3 : 2) : 0;
-        if (pts) { this.points += pts; this.onSay?.(`${pts === 3 ? 'Triplo!' : 'Cesto!'} +${pts} · ${this.points} pontos`); }
+        if (pts) { this.points += pts; this.onSay?.(`${b.shot?.dunk ? 'Afundanço!' : pts === 3 ? 'Triplo!' : 'Cesto!'} +${pts} · ${this.points} pontos`); }
         else this.onSay?.('Cesto!');
         b.shot = null;
       }
@@ -258,15 +453,23 @@ export class Balls {
     for (const c of CAGES) {
       const loc = (q: THREE.Vector3) => { const dx = q.x - c.cx, dz = q.z - c.cz; return [dx * c.ux + dz * c.uz, -dx * c.uz + dz * c.ux]; };
       const [a0, b0] = loc(b.prev);
-      if (Math.abs(a0) > c.ha + 0.3 || Math.abs(b0) > c.hb + 0.3) continue;
+      if (c.sd(a0, b0) > 0.3) continue;
       const g = this.heightAt(c.cx, c.cz);
       if (b.prev.y > g + c.top + 0.5) continue;
       let [la, lb] = loc(p), y = p.y, hit = false;
       const v = b.body.linvel();
       let va = v.x * c.ux + v.z * c.uz, vb = -v.x * c.uz + v.z * c.ux, vy = v.y;
-      const A = c.ha - b.r, B = c.hb - b.r, T = g + c.top - b.r;
-      if (Math.abs(la) > A) { la = Math.sign(la) * A; if (va * la > 0) va *= -0.45; hit = true; }
-      if (Math.abs(lb) > B) { lb = Math.sign(lb) * B; if (vb * lb > 0) vb *= -0.45; hit = true; }
+      const out = c.sd(la, lb) + b.r;
+      if (out > 0) {
+        // back inside along the edge's normal; the speed out through it comes back off at 45%
+        const e = 0.02, na0 = (c.sd(la + e, lb) - c.sd(la - e, lb)) / (2 * e), nb0 = (c.sd(la, lb + e) - c.sd(la, lb - e)) / (2 * e), nl = Math.hypot(na0, nb0) || 1;
+        const na = na0 / nl, nb = nb0 / nl;
+        la -= na * out; lb -= nb * out;
+        const vn = va * na + vb * nb;
+        if (vn > 0) { va -= 1.45 * vn * na; vb -= 1.45 * vn * nb; }
+        hit = true;
+      }
+      const T = g + c.top - b.r;
       if (y > T) { y = T; if (vy > 0) vy *= -0.4; hit = true; }
       if (!hit) continue;
       p.set(c.cx + la * c.ux - lb * c.uz, y, c.cz + la * c.uz + lb * c.ux);
@@ -299,7 +502,16 @@ export class Balls {
   click(me: BallPlayer, camDir: THREE.Vector3): boolean {
     if (!me.active || !me.free) return false;
     if (this.held) {
-      if (this.shooting) return true;
+      if (this.shooting || this.dunk) return true;
+      // Shift held, running at a hoop from inside its key: a dunk (power one-hander and windmill in turn)
+      if (this.inp.sprint) {
+        const dm = this.dunkMe(me);
+        for (const hp of HOOPS) if (Dunk.can(hp, dm)) {
+          this.dunk = new Dunk(hp, this.dunkNext, dm, this.held.r);
+          this.dunkNext = this.dunkNext === 'power' ? 'windmill' : 'power';
+          return true;
+        }
+      }
       const flat = new THREE.Vector3(camDir.x, 0, camDir.z).normalize();
       const from = new THREE.Vector3(me.pos.x, me.pos.y + 2.2, me.pos.z).addScaledVector(flat, 0.25);
       // the hoop in front: the one nearest the view's line within 60 degrees and 16 m
@@ -318,31 +530,14 @@ export class Balls {
       };
       return true;
     }
-    const flat = new THREE.Vector3(camDir.x, 0, camDir.z).normalize();
-    let best: Ball | null = null, bd = 1.35;
-    for (const b of this.balls) {
-      if (b.kind !== 'foot') continue;
-      const t = b.body.translation(), dx = t.x - me.pos.x, dz = t.z - me.pos.z, d = Math.hypot(dx, dz);
-      if (d < bd && t.y - me.pos.y < 0.7 && dx * flat.x + dz * flat.z > -0.15) { bd = d; best = b; }
-    }
-    if (!best) return false;
-    const lift = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(camDir.y, -1, 1)) + 0.24, 0.04, 0.8);
-    const power = 21 + Math.hypot(this.pVel.x, this.pVel.z) * 0.6;
-    const v = flat.clone().multiplyScalar(Math.cos(lift) * power).setY(Math.sin(lift) * power);
-    best.body.wakeUp();
-    best.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
-    // a little backspin under a lofted kick, a touch of side
-    const side = new THREE.Vector3(flat.z, 0, -flat.x);
-    best.body.setAngvel({ x: side.x * 8 * lift + (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 6, z: side.z * 8 * lift }, true);
-    best.touchT = 0;
-    return true;
+    return false;
   }
 
   /** The held ball each step: dribbled walking, held standing, taken up over the head and released for a shot. */
   private carry(h: number, me: BallPlayer) {
     if (this.follow > 0) this.follow -= h;
     const b = this.held;
-    if (!b) return;
+    if (!b || this.dunk) return;
     const sp = Math.hypot(this.pVel.x, this.pVel.z);
     this.dribW += ((sp > 0.5 && !this.shooting ? 1 : 0) - this.dribW) * Math.min(1, h * 8);
     // ~1.7 bounces a second walking, faster running
@@ -397,7 +592,11 @@ export class Balls {
       b.mesh.quaternion.set(q.x, q.y, q.z, q.w);
     }
     const b = this.held;
-    if (b) {
+    if (this.dunk) {
+      // a dunk: its own ball and hands (also after the release: the slam's follow-through)
+      if (b && this.dunkFr) b.mesh.position.copy(this.dunkFr.ball);
+      this.hands = this.dunkFr?.hands ?? null;
+    } else if (b) {
       const up = this.shooting ? THREE.MathUtils.smoothstep(this.shooting.t, 0, 0.18) : 0;
       b.mesh.position.copy(this.ballPos(me, up));
       if (this.dribW > 0.05) b.mesh.rotateOnWorldAxis(new THREE.Vector3(-Math.cos(me.yaw), 0, Math.sin(me.yaw)), 0.06);
