@@ -125,6 +125,34 @@ void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nr
   // Worn limestone: satin, not glossy (a lower value turned the whole square into glare looking into the sun).
   rough = mix(0.95, 0.72 - 0.08 * black, smoothstep(0.5, 1.0, k));
   gJoint = 1.0 - smoothstep(0.35, 0.75, k);   // rain fills the joints first (ground/wet.ts)
+  // Praça apron: large smooth limestone flagstones (~1.0 x 0.6 m, running bond along the grid, light grey) in a
+  // ~3.8 m band along the facades round the square, with a dashed line of slot drains on its inner edge
+  // (museum findings_old: Commons photos 399, 462). Facade lines from the OSM footprints, in the grid frame
+  // round PRACA_C: N 34.1, S 39.3, E 37.6, W 35.4 m.
+  vec2 pq = toGrid(p - PRACA_C);
+  vec2 bc = vec2((37.6 - 35.4) * 0.5, (39.3 - 34.1) * 0.5), bh = vec2((37.6 + 35.4) * 0.5, (39.3 + 34.1) * 0.5);
+  vec2 dq = abs(pq - bc) - bh;                 // < 0 inside the facade box
+  float din = -max(dq.x, dq.y);                // distance in from the nearest facade
+  if (din > -0.4 && din < 3.8) {
+    bool alongX = dq.y > dq.x;                 // the nearest facade runs along x (N / S sides)
+    vec2 sv = alongX ? pq : pq.yx;             // u along the facade, v across
+    float row = floor(sv.y / 0.6);
+    vec2 cell = vec2(sv.x / 1.0 + 0.5 * mod(row, 2.0), sv.y / 0.6);
+    vec2 cf = abs(fract(cell) - 0.5) * vec2(1.0, 0.6);
+    float joint = smoothstep(0.004 + fp * 0.5, 0.0, min(0.5 - cf.x, 0.3 - cf.y) - 0.006);
+    vec2 id = floor(cell);
+    float tone = 0.93 + 0.1 * fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 slab = vec3(0.61, 0.6, 0.565) * tone * (0.92 + 0.12 * grime) * (1.0 - 0.12 * stain);
+    slab = mix(slab, slab * 0.55, joint);
+    // slot drains: 0.6 m slots every 1 m, 6 cm wide, on the band's inner edge
+    float du = abs(din - 3.6), slot = step(fract(sv.x / 1.0), 0.6);
+    slab = mix(slab, vec3(0.05), slot * (1.0 - smoothstep(0.03, 0.03 + fp, du)));
+    float edge = smoothstep(3.8, 3.75, din) * smoothstep(-0.4, -0.35, din);
+    alb = mix(alb, slab, edge);
+    nrm = mix(nrm, vec2(0.0), edge);
+    rough = mix(rough, 0.8, edge);
+    gJoint = mix(gJoint, joint, edge);
+  }
 }
 
 // Original procedural VILA stones (kept for reference / fallback).
