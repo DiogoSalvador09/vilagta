@@ -89,7 +89,7 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
 
   interface Bucket { iron: THREE.InstancedMesh; glow: THREE.InstancedMesh; n: number }
   const byKind: Record<number, LampSpot[]> = { [WALL]: [], [CLASSIC]: [], [MODERN]: [] };
-  for (const l of near) byKind[l.kind].push(l);
+  for (const l of near) if (!l.noModel) byKind[l.kind].push(l);
   const buckets: Record<string, Bucket> = {};
   const mkBucket = (k: LampKind, lod: 'hi' | 'lo') => {
     const cap = Math.max(1, byKind[k].length);
@@ -194,7 +194,7 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
           if (best.length > N_POINT + 1) best.length = N_POINT + 1;
         }
       }
-      if (d > LO_R) continue;
+      if (d > LO_R || l.noModel) continue;   // light-only spots (riverfront masts) have their own model
       sphere.center.set(l.x, l.y + (l.kind === WALL ? 0 : 3.5), l.z);
       sphere.radius = l.kind === WALL ? 1.2 : 5;
       if (!frustum.intersectsSphere(sphere)) continue;
@@ -229,7 +229,7 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
       pl.position.set(l.lx, l.ly - 0.15, l.lz);
       // ~0.5x the lamp-map pool under the lamp (the map already lights the ground), enough for cars/walls.
       pl.intensity = on * fade * mx * 0.5 * 1.6 * Math.PI * h * h * nightUniforms.uLampGain.value;
-      pl.distance = l.kind === MODERN ? 34 : 24;
+      pl.distance = 24;   // white (modern) poles light exactly like the black lanterns
     }
 
     // Halo occlusion for nearby lamps (a slice per frame), then ease toward the target.

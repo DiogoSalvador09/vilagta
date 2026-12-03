@@ -7,7 +7,7 @@ import type { LampSpot } from './place';
 
 export interface Halos { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform>; vis: THREE.InstancedBufferAttribute }
 
-const SIZE = [0.95, 1.15, 1.5]; // world radius per kind
+const SIZE = [0.95, 1.15, 1.15]; // world radius per kind (modern = classic: same light, Diogo)
 
 export function buildHalos(lamps: LampSpot[]): Halos {
   const base = new THREE.PlaneGeometry(2, 2);

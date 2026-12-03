@@ -13,6 +13,8 @@ export type LampKind = typeof WALL | typeof CLASSIC | typeof MODERN;
 
 export interface LampSpot {
   kind: LampKind;
+  /** Light only (the model belongs to someone else, e.g. the riverfront masts in landmarks/places.ts). */
+  noModel?: boolean;
   /** Model base (wall point for wall lanterns, pole foot otherwise). */
   x: number; y: number; z: number;
   /** Rotation about Y: model +X (the arm / outward from the wall) points along (cos yaw, -sin yaw). */
@@ -29,8 +31,6 @@ export interface LampSpot {
 // Light colours (linear). Warm 2200-2400 K for the historic lanterns, ~3000 K LED for avenues,
 // a few old sodium heads left on the outskirts.
 const WARM: [number, number, number] = [1.0, 0.56, 0.25];
-const LED: [number, number, number] = [1.0, 0.74, 0.5];
-const SODIUM: [number, number, number] = [1.0, 0.47, 0.13];
 
 const CENTRE_R = 450; // Pombaline grid radius around the praça
 const MOUNT = 4.4; // wall lantern bracket height
@@ -218,7 +218,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
           // the river (east) side of Av. da República has the white masts instead (landmarks/places.ts, 2025 photos)
           if (riverfront && nx * side > 0.3) continue;
           if (riverfront) pole(CLASSIC, sx, sz, -nx * side, -nz * side, 1.0, WARM, 1.25, 9);
-          else pole(MODERN, sx, sz, -nx * side, -nz * side, 1.0, LED, 1.0, 10);
+          else pole(MODERN, sx, sz, -nx * side, -nz * side, 1.0, WARM, 1.1, 10);   // same light as the black lanterns (Diogo)
         }
         continue;
       }
@@ -260,8 +260,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
       if (k % 2 === 1 || ped) continue;
       const side = hash01(ri * 3 + 7) < 0.5 ? 1 : -1;
       const off = hw + 0.8;
-      const sodium = hash01(ri * 5 + 3) < 0.3;
-      pole(MODERN, cx + nx * off * side, cz + nz * off * side, -nx * side, -nz * side, 0.86, sodium ? SODIUM : LED, sodium ? 1.05 : 0.9, 12);
+      pole(MODERN, cx + nx * off * side, cz + nz * off * side, -nx * side, -nz * side, 0.86, WARM, 1.1, 12);   // same light as the black lanterns (Diogo)
     }
   }
 
@@ -270,6 +269,40 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
     if (pr.kind !== 'lamp') continue;
     pole(CLASSIC, pr.x, pr.z, 1, 0, 1, WARM, 1.1, 6);
   }
+  // The riverfront's white masts (landmarks/places.ts buildMasts) carry a dome lamp at ~5 m on a bracket toward
+  // the road: they now LIGHT like the black lanterns (Diogo), not just glow. Same walk as buildMasts (keep in
+  // sync); added last so no other lamp's placement or hash changes.
+  world.roads.forEach((r, ri) => {
+    if (r.name !== 'Avenida da República' || r.bridge) return;
+    const p = r.pts, n = p.length / 2, hw = r.width / 2, spacing = 24;
+    let total = 0;
+    for (let i = 1; i < n; i++) total += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+    if (total < 6) return;
+    const start = spacing * (0.3 + 0.4 * hash01(ri * 13 + 1));
+    let seg = 0, segStart = 0;
+    const mine: { x: number; z: number }[] = [];
+    for (let s = start; s < total - 2; s += spacing) {
+      while (seg < n - 2) {
+        const l = Math.hypot(p[seg * 2 + 2] - p[seg * 2], p[seg * 2 + 3] - p[seg * 2 + 1]);
+        if (segStart + l >= s) break;
+        segStart += l; seg++;
+      }
+      const ax = p[seg * 2], az = p[seg * 2 + 1], bx = p[seg * 2 + 2], bz = p[seg * 2 + 3];
+      const sl = Math.hypot(bx - ax, bz - az) || 1, f = Math.min(1, (s - segStart) / sl);
+      const cx = ax + (bx - ax) * f, cz = az + (bz - az) * f, dx = (bx - ax) / sl, dz = (bz - az) / sl;
+      let nx = -dz, nz = dx;
+      if (nx < 0) { nx = -nx; nz = -nz; }
+      const off = hw + 1.25;
+      const x = cx + nx * off, z = cz + nz * off;
+      if (z < -240 || z > 275) continue;
+      if (terrain.isWater(x, z) || terrain.isWater(x + nx * 1.5, z + nz * 1.5) && terrain.isWater(x + nx * 0.5, z + nz * 0.5)) continue;
+      if (mine.some((q) => Math.hypot(q.x - x, q.z - z) < 10)) continue;
+      mine.push({ x, z });
+      const y = terrain.heightAt(x, z);
+      // dome lamp: 0.65 m toward the road (-n) at 4.97 m
+      push({ kind: CLASSIC, x, y, z, yaw: Math.atan2(nz, -nx), scale: 1, lx: x - nx * 0.65, ly: y + 4.97, lz: z - nz * 0.65, noModel: true }, WARM, 1.1);
+    }
+  });
   return out;
 }
 
