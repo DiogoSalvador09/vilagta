@@ -250,6 +250,7 @@ async function boot() {
   const balls = new Balls(phys, (x, z) => terrain.heightAt(x, z), [[-542.9, 456.3], [-337.2, 288.1], [-872.2, 124.4], [-919.8, 147.4], [-1027.7, 13.5]].map(([x, z]) => ({ kind: 'foot' as const, x, z })));
   scene.add(balls.group);
   balls.body = player.sport;
+  balls.onSlam = () => footCam.kick(0.06, 0.015);
   const ballMe = () => {
     const free = player.active && !player.downed && !player.busy && player.weapon === 'fists' && !player.inCarSeq;
     return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free, grounded: player.onGround, phase: player.gaitPhase };

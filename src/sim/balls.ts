@@ -61,6 +61,8 @@ export class Balls {
   held: Ball | null = null;
   /** Things to tell the player (goal, basket). */
   onSay?: (text: string) => void;
+  /** A dunk hits the rim (a camera kick). */
+  onSlam?: () => void;
   /** The hands, for a held ball (or the follow-through after a shot); null when none. */
   hands: BallHands | null = null;
   private pPrev = new THREE.Vector3();
@@ -255,6 +257,7 @@ export class Balls {
     this.dunkFr = fr;
     const b = this.held;
     if (b) b.mesh.position.copy(fr.ball);
+    if (fr.slam) this.onSlam?.();
     if (fr.release && b) {
       this.held = null;
       const p = fr.ball, v = fr.release.v, w = fr.release.w;
