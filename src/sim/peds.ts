@@ -1,6 +1,7 @@
 // Pedestrians: animated people (CC0 Quaternius rig) walking the pavements near the player, each with
 // their own clothes tint, height and pace; they run when a car comes fast. People far away are
 // recycled onto streets near the player so the town always feels busy around you.
+import { pedLod, pedLodObject } from './pedLod';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadHumanAssets, makeHuman, randomOutfit } from './human';
@@ -1284,6 +1285,9 @@ export class Peds {
     this.nPhones = 0;
     this.updateInner(dt, playerPos, carSpeed, carPos, carVel);
     if (this.phones && (this.nPhones || this.phones.count)) { this.phones.count = this.nPhones; this.phones.instanceMatrix.needsUpdate = true; }
+    // far café customers / people standing about: the low-triangle bodies too (pedLod.ts)
+    for (const e of this.idlers) if (e.obj.visible) pedLodObject(e.obj, e.obj.position.distanceTo(playerPos));
+    for (const e of this.sitters) if (e.obj.visible) pedLodObject(e.obj, e.obj.position.distanceTo(playerPos));
     // Only people being drawn (or ragdolling / getting up: that code reads their world matrices) have their ~85 bone
     // transforms recomputed by three.js each frame: of ~119 people usually ~15 are on screen, and the hidden ones cost
     // ~1.8 ms a frame in updateMatrixWorld (CPU profile, praça view).
@@ -1478,6 +1482,7 @@ export class Peds {
       if (p.mesh.visible !== vis) p.mesh.visible = vis;
       const sh = dist < SHADOW_DIST;
       if (p.shadow !== sh) { p.shadow = sh; for (const m of p.parts) m.castShadow = sh; }
+      if (vis) pedLod(p.parts, dist);   // far people: a quarter of the triangles (pedLod.ts)
       if (p.mixer && vis) {
         // Animation LOD: every frame up close, every 2nd / 4th frame further out; the time is saved up,
         // so the gait keeps its pace and stays in step with the walking speed.

@@ -30,6 +30,7 @@ import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
+import { distanceCull, updateDistanceCull } from './world/instanceCull';
 import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
 import { buildTrees } from './world/trees';
@@ -140,6 +141,9 @@ async function boot() {
   if (suldrive) scene.add(suldrive.group);
   const built = await buildBuildings(world, terrain);
   for (const m of built.meshes) scene.add(m);
+  // Town-wide instanced balconies: only the ones near the camera are drawn (railings are sub-pixel a block away).
+  for (const m of built.meshes) if ((m as THREE.InstancedMesh).isInstancedMesh && m.name.startsWith('balconies'))
+    distanceCull(m as THREE.InstancedMesh, (m as THREE.InstancedMesh).geometry.index && (m as THREE.InstancedMesh).geometry.index!.count > 400 ? 160 : 350);
   scene.add(built.relief.group);
   // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
   // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
@@ -967,6 +971,7 @@ async function boot() {
     }
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
+    updateDistanceCull(camera.position);
     lamps.update(camera, sky.preset.night);
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
     const street = streets.nearest(activePos.x, activePos.z);
