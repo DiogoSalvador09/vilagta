@@ -433,44 +433,32 @@ export class Bike {
       let alpha, rearPivot;
       if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
         const ang = this.pitch + PHI;
-        // WHEELIE CONTROL (fun + easy + satisfying, physics underneath). Real riders hold a balance-point
-        // wheelie by feathering throttle and dragging the rear brake around the 11-12 o'clock point; good
-        // wheelie games give that a forgiving "sweet spot" with a little drift and a danger zone you can save.
-        //  (old sweet-spot hover, replaced 3 Dec:) Shift+W: the front came up and the rider HOVERED it in a sweet
-        //    spot ~7 deg under the balance point, with a slow natural wobble. Lift needs real drive: strong in
-        //    1st/2nd, weaker in tall gears (it rises slower / lower there).
-        //  - keep holding: the throttle creeps on (after ~3 s) and the front drifts toward / past balance:
-        //    the DANGER zone. Ease off (release W) or tap S (rear brake) to bring it back; ignore it and it loops.
-        //  - release W: the front settles down gently (engine braking); S drops it faster. Re-press W to
-        //    catch it again: feathering works.
-        const bal = Math.PI / 2 - PHI;
-        const lifting = back && thr && vF > 1.5;
-        this._wHoldT = lifting && this.pitch > 0.05 ? (this._wHoldT || 0) + dt : 0;
-        const drive = Math.max(0, this.aLong || 0) * this.P.wheelieLift;     // what the engine can give now
-        const power = THREE.MathUtils.clamp(drive / 7, 0.3, 1);               // 1st/2nd ~1, tall gears ~0.3-0.5
-        const past = this.pitch - bal;                                        // > 0: beyond the balance point
-        // Diogo (3 Dec): no wheelie control. Shift+W keeps pulling the front up as long as you hold it, past the
-        // balance point and over if you insist; W alone (once up) holds the angle you're at, so you feather it.
-        const holding = thr && !back && this.pitch > 0.05 && vF > 1.5;
-        if (!lifting) this._holdPitch = undefined;
-        if (lifting) {
-          const pullRate = 0.95 * power;                                      // rad/s the front rises (~55 deg/s in 1st/2nd)
-          alpha = 7 * (pullRate - this.pv);
-          if (past > 0) alpha += K * g0 * Math.sin(past) * 1.4;              // over the top gravity takes over
-        } else if (holding) {
-          const t = (this._wt = (this._wt || 0) + dt);
-          if (this._holdPitchW === undefined || this._wasLifting) this._holdPitchW = this.pitch;   // latch the angle you let go of Shift at
-          const wobble = 0.03 * Math.sin(t * 0.9) + 0.018 * Math.sin(t * 2.3 + 1.1);
-          alpha = (9 * power) * (this._holdPitchW + wobble - this.pitch) - 4.2 * this.pv;
-          if (past > 0) alpha += K * g0 * Math.sin(past) * 1.4;
-        } else {
-          const a = Math.min(0, this.aLong || 0);
-          alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));             // plain physics
-          if (this.pitch > 0) alpha -= past > 0 ? 6 : 3.2;                    // throttle shut: engine-braking reaction (stronger rescue past balance)
-        }
-        if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang);
-        this._wasLifting = lifting; if (!thr) this._holdPitchW = undefined;
-        if (brk && !frontLean && this.pitch > 0) alpha -= past > 0 ? 16 : 9;  // rear brake: front comes down (hard when saving it)
+        // WHEELIE = ONE equation, no hold, no target angle (Diogo 3 Dec: "why does it maintain the wheelie by
+        // itself?"). Rigid body pivoting on the rear contact patch; in the bike's accelerating frame the inertial
+        // force m*a at the CoM lifts, gravity m*g pulls down. Drive and brake forces act AT the contact patch, so
+        // they only enter through a (the measured longitudinal acceleration):
+        //   (I_G + m r^2) th'' = m r (a sin(th + phi) - g cos(th + phi))   ->   th'' = K (a sin - g cos),  K = r / (k^2 + r^2)
+        // Data (bike + 75 kg rider): Panigale V4 S wheelbase 1.469 m, 198 kg wet (ducati.com spec sheet); YZ450F
+        // wheelbase 1.485 m, 111 kg (yamaha-motor.eu). CoM with rider ~0.60-0.65 m up and ~0.70 m ahead of the rear
+        // axle on the sport bike (phi ~0.71 rad, balance point 90 - 41 = ~49 deg), higher and further back on the
+        // MX bike (standing rider: phi ~0.86, balance ~41 deg). Pitch radius of gyration k ~0.5 m and r ~0.95 m give
+        // K ~0.8 /m (Cossalter, Motorcycle Dynamics, 2nd ed., ch. 1 & 7: geometry/inertia of a sport bike + rider;
+        // wheelie onset a/g = b/h: en.wikipedia.org/wiki/Wheelie, cycleworld.com "What Is the Wheelie Limit?").
+        // Consequences, all from the equation, none tuned by eye:
+        //  - steady throttle is UNSTABLE: at ~1 g drive the lift beats gravity anywhere above ~5 deg (sport) so it
+        //    climbs and loops; once the revs hit the limiter or a tall gear runs out of pull, a -> 0 and it falls.
+        //  - off the throttle: a < 0 (engine braking + drag), gravity alone at 30 deg = ~3 rad/s^2 -> down in ~0.5-0.7 s,
+        //    faster at speed (more drag) and with engine braking.
+        //  - rear brake: in a wheelie ALL braking is at the rear tyre (~0.5 g, see drivetrain) -> a ~ -5 m/s^2 pitches
+        //    the nose down at ~6 rad/s^2: the classic "cover the rear brake" save.
+        //  - Shift = rider weight back + clutch / wheelie control off: the CoM moves back a few cm (phi + 0.03) and
+        //    the clutch slip lets the engine's torque reach the tyre (wheelieLift on the drive, plus the dirt pop).
+        // Holding a balance-point wheelie therefore takes a rider: W when it sags, off / S when it climbs.
+        const lifting = back && thr;
+        const aDrive = (this.aLong || 0) * (lifting && (this.aLong || 0) > 0 ? this.P.wheelieLift : 1);
+        const ang2 = ang + (back ? 0.03 : 0);
+        alpha = K * (aDrive * Math.sin(ang2) - g0 * Math.cos(ang2));
+        if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang2);
       } else {
         const ang = -this.pitch + PHI_F;
         const d = frontLean && brk && vF > 4 ? 12.6 * this.P.stoppie * Math.min(1, vF / 10) : 0; // braking decel (m/s^2, effective)
@@ -478,7 +466,8 @@ export class Bike {
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-1.2 * dt); this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 1.3);   // ~75 deg/s up at most
+        this.pv += alpha * dt; this.pv *= Math.exp(-0.5 * dt);   // light damping (tyre/suspension losses): slows divergence, never holds an angle
+         this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 1.3);   // ~75 deg/s up at most
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
@@ -629,7 +618,8 @@ export class Bike {
     if (!brk && still) this._relStill = true;
     this._brkStillT = brk && still ? (this._brkStillT || 0) + dt : 0;
     const revOK = brk && !thr && vF <= 0.3 && (this._relStill || this._brkStillT > 0.6 || vF < -0.05);   // once rolling back, keep going while S is held
-    if (brk) { const bm = this.gripMul; if (vF > 0.5) a -= (frontLean ? this.P.brake + 1.5 : this.P.brake) * bm; else if (vF > 0.05) a -= this.P.brake * 0.6 * bm; }
+    if (brk) { const bm = this.gripMul; if (this.pitch > 0.03 && vF > 0.5) a -= 4.9 * bm;   // front in the air: rear brake only, ~0.5 g (rear tyre carries all the load, the caliper is the limit)
+      else if (vF > 0.5) a -= (frontLean ? this.P.brake + 1.5 : this.P.brake) * bm; else if (vF > 0.05) a -= this.P.brake * 0.6 * bm; }
     if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
     if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
