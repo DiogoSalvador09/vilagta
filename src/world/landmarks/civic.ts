@@ -19,12 +19,13 @@ import type { Physics } from '../../sim/physics';
 import { hipRoof } from './kit';
 import { CB, Fr, type P, glassMat, letters, panelMat, textTex, flagpole, paintMat, plasterMat, stoneMat, tileMat } from './civicKit';
 import { CIVIC2_PARTS, CIVIC2_BUILDINGS } from './civic2';
+import { CIVIC3_BUILDINGS, CIVIC3_DROPPED_EXTRAS } from './civic3';
 
 /** OSM ways drawn here instead of by the generic building pass (data.ts adds them to LANDMARK_BUILDINGS). */
 /** Machine-detected footprints (extra-buildings.json) that are not buildings: -259 is the school's fenced court. */
-export const CIVIC_DROPPED_EXTRAS = [-259];
+export const CIVIC_DROPPED_EXTRAS = [-259, ...CIVIC3_DROPPED_EXTRAS];
 
-export const CIVIC_BUILDINGS = [173661316, 173661434, 315873741, 686639719, 537766032, 686639720, ...CIVIC2_BUILDINGS];
+export const CIVIC_BUILDINGS = [173661316, 173661434, 315873741, 686639719, 537766032, 686639720, ...CIVIC2_BUILDINGS, ...CIVIC3_BUILDINGS];
 
 const centroid = (pts: P[]): P => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
 
