@@ -6,6 +6,7 @@
 // kind), and only those near the camera are drawn. Big ones are solid.
 import * as THREE from 'three';
 import type { Physics } from '../sim/physics';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash01, type Building, type World } from './data';
@@ -422,6 +423,13 @@ class Batch {
   }
   get size() { return this.xz.length / 2; }
   get spots() { return this.xz; }
+  /** Placement i as a matrix (breakables: where it stands, to spawn a loose copy). */
+  matrix(i: number) { return new THREE.Matrix4().fromArray(this.m, i * 16); }
+  private cx = 0; private cz = 0;
+  /** Remove placement i from view for good (knocked loose: a physics copy takes over). */
+  hide(i: number) { for (let e = 0; e < 16; e++) this.m[i * 16 + e] = 0; this.xz[i * 2] = 1e9; if (this.mesh) this.cull(this.cx, this.cz); }
+  get geometry() { return this.geo; }
+  get material() { return this.mat; }
   finish(group: THREE.Group, name: string) {
     const n = Math.max(1, this.size);
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, n);
@@ -434,6 +442,7 @@ class Batch {
     group.add(this.mesh);
   }
   cull(cx: number, cz: number) {
+    this.cx = cx; this.cz = cz;
     const r2 = this.range * this.range, im = this.mesh.instanceMatrix.array as Float32Array, ic = this.mesh.instanceColor?.array as Float32Array | undefined;
     let k = 0;
     for (let i = 0; i < this.size; i++) {
@@ -459,6 +468,14 @@ export interface StreetLife {
   where(kind: string): number[];
   /** Every terrace chair: where to sit (y = ground), facing its table (yaw), and that table. */
   seats: Seat[];
+  /** Small furniture a vehicle can knock loose (see breakables.ts). */
+  breakables: BreakableSpot[];
+}
+export interface BreakableSpot {
+  kind: string; i: number; x: number; y: number; z: number; yaw: number;
+  hx: number; hy: number; hz: number; mass: number; thr: number;
+  collider: RAPIER.Collider | null;
+  batch: { matrix(i: number): THREE.Matrix4; hide(i: number): void; geometry: THREE.BufferGeometry; material: THREE.Material };
 }
 export interface Seat { x: number; y: number; z: number; yaw: number; tx: number; ty: number; tz: number }
 
@@ -566,8 +583,11 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
   };
   const solid = phys ? (x: number, y: number, z: number, yaw: number, hx: number, hy: number, hz: number) => {
     const q = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
-    phys.world.createCollider(phys.R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y + hy, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
-  } : () => {};
+    return phys.world.createCollider(phys.R.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y + hy, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
+  } : (..._a: number[]): RAPIER.Collider | null => null;
+  const breakables: BreakableSpot[] = [];
+  const brk = (kind: string, b: Batch, x: number, y: number, z: number, yaw: number, hx: number, hy: number, hz: number, mass: number, thr: number, collider: RAPIER.Collider | null = null) =>
+    breakables.push({ kind, i: b.size - 1, x, y, z, yaw, hx, hy, hz, mass, thr, collider, batch: b });
 
   // Materials and kinds.
   const solidMat = propMaterial(), twoSided = propMaterial({ side: THREE.DoubleSide }), glassMat = propMaterial({ transparent: true, opacity: 0.28 });
@@ -626,8 +646,8 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     const y = groundAt(x, z);
     const along = Math.atan2(w.tx, w.tz);
     switch (p.kind) {
-      case 'bench': B.bench.add(x, y, z, yaw); solid(x, y, z, yaw, 0.9, 0.42, 0.28); count('bench'); break;
-      case 'bin': B.bin.add(x, y, z, yaw); solid(x, y, z, yaw, 0.25, 0.5, 0.25); count('bin'); break;
+      case 'bench': B.bench.add(x, y, z, yaw); brk('bench', B.bench, x, y, z, yaw, 0.9, 0.42, 0.28, 40, 4, solid(x, y, z, yaw, 0.9, 0.42, 0.28)); count('bench'); break;
+      case 'bin': B.bin.add(x, y, z, yaw); brk('bin', B.bin, x, y, z, yaw, 0.25, 0.5, 0.25, 15, 2.5, solid(x, y, z, yaw, 0.25, 0.5, 0.25)); count('bin'); break;
       case 'bikerack': {
         // On the road: in the parking lane against the kerb; otherwise where mapped.
         if (sdf(x, z) < 0.3) [x, z] = w.width >= 8.4 ? toEdge(x, z, -0.55) : toEdge(x, z, 0.75);
@@ -725,8 +745,9 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
         if (!inPlay(x, z) || onAsphalt(x, z, 0.9) || idx.inside(x, z) || !free(x, z, 0.9) || trees.near(x, z, 0.8)) continue;
         occupy(x, z, 0.95);
         const y = groundAt(x, z);
-        B.table.add(x, y, z, yawWall + (r() - 0.5) * 0.12);
-        solid(x, y, z, yawWall, 0.36, 0.38, 0.36);
+        const tyaw = yawWall + (r() - 0.5) * 0.12;
+        B.table.add(x, y, z, tyaw);
+        brk('table', B.table, x, y, z, tyaw, 0.36, 0.38, 0.36, 12, 2.5, solid(x, y, z, yawWall, 0.36, 0.38, 0.36));
         placed++;
         if (chair && chairs) {
           // two chairs along the wall-parallel sides (narrow pavements) or four round the table
@@ -739,6 +760,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
             if (idx.inside(cx, cz) || onAsphalt(cx, cz, 0.3) || trees.near(cx, cz, 0.45)) continue;
             const face = Math.atan2(x - cx, z - cz) + (r() - 0.5) * 0.5;
             chair.add(cx, groundAt(cx, cz), cz, face, cTint);
+            brk('chair', chair, cx, groundAt(cx, cz), cz, face, 0.25, 0.4, 0.25, 4, 1.5);
             seats.push({ x: cx, y: groundAt(cx, cz), z: cz, yaw: Math.atan2(x - cx, z - cz), tx: x, ty: y, tz: z });
           }
         }
@@ -757,7 +779,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     count('terrace');
     // Menu board by the door, planters at the ends on wider pavements.
     const mx = e.px + e.nx * 0.55 + e.tx * (e.t > t0 + span / 2 ? -0.8 : 0.8), mz = e.pz + e.nz * 0.55 + e.tz * (e.t > t0 + span / 2 ? -0.8 : 0.8);
-    if (r() < 0.7 && !idx.inside(mx, mz) && free(mx, mz, 0)) B.menu.add(mx, groundAt(mx, mz), mz, yawWall + Math.PI / 2 + (r() - 0.5) * 0.4);
+    if (r() < 0.7 && !idx.inside(mx, mz) && free(mx, mz, 0)) { const my = yawWall + Math.PI / 2 + (r() - 0.5) * 0.4; B.menu.add(mx, groundAt(mx, mz), mz, my); brk('menu', B.menu, mx, groundAt(mx, mz), mz, my, 0.28, 0.43, 0.18, 8, 2); }
     if (depth >= 2.6 && r() < 0.65) for (const end of [t0, t0 + span]) {
       const ex = e.px + e.tx * (end - e.t) + e.nx * Math.min(depth - 0.4, 2.2), ez = e.pz + e.tz * (end - e.t) + e.nz * Math.min(depth - 0.4, 2.2);
       if (idx.inside(ex, ez) || onAsphalt(ex, ez, 0.4) || !free(ex, ez, 0)) continue;
@@ -818,7 +840,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     for (const b of Object.values(all)) b.cull(cam.x, cam.z);
   };
   console.info('[streetlife]', JSON.stringify(counts));
-  return { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [], seats };
+  return { group, update, counts, where: (k) => all[k]?.spots.slice() ?? [], seats, breakables };
 }
 
 /** The summer "toldos": white fabric panels with blue dots stretched across Rua Teófilo Braga at ~6 m. */

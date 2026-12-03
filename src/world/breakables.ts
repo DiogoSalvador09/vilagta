@@ -1,0 +1,120 @@
+// Knockable street furniture: café chairs and tables, benches, bins, menu boards. Standing ones are instances
+// (cheap); when the car or a motorbike runs into one fast enough it is hidden from its batch and a dynamic
+// Rapier body with a plain mesh takes its place, so it tumbles, gets shoved along, piles on the bonnet.
+import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Physics } from '../sim/physics';
+import type { BreakableSpot } from './streetlife';
+
+interface CarLike { body: RAPIER.RigidBody }
+interface BikeLike { pos: THREE.Vector3; vel: THREE.Vector2 }
+interface Loose { body: RAPIER.RigidBody | null; obj: THREE.Object3D; hy: number }
+
+const CELL = 4, MAX_LOOSE = 40, BIKE_MASS = 220;
+const key = (gx: number, gz: number) => (gx + 32768) * 65536 + (gz + 32768);
+
+export class Breakables {
+  readonly group = new THREE.Group();
+  private grid = new Map<number, number[]>();
+  private broken: Uint8Array;
+  private loose: Loose[] = [];
+  private q = new THREE.Quaternion();
+
+  constructor(private phys: Physics, private spots: BreakableSpot[], private car: CarLike, private bikes: () => BikeLike[]) {
+    this.group.name = 'breakables';
+    this.broken = new Uint8Array(spots.length);
+    spots.forEach((s, i) => {
+      const k = key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
+      let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(i);
+    });
+  }
+
+  /** Physics pre-step: knock loose whatever a vehicle is touching fast enough. */
+  step(h: number) {
+    const b = this.car.body;
+    if (b.isEnabled()) {
+      const p = b.translation(), v = b.linvel(), r = b.rotation();
+      const sp = Math.hypot(v.x, v.z);
+      if (sp > 1.2) {
+        this.q.set(r.x, r.y, r.z, r.w);
+        // car footprint: forward axis = body +z (yaw from the quaternion), ~1.9 x 4.5 m
+        const fx = 2 * (this.q.x * this.q.z + this.q.w * this.q.y), fz = 1 - 2 * (this.q.x * this.q.x + this.q.y * this.q.y);
+        const fl = Math.hypot(fx, fz) || 1;
+        this.hit(p.x, p.y, p.z, fx / fl, fz / fl, 0.95, 2.3, v.x, v.y, v.z, sp, h, (m, rel) => {
+          const k = (m * rel * 0.5) / sp;
+          b.applyImpulse({ x: -v.x * k, y: 0, z: -v.z * k }, true);
+        });
+      }
+    }
+    for (const bk of this.bikes()) {
+      const sp = bk.vel.length();
+      if (sp < 1.2) continue;
+      this.hit(bk.pos.x, bk.pos.y, bk.pos.z, bk.vel.x / sp, bk.vel.y / sp, 0.4, 1.1, bk.vel.x, 0, bk.vel.y, sp, h, (m, rel) => {
+        bk.vel.multiplyScalar(1 - Math.min(0.35, (m * rel * 0.5) / (BIKE_MASS * sp)));
+      });
+    }
+  }
+
+  /** Vehicle as an oriented box (half width hw, half length hl, heading fx,fz) moving at v. */
+  private hit(px: number, py: number, pz: number, fx: number, fz: number, hw: number, hl: number,
+    vx: number, vy: number, vz: number, sp: number, h: number, slow: (mass: number, rel: number) => void) {
+    const reach = hl + 1.2 + sp * h;
+    const g0x = Math.floor((px - reach) / CELL), g1x = Math.floor((px + reach) / CELL);
+    const g0z = Math.floor((pz - reach) / CELL), g1z = Math.floor((pz + reach) / CELL);
+    for (let gx = g0x; gx <= g1x; gx++) for (let gz = g0z; gz <= g1z; gz++) {
+      const cell = this.grid.get(key(gx, gz));
+      if (!cell) continue;
+      for (const i of cell) {
+        if (this.broken[i]) continue;
+        const s = this.spots[i];
+        if (Math.abs(s.y - py) > 3) continue;
+        const dx = s.x - px, dz = s.z - pz;
+        const along = dx * fx + dz * fz, side = dx * -fz + dz * fx;
+        const pr = Math.max(s.hx, s.hz), look = 0.15 + sp * h * 2;   // touch a step or two ahead of the contact
+        if (Math.abs(side) > hw + pr || Math.abs(along) > hl + pr + look) continue;
+        if (sp < s.thr) continue;
+        this.breakLoose(i, vx, vy, vz);
+        slow(s.mass, sp);
+      }
+    }
+  }
+
+  private breakLoose(i: number, vx: number, vy: number, vz: number) {
+    const s = this.spots[i], { R, world } = this.phys;
+    this.broken[i] = 1;
+    if (s.collider) { world.removeCollider(s.collider, false); s.collider = null; }
+    s.batch.hide(s.i);
+    const m = s.batch.matrix(s.i), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), sc = new THREE.Vector3();
+    m.decompose(pos, rot, sc);
+    pos.set(s.x, s.y + s.hy, s.z);
+    const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z)
+      .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w }).setLinearDamping(0.15).setAngularDamping(0.3).setCcdEnabled(true));
+    world.createCollider(R.ColliderDesc.cuboid(s.hx, s.hy, s.hz).setMass(s.mass).setFriction(0.6).setRestitution(0.15), body);
+    const r = Math.random;
+    body.setLinvel({ x: vx * 1.1, y: Math.max(vy, 0) + 1.2 + r() * 1.3, z: vz * 1.1 }, true);
+    body.setAngvel({ x: (r() - 0.5) * 6, y: (r() - 0.5) * 4, z: (r() - 0.5) * 6 }, true);
+    const obj = new THREE.Group();
+    const mesh = new THREE.Mesh(s.batch.geometry, s.batch.material);
+    mesh.position.y = -s.hy;   // batch geometry stands on its base; the body is centred
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    obj.add(mesh);
+    obj.position.copy(pos); obj.quaternion.copy(rot);
+    this.group.add(obj);
+    this.loose.push({ body, obj, hy: s.hy });
+    // Too many loose: the oldest still simulated freezes where it lies.
+    const live = this.loose.filter((l) => l.body);
+    if (live.length > MAX_LOOSE) { const o = live[0]; world.removeRigidBody(o.body!); o.body = null; }
+    // Frozen ones only keep a mesh; drop the oldest meshes past a generous cap.
+    if (this.loose.length > MAX_LOOSE * 4) { const o = this.loose.shift()!; if (o.body) world.removeRigidBody(o.body); this.group.remove(o.obj); }
+  }
+
+  /** Render frame: loose props follow their bodies. */
+  update() {
+    for (const l of this.loose) {
+      if (!l.body || l.body.isSleeping()) continue;
+      const t = l.body.translation(), r = l.body.rotation();
+      l.obj.position.set(t.x, t.y, t.z);
+      l.obj.quaternion.set(r.x, r.y, r.z, r.w);
+    }
+  }
+}

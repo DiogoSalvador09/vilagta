@@ -43,6 +43,7 @@ import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
 import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmarks/complexo';
 import { buildStreetLife, walkSurface } from './world/streetlife';
+import { Breakables } from './world/breakables';
 import { BikeEngine } from './audio/bikeEngine';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -200,6 +201,8 @@ async function boot() {
   const spawn = findSpawn(world, terrain);
   const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#c83228'));
   scene.add(car.root);
+  const breakables = new Breakables(phys, life.breakables, car, () => bikes);
+  scene.add(breakables.group);
   const player = new Player(phys, spawn.pos);
   scene.add(player.mesh);
   // Start on foot next to the parked car (GTA-style: walk up and press F to get in).
@@ -606,7 +609,9 @@ async function boot() {
       if (walk) { walk.jump = jumpLatch; player.step(walk, h); jumpLatch = false; }
       for (const b of bikes) b.update(h, b === riding ? bikeIn : null);
       peds.prePhysics(h);
+      breakables.step(h);
     });
+    breakables.update();
     car.sync(alpha);
     player.sync(alpha);
     // The shot, once the arms are up: sound, flash, the case out of the port, the view kicks, the bullet goes from
