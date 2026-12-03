@@ -9,6 +9,7 @@ import type { Terrain } from './ground';
 import { patchStandard } from './ground/glsl';
 import { analyseNetwork, LIFT, mitres, type Network } from './ground/network';
 import { hash01 } from './data';
+import { CROSSINGS, GIVE_WAYS } from './ground/osmNodes';
 
 const SETT = /^(sett|cobblestone|unhewn_cobblestone|paving_stones)$/;
 const ZEBRA_CLS = new Set(['residential', 'tertiary', 'secondary', 'primary', 'unclassified', 'trunk']);
@@ -19,13 +20,14 @@ export function roadNetwork(world: World): Network { return (sharedNet ??= analy
 
 export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
   const net = roadNetwork(world);
-  const pos: number[] = [], uv: number[] = [], info: number[] = [], info2: number[] = [], idx: number[] = [];
-  net.roads.forEach((r, ri) => ribbon(r, ri, net, terrain, pos, uv, info, info2, idx));
+  const pos: number[] = [], uv: number[] = [], info: number[] = [], info2: number[] = [], info3: number[] = [], idx: number[] = [];
+  net.roads.forEach((r, ri) => ribbon(r, ri, net, terrain, pos, uv, info, info2, info3, idx));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('roadInfo', new THREE.Float32BufferAttribute(info, 4));
   geo.setAttribute('roadInfo2', new THREE.Float32BufferAttribute(info2, 4));
+  geo.setAttribute('roadInfo3', new THREE.Float32BufferAttribute(info3, 4));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, roadMaterial());
@@ -34,7 +36,7 @@ export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
   return mesh;
 }
 
-function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number[], uv: number[], info: number[], info2: number[], idx: number[]) {
+function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number[], uv: number[], info: number[], info2: number[], info3: number[], idx: number[]) {
   const p = r.pts, n = p.length / 2;
   if (n < 2) return;
   const half = r.width / 2;
@@ -53,11 +55,23 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
     for (let i = i0 + 1; i <= i1; i++) total += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
     const js = net.junctionAt(p[i0 * 2], p[i0 * 2 + 1]), je = net.junctionAt(p[i1 * 2], p[i1 * 2 + 1]);
     const seed = hash01(ri * 131 + c * 7 + 1);
-    const zebraOk = urban && ZEBRA_CLS.has(r.cls) && !r.roundabout && r.width >= 5 && total > 22;
+    const zebraOk = ZEBRA_CLS.has(r.cls) && !r.roundabout && r.width >= 4;
     let flags = (urban ? 1 : 0) + (sett ? 8 : 0);
-    if (zebraOk && js && hash01(ri * 17 + c * 3) < 0.8) flags += 2;
-    if (zebraOk && je && hash01(ri * 19 + c * 5 + 2) < 0.8) flags += 4;
     const cs = js ? js.maxHalf + 0.6 : 0, ce = je ? je.maxHalf + 0.6 : 0;
+    // Zebras only where OSM maps a marked crossing; give-way teeth only where OSM maps give_way/stop.
+    const xs = zebraOk ? nodesOnStrip(CROSSINGS, p, i0, i1, half + 1.5) : [];
+    const mids: number[] = [];
+    for (const a of xs) {
+      if (js && a < cs + 7) flags |= 2;
+      else if (je && a > total - ce - 7) flags |= 4;
+      else if (mids.length < 2 && a > 2 && a < total - 2) mids.push(a);
+    }
+    let gwS = -1, gwE = -1;
+    if (!r.roundabout && !sett) for (const a of nodesOnStrip(GIVE_WAYS, p, i0, i1, half + 3)) {
+      const full = r.oneway !== 0 ? 2 : 1;
+      if (js && a < cs + 15) gwS = full; else if (je && a > total - ce - 15) gwE = full;
+    }
+    const m0 = mids[0] ?? -1, m1 = mids[1] ?? -1;
     const base = pos.length / 3;
     // Rows every <= 2 m (the terrain is a 2 m grid), three vertices across (edges + crown).
     let dist = 0, rows = 0;
@@ -68,6 +82,7 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
         uv.push(s, dist);
         info.push(r.width, marking, total, r.lanes);
         info2.push(cs, ce, flags, seed);
+        info3.push(m0, m1, gwS, gwE);
       }
       rows++;
     };
@@ -93,8 +108,30 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
   }
 }
 
+/** Distances along the polyline p[i0..i1] of every node (flat x,z list) lying within `maxD` of it. */
+function nodesOnStrip(nodes: readonly number[], p: ArrayLike<number>, i0: number, i1: number, maxD: number): number[] {
+  const out: number[] = [];
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let i = i0; i <= i1; i++) { x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]); }
+  for (let k = 0; k < nodes.length; k += 2) {
+    const nx = nodes[k], nz = nodes[k + 1];
+    if (nx < x0 - maxD || nx > x1 + maxD || nz < z0 - maxD || nz > z1 + maxD) continue;
+    let acc = 0, best = maxD, bestA = -1;
+    for (let i = i0; i < i1; i++) {
+      const ax = p[i * 2], az = p[i * 2 + 1], dx = p[i * 2 + 2] - ax, dz = p[i * 2 + 3] - az;
+      const L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((nx - ax) * dx + (nz - az) * dz) / L2)) : 0;
+      const d = Math.hypot(ax + dx * t - nx, az + dz * t - nz);
+      if (d < best) { best = d; bestA = acc + t * L; }
+      acc += L;
+    }
+    if (bestA >= 0) out.push(bestA);
+  }
+  return out;
+}
+
 const ROAD_SURFACE = /* glsl */ `
-varying vec4 vRoad; varying vec4 vRoad2; varying vec2 vRuv;
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vRoad3; varying vec2 vRuv;
 
 float boxMask(vec2 d, vec2 h, float aa) { vec2 q = abs(d) - h; return 1.0 - smoothstep(-aa, aa, max(q.x, q.y)); }
 
@@ -153,11 +190,16 @@ void surface() {
   } else {
     Det d = detAT(p, 3.2, L_ASPHALT);
     // Sun-bleached Algarve asphalt, darker and smoother in the wheel paths.
-    vec3 base = vec3(0.105, 0.104, 0.102) * (0.82 + 0.36 * macro);
+    vec3 base = vec3(0.088, 0.087, 0.085) * (0.82 + 0.36 * macro);
+    // Older surfaces between resurfacings: broad blotches of greyer, more open aggregate.
+    float aged = smoothstep(0.45, 0.75, fbm3(p * 0.11 + seed * 7.0));
+    base = mix(base, base * vec3(1.12, 1.1, 1.06), aged);
     alb = base * d.rel;
     rough = mix(0.78, 0.96, d.rough);
     nrm = d.n * 0.7;
-    alb *= 1.0 - 0.2 * track; rough -= 0.12 * track;
+    // Tyre paths: rubber-darkened and polished, streaky along the lane.
+    float streak = 0.75 + 0.5 * vn(vec2(lat * 6.0, along * 0.08 + seed * 3.0));
+    alb *= 1.0 - 0.3 * track * streak; rough -= 0.14 * track;
 
     // Patch repairs: rectangles of fresher, darker asphalt with sealed seams.
     float cell = floor(along / 9.0);
@@ -175,13 +217,22 @@ void surface() {
       alb = mix(alb, vec3(0.025), seam * 0.85);
       rough = mix(rough, 0.45, seam);
     }
-    // Sealed cracks ("tar snakes"), only in some stretches.
-    float cz = smoothstep(0.55, 0.7, vn(p * 0.04 + seed * 13.0));
-    if (cz > 0.0) {
-      float w1 = vn(p * 0.32 + vn(p * 1.3) * 0.9);
-      float cr = 1.0 - smoothstep(0.012, 0.012 + aa * 0.5, abs(w1 - 0.5));
-      alb = mix(alb, vec3(0.02), cr * cz * 0.9);
-      rough = mix(rough, 0.35, cr * cz);
+    // Sealed cracks, the way they really run: a wobbling seam along the paving joint near the centre line and
+    // occasional transverse cracks, 2-3 cm of dull bitumen. (The old free-form noise "squiggles" read as
+    // metre-wide black snakes.) Faded out once a crack is sub-pixel, so they never band at distance.
+    float crFade = 1.0 - smoothstep(0.012, 0.035, gFp);
+    if (crFade > 0.0) {
+      float cz = smoothstep(0.45, 0.65, vn(vec2(along * 0.035, seed * 17.0)));
+      float wob = (vn(vec2(along * 0.55, seed * 5.0)) - 0.5) * 0.22 + (vn(vec2(along * 3.1, seed)) - 0.5) * 0.04;
+      float seamL = 1.0 - smoothstep(0.012, 0.012 + aa, abs(lat - 0.35 * (seed - 0.5) - wob));
+      float tc = floor(along / 6.5);
+      float ht = h12(vec2(tc, seed * 29.0 + 4.0));
+      float ta = tc * 6.5 + 3.25 + (vn(vec2(lat * 0.9, tc)) - 0.5) * 0.5 + (ht - 0.5) * 2.0;
+      float tlen = hw * (0.4 + 0.6 * h12(vec2(tc, seed + 8.0)));
+      float seamT = (1.0 - smoothstep(0.01, 0.01 + aa, abs(along - ta))) * step(ht, 0.22) * (1.0 - smoothstep(tlen - 0.3, tlen, abs(lat)));
+      float cr = max(seamL * cz, seamT) * crFade;
+      alb = mix(alb, alb * 0.45, cr * 0.8);
+      rough = mix(rough, 0.55, cr);
     }
     // Oil drips down the middle of each lane.
     float oil = smoothstep(0.58, 0.82, fbm3(p * 0.9 + 4.0)) * centreLane;
@@ -222,6 +273,25 @@ void surface() {
     float bars = smoothstep(0.25 + aa, 0.25 - aa, abs(fract(lat / 1.0) - 0.5));
     zebra = inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat)));
     line = max(line, zebra);
+  }
+  // Mid-block crossings at their OSM position (4 m deep, centred on the node).
+  for (int i = 0; i < 2; i++) {
+    float m = i == 0 ? vRoad3.x : vRoad3.y;
+    if (m < 0.0) continue;
+    float inZ = 1.0 - smoothstep(2.0 - aa, 2.0 + aa, abs(along - m));
+    float bars = smoothstep(0.25 + aa, 0.25 - aa, abs(fract(lat / 1.0) - 0.5));
+    line = max(line, inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat))));
+  }
+  // Give-way ("dentes de tubarão"): a row of white triangles across the approach lane(s), apex to the driver.
+  for (int i = 0; i < 2; i++) {
+    float g = i == 0 ? vRoad3.z : vRoad3.w;
+    if (g < 0.0) continue;
+    float d = i == 0 ? along - (cs + 0.3) : (total - ce - 0.3) - along;   // 0 at the junction mouth, + towards driver
+    float side = i == 0 ? lat : -lat;                                      // drive on the right
+    float onLane = g > 1.5 ? 1.0 : smoothstep(0.1, 0.2, side);
+    float tq = abs(fract(lat / 0.75) - 0.5) * 2.0;                         // 0 at tooth centre, 1 between teeth
+    float tooth = smoothstep(-aa, aa, d) * (1.0 - smoothstep(0.65 * (1.0 - tq) - aa, 0.65 * (1.0 - tq) + aa, d));
+    line = max(line, tooth * onLane * (1.0 - smoothstep(hw - 0.35, hw - 0.25, abs(lat))));
   }
   // Worn paint: eroded speckle, gone in the wheel paths.
   float wear = smoothstep(0.22, 0.62, vn(p * 2.2) * 0.55 + vn(p * 9.0) * 0.3 + 0.25 + h12(floor(p * 40.0)) * 0.12);
@@ -287,8 +357,8 @@ function roadMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (s) => {
     patchStandard(s, ROAD_SURFACE,
-      'attribute vec4 roadInfo;\nattribute vec4 roadInfo2;\nvarying vec4 vRoad; varying vec4 vRoad2; varying vec2 vRuv;\n',
-      'vRoad = roadInfo; vRoad2 = roadInfo2; vRuv = uv;\n');
+      'attribute vec4 roadInfo;\nattribute vec4 roadInfo2;\nattribute vec4 roadInfo3;\nvarying vec4 vRoad; varying vec4 vRoad2; varying vec4 vRoad3; varying vec2 vRuv;\n',
+      'vRoad = roadInfo; vRoad2 = roadInfo2; vRoad3 = roadInfo3; vRuv = uv;\n');
   };
   return m;
 }

@@ -198,6 +198,33 @@ uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tGColour; 
 uniform sampler2D tGreen;
 uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen; uniform float uDecor;
 
+// Bare lots read as flat beige in the photo / class paint: give them what they are on the ground. Compacted ochre
+// earth with gravel and rubble specks, clumps of summer-dry weeds and the tyre tracks of people parking on them.
+// All shader-side; the fine detail fades out with the pixel footprint.
+void bareLot(vec2 p, Det dd, float bare, float rel, inout vec3 a, inout vec2 n, inout float r) {
+  if (bare < 0.01) return;
+  bare = smoothstep(0.0, 0.6, bare);
+  float l0 = dot(a, vec3(0.2126, 0.7152, 0.0722));
+  vec3 earth = vec3(0.215, 0.16, 0.1) * mix(0.8, 1.05, smoothstep(0.1, 0.35, l0));
+  earth *= 0.72 + 0.5 * fbm3(p * 0.23 + 5.0);
+  float gfine = 1.0 - smoothstep(0.02, 0.08, gFp);
+  vec2 gc = floor(p * 22.0), gf = fract(p * 22.0) - 0.5 - (h22(gc) - 0.5) * 0.4;
+  float gravel = step(0.7, h12(gc)) * (1.0 - smoothstep(0.18, 0.3, length(gf))) * gfine;
+  float gcol = h12(gc + 3.1);
+  earth = mix(earth, mix(vec3(0.42, 0.40, 0.36), vec3(0.16, 0.15, 0.14), gcol), gravel * 0.55);
+  float wz = smoothstep(0.42, 0.65, fbm3(p * 0.3 + 9.0));
+  float tuft = smoothstep(0.35, 0.75, vn(p * 4.5) * 0.7 + vn(p * 13.0) * 0.3) * wz;
+  vec3 weed = mix(vec3(0.17, 0.14, 0.07), vec3(0.085, 0.09, 0.035), vn(p * 1.7));
+  earth = mix(earth, weed, tuft * 0.85);
+  vec2 tq = p + vec2(vn(p * 0.05) * 14.0, vn(p * 0.05 + 7.0) * 14.0);
+  float tr = abs(fract(tq.x / 11.0) - 0.5) * 11.0;
+  float rut = (1.0 - smoothstep(0.18, 0.3 + gFp * 2.0, abs(tr - 0.8))) * smoothstep(0.4, 0.6, vn(tq * 0.04 + 2.0));
+  earth *= 1.0 - 0.25 * rut * (1.0 - tuft);
+  a = mix(a, earth * mix(1.0, rel, 0.6), bare * 0.92);
+  n = mix(n, dd.n * (1.0 + gravel), bare * 0.7);
+  r = mix(r, 0.97 - 0.1 * rut, bare);
+}
+
 void surface() {
   vec2 p = vWp.xz;
   gDx = dFdx(p); gDy = dFdy(p);
@@ -290,6 +317,8 @@ void surface() {
     // Break the 1 m photo pixels with a little mid-frequency variation.
     float mid = 0.9 + 0.2 * vn(p * 0.6);
     vec3 a = ortho * 0.92 * mix(1.0, rel, 0.7) * mid;
+    bareLot(p, dd, sandy * (1.0 - wg), rel, a, n, r);
+
     // Under tree crowns the photo shows the canopy, not the ground: pine needles and leaf litter on sand there
     // (green.ts G channel away from lawns = crown cover). Otherwise the Mata floor was a green carpet.
     float under = uHasGreen > 0.5 ? smoothstep(0.3, 0.8, gr.g * smoothstep(1.2, 2.2, lawnD)) : 0.0;
@@ -311,7 +340,11 @@ void surface() {
     Det dd = detAT(p, 3.0, L_DIRT);
     float rel = mix(dc.rel, dd.rel, dirt);
     vec3 a = cls * mix(1.0, rel, 0.8) * (0.85 + 0.3 * macro);
-    alb += a * wR; nrm += mix(dc.n * 0.5, dd.n, dirt) * wR; rough += mix(0.85, mix(0.8, 1.0, dd.rough), dirt) * wR;
+    vec2 n = mix(dc.n * 0.5, dd.n, dirt); float r = mix(0.85, mix(0.8, 1.0, dd.rough), dirt);
+    // Sand/earth class paint (warm, unpaved) gets the same bare-lot ground as the photo-textured lots.
+    float warm = smoothstep(0.02, 0.06, cls.r - cls.b) * (1.0 - smoothstep(0.0, 0.03, cls.g - cls.r));
+    bareLot(p, dd, max(dirt, warm), rel, a, n, r);
+    alb += a * wR; nrm += n * wR; rough += r * wR;
   }
   gAlb = alb;
   gN = perturb(Ng, nrm);
