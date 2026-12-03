@@ -936,7 +936,7 @@ async function boot() {
       cam.look(input.mouseDX, input.mouseDY);
       if (!hud.wheelOpen) cam.zoomBy(input.wheel);
       if (debug.cam) { camera.position.fromArray(debug.cam.pos); camera.lookAt(new THREE.Vector3().fromArray(debug.cam.look)); camera.fov = debug.cam.fov ?? 60; camera.updateProjectionMatrix(); }
-      else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'));
+      else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'), !player.active && !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     }
     sky.follow(fly.on ? fly.pos : activePos);
     waterUniforms.uTime.value = now / 1000 * 0.3;   // slow, lazy river

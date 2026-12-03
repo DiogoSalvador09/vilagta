@@ -1980,6 +1980,8 @@ export class Player {
   /** The aiming shoulder's place in the body frame, low-passed (raiseArms); this frame's dt for it. */
   private aimBase = new THREE.Vector3();
   private aimBaseOk = false;
+  private carryBase = new THREE.Vector3();
+  private carryBaseOk = false;
   private aimDt = 1 / 60;
   private hipT = 0;
   private trigger = 0;
@@ -2107,6 +2109,7 @@ export class Player {
     const W = 14, Z = 0.9;
     this.aimDt = dt;
     if (this.aimW <= 0.005) this.aimBaseOk = false;
+    if (this.drawT <= 0) this.carryBaseOk = false;
     this.swayV.addScaledVector(this.aimDir.clone().sub(this.swayDir), W * W * dt).multiplyScalar(Math.max(0, 1 - 2 * Z * W * dt));
     this.swayDir.addScaledVector(this.swayV, dt);
     if (this.swayDir.angleTo(this.aimDir) > 0.6) { this.swayDir.copy(this.aimDir); this.swayV.set(0, 0, 0); }
@@ -2154,10 +2157,10 @@ export class Player {
     if (!this.aimBaseOk) { this.aimBase.copy(loc); this.aimBaseOk = true; }
     this.aimBase.lerp(loc, 1 - Math.exp(-this.aimDt * 2.5));
     const SR = this.mesh.localToWorld(this.aimBase.clone());
-    // two hands, both arms out in a triangle: the gun on the body's middle line at chin height, the right arm all
-    // but straight (a bent, cocked-out elbow read as a snake from behind)
-    const base = SR.clone().addScaledVector(up, 0.08).addScaledVector(right, -0.16);
-    const reach = 0.95 * (ik.R.a + ik.R.b);
+    // one hand: the right arm all but straight out from the shoulder, the gun a little in toward the middle at chin
+    // height (a bent, cocked-out elbow read as a snake from behind); the left arm stays down
+    const base = SR.clone().addScaledVector(up, 0.08).addScaledVector(right, -0.07);
+    const reach = 0.96 * (ik.R.a + ik.R.b);
     const D = base.clone().sub(SR), dd = D.dot(fwd);
     const r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
     const G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
@@ -2173,16 +2176,6 @@ export class Player {
     const h = this.rightHandFor(P, G, Yg);
     const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
     reachArm(ik.R, h.wrist, poleR, handQuat(ik.R, h.F, h.U), w);
-    // the support hand: the left palm on the left of the grip, its fingers wrapped round the front of the right
-    // hand's, pointing down and across (thumbs forward along the frame)
-    if (this.puffArm === ik.L) return;
-    const gl = Yg.clone().cross(G).normalize();   // the gun's left
-    const palm = P.clone().addScaledVector(gl, 0.045).addScaledVector(Yg, -0.03).addScaledVector(G, -0.01);
-    const FL = G.clone().multiplyScalar(0.5).addScaledVector(Yg, -0.62).addScaledVector(gl, -0.35).normalize();
-    const UL = Yg.clone().addScaledVector(G, 0.6); UL.addScaledVector(FL, -UL.dot(FL)).normalize();
-    const poleL = right.clone().multiplyScalar(-0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
-    reachArm(ik.L, palm.addScaledVector(FL, -0.075), poleL, handQuat(ik.L, FL, UL), w);
-    curlFingers(ik.L, w, C_HOLD);
   }
   /**
    * The pistol out but not aimed: low ready, the gun hand by the right thigh, elbow a little bent, muzzle at the ground
@@ -2197,7 +2190,12 @@ export class Player {
     const d = this.drawT, inHand = THREE.MathUtils.smoothstep(d, DRAW_SHOW, 1);
     const cw = w * inHand;
     for (const b of ik.spine) rotW(b, right, -0.026 * cw * (1 - this.sprintW));   // ~3 deg over the two bones
-    const SR = ik.R.up.getWorldPosition(new THREE.Vector3());
+    // Steady carry (as the aim): the gun hangs off the shoulder's place in the body's own frame, low-passed, so the
+    // run's bob and shoulder roll don't shake it (it swung ~35 x 57 px on screen running); the arm takes them up.
+    const SRnow = ik.R.up.getWorldPosition(new THREE.Vector3()), loc = this.mesh.worldToLocal(SRnow.clone());
+    if (!this.carryBaseOk) { this.carryBase.copy(loc); this.carryBaseOk = true; }
+    this.carryBase.lerp(loc, 1 - Math.exp(-this.aimDt * 3));
+    const SR = this.mesh.localToWorld(this.carryBase.clone());
     const at = (x: number, y: number, z: number) => SR.clone().addScaledVector(right, x).addScaledVector(up, y).addScaledVector(fwd, z);
     // [grip point, muzzle direction] for holster, carry, sprint-carry
     const hip = { P: at(0.02, -0.6, 0.02), G: fwd.clone().multiplyScalar(0.15).addScaledVector(up, -1) };

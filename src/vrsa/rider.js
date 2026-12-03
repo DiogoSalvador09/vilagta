@@ -280,7 +280,9 @@ export class Rider {
     R.chest = spring(RS.c, R.hang, dt, 10.5, 0.72);
     R.headF = spring(RS.hd, R.chest, dt, 9, 0.8);
     R.bar = (R.bar || 0) + ((b.barAngle || 0) * (1 - turnAmt) - (R.bar || 0)) * k;   // slow: shoulders follow the bars
-    R.headYaw = (R.headYaw || 0) + (THREE.MathUtils.clamp(this.carYawOff || 0, -1.1, 1.1) - (R.headYaw || 0)) * k;
+    // the head follows the camera only when you really look round (past ~20 deg): a nudge of the mouse turned it
+    const yo = Math.atan2(Math.sin(this.carYawOff || 0), Math.cos(this.carYawOff || 0)), yd = Math.sign(yo) * Math.max(0, Math.abs(yo) - 0.35) * 1.3;
+    R.headYaw = (R.headYaw || 0) + (THREE.MathUtils.clamp(yd, -1.1, 1.1) - (R.headYaw || 0)) * k;
     R.thr = (R.thr || 0) + ((input.thr ? 1 : 0) - (R.thr || 0)) * (1 - Math.exp(-14 * dt));
     R.shiftFoot = b.shiftT > 0 ? 1 : (R.shiftFoot || 0) * Math.exp(-14 * dt);
     R.tuck += ((dirt ? 0 : THREE.MathUtils.smoothstep(av, 16, 40)) - R.tuck) * (1 - Math.exp(-2 * dt)); // tuck in only on the open road (60 -> 145 km/h)
@@ -346,7 +348,10 @@ export class Rider {
     }
     R.bob += dt * (8 + (b.rpm || 0) / 600);
     const vRev = b.speed();
-    R.rev = (R.rev || 0) + ((vRev < -0.12 ? 1 : 0) - (R.rev || 0)) * (1 - Math.exp(-6 * dt));
+    // the glance back only on a real reverse (backing up for 0.6 s): S held a moment past the stop creeps the bike
+    // back and the head snapped over the left shoulder every time you braked
+    R.revT = vRev < -0.3 ? (R.revT || 0) + dt : 0;
+    R.rev = (R.rev || 0) + ((R.revT > 0.6 ? 1 : 0) - (R.rev || 0)) * (1 - Math.exp(-6 * dt));
     R.revPh = (R.revPh || 0) + Math.min(0, vRev) * dt / 0.32 * Math.PI;
     const q = new THREE.Quaternion(); b.seat.getWorldQuaternion(q);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), fw = new THREE.Vector3(0, 0, 1).applyQuaternion(q), side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
@@ -616,8 +621,8 @@ export class Rider {
   // dead centre, head top ~53% down the frame, rear tyre ~84%, horizon ~42.5% = a 56 deg lens 5.5 m behind and
   // 2.15 m up, looking 4.6 deg down. As an orbit: a pivot 1.2 m over the bike, the camera 5.56 m from it at 9.8 deg
   // elevation, the view tilted 5.2 deg up from the pivot. The wheel scales the distance (close / standard / far).
-  static CAM = { pivot: 1.2, L: 5.56, elev: 0.1705, tilt: 0.0909, fov: 56, thrFov: 4, views: [0.74, 1, 1.38] };
-  /** thr: the throttle is held (W): the lens opens a few degrees while it is, the sense of the bike pulling. */
+  static CAM = { pivot: 1.2, L: 5.56, elev: 0.1705, tilt: 0.0909, fov: 56, thrFov: 3, spdFov: 7, views: [0.74, 1, 1.38] };
+  /** thr: the throttle is held (W): the lens opens a little while it is, and more with speed. */
   bikeCam(dt, b, speed, thr = false) {
     const C = Rider.CAM, av = Math.abs(speed);
     // free look (both axes) like the car: held where the mouse puts it, recentred after 1.5 s without input
@@ -651,9 +656,10 @@ export class Rider {
     const lp = el - C.tilt, cl = Math.cos(lp);
     this.camera.lookAt(want.x + Math.sin(h) * cl, want.y - Math.sin(lp), want.z + Math.cos(h) * cl);
     this.camera.rotateZ(b.leanA * 0.18);                      // a touch of roll with the lean
-    // W: +4 deg, in over ~0.5 s and back out a little slower
-    this.thrE = (this.thrE || 0) + ((thr ? 1 : 0) - (this.thrE || 0)) * (1 - Math.exp(-(thr ? 4 : 2.5) * dt));
-    const fov = C.fov + C.thrFov * this.thrE;
-    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 8); this.camera.updateProjectionMatrix(); }
+    // The sense of speed: the lens opens on the throttle and keeps opening with speed (+6 deg at 60 km/h, +10 flat
+    // out), eased slowly enough to be felt rather than seen
+    this.thrE = (this.thrE || 0) + ((thr ? 1 : 0) - (this.thrE || 0)) * (1 - Math.exp(-(thr ? 1.6 : 1.1) * dt));
+    const fov = C.fov + C.thrFov * this.thrE + Math.min(C.spdFov, av * 3.6 / 18);
+    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 2.5); this.camera.updateProjectionMatrix(); }
   }
 }

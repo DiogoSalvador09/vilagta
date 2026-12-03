@@ -40,12 +40,17 @@ export class ChaseCam {
   constructor(readonly camera: THREE.PerspectiveCamera, private phys: Physics) {}
 
   nextView() { this.view = (this.view + 1) % VIEWS.length; }
-  /** Mouse wheel: closer / further (chase views), 0.7..1.8 of the view's distance. */
+  /** Mouse wheel: close / standard / far, the same three steps as the bike (each notch moves one, round the ring). */
   private zoom = 1;
-  zoomBy(wheel: number) { if (wheel) this.zoom = THREE.MathUtils.clamp(this.zoom * (1 + Math.sign(wheel) * 0.1), 0.7, 1.8); }
+  private zoomStep = 1;
+  private thrE = 0;
+  zoomBy(wheel: number) { if (wheel) this.zoomStep = (this.zoomStep + (wheel > 0 ? 1 : 2)) % 3; }
 
-  update(target: THREE.Object3D, speed: number, dt: number, lookBehind: boolean) {
+  /** thr: the throttle is held (the lens opens a little, and more with speed: the same feel as the bike). */
+  update(target: THREE.Object3D, speed: number, dt: number, lookBehind: boolean, thr = false) {
     const v = VIEWS[this.view];
+    this.zoom += ([0.74, 1, 1.38][this.zoomStep] - this.zoom) * (1 - Math.exp(-6 * dt));
+    this.thrE += ((thr ? 1 : 0) - this.thrE) * (1 - Math.exp(-(thr ? 1.6 : 1.1) * dt));
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
     let targetYaw = Math.atan2(fwd.x, fwd.z) + (lookBehind ? Math.PI : 0);
     this.t += dt;
@@ -117,7 +122,7 @@ export class ChaseCam {
       : p.clone().setY(p.y + v.look).addScaledVector(back, -4);
     this.camera.lookAt(look);
     if (sh > 1e-4) this.camera.rotateZ(n(17, 3.3) * sh * 0.06);
-    const fov = v.fov + (this.view === 2 ? Math.min(14, kmh / 9) : Math.min(9, kmh / 14));
-    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
+    const fov = v.fov + (this.view === 2 ? Math.min(14, kmh / 9) : 3 * this.thrE + Math.min(7, kmh / 18));
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 2.5); this.camera.updateProjectionMatrix(); }
   }
 }
