@@ -54,8 +54,12 @@ export class Car {
   private prevVel = new THREE.Vector3();
   /** Fired on a hard impact (world position, speed change in m/s). */
   onCrash?: (at: THREE.Vector3, strength: number) => void;
-  private roll = 0;
-  private pitch = 0;
+  /** Body roll / pitch springs (rad, rad/s): a sprung body on its suspension, driven by the chassis's local
+   *  acceleration measured on the fixed physics step (smooth, unlike render-frame differences). */
+  roll = 0; pitch = 0;
+  private rollV = 0; private pitchV = 0;
+  private accL = new THREE.Vector3();
+  private stepVel = new THREE.Vector3();
   private lastSync = 0;
   private steer = 0;
   private prevPos = new THREE.Vector3();
@@ -211,6 +215,11 @@ export class Car {
     this.ctrl.updateVehicle(dt);
     const t = this.body.translation(), r = this.body.rotation();
     this.curPos.set(t.x, t.y, t.z); this.curRot.set(r.x, r.y, r.z, r.w);
+    // local acceleration this step, low-passed (~25 Hz) so single-step contact spikes don't kick the body
+    const nv = this.body.linvel();
+    const a = new THREE.Vector3((nv.x - this.stepVel.x) / dt, (nv.y - this.stepVel.y) / dt, (nv.z - this.stepVel.z) / dt).applyQuaternion(this.curRot.clone().invert());
+    this.stepVel.set(nv.x, nv.y, nv.z);
+    if (a.lengthSq() < 4e4) this.accL.lerp(a, Math.min(1, dt * 25));
   }
 
   /** Visual sync with interpolation between the last two physics states. */
@@ -238,14 +247,19 @@ export class Car {
       const v = this.body.linvel();
       const vel = new THREE.Vector3(v.x, v.y, v.z);
       if (dt > 0 && dt < 0.2) {
-        const acc = vel.clone().sub(this.prevVel).divideScalar(dt);
-        const inv = this.root.quaternion.clone().invert();
-        acc.applyQuaternion(inv);
-        const targetRoll = THREE.MathUtils.clamp(acc.x * 0.012, -0.09, 0.09);
-        const targetPitch = THREE.MathUtils.clamp(-acc.z * 0.01, -0.06, 0.06);
-        const k = Math.min(1, dt * 6);
-        this.roll += (targetRoll - this.roll) * k;
-        this.pitch += (targetPitch - this.pitch) * k;
+        // Targets from measured gradients (a family hatch rolls ~5-7 deg/g; it dives ~2-4 deg/g under braking and
+        // squats less under power), shown a little larger as GTA does so the weight reads from the chase camera.
+        // The body is a damped spring (1.4 Hz, zeta 0.42): it leans in, overshoots slightly and settles, so letting
+        // off the brake rocks the nose back up instead of easing flat.
+        const acc = this.accL;
+        const tRoll = THREE.MathUtils.clamp(acc.x * 0.011, -0.115, 0.115);
+        const tPitch = THREE.MathUtils.clamp(acc.z < 0 ? -acc.z * 0.0085 : -acc.z * 0.0055, -0.06, 0.08);
+        const w = 2 * Math.PI * 1.4, z = 0.42;
+        for (let k = 0, n = Math.ceil(dt / 0.008); k < n; k++) {
+          const h = dt / n;
+          this.rollV += (w * w * (tRoll - this.roll) - 2 * z * w * this.rollV) * h; this.roll += this.rollV * h;
+          this.pitchV += (w * w * (tPitch - this.pitch) - 2 * z * w * this.pitchV) * h; this.pitch += this.pitchV * h;
+        }
         this.visual.body.rotation.set(this.pitch, 0, this.roll);
       }
       // Crash damage: a sudden speed change dents the body around the impact point.

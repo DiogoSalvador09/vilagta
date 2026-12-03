@@ -17,6 +17,15 @@ export class ChaseCam {
   private orbitYaw = 0;
   private orbitPitch = 0.12;
   private idle = 10;
+  /** Impact shake (0..1, squared for the amplitude, decays ~1.5/s), the car's smoothed ground velocity (for the
+   *  slide swing) and the smoothed height the camera follows (bumps and kerbs don't jolt the view). */
+  private trauma = 0;
+  private tPrev = new THREE.Vector3();
+  private vel = new THREE.Vector3();
+  private ySm = 0;
+  private t = 0;
+  /** A hit: `k` = speed change in m/s (5 = a knock, 15+ = a big crash). */
+  shake(k: number) { this.trauma = Math.min(1, this.trauma + THREE.MathUtils.clamp((k - 3) / 14, 0, 1)); }
 
   /** Feed raw mouse movement (pixels) each frame. */
   look(dx: number, dy: number) {
@@ -33,8 +42,25 @@ export class ChaseCam {
   update(target: THREE.Object3D, speed: number, dt: number, lookBehind: boolean) {
     const v = VIEWS[this.view];
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
-    const targetYaw = Math.atan2(fwd.x, fwd.z) + (lookBehind ? Math.PI : 0);
-    if (!this.initialised) { this.yaw = targetYaw; this.initialised = true; }
+    let targetYaw = Math.atan2(fwd.x, fwd.z) + (lookBehind ? Math.PI : 0);
+    this.t += dt;
+    // ground velocity (differenced, smoothed; teleports reset it)
+    if (dt > 0) {
+      const v = target.position.clone().sub(this.tPrev).divideScalar(dt); v.y = 0;
+      if (v.lengthSq() > 2500 || !this.initialised) this.vel.set(0, 0, 0); else this.vel.lerp(v, Math.min(1, dt * 6));
+    }
+    this.tPrev.copy(target.position);
+    // In a slide the view swings part-way toward where the car is actually going, so you see the car side-on and
+    // can catch the drift (GTA's chase cam does this); never when reversing or creeping.
+    const vs = this.vel.length();
+    if (!lookBehind && this.view !== 2 && vs > 4) {
+      let slip = Math.atan2(this.vel.x, this.vel.z) - targetYaw; slip = Math.atan2(Math.sin(slip), Math.cos(slip));
+      if (Math.abs(slip) < 1.9) targetYaw += slip * 0.45 * Math.min(1, (vs - 4) / 6);
+    }
+    if (!this.initialised) { this.yaw = targetYaw; this.ySm = target.position.y; this.initialised = true; }
+    // height: follows a sprung average, not every bump (fast enough for hills)
+    this.ySm += (target.position.y - this.ySm) * Math.min(1, dt * 5);
+    if (Math.abs(target.position.y - this.ySm) > 3) this.ySm = target.position.y;
     let d = targetYaw - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     // Bonnet cam is rigid; chase cams lag a little so turns read.
@@ -50,8 +76,9 @@ export class ChaseCam {
     const dist = v.dist + (this.view === 2 ? 0 : Math.min(2.2, kmh / 70));
     const yawO = this.view === 2 ? this.yaw : this.yaw + this.orbitYaw;
     const back = new THREE.Vector3(-Math.sin(yawO), 0, -Math.cos(yawO));
-    const p = target.position;
+    const p = this.view === 2 ? target.position : target.position.clone().setY(this.ySm);
     let want: THREE.Vector3;
+    let walled = false;
     if (this.view === 2) {
       want = new THREE.Vector3(0, v.height, 0.9).applyQuaternion(target.quaternion).add(p);
     } else {
@@ -64,15 +91,22 @@ export class ChaseCam {
       dir.normalize();
       const ray = new this.phys.R.Ray(from, dir);
       const hit = this.phys.world.castRay(ray, len, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-      if (hit) want = from.clone().addScaledVector(dir, Math.max(0.5, hit.timeOfImpact - 0.3));
+      if (hit) { want = from.clone().addScaledVector(dir, Math.max(0.5, hit.timeOfImpact - 0.3)); walled = true; }
     }
     if (this.view === 2) this.pos.copy(want);
+    else if (walled && want.distanceToSquared(p) < this.pos.distanceToSquared(p)) this.pos.copy(want);   // in front of a wall at once
     else this.pos.lerp(want, Math.min(1, dt * 10));
     this.camera.position.copy(this.pos);
+    // shake: smooth noise (sums of sines), amplitude ~ trauma^2; plus a faint buzz at high speed
+    this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    const sh = this.trauma * this.trauma + (this.view === 2 ? 0 : Math.max(0, kmh - 110) / 4000);
+    const n = (a: number, b: number) => Math.sin(this.t * a + b) * 0.6 + Math.sin(this.t * a * 2.3 + b * 1.7) * 0.4;
+    if (sh > 1e-4) this.camera.position.add(new THREE.Vector3(n(23, 0.3), n(19, 1.1), n(21, 2.4)).multiplyScalar(sh * 0.35));
     const look = this.view === 2
       ? new THREE.Vector3(0, v.height - 0.1, 12).applyQuaternion(target.quaternion).add(p)
       : p.clone().setY(p.y + v.look).addScaledVector(back, -4);
     this.camera.lookAt(look);
+    if (sh > 1e-4) this.camera.rotateZ(n(17, 3.3) * sh * 0.06);
     const fov = v.fov + Math.min(14, kmh / 9);
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 3); this.camera.updateProjectionMatrix(); }
   }

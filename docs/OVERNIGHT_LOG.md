@@ -81,4 +81,21 @@ No measurable cost (differences within run-to-run noise; the PC was busier than 
 Still to improve later (R2): the on-ground writhe is subtle; a limp after a leg wound; hands clutching the exact
 wound; people hit by a car at speed onto the bonnet (needs the car's shape, with C-items).
 
+### C1 Car weight transfer + chase camera (3 Dec) — DONE
+- **Body on springs** (`vehicle.ts`): roll/pitch are a damped spring (1.4 Hz, ζ 0.42; real passenger-car body
+  modes are ~1-1.5 Hz) driven by the chassis acceleration measured on the fixed 60 Hz step (it was a first-order
+  lag on render-frame velocity differences: no overshoot, jittery). Gradients: roll 0.011 rad per m/s² (~6°/g,
+  family hatch range 5-7°/g), dive 0.0085 (~4.8°/g), squat 0.0055 (power squats less than braking dives).
+- **Chase cam** (`camera.ts`): swings 45% toward the direction of travel in a slide (you see the car side-on and
+  can catch it); impact shake from the crash speed change (trauma² noise on position + roll, decays 1.5/s) wired to
+  `car.onCrash`; faint buzz above 110 km/h; height follows a smoothed average (kerbs/bumps don't jolt the view);
+  snaps in front of a wall instead of easing through it. Existing lag, pull-back and FOV-with-speed kept.
+- QA `node tools/car-qa.mjs` (timeline + chase-cam sheet data/carqa.png): squat −2.2°, brake dive peak 5.3° holding
+  4.3°, release rebound −0.6° then settles 0.3° (the nose rocks back), hard turn 8° peak ~6.5° held, handbrake flick
+  +6.7° → −8.7°. Frames: car shrinks in frame as speed builds, slide shows the car side-on.
+- Perf, interleaved A/B on a heavily loaded PC: idle base 14.0/12.8 vs C1 13.5/13.5 ms; drive base 14.6/14.9 vs
+  C1 14.5/13.9 ms; load equal. No cost.
+- Next for cars (C2): per-class handling (mass/power/grip for the traffic fleet), crash deformation where hit +
+  panels coming loose, ejection through the windscreen, pedestrian onto the bonnet.
+
 ## Needs approval (new controls etc.)
