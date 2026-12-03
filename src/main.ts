@@ -758,7 +758,7 @@ async function boot() {
     rain.weather();
     // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
     post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
-    post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom);
+    post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom) * (1 - 0.45 * rain.intensity);   // softer in the rain (headlights glared)
 
     const activePos = target();
     const activeHeading = riding ? riding.h : player.active ? player.mesh.rotation.y : car.heading;

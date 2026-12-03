@@ -20,6 +20,11 @@ import { RainSound } from '../audio/rain';
 export { rainUniforms } from './rain/shared';
 
 const TIME_WRAP = 3600;
+/** Off for now (the user preferred the rain without them): the drifting spray-mist puffs (rain/mist.ts), and the wet
+ *  street mirroring last frame's town (the lamps' and headlights' own reflections stay, from the ground shaders). */
+const MIST = false, MIRROR = false;
+/** How strongly the headlights light the falling rain (it glared). */
+const HEAD_K = 0.35;
 /** Seconds of rain to soak the street / to fill the puddles; seconds of dry weather to dry them. */
 const SOAK = 20, FILL = 60, DRY_FILM = 90, DRY_PUDDLES = 150;
 /** Irradiance the cloud deck gives a level surface (by day, before the sky's gain). */
@@ -86,7 +91,8 @@ export class Rain {
 
   constructor() {
     this.mesh.name = 'rain';
-    this.mesh.add(buildStreaks(), buildSplashes(), buildMist());
+    this.mesh.add(buildStreaks(), buildSplashes());
+    if (MIST) this.mesh.add(buildMist());
     rainUniforms.uWaterY.value = WATER_LEVEL;
   }
 
@@ -97,7 +103,7 @@ export class Rain {
     this.occ = new RainOcclusion(h.renderer, h.occluders);
     this.occ.update(h.camera.position);   // now, behind the loading screen: its shaders compile here, not on the first Y
     if (h.post) {
-      h.post.onBeauty = (r, frame) => this.grab(r, frame);
+      if (MIRROR) h.post.onBeauty = (r, frame) => this.grab(r, frame);
       for (const p of h.post.composer?.passes ?? []) {
         const un = (p as { uniforms?: Record<string, THREE.IUniform> }).uniforms;
         if (un?.uSat && typeof un.uSat.value === 'number') { this.grade = un.uSat as THREE.IUniform<number>; this.gradeSat = un.uSat.value; }
@@ -277,7 +283,7 @@ export class Rain {
       this.v2.sub(this.v).normalize();
       SP[n].set(this.v.x, this.v.y, this.v.z, Math.cos(b.angle));
       SD[n].set(this.v2.x, this.v2.y, this.v2.z, Math.cos(b.angle * (1 - b.penumbra)));
-      SC[n].set(b.color.r, b.color.g, b.color.b).multiplyScalar(b.intensity);
+      SC[n].set(b.color.r, b.color.g, b.color.b).multiplyScalar(b.intensity * HEAD_K);
       n++;
     }
     for (; n < RAIN_SPOTS; n++) SC[n].set(0, 0, 0);
