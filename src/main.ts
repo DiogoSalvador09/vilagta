@@ -249,7 +249,7 @@ async function boot() {
   player.onActSound = (s) => sfx.play(s, { vol: ACT_VOL[s] ?? 0.8 });
   player.onMagDrop = (p, q, v, floor) => wfx.dropMag(p, q, v, floor);
   player.onCan = (on) => hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado');
-  let lastWeapon: WeaponId = 'fists';
+  let lastWeapon: WeaponId = 'pistol';   // starts empty-handed, so a quick Tab tap draws the pistol
   let wwDX = 0, wwDY = 0, wwT = 0;
   /** Along a ray: the first person (capsule) or solid (with its surface normal) within `max`, the player excluded. */
   const trace = (o: THREE.Vector3, d: THREE.Vector3, max: number): (HitInfo & { ped: number }) | null => {

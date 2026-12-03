@@ -406,9 +406,17 @@ export class Bike {
       let alpha, rearPivot;
       if ((rearPivot = this.pitch > 0 || (this.pitch === 0 && !(frontLean && brk)))) {
         const ang = this.pitch + PHI;
-        const tp = this.P.taper || [0.35, 0.9, 0.45];   // lift fades approaching the balance point (dirt: earlier + stronger: it balances at ~41 deg)
-        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * this.P.wheelieLift * (1 - tp[2] * THREE.MathUtils.smoothstep(this.pitch, tp[0], tp[1])) : Math.min(0, this.aLong || 0);
+        // Rider modulation: holding Shift+W the rider feathers clutch/throttle so the front HOVERS ~7 deg below the
+        // balance point instead of looping it (lift tapers to ~0 at balance). Only a deliberate long hold (> ~2.6 s)
+        // lets the lift creep back and push it over. Damping near the top kills the overshoot.
+        const bal = Math.PI / 2 - PHI;
+        const holding = back && thr && this.pitch > 0.1;
+        this._wHoldT = holding ? (this._wHoldT || 0) + dt : 0;
+        const creep = THREE.MathUtils.clamp((this._wHoldT - 2.6) / 1.0, 0, 1) * 0.6;
+        const keep = Math.min(1, 1 - THREE.MathUtils.smoothstep(this.pitch, bal - 0.45, bal - 0.06) + creep);
+        const a = back && thr && vF > 1.5 ? Math.max(0, this.aLong || 0) * this.P.wheelieLift * keep : Math.min(0, this.aLong || 0);
         alpha = K * (a * Math.sin(ang) - g0 * Math.cos(ang));
+        if (holding && this.pv > 0 && creep === 0) alpha -= 5 * this.pv * THREE.MathUtils.smoothstep(this.pitch, bal - 0.35, bal - 0.1);
         if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang);
         if (brk && !frontLean && this.pitch > 0) alpha -= 9;                       // rear brake: front comes down
         if (!thr && this.pitch > 0) alpha -= 3.2;   // throttle shut: engine braking slows the rear wheel, its reaction torque drops the nose
@@ -548,15 +556,23 @@ export class Bike {
     let a = 0;
     if (thr && vF >= -0.5) a += Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1);
     // brakes: full bite at once and all the way down to a stop (sport ~1.5 g, dirt ~1.4 g on knobblies)
-    if (brk) { if (vF > 0.5) a -= frontLean ? this.P.brake + 1.5 : this.P.brake; else if (vF > 0.05) a -= this.P.brake * 0.6; else if (!thr) a -= 5; }
+    // S brakes to a STOP and stays stopped; paddling backwards only after S is released and pressed again at a
+    // standstill, or held ~0.6 s at a standstill (it used to roll straight into reverse ~0.25 s after stopping)
+    const still = Math.abs(vF) < 0.3;
+    if (vF > 1) { this._relStill = false; this._brkStillT = 0; }
+    if (!brk && still) this._relStill = true;
+    this._brkStillT = brk && still ? (this._brkStillT || 0) + dt : 0;
+    const revOK = brk && !thr && vF <= 0.3 && (this._relStill || this._brkStillT > 0.6 || vF < -0.05);   // once rolling back, keep going while S is held
+    if (brk) { if (vF > 0.5) a -= frontLean ? this.P.brake + 1.5 : this.P.brake; else if (vF > 0.05) a -= this.P.brake * 0.6; }
     if (hand) a -= Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
     if (!thr && vF > 1) a -= 0.5 + 0.9 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
     if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
-    if (brk && vF <= 0.5 && !thr) vF = Math.max(-1.2, vF - 2 * dt);           // ~4 km/h paddle reverse
+    if (revOK) vF = Math.max(-0.7, vF - 1.2 * dt);                             // paddling back: ~2.5 km/h, gentle
     vF += a * dt;
     if (!thr && !brk && Math.abs(vF) < 0.35) vF = 0;
     if (brk && vF > 0 && vF < 0.4 && !thr) vF = 0;
+    if (brk && !revOK && !thr && vF < 0 && vF > -0.3 && !this._relStill) vF = 0;   // braked to a stop: stays stopped
     this.accel = a; this.thr = thr ? 1 : 0;
     this.audio?.update(this.rpm, thr ? 1 : 0, this.gear, this.shiftT > 0);
     return vF;

@@ -760,7 +760,7 @@ export class Player {
   // the right arm), left mouse fires (from the hip the arm comes up first); otherwise it's carried in the right hand.
   // R (reload) and X (suppressor off / on) are whole two-handed moves played over whatever the legs are doing
   // (standing, walking, jogging, sprinting): they take the aim down, and the aim only comes back once they're done. ----
-  weapon: WeaponId = 'pistol';
+  weapon: WeaponId = 'fists';   // empty-handed until the pistol is picked on the Tab wheel (it showed in his hand after every dismount)
   /** Rounds in the magazine. */
   ammo = PISTOL.clip;
   aimingNow = false;
