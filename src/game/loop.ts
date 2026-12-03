@@ -56,6 +56,9 @@ interface PoliceCar {
   speed: number;
 }
 
+/** Testing money: the balance is topped up to this on every load (cars at the dealer). */
+const TEST_MONEY = 1_000_000;
+
 export class GameLoop {
   money: number;
   stars = 0;
@@ -73,13 +76,17 @@ export class GameLoop {
   private missionIdx = 0;
 
   onToast?: (msg: string) => void;
+  /** The balance changed (the HUD shows it and the difference). */
+  onMoney?: (money: number) => void;
 
   constructor(
     private phys: Physics,
     private terrain: Terrain,
     policeModel?: THREE.Object3D,
   ) {
-    this.money = Number(localStorage.getItem('vila_money') ?? '500') || 500;
+    // For now (testing the cars at the dealer): every player starts each visit with at least a million.
+    this.money = Math.max(TEST_MONEY, Number(localStorage.getItem('vila_money') ?? '0') || 0);
+    localStorage.setItem('vila_money', String(this.money));
     if (policeModel) {
       this.policeTpl = policeModel;
       const box = new THREE.Box3().setFromObject(this.policeTpl);
@@ -104,6 +111,7 @@ export class GameLoop {
   addMoney(amount: number) {
     this.money = Math.max(0, this.money + amount);
     localStorage.setItem('vila_money', String(this.money));
+    this.onMoney?.(this.money);
   }
 
   addWanted(level: number) {

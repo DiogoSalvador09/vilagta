@@ -24,6 +24,7 @@ import { Input } from './core/input';
 import { Radio } from './audio/radio';
 import { Hud, setLoading, hideLoading } from './ui/hud';
 import { revealAfter } from './ui/loading';
+import { MoneyHud } from './ui/moneyHud';
 import { StreetIndex } from './ui/map';
 import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
@@ -260,8 +261,11 @@ async function boot() {
   scene.add(police.group);
   const starsEl = document.createElement('div');
   starsEl.id = 'stars';
-  starsEl.style.cssText = 'position:fixed;right:34px;top:92px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
+  starsEl.style.cssText = 'position:fixed;right:34px;top:98px;z-index:10;font:700 30px Bahnschrift,sans-serif;letter-spacing:4px;color:#f4f2ec;text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none';
   document.body.appendChild(starsEl);
+  const moneyHud = new MoneyHud();
+  moneyHud.set(game.money);
+  game.onMoney = (m) => moneyHud.set(m);
   peds.onHit = () => police.crime(1);
   // a bystander on the phone gets through to the police (only if they aren't already after the player)
   peds.onReport = () => { if (police.wanted === 0) police.crime(1); };
