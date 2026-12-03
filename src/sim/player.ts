@@ -119,12 +119,12 @@ async function loadCharacter() {
     m.material = Array.isArray(m.material) ? m.material.map(pick) : pick(m.material);
   });
   shapeBody(model, anims.map((a) => a.animations[0]).filter(Boolean));
-  // Proportions of a tall leading man: the head 10% smaller (it read big next to the reference: ~15% of the
-  // height against ~12%); the same model and textures, only the head bone scaled (clips carry no scale tracks).
-  model.getObjectByName('Bip01_Head')?.scale.setScalar(0.9);
+  // A tall leading man's proportions: the head a little smaller (it read big next to the reference); the same model
+  // and textures, only the head bone scaled (the clips carry no scale tracks).
+  model.getObjectByName('Bip01_Head')?.scale.setScalar(0.94);
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
-  model.scale.multiplyScalar(1.777 / (box.max.y - box.min.y));   // 1.76 m to the scalp (Diogo: 1.80 read too tall next to the crowd); box top is the hair, ~1.7 cm higher
+  model.scale.multiplyScalar(1.83 / (box.max.y - box.min.y));   // ~1.81 m to the scalp (asked a bit taller, 3 Dec); box top is the hair, ~1.7 cm higher
   addProps(model);
   const raw: Record<string, THREE.AnimationClip> = {};
   anims.forEach((a, i) => {
@@ -182,8 +182,7 @@ function scaleBlinks(model: THREE.Object3D, clip: THREE.AnimationClip) {
  * Smooth falloffs over the skin weights (thighs included where they meet the hips): no seams.
  */
 function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
-  // (a heavier build: a broad back and shoulders, thick arms and neck; same mesh, same textures)
-  const CLAV = 1.23;
+  const CLAV = 1.18;
   for (const s of ['L', 'R']) model.getObjectByName(`Bip01_${s}_UpperArm`)?.position.multiplyScalar(CLAV);
   for (const c of clips) for (const t of c.tracks) {
     if (/^Bip01_[LR]_UpperArm\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= CLAV;
@@ -210,20 +209,18 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   // Each shoulder: the collarbone (joint, direction, length), the upper arm's axis and which way faces the body.
   const chestC = pel.clone().lerp(neck, 0.75);
   const sides = (['L', 'R'] as const).map((s) => {
-    const c = J(`Bip01_${s}_Clavicle`), a = J(`Bip01_${s}_UpperArm`), f = J(`Bip01_${s}_Forearm`), hd = J(`Bip01_${s}_Hand`);
-    if (!c || !a || !f || !hd) return null;
+    const c = J(`Bip01_${s}_Clavicle`), a = J(`Bip01_${s}_UpperArm`), f = J(`Bip01_${s}_Forearm`);
+    if (!c || !a || !f) return null;
     const cd = a.clone().sub(c), cl = cd.length(); cd.normalize();
     const ad = f.clone().sub(a), al = ad.length(); ad.normalize();
-    const fd = hd.clone().sub(f), fl = fd.length(); fd.normalize();
     const inw = chestC.clone().sub(a); inw.addScaledVector(ad, -inw.dot(ad)).normalize();
-    return { ci: idx(`Bip01_${s}_Clavicle`), ai: idx(`Bip01_${s}_UpperArm`), fi: idx(`Bip01_${s}_Forearm`), c, cd, cl, a, ad, al, f, fd, fl, inw };
+    return { ci: idx(`Bip01_${s}_Clavicle`), ai: idx(`Bip01_${s}_UpperArm`), c, cd, cl, a, ad, al, inw };
   });
-  const ni = idx('Bip01_Neck');
   // Width by height (h: 0 at the hip joints, 1 at the neck): thighs untouched, hips a touch in, the waist a little
   // narrower and the torso kept at that width straight up (no fanning out under the chest), only the lats standing
   // out a little under the armpits, on the back and the sides (never the front); back to the original toward the
   // neck (the collarbones carry the shoulders from there).
-  const HIP = 0.985, WAIST = 0.975, LATS = 0.085;
+  const HIP = 0.985, WAIST = 0.975, LATS = 0.055;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
@@ -234,30 +231,14 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
       const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
       const back = 0.5 - 0.5 * Math.tanh((z - 0.03 * T) / (0.04 * T));   // 1 on the back and the sides, 0 on the chest
       const sx = 1 + (HIP - 1) * ss(h, -0.5, -0.1) + (WAIST - HIP) * ss(h, -0.1, 0.14) + (1 - WAIST) * ss(h, 0.8, 1.02) + LATS * bell(h, 0.68, 0.1) * back;
-      const sz = 1 - 0.03 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.05 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0) + 0.03 * bell(h, 0.7, 0.14) * (z > 0 ? 0 : 1);
+      const sz = 1 - 0.03 * bell(h, 0.28, 0.2) * (z > 0 ? 1 : 0.3) + 0.035 * bell(h, 0.64, 0.13) * (z > 0 ? 1 : 0);
       v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w);
       moved = true;
     }
-    // a thick neck: out from its axis, most on the back and the sides (the traps), little on the throat
-    if (ni >= 0) {
-      let wn = 0;
-      for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === ni) wn += sw.getComponent(i, k);
-      if (wn > 0) {
-        d.copy(v).sub(neck); d.addScaledVector(up, -d.dot(up));
-        const front = ss(d.dot(fwd) / Math.max(1e-6, d.length()), 0.2, 0.8);
-        v.addScaledVector(d, (0.12 - 0.08 * front) * wn); moved = true;
-      }
-    }
     for (const S of sides) {
       if (!S) continue;
-      let wc = 0, wa = 0, wf = 0;
-      for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k), ww = sw.getComponent(i, k); if (b === S.ci) wc += ww; else if (b === S.ai) wa += ww; else if (b === S.fi) wf += ww; }
-      // forearms: fuller below the elbow, back to the original at the wrist
-      if (wf > 0) {
-        d.copy(v).sub(S.f); const t = d.dot(S.fd) / S.fl;
-        r.copy(d).addScaledVector(S.fd, -d.dot(S.fd));
-        v.addScaledVector(r, 0.09 * bell(t, 0.28, 0.3) * wf); moved = true;
-      }
+      let wc = 0, wa = 0;
+      for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k), ww = sw.getComponent(i, k); if (b === S.ci) wc += ww; else if (b === S.ai) wa += ww; }
       // the skin over the collarbone stretches out as far along it as the vertex sits (the joint moved CLAV - 1)
       if (wc > 0) { const s = THREE.MathUtils.clamp(d.copy(v).sub(S.c).dot(S.cd), 0, S.cl); v.addScaledVector(S.cd, (CLAV - 1) * s * wc); moved = true; }
       // deltoid cap and upper arm: pushed out from the arm's axis, never on the side facing the body
@@ -267,7 +248,7 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
         const rl = r.length();
         if (rl > 1e-6) {
           const out = ss(-r.dot(S.inw) / rl, -0.35, 0.35);
-          const k = 0.165 * bell(t, 0.12, 0.2) * out + 0.075 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
+          const k = 0.135 * bell(t, 0.12, 0.2) * out + 0.035 * ss(t, 0.05, 0.25) * (1 - ss(t, 0.85, 1.05)) * (0.4 + 0.6 * out);
           v.addScaledVector(r, k * wa); moved = true;
         }
       }
@@ -337,7 +318,13 @@ type ActKind = keyof typeof ACT_END;
  */
 const PF = { at: 0.55, grip: 0.6, away0: 1.08, away1: 1.42, blow0: 1.38, blow1: 2.35, back0: 2.45, back1: 2.88, let: 2.94, end: 3.62 };
 /** Holding a cigar: index and middle loosely bent round it (it sits between them), ring and little finger in. */
-const C_CIG: Curl = [[0.42, 0.55, 0.3], [0.48, 0.6, 0.32], [1.05, 1.15, 0.6], [1.15, 1.15, 0.6]];
+/** Throwing the cigar away (seconds): the hand at the lips (at), takes it (grip), out to the side below the chin
+ *  (away0..away1), the fingers open and it drops (let), the arm back down (end). */
+const CD = { at: 0.5, grip: 0.55, away0: 0.8, away1: 1.1, let: 1.18, end: 1.7 };
+/** Lighting a new one: the hand at the trouser pocket (pocket), the cigar between the fingers (take), at the lips
+ *  (lips), lets go (let), a draw on it (to draw1), the smoke blown out (blow0..blow1). */
+const CL = { pocket: 0.36, take: 0.46, lips: 1.0, let: 1.08, draw1: 1.55, blow0: 1.62, blow1: 2.3, end: 2.35 };
+const C_CIG: Curl =[[0.42, 0.55, 0.3], [0.48, 0.6, 0.32], [1.05, 1.15, 0.6], [1.15, 1.15, 0.6]];
 interface Arms { R: Arm; L: Arm; spine: THREE.Object3D[]; head: THREE.Object3D | null }
 
 function buildArms(model: THREE.Object3D): Arms | null {
@@ -1251,6 +1238,21 @@ export class Player {
       const sp2 = this.bones.Bip01_Spine2, hd = this.bones.Bip01_Head, nk = this.bones.Bip01_Neck;
       if (sp2) rotW(sp2, fwdV, (chest - leanZ) + leanZ * 0.25);
       if (hd) rotW(hd, fwdV, -leanZ * 0.6 - (headZ - leanZ) * 0.5);
+      // Gun in hand: the chest held steady on the body, the walk's roll and sway filtered out of it (its slow
+      // changes, a crouch or a lean, still come through), so the arms hold the gun out from still shoulders instead
+      // of riding every step. Full while aiming, half carrying it.
+      if (sp2?.parent) {
+        const mq = this.mesh.getWorldQuaternion(new THREE.Quaternion());
+        const cur = mq.clone().invert().multiply(sp2.getWorldQuaternion(new THREE.Quaternion()));
+        if (!this.chestOk) { this.chestQ.copy(cur); this.chestOk = true; }
+        else this.chestQ.slerp(cur, 1 - Math.exp(-dt * 1.5));
+        const hold = this.active && this.weapon === 'pistol' ? Math.max(0.92 * this.aimW, 0.55 * this.drawT) : 0;
+        if (hold > 0.01) {
+          const local = sp2.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(mq.multiply(this.chestQ));
+          sp2.quaternion.slerp(local, hold);
+          sp2.updateMatrixWorld(true);
+        }
+      }
       // Aiming with the legs turned toward the step: the spine twists the chest back onto the aim (eased out when
       // the aim ends, while the legs take the body round).
       const twistT = this.aimingNow && this.active ? THREE.MathUtils.clamp(wrap(this.aimYaw - this.facing), -1.4, 1.4) : 0;
@@ -1618,6 +1620,9 @@ export class Player {
   /** Aiming and walking backward-ish (the walk cycle runs backwards); the spine's twist from the legs to the aim. */
   private aimBack = false;
   private spineTwist = 0;
+  /** The chest's turn on the body, low-passed (the steady chest a gun is held from). */
+  private chestQ = new THREE.Quaternion();
+  private chestOk = false;
   private aimHeld = false;
   private aimDir = new THREE.Vector3(0, 0, 1);
   private aimPoint = new THREE.Vector3();
@@ -1806,8 +1811,10 @@ export class Player {
     if (!this.aimBaseOk) { this.aimBase.copy(loc); this.aimBaseOk = true; }
     this.aimBase.lerp(loc, 1 - Math.exp(-this.aimDt * 2.5));
     const SR = this.mesh.localToWorld(this.aimBase.clone());
-    const base = SR.clone().addScaledVector(up, 0.1).addScaledVector(right, -0.05);
-    const reach = 0.9 * (ik.R.a + ik.R.b) + 0.07;
+    // two hands, both arms out in a triangle: the gun on the body's middle line at chin height, the right arm all
+    // but straight (a bent, cocked-out elbow read as a snake from behind)
+    const base = SR.clone().addScaledVector(up, 0.08).addScaledVector(right, -0.16);
+    const reach = 0.95 * (ik.R.a + ik.R.b);
     const D = base.clone().sub(SR), dd = D.dot(fwd);
     const r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
     const G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
@@ -1823,6 +1830,16 @@ export class Player {
     const h = this.rightHandFor(P, G, Yg);
     const poleR = right.clone().multiplyScalar(0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
     reachArm(ik.R, h.wrist, poleR, handQuat(ik.R, h.F, h.U), w);
+    // the support hand: the left palm on the left of the grip, its fingers wrapped round the front of the right
+    // hand's, pointing down and across (thumbs forward along the frame)
+    if (this.puffArm === ik.L) return;
+    const gl = Yg.clone().cross(G).normalize();   // the gun's left
+    const palm = P.clone().addScaledVector(gl, 0.045).addScaledVector(Yg, -0.03).addScaledVector(G, -0.01);
+    const FL = G.clone().multiplyScalar(0.5).addScaledVector(Yg, -0.62).addScaledVector(gl, -0.35).normalize();
+    const UL = Yg.clone().addScaledVector(G, 0.6); UL.addScaledVector(FL, -UL.dot(FL)).normalize();
+    const poleL = right.clone().multiplyScalar(-0.8).addScaledVector(up, -1).addScaledVector(fwd, -0.3);
+    reachArm(ik.L, palm.addScaledVector(FL, -0.075), poleL, handQuat(ik.L, FL, UL), w);
+    curlFingers(ik.L, w, C_HOLD);
   }
   /**
    * The pistol out but not aimed: low ready, the gun hand by the right thigh, elbow a little bent, muzzle at the ground
@@ -2078,11 +2095,39 @@ export class Player {
   private cigInHand: THREE.Matrix4 | null = null;
   private wispAcc = 0;
   private blowAcc = 0;
+  /** A lit cigar in the corner of the mouth (the wheel's items page throws it away or lights a new one: they never
+   *  run out). */
+  private smokingOn = true;
+  get smoking() { return this.smokingOn; }
+  /** A cigar move under way: 'drop' takes it out of the mouth and lets it fall, 'light' takes a new one out of the
+   *  trouser pocket, puts it in the corner of the mouth and draws on it. */
+  private cigAct: { kind: 'drop' | 'light'; t: number; prev: THREE.Vector3 | null; v: THREE.Vector3 } | null = null;
+  /** Thrown-away cigars: falling, then on the ground still smoking, gone a second after they land (as the mags). */
+  private cigDrops: { obj: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; s0: THREE.Vector3; floor: number; t: number; hitT: number; hits: number; rest: boolean; wisp: number }[] = [];
+
+  /** The items page's cigar: throw the one he's smoking away, or light a new one. False if he can't right now. */
+  useCigar(): boolean {
+    const ik = this.ik;
+    if (!this.cigar || !ik || !this.active || this.cigAct || this.act || this.aimingNow || this.blow !== -1 || this.down) return false;
+    this.endPuff();
+    this.cigAct = { kind: this.smokingOn ? 'drop' : 'light', t: 0, prev: null, v: new THREE.Vector3() };
+    this.cigInHand = null;
+    this.puffArm = this.weapon === 'pistol' ? ik.L : ik.R;
+    return true;
+  }
 
   private updateCigar(dt: number) {
     const cig = this.cigar, ik = this.ik, head = this.bones.Bip01_Head;
+    this.tickCigDrops(dt);
     if (!cig || !ik || !head || !this.model || !this.active) return;
     const free = !this.act && !this.aimingNow && this.aimW < 0.02 && this.blow === -1 && !this.crouched && this.crW < 0.02;
+    if (this.cigAct) {
+      // a cigar move goes on walking, crouched or with the gun out; aiming, a reload or a punch cuts it
+      if (this.act || this.aimingNow || this.blow !== -1) this.endCigMove();
+      else { const glow = this.cigMove(dt, head, cig); if (this.ember) this.ember.emissiveIntensity = 2.5 + glow * (4.5 + Math.sin(this.cigAct ? this.cigAct.t * 37 : 0) * 0.7); }
+    }
+    cig.visible = this.smokingOn || !!this.cigAct && this.cigAct.kind === 'light' && this.cigAct.t >= CL.take;
+    if (!this.smokingOn || this.cigAct) return;
     if (this.puffT >= 0 && !free) this.endPuff();
     if (this.puffT < 0 && free && this.grounded && this.loco?.state === 'idle' && (this.puffWait -= dt) <= 0) {
       this.puffT = 0; this.cigInHand = null;
@@ -2153,10 +2198,158 @@ export class Player {
   }
   /** The drag is over or cut short: the cigar back in the corner of the mouth, the next one in a while. */
   private endPuff() {
+    if (this.cigAct) { this.endCigMove(); return; }
     if (this.cigar) this.cigarRest.decompose(this.cigar.position, this.cigar.quaternion, this.cigar.scale);
     this.puffT = -1; this.puffArm = null; this.cigInHand = null; this.blowAcc = 0;
     this.puffWait = 9 + Math.random() * 9;
     if (this.ember) this.ember.emissiveIntensity = 2.5;
+  }
+
+  /** A hand holding the cigar at P between the index and middle fingers, palm toward N, fingers along Fd: the
+   *  wrist's place and turn. */
+  private cigHand(arm: Arm, P: THREE.Vector3, N: THREE.Vector3, Fd: THREE.Vector3) {
+    const F = Fd.clone().addScaledVector(N, -Fd.dot(N)).normalize(), U = F.clone().cross(N).multiplyScalar(arm.side);
+    return { w: P.clone().addScaledVector(F, -0.1).addScaledVector(U, -0.012), q: handQuat(arm, F, U) };
+  }
+  /** One frame of a cigar move; returns how hard he's drawing on it (the lit end's glow, 0..1). */
+  private cigMove(dt: number, head: THREE.Object3D, cig: THREE.Object3D): number {
+    const A = this.cigAct!, t = (A.t += dt), arm = this.puffArm!;
+    const k = (a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+    const mq = this.mesh.getWorldQuaternion(new THREE.Quaternion());
+    const up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(mq);
+    const out = new THREE.Vector3(1, 0, 0).applyQuaternion(mq).multiplyScalar(-arm.side);   // the hand's own side
+    const restW = head.matrixWorld.clone().multiply(this.cigarRest);
+    const co = new THREE.Vector3(), cq = new THREE.Quaternion();
+    restW.decompose(co, cq, new THREE.Vector3());
+    const cz = new THREE.Vector3(0, 0, 1).applyQuaternion(cq);
+    const lips = this.cigHand(arm, co.clone().addScaledVector(cz, 0.04), cz.clone().negate(), up.clone().addScaledVector(out, -0.5));
+    const pole = up.clone().negate().addScaledVector(out, 0.7).addScaledVector(fwd, -0.2);
+    const inHand = () => head.matrixWorld.clone().invert().multiply(arm.hand.matrixWorld).multiply(this.cigInHand!).decompose(cig.position, cig.quaternion, cig.scale);
+    const atRest = () => this.cigarRest.decompose(cig.position, cig.quaternion, cig.scale);
+    if (A.kind === 'drop') {
+      // takes it out of the mouth, out to the side a little below the chin, and lets it go
+      const awayP = co.clone().addScaledVector(out, 0.2).addScaledVector(fwd, 0.16).addScaledVector(up, -0.2);
+      const toFace = co.clone().sub(awayP); toFace.y *= 0.4;
+      const away = this.cigHand(arm, awayP, toFace.normalize(), up.clone().addScaledVector(out, 0.2).addScaledVector(fwd, -0.25));
+      const s = k(CD.away0, CD.away1), w = k(0, CD.at - 0.06) * (1 - k(CD.let + 0.06, CD.end - 0.02));
+      reachArm(arm, lips.w.lerp(away.w, s), pole, lips.q.slerp(away.q, s), w);
+      curlFingers(arm, w, t < CD.let ? lerpCurl(C_REST, C_CIG, k(CD.at - 0.2, CD.grip)) : lerpCurl(C_CIG, C_OPEN, k(CD.let, CD.let + 0.08)));
+      arm.hand.updateMatrixWorld(true);
+      if (t >= CD.grip && t < CD.let) {
+        if (!this.cigInHand) this.cigInHand = arm.hand.matrixWorld.clone().invert().multiply(restW);
+        inHand();
+        cig.updateMatrixWorld(true);
+        const p = cig.getWorldPosition(new THREE.Vector3());
+        if (A.prev && dt > 0) A.v.lerp(p.clone().sub(A.prev).divideScalar(dt), 0.5);
+        A.prev = p;
+      } else if (t >= CD.let && this.smokingOn) this.releaseCigar(cig, A.v.clone().clampLength(0, 1.5).addScaledVector(out, 0.35).addScaledVector(up, -0.4).add(this.vel));
+      else if (t < CD.grip) atRest();
+      if (t >= CD.end) this.endCigMove();
+      return 0;
+    }
+    // a new one: the hand down to the trouser pocket, the cigar between the fingers, up to the corner of the mouth,
+    // lets go; a draw on it (the lit end glows) and the smoke blown out
+    const thigh = this.model!.getObjectByName(`Bip01_${arm.side > 0 ? 'R' : 'L'}_Thigh`);
+    const th = thigh ? thigh.getWorldPosition(new THREE.Vector3()) : this.position();
+    const pocket = this.cigHand(arm, th.addScaledVector(out, 0.11).addScaledVector(fwd, 0.05).addScaledVector(up, -0.12), out.clone().negate(), up.clone().negate().addScaledVector(fwd, 0.3));
+    const s = k(CL.take + 0.04, CL.lips), w = k(0, CL.pocket - 0.04) * (1 - k(CL.let + 0.06, CL.let + 0.6));
+    reachArm(arm, pocket.w.lerp(lips.w, s), pole, pocket.q.slerp(lips.q, s), w);
+    curlFingers(arm, w, t < CL.let ? lerpCurl(C_REST, C_CIG, k(CL.pocket - 0.12, CL.take)) : lerpCurl(C_CIG, C_REST, k(CL.let, CL.let + 0.15)));
+    arm.hand.updateMatrixWorld(true);
+    if (t >= CL.take && t < CL.let) {
+      // held as the hand will hold it at the lips
+      if (!this.cigInHand) this.cigInHand = new THREE.Matrix4().compose(lips.w, lips.q, arm.hand.getWorldScale(new THREE.Vector3())).invert().multiply(restW);
+      inHand();
+    } else if (t >= CL.let) { atRest(); this.smokingOn = true; }
+    if (t > CL.blow0 && t < CL.blow1) {
+      const e = 1 - (t - CL.blow0) / (CL.blow1 - CL.blow0);
+      this.blowAcc += dt * 40 * e;
+      const face = this.faceLocal.clone().applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+      const mouth = head.localToWorld(this.mouthLocal.clone()).addScaledVector(face, 0.015);
+      while (this.blowAcc >= 1) {
+        this.blowAcc -= 1;
+        const v = face.clone().multiplyScalar(0.55 + 0.5 * e + Math.random() * 0.25).addScaledVector(up, 0.06).add(this.vel)
+          .add(new THREE.Vector3((Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.12));
+        this.onSmoke?.(mouth, v, true);
+      }
+    }
+    if (t >= CL.end) this.endCigMove();
+    return bump(t, CL.let - 0.05, CL.let + 0.2, CL.draw1);
+  }
+  /** The move is over or cut short: a cigar already out of the mouth is let go, one already out of the pocket goes
+   *  in (so a move cut short never leaves a cigar hanging in the air). */
+  private endCigMove() {
+    const A = this.cigAct, cig = this.cigar;
+    this.cigAct = null; this.puffArm = null; this.cigInHand = null; this.blowAcc = 0;
+    this.puffWait = 9 + Math.random() * 9;
+    if (this.ember) this.ember.emissiveIntensity = 2.5;
+    if (!A || !cig) return;
+    if (A.kind === 'drop' && this.smokingOn && A.t >= CD.grip) this.releaseCigar(cig, A.v.clone().clampLength(0, 1.5).add(this.vel));
+    if (A.kind === 'light' && A.t >= CL.take) this.smokingOn = true;
+    this.cigarRest.decompose(cig.position, cig.quaternion, cig.scale);
+  }
+  /** Lets the cigar go where it is: a copy falls into the world (the one on the head is hidden until the next). */
+  private releaseCigar(cig: THREE.Object3D, v: THREE.Vector3) {
+    const world = this.mesh.parent;
+    this.smokingOn = false;
+    if (!world) return;
+    cig.updateMatrixWorld(true);
+    const obj = cig.clone(true);
+    cig.matrixWorld.decompose(obj.position, obj.quaternion, obj.scale);
+    obj.updateMatrix();
+    world.attach(obj);
+    obj.visible = true;
+    if (this.cigDrops.length >= 3) { this.cigDrops[0].obj.removeFromParent(); this.cigDrops.shift(); }
+    const w = new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9);
+    this.cigDrops.push({ obj, v, w, s0: obj.scale.clone(), floor: this.footY ?? this.position().y, t: 0, hitT: -1, hits: 0, rest: false, wisp: 0 });
+    cig.visible = false;
+    this.cigarRest.decompose(cig.position, cig.quaternion, cig.scale);
+  }
+  /** Thrown-away cigars: fall turning over, a small bounce, then flat on the ground still smoking; a second after
+   *  the first touch they shrink away. */
+  private tickCigDrops(dt: number) {
+    if (!this.cigDrops.length) return;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), eu = new THREE.Euler();
+    const ends = (o: THREE.Object3D) => { o.updateMatrixWorld(true); o.localToWorld(a.set(0, 0, 0)); o.localToWorld(b.set(0, 0, 0.11)); };
+    for (const d of this.cigDrops) {
+      d.t += dt;
+      if (d.hitT >= 0) d.hitT += dt;
+      if (!d.rest) {
+        d.v.y -= 9.81 * dt;
+        d.obj.position.addScaledVector(d.v, dt);
+        d.obj.quaternion.multiply(q.setFromEuler(eu.set(d.w.x * dt, d.w.y * dt, d.w.z * dt)));
+        ends(d.obj);
+        const low = Math.min(a.y, b.y);
+        if (low < d.floor + 0.012) {
+          d.obj.position.y += d.floor + 0.012 - low;
+          if (d.hitT < 0) d.hitT = 0;
+          if (d.v.y < -0.8 && d.hits++ < 1) { d.v.y *= -0.22; d.v.x *= 0.4; d.v.z *= 0.4; d.w.multiplyScalar(0.4); }
+          else {
+            // flat on the ground along the way it came down
+            d.rest = true;
+            const along = b.clone().sub(a).normalize(), flat = along.clone().setY(0);
+            if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0);
+            d.obj.quaternion.premultiply(q.setFromUnitVectors(along, flat.normalize()));
+            ends(d.obj);
+            d.obj.position.y += d.floor + 0.012 - Math.min(a.y, b.y);
+          }
+        }
+      }
+      // it keeps smoking where it lies, then is cleared away
+      const gone = d.hitT >= 0 ? THREE.MathUtils.smoothstep(d.hitT, 1, 1.2) : 0;
+      d.obj.scale.copy(d.s0).multiplyScalar(Math.max(0.001, 1 - gone));
+      d.wisp += dt * 4 * (1 - gone);
+      if (d.wisp >= 1) {
+        d.wisp -= 1;
+        ends(d.obj);
+        this.onSmoke?.(b.clone(), new THREE.Vector3((Math.random() - 0.5) * 0.04, 0.08 + Math.random() * 0.06, (Math.random() - 0.5) * 0.04), false);
+      }
+    }
+    this.cigDrops = this.cigDrops.filter((d) => {
+      const done = d.hitT >= 1.2 || d.t > 8;
+      if (done) d.obj.removeFromParent();
+      return !done;
+    });
   }
 
   /**
@@ -2248,17 +2441,18 @@ export class FootCam {
    * (rad): how far the view looks below the orbit line: the walk's horizon at 44.6%; with a gun out at ~41%, the
    * same aiming or not, so the crosshair doesn't jump when the aim comes up.
    */
+  // (solved for the 1.83 m player: every distance and height scales with him)
   F = {
-    walk: { d: 2.64, side: 0.344, h: -0.056, fov: 56, tilt: 0.0784 },
-    armed: { d: 1.5, side: 0.43, h: -0.04, fov: 56, tilt: 0.1136 },
-    armedLow: { d: 1.1, side: 0.32, h: 0, fov: 56, tilt: 0.1136 },
-    aim: { d: 1.37, side: 0.39, h: 0.07, fov: 53, tilt: 0.1136 },
-    aimLow: { d: 0.95, side: 0.32, h: 0.1, fov: 53, tilt: 0.1136 },
+    walk: { d: 2.724, side: 0.355, h: -0.006, fov: 56, tilt: 0.0784 },
+    armed: { d: 1.545, side: 0.443, h: 0.007, fov: 56, tilt: 0.1136 },
+    armedLow: { d: 1.13, side: 0.33, h: 0.039, fov: 56, tilt: 0.1136 },
+    aim: { d: 1.41, side: 0.4, h: 0.121, fov: 53, tilt: 0.1136 },
+    aimLow: { d: 0.98, side: 0.33, h: 0.142, fov: 53, tilt: 0.1136 },
   };
   yaw = 0;
   pitch = FootCam.PITCH;
   /** The wheel's zoom: the walking distance (the other framings scale with it, aiming excepted). */
-  dist = 2.64;
+  dist = 2.724;
   /** Set by the game each frame: aiming a gun (over-the-shoulder close-up). `aim` is the eased 0..1 blend. */
   aiming = false;
   aim = 0;

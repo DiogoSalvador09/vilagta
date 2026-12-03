@@ -138,6 +138,8 @@
     #ww-ring .card .glow { position: absolute; left: 14%; right: 14%; height: 34%; border-radius: 50%; filter: blur(1.3vh); opacity: .85; }
     #ww-ring .card .glow.teal { bottom: 18%; background: #3fe0c8; }
     #ww-ring .card .glow.pink { top: -14%; background: #ff7fc4; }
+    #ww-ring .card .glow.amber { bottom: 18%; background: #ffb347; }
+    #ww-ring .card svg.cig { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: 66%; filter: drop-shadow(0 .25vh .4vh rgba(0,0,0,.35)); }
     #ww-ring .card img { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 66%; max-height: 54%; filter: drop-shadow(0 .25vh .4vh rgba(0,0,0,.35)); }
     #ww-ring .card img.glyph { filter: brightness(0) invert(.16) drop-shadow(0 .15vh .2vh rgba(0,0,0,.3)); max-height: 46%; top: 47%; }
     #ww-ring .card .strip { position: absolute; left: 0; right: 0; bottom: 0; height: 27%; background: rgba(36,38,46,.9); color: #fff; font-weight: 800; font-size: 2.6vh; display: flex; align-items: center; justify-content: center; gap: .9vh; font-variant-numeric: tabular-nums; }
@@ -157,6 +159,7 @@
     #ww-tabs .row span.on { background: #f2f2f0; color: #121314; }
     #ww-hint { position: absolute; left: 50%; bottom: 4.2vh; transform: translateX(-50%); white-space: nowrap; font-family: var(--font); font-size: 2.3vh; color: #fff; text-shadow: 0 .2vh .5vh rgba(0,0,0,.6); }
     #ww-hint kbd { font-weight: 700; }
+    #ww-page { position: absolute; left: 50%; top: 16.6vh; transform: translateX(-50%); white-space: nowrap; font-weight: 600; font-size: 1.6vh; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.7); text-shadow: 0 .2vh .5vh rgba(0,0,0,.6); }
 
     /* the aim: a small dot, red over a person */
     #xhair { left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; opacity: 0; transition: opacity .08s ease; text-shadow: none; }
@@ -241,7 +244,7 @@
     <kbd>R</kbd>recarregar · <kbd>X</kbd>silenciador
   </div>
   <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>
-  <div id="wwheel" class="hud"><div id="ww-tabs"><span class="key">Tab</span><div class="row"><span class="on">ARMAS</span><span>ITENS</span></div></div><div id="ww-ring"><div class="link"></div></div><div id="ww-centre"></div><div id="ww-hint">Larga <kbd>Tab</kbd> para equipar.</div></div>
+  <div id="wwheel" class="hud"><div id="ww-tabs"><span class="key">Tab</span><div class="row"><span class="on">ARMAS</span><span>ITENS</span></div></div><div id="ww-ring"><div class="link"></div></div><div id="ww-centre"></div><div id="ww-hint">Larga <kbd>Tab</kbd> para equipar.</div><div id="ww-page">Roda do rato · armas / itens</div></div>
   <img id="xhair" class="hud" alt="">
   <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><defs><linearGradient id="killx-g" gradientUnits="userSpaceOnUse" x1="0" y1="-21" x2="0" y2="21"><stop offset="0" stop-color="#9c1129"/><stop offset="1" stop-color="#c61424"/></linearGradient></defs><path d="M-8.84-3.89L-20.37-18.24L-18.24-20.37L-3.89-8.84ZM8.84-3.89L20.37-18.24L18.24-20.37L3.89-8.84ZM-8.84 3.89L-20.37 18.24L-18.24 20.37L-3.89 8.84ZM8.84 3.89L20.37 18.24L18.24 20.37L3.89 8.84Z" fill="url(#killx-g)" stroke="#1a0205" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"/></svg></div>
   <div id="tr" class="hud"><div id="stars"></div><div id="ammo"><img id="ammo-icon" alt=""><b id="ammo-clip">12</b><span id="ammo-res">/ ∞</span></div></div>

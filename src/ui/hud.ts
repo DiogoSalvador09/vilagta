@@ -1,9 +1,20 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, stationLogo, type Station } from '../audio/radio';
 import { GtaMap, drawPlayer, C_MINI } from './gtamap';
-import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { WEAPONS, ITEMS, type WeaponId, type ItemId } from '../sim/weapons';
 import { loadUiFonts } from './moneyHud';
 import { loadingProgress, loadingReady } from './loading';
+
+/** The items page's cigar card: a cigar side-on, tilted up, band near the head, ash and a glowing tip. */
+const CIGAR_SVG = `<svg class="cig" viewBox="0 0 120 40" aria-hidden="true">
+  <g transform="rotate(-14 60 20)">
+    <rect x="10" y="13" width="88" height="14" rx="7" fill="#6b4022"/>
+    <rect x="10" y="13" width="88" height="5" rx="2.5" fill="#8a5631" opacity=".7"/>
+    <rect x="24" y="12.5" width="9" height="15" fill="#c9a24c"/>
+    <rect x="25.5" y="12.5" width="2" height="15" fill="#e7cf86"/>
+    <rect x="94" y="13.5" width="12" height="13" rx="3" fill="#b9b6ae"/>
+    <rect x="104" y="14.5" width="4" height="11" rx="2" fill="#ff6a2a"/>
+  </g></svg>`;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -250,16 +261,36 @@ export class Hud {
   private wCurrent: WeaponId = 'pistol';
   private wBuilt = false;
   private ammoT = 0;
+  /** The wheel's two pages: 0 weapons, 1 items (the mouse wheel turns the page while Tab is held). */
+  private wTab = 0;
+  private wSmoking = true;
   private buildWeapons() {
-    // Eight frosted cards on a thin ring, clockwise from the top (slot 0); offsets in vh from the middle (the
-    // diagonals sit a little flatter than 45 degrees, as on the reference).
     loadUiFonts();
+    this.buildRing();
+    $<HTMLImageElement>('xhair').src = import.meta.env.BASE_URL + 'assets/ui/crosshair_dot.png';
+    this.wBuilt = true;
+  }
+  /** Eight frosted cards on a thin ring, clockwise from the top (slot 0), for the page shown; offsets in vh from
+   *  the middle (the diagonals sit a little flatter than 45 degrees, as on the reference). */
+  private buildRing() {
     const ring = $('ww-ring');
+    ring.querySelectorAll('.card').forEach((e) => e.remove());
+    this.wGunImg = null;
     const OFF: [number, number][] = [[0, -24.9], [21.1, -14.8], [26.6, 0], [21.1, 14.8], [0, 24.9], [-21.1, 14.8], [-26.6, 0], [-21.1, -14.8]];
     OFF.forEach(([x, y], s) => {
       const c = document.createElement('div');
       c.className = 'card'; c.dataset.slot = String(s);
       c.style.left = `${x}vh`; c.style.top = `${y}vh`;
+      if (this.wTab === 1) {
+        const it = ITEMS.find((q) => q.slot === s);
+        if (!it) c.innerHTML = '<i class="plus"></i>';
+        else {
+          c.classList.add('has-strip');
+          c.innerHTML = `<i class="glow amber"></i><div class="strip"><span class="res">∞</span></div>${CIGAR_SVG}`;
+        }
+        ring.appendChild(c);
+        return;
+      }
       const w = WEAPONS.find((q) => q.slot === s);
       if (!w) c.innerHTML = '<i class="plus"></i>';
       else {
@@ -279,19 +310,36 @@ export class Hud {
       }
       ring.appendChild(c);
     });
-    $<HTMLImageElement>('xhair').src = import.meta.env.BASE_URL + 'assets/ui/crosshair_dot.png';
-    this.wBuilt = true;
   }
-  openWeapons(current: WeaponId, ammo: number, reloading: boolean, suppressed = true) {
+  /** Turn the wheel's page (weapons / items): the picked card goes back to that page's own. */
+  weaponTab(dir: number) {
+    if (!this.weaponWheelOpen || !dir) return;
+    this.wTab = 1 - this.wTab;   // two pages: either way turns it
+    this.showTab();
+  }
+  private showTab() {
+    $('ww-tabs').querySelectorAll('.row span').forEach((e, i) => e.classList.toggle('on', i === this.wTab));
+    this.buildRing();
+    this.wSlot = this.wTab === 1 ? 0 : WEAPONS.find((x) => x.id === this.wCurrent)?.slot ?? 0;
+    this.fillPistolCard();
+    $('ww-hint').innerHTML = this.wTab === 1 ? 'Larga <kbd>Tab</kbd> para usar.' : 'Larga <kbd>Tab</kbd> para equipar.';
+    this.markWeapons();
+  }
+  openWeapons(current: WeaponId, ammo: number, reloading: boolean, suppressed = true, smoking = true) {
     if (!this.wBuilt) this.buildWeapons();
-    this.weaponWheelOpen = true; this.wCurrent = current; this.wInfo = { ammo, reloading, suppressed };
+    this.weaponWheelOpen = true; this.wCurrent = current; this.wInfo = { ammo, reloading, suppressed }; this.wSmoking = smoking;
+    if (this.wTab !== 0) { this.wTab = 0; $('ww-tabs').querySelectorAll('.row span').forEach((e, i) => e.classList.toggle('on', i === 0)); this.buildRing(); $('ww-hint').innerHTML = 'Larga <kbd>Tab</kbd> para equipar.'; }
     this.wSlot = WEAPONS.find((x) => x.id === current)?.slot ?? 0;
-    // the pistol's picture with or without its suppressor; its rounds on the strip
+    this.fillPistolCard();
+    $('wwheel').classList.add('on'); this.markWeapons();
+  }
+  /** The pistol's picture with or without its suppressor; its rounds on the strip. */
+  private fillPistolCard() {
+    const { ammo, reloading, suppressed } = this.wInfo;
     const w = WEAPONS.find((x) => x.id === 'pistol');
     if (w?.wheelIcon && this.wGunImg) this.wGunImg.src = import.meta.env.BASE_URL + (suppressed && w.wheelIconSup ? w.wheelIconSup : w.wheelIcon);
     const clip = $('ww-ring').querySelector('.clip');
     if (clip) clip.textContent = reloading ? '—' : String(ammo);
-    $('wwheel').classList.add('on'); this.markWeapons();
   }
   /** dx,dy: the wheel's virtual stick (mouse movement since it opened, held to a short radius by the caller): the
    *  card it points at is picked, empty ones too (letting go on one keeps what's in hand). */
@@ -303,22 +351,31 @@ export class Hud {
   }
   private wSlot = 0;
   private markWeapons() {
-    const eq = WEAPONS.find((x) => x.id === this.wCurrent)?.slot, w = WEAPONS.find((x) => x.slot === this.wSlot);
+    const eq = this.wTab === 0 ? WEAPONS.find((x) => x.id === this.wCurrent)?.slot : -1, w = WEAPONS.find((x) => x.slot === this.wSlot);
     $('ww-ring').querySelectorAll<HTMLElement>('.card').forEach((e) => {
       e.classList.toggle('sel', e.dataset.slot === String(this.wSlot));
       e.classList.toggle('eq', e.dataset.slot === String(eq));
     });
+    if (this.wTab === 1) {
+      const it = ITEMS.find((x) => x.slot === this.wSlot);
+      const [name, kind] = !it ? ['Vazio', 'Sem item neste espaço'] : ['Charuto', this.wSmoking ? 'Deitar fora' : 'Acender um'];
+      $('ww-centre').innerHTML = `<b>${name}</b><small>${kind}</small>`;
+      return;
+    }
     // the name and the kind of weapon (pt-PT), as on the reference: big, then small under it
     const [name, kind] = !w ? ['Vazio', 'Sem arma neste espaço']
       : w.id === 'pistol' ? ['Pistola', this.wInfo.reloading ? 'A recarregar' : this.wInfo.suppressed ? 'Arma de porte · silenciador' : 'Arma de porte']
       : ['Desarmado', 'Corpo a corpo'];
     $('ww-centre').innerHTML = `<b>${name}</b><small>${kind}</small>`;
   }
-  /** Closes the wheel: the weapon on the picked card, or null on an empty one. */
-  closeWeapons(): WeaponId | null {
+  /** Closes the wheel: the weapon (or item) on the picked card, or null on an empty one. */
+  closeWeapons(): WeaponId | ItemId | null {
     this.weaponWheelOpen = false; $('wwheel').classList.remove('on');
+    if (this.wTab === 1) return ITEMS.find((x) => x.slot === this.wSlot)?.id ?? null;
     return WEAPONS.find((x) => x.slot === this.wSlot)?.id ?? null;
   }
+  /** Which page the wheel is on (0 weapons, 1 items). */
+  get weaponPage() { return this.wTab; }
   /** Each frame on foot: the aim dot (red over a person) and the rounds counter (stays a few seconds after use). */
   weaponHud(dt: number, o: { weapon: WeaponId; aiming: boolean; onPed: boolean; ammo: number; reloading: boolean; used: boolean }) {
     if (!this.wBuilt) this.buildWeapons();

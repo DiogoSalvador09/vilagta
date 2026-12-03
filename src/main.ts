@@ -323,7 +323,7 @@ async function boot() {
   player.onSmoke = (p, v, exhale) => wfx.cigarSmoke(p, v, exhale);
   player.onCan = (on) => hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado');
   let lastWeapon: WeaponId = 'pistol';   // starts empty-handed, so a quick Tab tap draws the pistol
-  let wwDX = 0, wwDY = 0, wwT = 0, wwMoved = false;
+  let wwDX = 0, wwDY = 0, wwT = 0, wwMoved = false, wwPageT = 0;
   /** Along a ray: the first person (capsule) or solid (with its surface normal) within `max`, the player excluded. */
   const trace = (o: THREE.Vector3, d: THREE.Vector3, max: number): (HitInfo & { ped: number }) | null => {
     const r = phys.world.castRayAndGetNormal(new phys.R.Ray(o, d), max, true, undefined, undefined, player.collider);
@@ -624,16 +624,20 @@ async function boot() {
       sfx.play('holster', { vol: 0.55 });
     };
     if (onFoot && input.held('Tab')) {
-      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading, player.suppressed); wwDX = wwDY = 0; wwT = 0; wwMoved = false; }
+      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading, player.suppressed, player.smoking); wwDX = wwDY = 0; wwT = 0; wwMoved = false; wwPageT = 0; }
       // a virtual stick held to a short radius: turning the mouse the other way swings it round at once
       wwT += dt; wwDX += input.mouseDX; wwDY += input.mouseDY; wwMoved = wwMoved || Math.hypot(wwDX, wwDY) > 22;
       const r = Math.hypot(wwDX, wwDY), R = 60;
       if (r > R) { wwDX *= R / r; wwDY *= R / r; }
+      // the mouse wheel turns the page (weapons / items), once a notch
+      wwPageT -= dt;
+      if (input.wheel && wwPageT <= 0) { hud.weaponTab(input.wheel); wwPageT = 0.25; wwMoved = true; wwDX = wwDY = 0; }
       hud.steerWeapons(wwDX, wwDY);
     } else if (hud.weaponWheelOpen) {
-      const pick = hud.closeWeapons();
-      if (wwT < 0.2 && !wwMoved) swap(lastWeapon);
-      else if (pick) swap(pick);
+      const page = hud.weaponPage, pick = hud.closeWeapons();
+      if (page === 1) { if (pick === 'cigar') player.useCigar(); }
+      else if (wwT < 0.2 && !wwMoved) swap(lastWeapon);
+      else if (pick && pick !== 'cigar') swap(pick);
     }
     if (onFoot && !hud.weaponWheelOpen) {
       if (input.pressed('Digit1')) swap('fists');
