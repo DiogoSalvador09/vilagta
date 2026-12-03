@@ -54,7 +54,8 @@ export class Rain {
   /** Wire the rain to the town: what it lands on, and the lights that light it. */
   attach(h: RainHookup) {
     this.hook = h;
-    this.occ = new RainOcclusion(h.renderer, h.scene, h.occluders);
+    this.occ = new RainOcclusion(h.renderer, h.occluders);
+    this.occ.update(h.camera.position);   // now, behind the loading screen: its shaders compile here, not on the first Y
     // Luminous intensity of each lamp, as lamps.ts gives its point lights (~0.8 pi h^2 x gain x power).
     this.lampI = new Float32Array(h.spots.length);
     h.spots.forEach((l, i) => {
