@@ -25,7 +25,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   };
   const ob = safe('obelisk', () => buildObelisk(terrain, phys));
   if (ob) group.add(ob);
-  const ch = safe('church', () => buildChurch(terrain));
+  const ch = safe('church', () => buildChurch(terrain, phys));
   if (ch) group.add(ch);
   const qu = safe('quay', () => buildQuay(terrain, phys, promenadeTop));
   if (qu) group.add(qu);

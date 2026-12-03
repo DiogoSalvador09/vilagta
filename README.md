@@ -153,4 +153,8 @@ Known issues / next:
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM
   footprints, checked by eye against Google Photorealistic 3D Tiles (Cesium ion) used as reference only; nothing
   from them is stored or shipped
+- Igreja Matriz (src/world/landmarks/church.ts): modelled from its OSM footprint, the DGT ortho and LiDAR, Google's
+  3D tiles (heights and massing, reference only) and Wikimedia Commons photos used as reference only: Marc
+  Ryckaert (CC BY 3.0), Manuel Correia (public domain), Vitor Oliveira (CC BY-SA 2.0), Peter Broster, Bert
+  Kaufmann and Jose A. (CC BY 2.0), Kolforn (CC BY-SA 4.0), cingularite (CC BY-SA 2.0), Jl FilpoC (CC BY 4.0)
 - Radio: live public streams of each station (no audio stored here)

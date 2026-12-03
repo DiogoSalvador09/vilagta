@@ -36,6 +36,8 @@ export interface Building {
 /** OSM ways a landmark module draws itself: the Estádio Municipal's main stand and curved south stand
  *  (with the Centro Médico in its west end), see src/world/landmarks/stadium.ts. */
 const LANDMARK_BUILDINGS = new Set([292210648, 686641189, 473305055]);
+/** Igreja Matriz (src/world/landmarks/church.ts). */
+LANDMARK_BUILDINGS.add(285873597);
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
 for (const id of [678375760, 1348052533, 1348052534, 1348052535, 1348052536, 1348052537, 1348052538, 1348052539, 1348052540,
