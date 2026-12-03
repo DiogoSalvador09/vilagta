@@ -132,8 +132,8 @@
     #xhair { left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; opacity: 0; transition: opacity .08s ease; text-shadow: none; }
     #xhair.on { opacity: 1; }
     /* kill marker, matched to GTA 6 footage frame by frame (px at 1080p): a red X of four strokes, ~3.3 to ~12.2 px out
-       from the aim, 3 px thick, 1 px dark outline. Pops in 1.2x for ~2 frames, holds ~0.38 s, gone in one frame.
-       Only on a kill; the aim dot itself doesn't change. A quick second kill restarts it. */
+       from the aim, 3 px thick, plain red (no outline: the player's call). Pops in 1.2x for ~2 frames, holds ~0.38 s,
+       gone in one frame. Only on a kill; the aim dot itself doesn't change. A quick second kill restarts it. */
     #killx { left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; opacity: 0; pointer-events: none; text-shadow: none; }
     #killx svg { width: 100%; height: 100%; display: block; overflow: visible; }
     #killx.pop { animation: killx .38s linear forwards; }
@@ -192,13 +192,14 @@
   <div id="help" class="hud">
     <kbd>W A S D</kbd>conduzir · <kbd>Espaço</kbd>travão de mão<br />
     <kbd>Q</kbd>rádio · <kbd>−</kbd><kbd>+</kbd>volume · <kbd>V</kbd>câmara · <kbd>T</kbd>hora do dia<br />
-    <kbd>B</kbd>endireitar · <kbd>M</kbd>mapa · <kbd>R</kbd>chuva<br />
-    <kbd>Tab</kbd>armas · <kbd>botão direito</kbd>apontar · <kbd>botão esquerdo</kbd>disparar
+    <kbd>B</kbd>endireitar · <kbd>M</kbd>mapa · <kbd>Y</kbd>chuva<br />
+    <kbd>Tab</kbd>armas · <kbd>botão direito</kbd>apontar · <kbd>botão esquerdo</kbd>disparar<br />
+    <kbd>R</kbd>recarregar · <kbd>X</kbd>silenciador
   </div>
   <div id="wheel" class="hud"><div id="wheel-ring"><div id="wheel-centre"></div></div></div>
   <div id="wwheel" class="hud"><svg id="ww-svg" viewBox="-100 -100 200 200"></svg><div id="ww-centre"></div></div>
   <img id="xhair" class="hud" alt="">
-  <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><path d="M-2.6-2.6L-12.9-12.9M2.6-2.6L12.9-12.9M-2.6 2.6L-12.9 12.9M2.6 2.6L12.9 12.9" stroke="rgba(25,0,0,.85)" stroke-width="4.8"/><path d="M-3.3-3.3L-12.2-12.2M3.3-3.3L12.2-12.2M-3.3 3.3L-12.2 12.2M3.3 3.3L12.2 12.2" stroke="#e0222d" stroke-width="3"/></svg></div>
+  <div id="killx" class="hud"><svg viewBox="-24 -24 48 48"><path d="M-3.3-3.3L-12.2-12.2M3.3-3.3L12.2-12.2M-3.3 3.3L-12.2 12.2M3.3 3.3L12.2 12.2" stroke="#e0222d" stroke-width="3"/></svg></div>
   <div id="ammo" class="hud"><img id="ammo-icon" alt=""><b id="ammo-clip">12</b><span id="ammo-res">/ ∞</span></div>
   <div id="pause" class="hud">
     <h2>Vila Real de Santo António<span>Algarve</span></h2>

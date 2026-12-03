@@ -319,11 +319,22 @@ export class Rider {
         K.rotW(head, up, 0.35 * (R.look || 0));                                  // looks through the turn
       }
     }
-    if (neck) K.rotW(neck, up, R.headYaw * 0.4 + 0.15 * R.rev);   // reversing: a glance over the shoulder, torso stays square
-    if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * 0.08 * R.rev);   // sits up a little; the look back is head + neck only   // twist round and sit up to look behind
+    // Where he looks: the mouse look, plus a glance over the shoulder (~43 deg, head + neck) when paddling
+    // backwards, on the side the view is turned to (straight back = his left). One total, capped at ~85 deg either
+    // way (the glance used to stack on top of a left mouse look). The neck takes a third of it, the head the rest,
+    // and the clavicles (children of the neck in this skeleton) are turned back so the torso and shoulders stay
+    // square on the bars (twisted with the neck they dragged the hands off the grips and the reach fold laid him
+    // flat on the tank).
+    const lookSgn = Math.abs(R.headYaw) > 0.05 ? Math.sign(R.headYaw) : 1;
+    const lookYaw = THREE.MathUtils.clamp(R.headYaw + lookSgn * 0.75 * R.rev, -1.48, 1.48);
+    if (neck) {
+      K.rotW(neck, up, lookYaw * 0.33);
+      for (const s of ['L', 'R']) { const c = K.bone('Bip01_' + s + '_Clavicle'); if (c && c.parent === neck) K.rotW(c, up, -lookYaw * 0.33); }
+    }
+    if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * 0.08 * R.rev);   // sits up a little to look behind
     if (head) {
       K.rotW(head, side, -fold * ((0.2 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0)));   // eyes up the road when tucked
-      K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) + R.headYaw * 0.6 + 0.6 * R.rev);   // head+neck ~43 deg back   // looks into the turn / at the apex
+      K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) * (1 - R.rev) + lookYaw * 0.67);   // looks into the turn / at the apex
       K.rotW(head, fw, -R.hang * 0.75 - (R.headF - R.hang) * 0.5);       // eyes level-ish, settles last
     }
     // hands stay on the grips; right wrist rolls the throttle

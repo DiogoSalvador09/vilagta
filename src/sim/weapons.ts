@@ -8,23 +8,32 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export type WeaponId = 'fists' | 'pistol';
 /** The weapon wheel's slots (8 around the ring, 0 at the top, clockwise). */
-/** `icon`: white glyph (HUD rounds counter); `wheelIcon`: the weapon drawn side-on for the wheel
- *  (wheel_pistol.png is the in-game pistol model rendered side-on). */
-export const WEAPONS: { id: WeaponId; name: string; icon: string; wheelIcon?: string; slot: number }[] = [
+/** `icon`: white glyph (HUD rounds counter); `wheelIcon` / `wheelIconSup`: the weapon drawn side-on for the wheel
+ *  without / with its suppressor (renders of the in-game model at one scale), `wheelAspect` their width / height. */
+export const WEAPONS: { id: WeaponId; name: string; icon: string; wheelIcon?: string; wheelIconSup?: string; wheelAspect?: [number, number]; slot: number }[] = [
   { id: 'fists', name: 'Punhos', icon: 'assets/ui/icon_fist.png', slot: 0 },
-  { id: 'pistol', name: 'Pistola', icon: 'assets/ui/icon_pistol.png', wheelIcon: 'assets/ui/wheel_pistol.png', slot: 1 },
+  { id: 'pistol', name: 'Pistola', icon: 'assets/ui/icon_pistol.png', wheelIcon: 'assets/ui/wheel_pistol.png', wheelIconSup: 'assets/ui/wheel_pistol_sup.png', wheelAspect: [207 / 140, 360 / 140], slot: 1 },
 ];
-/** Magazine, seconds between shots (semi-automatic: one per click), reload time. */
-export const PISTOL = { clip: 12, interval: 0.16, reload: 1.35 };
+/** Magazine, seconds between shots (semi-automatic: one per click), reload time, suppressor on/off time. */
+export const PISTOL = { clip: 12, interval: 0.16, reload: 1.6, can: 2.2 };
 
 export interface GunModel {
   root: THREE.Group;
   /** The slide (kicks back on every shot), or null. */
   slide: THREE.Object3D | null;
   slideRest: THREE.Vector3;
-  /** In the gun's frame (metres): the muzzle and the ejection port. */
+  /** In the gun's frame (metres): the muzzle with the suppressor on (its end cap) and without, the ejection port. */
   muzzle: THREE.Vector3;
+  muzzleBare: THREE.Vector3;
   port: THREE.Vector3;
+  /** The suppressor (child of root) and where its base sits on the barrel. */
+  can: THREE.Mesh;
+  canBase: THREE.Vector3;
+  /** Bottom of the grip (the magazine's base plate), the unit axis up the grip, the top of the slide at the rear
+   *  serrations (where a hand racks it). */
+  well: THREE.Vector3;
+  gripUp: THREE.Vector3;
+  rack: THREE.Vector3;
 }
 
 /** Length of the real thing (a full-size 9 mm service pistol). */
@@ -64,15 +73,67 @@ export async function loadPistol(): Promise<GunModel> {
   const root = new THREE.Group();
   root.name = 'pistol';
   root.add(inner);
-  // The suppressor, threaded on the barrel: the shot now leaves from its front end.
-  const m = toGun(muzzle), can = suppressor();
-  can.position.set(m.x, m.y, m.z - 0.004);
+  // The suppressor, threaded on the barrel: with it on, the shot leaves from its front end.
+  const m = toGun(muzzle), can = suppressor(), canBase = new THREE.Vector3(m.x, m.y, m.z - 0.004);
+  can.position.copy(canBase);
   root.add(can);
-  return { root, slide, slideRest: slide ? slide.position.clone() : new THREE.Vector3(), muzzle: new THREE.Vector3(m.x, m.y, m.z - 0.004 + CAN_LEN), port: toGun(port) };
+  // The grip, measured on the mesh in the gun frame: its bottom (magazine well) and its axis; the slide's top rear.
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), pts: THREE.Vector3[] = [];
+  let minY = Infinity, maxY = -Infinity, minZ = Infinity;
+  for (const mm of meshes) {
+    const pa = mm.geometry.attributes.position;
+    for (let i = 0; i < pa.count; i += 2) {
+      v.fromBufferAttribute(pa, i).applyMatrix4(mm.matrixWorld);
+      pts.push(v.clone()); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); minZ = Math.min(minZ, v.z);
+    }
+  }
+  const avg = (sel: THREE.Vector3[], fb: THREE.Vector3) => sel.length ? sel.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / sel.length) : fb;
+  const well = avg(pts.filter((p) => p.y < minY + 0.008), new THREE.Vector3(0, minY, -0.02));
+  const mid = avg(pts.filter((p) => p.y > minY + 0.03 && p.y < minY + 0.04 && p.z < 0.012), new THREE.Vector3(0, minY + 0.035, -0.01));
+  well.x = 0; mid.x = 0;
+  const gripUp = mid.clone().sub(well).normalize();
+  return {
+    root, slide, slideRest: slide ? slide.position.clone() : new THREE.Vector3(),
+    muzzle: new THREE.Vector3(m.x, m.y, canBase.z + CAN_LEN), muzzleBare: m, port: toGun(port),
+    can, canBase, well, gripUp, rack: new THREE.Vector3(0, maxY + 0.003, minZ + 0.03),
+  };
 }
 
-/** Length of the suppressor (a compact 9 mm can, 33 mm across). */
-const CAN_LEN = 0.152;
+/** A pistol magazine: base plate at the origin, +Y up into the grip, +Z its front. `loaded`: a round on top. */
+export function magazine(loaded: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: '#141516', roughness: 0.5, metalness: 0.55 });
+  const body = new THREE.Mesh(magBodyGeometry(), steel);
+  g.add(body);
+  if (loaded) {
+    const round = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.019, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c79a45', metalness: 1, roughness: 0.3 }));
+    round.position.set(0, 0.118, 0.003);
+    g.add(round);
+  }
+  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  return g;
+}
+/** The magazine body with its wider base plate, one geometry (the dropped ones are instanced). */
+function magBodyGeometry() {
+  const body = new THREE.BoxGeometry(0.022, 0.112, 0.031).translate(0, 0.064, 0);
+  const plate = new THREE.BoxGeometry(0.027, 0.009, 0.036).translate(0, 0.0045, 0.001);
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  for (const geo of [body, plate]) {
+    const o = pos.length / 3, p = geo.attributes.position, n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); }
+    for (let i = 0; i < geo.index!.count; i++) idx.push(o + geo.index!.getX(i));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Length and radius of the suppressor (a compact 9 mm can, 33 mm across). */
+export const CAN_LEN = 0.152;
+export const CAN_R = 0.0165;
 /** A turned profile along +Z from the barrel: the thread collar, the tube with two rings near the front, the
  *  chamfered end cap round the bore. Matte black finish. */
 function suppressor(): THREE.Mesh {
@@ -342,7 +403,7 @@ export class WeaponFx {
 }
 
 // ---------------------------------------------------------------- sounds
-const SOUNDS = ['pistol_shot_suppressed', 'casing_1', 'casing_2', 'ricochet', 'impact_1', 'impact_2', 'reload', 'dry_fire', 'holster', 'body_hit'] as const;
+const SOUNDS = ['pistol_shot', 'pistol_shot_suppressed', 'can_screw', 'casing_1', 'casing_2', 'ricochet', 'impact_1', 'impact_2', 'reload', 'dry_fire', 'holster', 'body_hit'] as const;
 export type SoundId = (typeof SOUNDS)[number];
 
 /**

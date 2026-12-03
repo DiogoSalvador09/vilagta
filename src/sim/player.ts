@@ -141,8 +141,10 @@ async function loadCharacter() {
 
 /**
  * An athletic V-taper on the avatar's bind pose: wider clavicles (the shoulder joints sit further out along the
- * collarbones, every clip included, so the skinning carries the shoulders and arms out), a broader upper back and
- * lats, a narrower waist and a flatter stomach. Smooth falloffs over the skin weights: no seams.
+ * collarbones, every clip included, so the skinning carries the shoulders and arms out), then a torso that widens
+ * steadily from the hips up to the lats under the armpits: hips and waist a touch narrower together (no pinched
+ * waist with the hips flaring back out under it), the lats and upper back a little broader, a flatter stomach.
+ * Smooth falloffs over the skin weights (thighs included where they meet the hips): no seams.
  */
 function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   const CLAV = 1.21;
@@ -163,11 +165,12 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
   const up = neck.clone().sub(pel), T = up.length(); up.normalize();
   const lat = la.clone().sub(ra); lat.addScaledVector(up, -lat.dot(up)).normalize();
   const fwd = toe.clone().sub(foot); fwd.addScaledVector(up, -fwd.dot(up)).addScaledVector(lat, -fwd.dot(lat)).normalize();
-  const torso = new Set(['Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2'].map(idx).filter((i) => i >= 0));
+  const torso = new Set(['Bip01_Pelvis', 'Bip01_Spine', 'Bip01_Spine1', 'Bip01_Spine2', 'Bip01_L_Thigh', 'Bip01_R_Thigh'].map(idx).filter((i) => i >= 0));
   const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   if (!si || !sw) return;
   const B = mesh.bindMatrix, Bi = B.clone().invert(), v = new THREE.Vector3(), d = new THREE.Vector3();
   const bell = (x: number, c: number, r: number) => Math.exp(-(((x - c) / r) ** 2));
+  const ss = THREE.MathUtils.smoothstep;
   for (let i = 0; i < pos.count; i++) {
     let w = 0;
     for (let k = 0; k < 4; k++) if (torso.has(si.getComponent(i, k))) w += sw.getComponent(i, k);
@@ -175,9 +178,13 @@ function shapeBody(model: THREE.Object3D, clips: THREE.AnimationClip[]) {
     v.fromBufferAttribute(pos, i).applyMatrix4(B);
     d.copy(v).sub(pel);
     const h = d.dot(up) / T, x = d.dot(lat), z = d.dot(fwd);
-    // h: 0 at the hip joints, 1 at the neck. Waist in at the navel, lats/upper back out at the armpits.
-    const sx = 1 - 0.115 * bell(h, 0.2, 0.21) + (z < 0 ? 0.09 : 0.05) * bell(h, 0.68, 0.15);
-    const sz = 1 - 0.05 * bell(h, 0.22, 0.17) * (z > 0 ? 1 : 0.4);
+    // h: 0 at the hip joints, 1 at the neck. Below the navel one even narrowing (hips and waist together, fading
+    // out down the thighs); from there up the width grows steadily to the lats under the armpits (more on the back
+    // than the chest, blended round the sides), fading out toward the neck where the clavicles take over.
+    const upK = ss(h, 0.12, 0.7), top = 1 - ss(h, 0.8, 1.0), low = ss(h, -0.5, -0.12);
+    const lats = 0.055 - 0.015 * Math.tanh(z / 0.04);
+    const sx = 1 - 0.06 * (1 - upK) * low + lats * upK * top;
+    const sz = 1 - 0.035 * bell(h, 0.25, 0.25) * (z > 0 ? 1 : 0.4);
     v.addScaledVector(lat, x * (sx - 1) * w).addScaledVector(fwd, z * (sz - 1) * w).applyMatrix4(Bi);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
@@ -662,8 +669,12 @@ export class Player {
   /** Rounds in the magazine. */
   ammo = PISTOL.clip;
   aimingNow = false;
+  /** The suppressor is on: a quiet shot and a small flash, only people close by hear it. X screws it off / on. */
+  suppressed = true;
   /** A reload started (the game plays its sound). */
   onReload?: () => void;
+  /** The suppressor went on / came off. */
+  onCan?: (on: boolean) => void;
   private aimYaw = 0;
   private aimHeld = false;
   private aimDir = new THREE.Vector3(0, 0, 1);
@@ -711,7 +722,7 @@ export class Player {
     if (this.ammo === 0) this.autoReload = 0.3;
     const g = this.gunM.root;
     g.updateMatrixWorld(true);
-    const from = g.localToWorld(this.gunM.muzzle.clone());
+    const from = g.localToWorld((this.suppressed ? this.gunM.muzzle : this.gunM.muzzleBare).clone());
     const dir = this.aimPoint.clone().sub(from);
     if (dir.lengthSq() < 0.25) dir.copy(this.aimDir);
     return { from, dir: dir.normalize() };
@@ -727,6 +738,13 @@ export class Player {
   startReload() {
     if (this.reloadT > 0 || this.ammo >= PISTOL.clip || this.weapon !== 'pistol') return;
     this.reloadT = PISTOL.reload; this.autoReload = 0; this.onReload?.();
+  }
+  /** X: the suppressor off / back on. */
+  toggleSuppressor() {
+    if (!this.active || this.weapon !== 'pistol' || !this.gunM || this.reloadT > 0) return;
+    this.suppressed = !this.suppressed;
+    this.gunM.can.visible = this.suppressed;
+    this.onCan?.(this.suppressed);
   }
   /** Timers, then the arms (aim pose blended in), the fingers round the grip, the gun in the right hand. */
   private updateWeapon(dt: number) {
@@ -895,14 +913,23 @@ export class FootCam {
     let side = 0.3 * e;
     const pivot = target.clone().addScaledVector(right, side).addScaledVector(up, 0.04 * e);
     if (side > 0.01) {
-      const sh = this.phys.world.castRay(new this.phys.R.Ray(target, right), side + 0.2, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.2); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, 0.04 * e); }
+      // only a wall really at the shoulder pulls the view in toward the head (the camera keeps 12 cm off it)
+      const sh = this.phys.world.castRay(new this.phys.R.Ray(target, right), side + 0.12, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+      if (sh) { side = Math.max(0, sh.timeOfImpact - 0.12); pivot.copy(target).addScaledVector(right, side).addScaledVector(up, 0.04 * e); }
     }
-    // The pivot glides after the body (strafing doesn't jerk the view); the view direction always stays
-    // exactly the mouse's, so the crosshair never drifts. Snaps on teleports.
+    // The pivot glides after the body (starting, stopping and A-D turns don't jerk the view) but carries the
+    // body's own smoothed walking velocity, so a steady strafe has no lag: the player stays where the framing
+    // puts him (left of the crosshair) whichever way he walks. The view direction always stays exactly the
+    // mouse's, so the crosshair never drifts. Snaps on teleports.
+    if (dt > 0 && this.pivOk) {
+      const vx = (target.x - this.tPrev.x) / dt, vz = (target.z - this.tPrev.z) / dt;
+      if (vx * vx + vz * vz < 900) { const a = 1 - Math.exp(-dt * 14); this.vS.x += (vx - this.vS.x) * a; this.vS.z += (vz - this.vS.z) * a; }
+      else this.vS.set(0, 0, 0);
+    }
+    this.tPrev.copy(target);
     const kp = 1 - Math.exp(-Math.max(dt, 0) * THREE.MathUtils.lerp(26, 10, e));
-    if (!this.pivOk || !(this.piv.distanceToSquared(pivot) < 9)) { this.piv.copy(pivot); this.pivOk = true; }
-    else this.piv.lerp(pivot, kp);
+    if (!this.pivOk || !(this.piv.distanceToSquared(pivot) < 9)) { this.piv.copy(pivot); this.pivOk = true; this.vS.set(0, 0, 0); }
+    else this.piv.addScaledVector(this.vS, Math.max(dt, 0)).lerp(pivot, kp);
     let d = THREE.MathUtils.lerp(this.dist, 0.85, e);
     const ray = new this.phys.R.Ray(this.piv, dir);
     const hit = this.phys.world.castRay(ray, d, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
@@ -918,4 +945,6 @@ export class FootCam {
   private piv = new THREE.Vector3();
   private pivOk = false;
   private dCur = 0;
+  private tPrev = new THREE.Vector3();
+  private vS = new THREE.Vector3();
 }

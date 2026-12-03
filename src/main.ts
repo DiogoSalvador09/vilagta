@@ -215,6 +215,7 @@ async function boot() {
   const wfx = new WeaponFx(muzzle, sfx);
   scene.add(wfx.group);
   player.onReload = () => sfx.play('reload', { vol: 0.75 });
+  player.onCan = (on) => { sfx.play('can_screw', { vol: 0.85 }); hud.say(on ? 'Silenciador colocado' : 'Silenciador retirado'); };
   let lastWeapon: WeaponId = 'fists';
   let wwDX = 0, wwDY = 0, wwT = 0;
   /** Along a ray: the first person (capsule) or solid (with its surface normal) within `max`, the player excluded. */
@@ -399,7 +400,7 @@ async function boot() {
       sfx.play('holster', { vol: 0.55 });
     };
     if (onFoot && input.held('Tab')) {
-      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading); wwDX = wwDY = 0; wwT = 0; }
+      if (!hud.weaponWheelOpen) { hud.openWeapons(player.weapon, player.ammo, player.reloading, player.suppressed); wwDX = wwDY = 0; wwT = 0; }
       wwT += dt; wwDX += input.mouseDX; wwDY += input.mouseDY;
       hud.steerWeapons(wwDX, wwDY);
     } else if (hud.weaponWheelOpen) {
@@ -413,7 +414,7 @@ async function boot() {
     if (hud.weaponWheelOpen) dt *= 0.3;
 
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
-    if (input.pressed('KeyR')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
+    if (input.pressed('KeyY')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
     if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) { if (riding) rider?.nextView(1); else cam.nextView(); }
     if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
@@ -483,6 +484,9 @@ async function boot() {
         player.aim(armed && input.aiming, at.clone().sub(from).normalize(), at);
       } else player.aim(armed && input.aiming, cd, h ? h.point : o.addScaledVector(cd, 300));
     }
+    // R reloads (aiming or not), X screws the suppressor off / back on
+    if (armed && input.pressed('KeyR')) player.startReload();
+    if (armed && input.pressed('KeyX')) player.toggleSuppressor();
     if (armed && input.mouseDown) player.pull();
     else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
       player.punch();   // the hit itself comes back through player.onStrike when the fist lands
@@ -526,14 +530,16 @@ async function boot() {
       if (shot === 'dry') sfx.play('dry_fire', { vol: 0.7 });
       else if (shot) {
         fired = true;
-        sfx.play('pistol_shot_suppressed', { vol: 0.95, rate: 0.96 + Math.random() * 0.08 });
-        wfx.muzzleFlash(shot.from, shot.dir, true);
+        const sup = player.suppressed;
+        if (sup) sfx.play('pistol_shot_suppressed', { vol: 0.95, rate: 0.96 + Math.random() * 0.08 });
+        else sfx.play('pistol_shot', { vol: 0.9, rate: 0.95 + Math.random() * 0.1 });
+        wfx.muzzleFlash(shot.from, shot.dir, sup);
         const ax = player.gunAxes();
         if (ax) wfx.eject(ax.port, ax.right, ax.up, ax.fwd.negate(), player.position().y);
         footCam.kick(0.016 + Math.random() * 0.008, (Math.random() - 0.5) * 0.01);
         const h = trace(shot.from, shot.dir, 150);
         if (h) { wfx.impact(h, shot.dir); if (h.ped >= 0 && peds.shoot(h.ped, shot.dir)) hud.killMark(); }
-        peds.panic(player.position(), 18);   // suppressed: only people close by hear it
+        peds.panic(player.position(), sup ? 18 : 40);   // suppressed: only people close by hear it
         if (police.wanted === 0) police.crime(1);
       }
     }

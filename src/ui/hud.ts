@@ -129,7 +129,8 @@ export class Hud {
   // ---- weapons: the wheel (hold Tab), the aim dot, the rounds left ----
   weaponWheelOpen = false;
   private wPick: WeaponId = 'pistol';
-  private wInfo = { ammo: 0, reloading: false };
+  private wInfo = { ammo: 0, reloading: false, suppressed: true };
+  private wGunImg: SVGElement | null = null;
   private wBuilt = false;
   private ammoT = 0;
   private buildWeapons() {
@@ -153,9 +154,10 @@ export class Hud {
       rim.dataset.slot = String(s);
       if (!w) continue;
       const am = s * (Math.PI / 4), rm = (R0 + R1) / 2, cx = Math.sin(am) * rm, cy = -Math.cos(am) * rm - 3;
-      const big = w.wheelIcon !== undefined, iw = big ? 48 : 21, ih = big ? 18.7 : 21;   // the suppressed pistol, 360x140
-      const img = el('image', { href: import.meta.env.BASE_URL + (w.wheelIcon ?? w.icon), width: String(iw), height: String(ih), x: (cx - iw / 2).toFixed(2), y: (cy - ih / 2).toFixed(2), class: big ? 'gun' : 'glyph' });
+      const big = w.wheelIcon !== undefined, iw = big ? 18.7 * (w.wheelAspect?.[1] ?? 2.57) : 21, ih = big ? 18.7 : 21;   // the suppressed pistol, 360x140
+      const img = el('image', { href: import.meta.env.BASE_URL + (w.wheelIconSup ?? w.wheelIcon ?? w.icon), width: String(iw), height: String(ih), x: (cx - iw / 2).toFixed(2), y: (cy - ih / 2).toFixed(2), class: big ? 'gun' : 'glyph' });
       img.dataset.slot = String(s);
+      if (big) { img.dataset.cx = String(cx); this.wGunImg = img; }
       if (w.id === 'pistol') {
         const t = el('text', { x: cx.toFixed(2), y: (cy + ih / 2 + 7.5).toFixed(2), class: 'amm' });
         t.textContent = `∞ / ${PISTOL.clip}`;
@@ -164,9 +166,16 @@ export class Hud {
     $<HTMLImageElement>('xhair').src = import.meta.env.BASE_URL + 'assets/ui/crosshair_dot.png';
     this.wBuilt = true;
   }
-  openWeapons(current: WeaponId, ammo: number, reloading: boolean) {
+  openWeapons(current: WeaponId, ammo: number, reloading: boolean, suppressed = true) {
     if (!this.wBuilt) this.buildWeapons();
-    this.weaponWheelOpen = true; this.wPick = current; this.wInfo = { ammo, reloading };
+    this.weaponWheelOpen = true; this.wPick = current; this.wInfo = { ammo, reloading, suppressed };
+    // the pistol's picture with or without its suppressor (same scale: the bare gun is just shorter)
+    const w = WEAPONS.find((x) => x.id === 'pistol'), img = this.wGunImg;
+    if (w?.wheelIcon && img) {
+      const iw = 18.7 * (w.wheelAspect?.[suppressed ? 1 : 0] ?? 2.57);
+      img.setAttribute('href', import.meta.env.BASE_URL + (suppressed && w.wheelIconSup ? w.wheelIconSup : w.wheelIcon));
+      img.setAttribute('width', iw.toFixed(2)); img.setAttribute('x', (Number(img.dataset.cx) - iw / 2).toFixed(2));
+    }
     $('wwheel').classList.add('on'); this.markWeapons();
   }
   /** dx,dy: accumulated mouse movement since the wheel opened; the wedge it points at is picked (empty ones keep the last). */
@@ -182,7 +191,7 @@ export class Hud {
     $('ww-svg').querySelectorAll<SVGElement>('[data-slot]').forEach((e) => e.classList.toggle('sel', e.dataset.slot === String(slot)));
     const w = WEAPONS.find((x) => x.id === this.wPick)!;
     const detail = w.id !== 'pistol' ? 'Corpo a corpo' : this.wInfo.reloading ? 'A recarregar' : `${this.wInfo.ammo} / ${PISTOL.clip} no carregador`;
-    $('ww-centre').innerHTML = `<b>${w.name}</b><span class="nav"><i>‹</i>1 / 1<i>›</i></span><small>${detail}</small><small>${w.id === 'pistol' ? 'Silenciador' : 'Sem acessórios'}</small>`;
+    $('ww-centre').innerHTML = `<b>${w.name}</b><span class="nav"><i>‹</i>1 / 1<i>›</i></span><small>${detail}</small><small>${w.id === 'pistol' && this.wInfo.suppressed ? 'Silenciador' : 'Sem acessórios'}</small>`;
   }
   closeWeapons(): WeaponId { this.weaponWheelOpen = false; $('wwheel').classList.remove('on'); return this.wPick; }
   /** Each frame on foot: the aim dot (red over a person) and the rounds counter (stays a few seconds after use). */
