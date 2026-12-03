@@ -58,6 +58,7 @@ src/
                      tile roofs with eaves, Pombaline facades, interior-mapped windows
     trees.ts + trees/     ~34k real trees (positions from the photo, heights from LiDAR), wind, LOD
     lamps.ts + lamps/     ~3.5k street lamps, halos, night lamp map (lighting.ts contract)
+    signs.ts         street signs (Portuguese RST, drawn in code) + slate street-name plates, 3 draw calls
     landmarks.ts + landmarks/  obelisk, lighthouse, marina (243 boats from the photo), ferry, quays, church
     sky.ts           real HDR skies (Poly Haven), sun found in the HDR, fog
     water.ts         Guadiana / marina water
@@ -89,6 +90,7 @@ Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
 | Street photos (Mapillary) | `tools/*mapillary*` | facades.json (real wall colours) | free Mapillary token in `~/.mapillary` |
 | Skies + textures | `tools/fetch-assets.mjs`, `tools/fetch-ground-assets.mjs` | public/assets | nothing |
 | Marina boats | `tools/landmark-marina.mjs` | src/world/landmarks/marinaData.ts | ortho tiles |
+| Street signs + name plates | `node tools/bake-signs.mjs [--region centre\|all]` | signs.json | data/raw/osm.json |
 
 Credential files (never commit them):
 - `~/.dgt`: two lines, `login you@mail` and `password ...` (register at https://cdd.dgterritorio.gov.pt/)
@@ -102,7 +104,7 @@ node tools/playtest.mjs                       # scripted drive, screenshots to d
 node tools/shot.mjs out.png "<js>" 3000       # one screenshot after running JS in the page
 ```
 `window.__vila` exposes: `view([x,y,z],[lx,ly,lz],fov)` fixed camera, `goto(x,z,heading)`,
-`setSky(0..6)`, `info()`, plus `car, player, traffic, sky, post, trees, lamps, landmarks, world`.
+`setSky(0..6)`, `info()`, plus `car, player, traffic, sky, post, trees, lamps, signs, landmarks, world`.
 
 Coordinates: metres, **x = east, z = south**, origin = Praça Marquês de Pombal (37.19463, -7.41563).
 
@@ -128,6 +130,10 @@ Known issues / next:
   Footprints (ODbL), roofs read from the DGT 2023 orthophoto
 - Ortofotos 2023 and LiDAR 2024 © Direção-Geral do Território (CC BY 4.0)
 - Street-level imagery: Mapillary contributors (CC BY-SA 4.0)
+- Street signs (`tools/bake-signs.mjs`, `src/world/signs.ts`): positions from OpenStreetMap (ODbL). Placement rules
+  were checked against street-level views of VRSA: Google Street View and Wikimedia Commons photos by Kolforn
+  (CC BY 3.0). These were only looked at; no imagery is in the game or the repo. Sign artwork is drawn in code
+  after the Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98).
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
 - From the VRSA project (merged in, see MERGE_NOTES.md):
