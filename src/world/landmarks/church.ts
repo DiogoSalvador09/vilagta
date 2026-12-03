@@ -521,10 +521,12 @@ export function buildChurch(terrain: Terrain, phys?: Physics, gfx?: ChurchGfx): 
         .catch((e) => console.error('church interior failed', e));
     }
     const I = church.interior;
-    // the door: open for the player on foot near it (hysteresis), shut otherwise
+    // the door: standing open (the church is open: its gilt shows from the praça) while the player, on foot or
+    // driving, is anywhere in front within ~50 m or inside; shut when he's gone (hysteresis)
     pl.copy(ctx.pos).applyMatrix4(inv);
-    const dd = Math.hypot(pl.x, pl.z - IN.Z0 + 0.5, Math.max(0, Math.abs(pl.y - 1) - 2));
-    const want = church.door ?? (I !== null && ctx.onFoot && (dd < 7 || (open > 0.3 && dd < 10)));
+    const dd = Math.hypot(pl.x, Math.max(0, pl.z - IN.Z0 + 0.5), Math.max(0, Math.abs(pl.y - 1) - 2));
+    const inFront = pl.z > IN.Z0 - 0.5 || (Math.abs(pl.x) < IN.XO + 0.5 && pl.z > IN.CZ1 - 0.5);
+    const want = church.door ?? (I !== null && ((ctx.onFoot && dd < 10) || (inFront && (dd < 50 || (open > 0.3 && dd < 60)))));
     open = church.door !== null ? (church.door ? 1 : 0) : THREE.MathUtils.clamp(open + (want ? dt * 0.95 : -dt * 0.6), 0, 1);
     const e = open * open * (3 - 2 * open);
     for (const l of leaves) l.rotation.y = -(l.userData.side as number) * e * 1.45;
