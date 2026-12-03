@@ -17,6 +17,7 @@ import { Ragdoll, type HitOpts } from './ragdoll';
 import { GetUp } from './getup';
 import { sample, sample1, win, S, twoBone, rotW as rotWK, setWorldQ, wpos, FootRest, PoseSnap, type Key } from './seqKit';
 import { CAR, CAR_IN, CAR_OUT, doorPt, type CarClip } from './carEntry';
+import { body0, type SportBody } from './sportPose';
 
 export interface WalkInput {
   forward: number;
@@ -1174,7 +1175,8 @@ export class Player {
     const f = new THREE.Vector3(Math.sin(inp.camYaw), 0, Math.cos(inp.camYaw));
     const r = new THREE.Vector3(-f.z, 0, f.x);   // camera's right
     const dir = f.multiplyScalar(inp.forward).addScaledVector(r, inp.right);
-    const has = dir.lengthSq() > 0.01; if (has) dir.normalize();
+    const SB = this.sport;
+    const has = dir.lengthSq() > 0.01 && !SB.still; if (has) dir.normalize();
     const gait = inp.sprint ? 'sprint' : 'walk';
     this.sprintNow = inp.sprint && has;
     if (this.counterT > 0) this.counterT -= dt;
@@ -1198,6 +1200,8 @@ export class Player {
     if (this.trav) { this.tickTrav(dt, loco!, gait, has); return; }
     if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); return; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0 && !this.dodgeS) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
+    // a take-off the sports ask for (a jump shot, a layup, a dunk): its own height
+    if (SB.jump && (this.grounded || this.coyote > 0) && !jumpNow && this.blow < 0 && !this.dodgeS) { this.vy = SB.jump.vy; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; SB.jump = null; }
     this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
     if (this.comboGrace > 0) this.comboGrace -= dt;
 
@@ -1265,7 +1269,7 @@ export class Player {
       this.speed = Math.min(out.speed, cap);
       move = has ? dir.clone().multiplyScalar(this.speed) : new THREE.Vector3();
     } else if (loco) {
-      const out = loco.update(dt, { dir: has ? dir : null, gait, facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow });
+      const out = loco.update(dt, { dir: has ? dir : null, gait, facing: this.facing, speed: this.speed, grounded: this.grounded, air: this.airT, jumpNow, boost: SB.boost });
       this.facing = out.facing; this.speed = out.speed;
       move = out.rm ? out.rm.divideScalar(Math.max(dt, 1e-4)) : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
     } else {
@@ -1274,6 +1278,13 @@ export class Player {
       if (has) this.facing = Math.atan2(dir.x, dir.z);
       move = has ? dir.clone().multiplyScalar(3.4) : new THREE.Vector3();
     }
+    // the sports: a heading to turn to (a kick's direction, the hoop), the drift through the air, a side step
+    if (SB.face !== null && loco && this.blow < 0 && !this.dodgeS) {
+      this.facing = wrap(this.facing + THREE.MathUtils.clamp(wrap(SB.face - this.facing), -SB.faceRate * dt, SB.faceRate * dt));
+      if (!SB.airV && !SB.slide && this.grounded && loco.state === 'move') move = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
+    }
+    if (SB.airV && (jumpNow || !this.grounded)) move = SB.airV.clone();
+    if (SB.slide) move = move.clone().add(SB.slide);
     if (loco) this.crouchLayer(dt, has, crRun);
     for (const b of this.posed) b.q.copy(b.bone.quaternion);
     this.poseOk = this.posed.length > 0;
@@ -1422,6 +1433,7 @@ export class Player {
       if (hd) rotW(hd, up, this.headYaw * 0.55 * (1 - stW));
     }
     this.footIK(dt);
+    this.sportLayer();
     this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
     this.updateCigar(dt);
@@ -2115,26 +2127,45 @@ export class Player {
    * over the ball (it waits at hip height while the ball is down); holding, both palms on its sides in front of the
    * chest; shooting, the right hand behind it and the left on its side, over the head (w fades the follow-through).
    */
-  ballHands(h: { ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot'; w: number } | null) {
+  ballHands(h: { ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot' | 'palm'; w: number; hand?: 1 | -1; low?: number; D?: THREE.Vector3; F?: THREE.Vector3; off?: THREE.Vector3 | null; offW?: number } | null) {
     if (!h || !this.ik || !this.model || !this.active || this.act || this.down || this.weapon !== 'fists') return;
     const ik = this.ik, up = UP, yaw = this.mesh.rotation.y;
     const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-f.z, 0, f.x);
     const r = h.r, w = h.w;
-    const side = (arm: Arm, s: number, F: THREE.Vector3, U: THREE.Vector3, palm: THREE.Vector3, pole: THREE.Vector3) => {
+    const side = (arm: Arm, s: number, F: THREE.Vector3, U: THREE.Vector3, palm: THREE.Vector3, pole: THREE.Vector3, ww = w) => {
       if (this.puffArm === arm) return;
       // the wrist: back from the palm's middle along the fingers, and off the palm's face into the hand
       const wrist = palm.clone().addScaledVector(F, -0.075).addScaledVector(right, s * 0.025);
-      reachArm(arm, wrist, pole, handQuat(arm, F, U), w);
-      curlFingers(arm, w, C_REST);
+      reachArm(arm, wrist, pole, handQuat(arm, F, U), ww);
+      curlFingers(arm, ww, C_REST);
     };
     const Fs = f.clone().multiplyScalar(0.45).addScaledVector(up, 0.9).normalize(), Us = up.clone().multiplyScalar(0.45).addScaledVector(f, -0.9).normalize();
+    // the free left hand to a point, palm down (a guide hand, the arm out for balance)
+    const offHand = () => {
+      if (!h.off || !(h.offW! > 0.01) || this.puffArm === ik.L) return;
+      reachArm(ik.L, h.off, right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.5), handQuat(ik.L, f, right), w * h.offW!);
+      curlFingers(ik.L, w * h.offW!, C_REST);
+    };
     if (h.mode === 'dribble') {
-      if (this.puffArm === ik.R) return;
+      // the dribbling hand (right, or left after a crossover) palm down over the ball; it waits low while the ball is down
+      const s = h.hand ?? 1, arm = s > 0 ? ik.R : ik.L;
+      if (this.puffArm === arm) return;
       const palm = h.ball.clone().addScaledVector(up, r + 0.015);
-      palm.y = Math.max(palm.y, this.mesh.position.y + 0.94);
+      palm.y = Math.max(palm.y, this.mesh.position.y + (h.low ?? 0.94));
       const wrist = palm.clone().addScaledVector(f, -0.075).addScaledVector(up, 0.025);
-      reachArm(ik.R, wrist, right.clone().multiplyScalar(0.7).addScaledVector(up, -0.6).addScaledVector(f, -0.5), handQuat(ik.R, f, right.clone().negate()), w);
-      curlFingers(ik.R, w, C_REST);
+      reachArm(arm, wrist, right.clone().multiplyScalar(0.7 * s).addScaledVector(up, -0.6).addScaledVector(f, -0.5), handQuat(arm, f, right.clone().multiplyScalar(-s)), w);
+      curlFingers(arm, w, C_REST);
+    } else if (h.mode === 'palm' && h.D && h.F) {
+      // the right hand on the ball, the back of the hand along D (out of the ball), the fingers along F (layup, dunk)
+      if (this.puffArm !== ik.R) {
+        const D = h.D.clone().normalize(), F = h.F.clone().addScaledVector(D, -h.F.dot(D)).normalize(), U = D.clone().cross(F);
+        const palm = h.ball.clone().addScaledVector(D, r + 0.012);
+        const wrist = palm.clone().addScaledVector(F, -0.075).addScaledVector(D, 0.025);
+        reachArm(ik.R, wrist, right.clone().multiplyScalar(0.6).addScaledVector(up, -0.35).addScaledVector(D, 0.3), handQuat(ik.R, F, U), w);
+        curlFingers(ik.R, w, C_REST);
+      }
+      if (h.off) offHand();
+      else side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), f.clone().multiplyScalar(0.5).addScaledVector(right, -0.8).addScaledVector(up, -0.3), w * (h.offW ?? 1));
     } else if (h.mode === 'hold') {
       side(ik.R, 1, Fs, Us, h.ball.clone().addScaledVector(right, r + 0.012), right.clone().multiplyScalar(0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
       side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
@@ -2667,8 +2698,68 @@ export class Player {
   /** Thrown-away cigars: falling, then on the ground still smoking, gone a second after they land (as the mags). */
   private cigDrops: { obj: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; s0: THREE.Vector3; floor: number; t: number; hitT: number; hits: number; rest: boolean; wisp: number }[] = [];
 
-  /** Set by the game: a ball in the hands (src/sim/balls.ts); no drag on the cigar meanwhile. */
+  /** Set by the game: a ball in the hands or at the feet (src/sim/balls.ts); no drag on the cigar meanwhile. */
   handsFull = false;
+  /** The sports (src/sim/balls.ts): pace on a pitch, a heading to turn to, a take-off, the air's drift, a side step,
+   *  standing still, and the pose layer over the gait (applied after the foot IK). */
+  sport: SportBody = body0();
+  /** The gait cycle's phase (0 = left foot forward, 0.5 = right): the dribble's touches go with the strides. */
+  get gaitPhase() { return this.loco?.phase ?? 0; }
+  get onGround() { return this.grounded; }
+  private foot0 = 1.1;
+  private foot0Ok = false;
+  /**
+   * The sports pose (SportPose) on the bones, after the foot IK: both knees bent for a crouch (the body lowered so
+   * the feet stay down), the trunk leant / twisted / tilted, then each leg and arm swung to its key (absolute in the
+   * body's side view, or added to the gait's own), each by its weight. Bones are reset to the clip every step.
+   */
+  private sportLayer() {
+    const P = this.sport.pose, B = this.legs, m = this.model;
+    if (!P || !m || !this.active || this.down || !B.LT || !B.RT || !B.LC || !B.RC || !B.LFoot || !B.RFoot) return;
+    if (!this.crToes.length) this.crToes = [m.getObjectByName('Bip01_L_Toe0'), m.getObjectByName('Bip01_R_Toe0')];
+    this.mesh.updateMatrixWorld(true);
+    const F = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)), Y = UP, Rt = F.clone().cross(Y);
+    const va = new THREE.Vector3(), vb = new THREE.Vector3();
+    const ang = (b: THREE.Object3D, c: THREE.Object3D) => { const v = c.getWorldPosition(va).sub(b.getWorldPosition(vb)); return Math.atan2(v.dot(F), -v.dot(Y)); };
+    const swing = (b: THREE.Object3D, c: THREE.Object3D, to: number, w: number) => rotW(b, Rt, wrap(to - ang(b, c)) * w);
+    // the foot's rest angle on the shin, measured once standing
+    const toeR = this.crToes[1];
+    if (!this.foot0Ok && toeR && this.grounded && this.loco?.state === 'idle') { this.foot0 = ang(B.RFoot, toeR) - ang(B.RC, B.RFoot); this.foot0Ok = true; }
+    const sp = [this.bones.Bip01_Spine, this.bones.Bip01_Spine1, this.bones.Bip01_Spine2], share = [0.4, 0.35, 0.25];
+    sp.forEach((b, i) => {
+      if (!b) return;
+      if (P.lean) rotW(b, Rt, -P.lean * share[i]);
+      if (P.twist) rotW(b, Y, P.twist * share[i]);
+      if (P.tilt) rotW(b, F, P.tilt * share[i]);
+    });
+    for (const s of ['L', 'R'] as const) {
+      const T = B[s + 'T']!, C = B[s + 'C']!, Fo = B[s + 'Foot']!, toe = this.crToes[s === 'L' ? 0 : 1], sg = s === 'L' ? 1 : -1;
+      if (P.crouch > 0.001) { rotW(T, Rt, P.crouch); rotW(C, Rt, -2 * P.crouch); rotW(Fo, Rt, P.crouch); }
+      const k = P[s];
+      if (!k || k.w < 0.001) continue;
+      if (k.rel) {
+        if (k.hip) rotW(T, Rt, k.hip * k.w);
+        if (k.out) rotW(T, F, sg * k.out * k.w);
+        if (k.knee) rotW(C, Rt, -k.knee * k.w);
+        if (k.ankle) rotW(Fo, Rt, k.ankle * k.w);
+        if (k.turn) rotW(Fo, Y, sg * k.turn * k.w);
+      } else {
+        swing(T, C, k.hip, k.w);
+        if (k.out) rotW(T, F, sg * k.out * k.w);
+        swing(C, Fo, ang(T, C) - k.knee, k.w);
+        if (toe) swing(Fo, toe, ang(C, Fo) + this.foot0 + k.ankle, k.w);
+        if (k.turn) rotW(Fo, Y, sg * k.turn * k.w);
+      }
+    }
+    for (const s of ['L', 'R'] as const) {
+      const k = P[(s + 'A') as 'LA' | 'RA'], U = B[s + 'U'], Fa = B[s + 'F'], H = B[s + 'H'], sg = s === 'L' ? 1 : -1;
+      if (!k || k.w < 0.001 || !U || !Fa || !H) continue;
+      swing(U, Fa, k.fwd, k.w);
+      if (k.out) rotW(U, F, sg * k.out * k.w);
+      swing(Fa, H, ang(U, Fa) + k.elbow, k.w);
+    }
+    m.position.y += P.lift - 0.9 * (1 - Math.cos(P.crouch));
+  }
   /** The items page's cigar: throw the one he's smoking away, or light a new one. False if he can't right now. */
   useCigar(): boolean {
     const ik = this.ik;

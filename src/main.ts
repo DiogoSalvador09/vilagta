@@ -54,6 +54,7 @@ import { buildEsplanadas } from './world/landmarks/esplanadas';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 import { Breakables } from './world/breakables';
 import { Balls } from './sim/balls';
+import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
 
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -818,6 +819,11 @@ async function boot() {
     if (walk?.jump) jumpLatch = true;
     if (!walk) jumpLatch = false;
     player.handsFull = !!balls.hands;
+    // on a pitch or a court he runs like a player (quicker), with his hands free
+    {
+      const pp = player.mesh.position;
+      player.sport.boost = player.active && player.weapon === 'fists' && onPitch(pp.x, pp.z) ? 1.18 : 1;
+    }
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
       police.drive(target(), h);

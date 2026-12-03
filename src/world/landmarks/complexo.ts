@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, beam, paintMat, trs } from './kit';
-import { BALL_SPOTS, GOALS, HOOPS, LIFTS } from '../sport';
+import { BALL_SPOTS, CAGES, GOALS, HOOPS, LIFTS, PITCHES } from '../sport';
 
 const D2R = Math.PI / 180;
 
@@ -440,7 +440,7 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     for (const [p, r] of edges) fence([p, r], h, ws);
   };
   /** Goal frame (posts w apart, height gh, depth d) on the goal line at frame point (a, b), opening toward -dir*a. */
-  const goal = (f: Frame, a: number, bc: number, dir: number, w: number, gh: number, d: number, r: number) => {
+  const goal = (f: Frame, a: number, bc: number, dir: number, w: number, gh: number, d: number, r: number, home: THREE.Vector3 | null = null) => {
     const P = (da: number, db: number, y: number) => { const [x, z] = toW(f, a + dir * da, bc + db); return new THREE.Vector3(x, H(x, z) + y, z); };
     for (const s of [-1, 1]) {
       b.add(goalWhite, beam(P(0, s * w / 2, -0.1), P(0, s * w / 2, gh + r), r * 2));
@@ -475,7 +475,7 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
     };
     for (const s of [-1, 1]) pole(P(0, s * w / 2, 0), P(0, s * w / 2, gh + r));
     pole(P(0, -w / 2 - r, gh + r), P(0, w / 2 + r, gh + r));
-    GOALS.push({ c: P(0, 0, 0), n, t, w: w - 2 * r, h: gh, d });
+    GOALS.push({ c: P(0, 0, 0), n, t, w: w - 2 * r, h: gh, d, home });
   };
 
   // ---- handball / futsal courts
@@ -503,7 +503,7 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
         }
         lines.seg(f, g - s * 9, -1.5, g - s * 9, -0.5, LW); lines.seg(f, g - s * 9, 0.5, g - s * 9, 1.5, LW);
       }
-      goal(f, g, 0, s, 3.0, 2.0, 1.0, 0.04);
+      goal(f, g, 0, s, 3.0, 2.0, 1.0, 0.04, new THREE.Vector3(f.cx, H(f.cx, f.cz), f.cz));
     }
   };
   // H1: dark-green turf, walls on the north and west, mesh on the south and east (next to the pavilion)
@@ -604,6 +604,10 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
           if (lb * s > 7.01) return Math.abs(la - ac) > 6.6;
           return Math.hypot(la - ac, lb - s * RIM) > 6.75;
         },
+        key: (x, z) => {
+          const dx = x - f.cx, dz = z - f.cz, la = dx * f.ux + dz * f.uz, lb = -dx * f.uz + dz * f.ux;
+          return Math.abs(la - ac) < 2.45 + 0.3 && lb * s > 4.2 - 0.6 && lb * s < 10.3;
+        },
       });
     }
     // three balls on the court
@@ -617,6 +621,13 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
   for (const c of [H1, H2]) LIFTS.push((x, z) => {
     const dx = x - c.f.cx, dz = z - c.f.cz, la = dx * c.f.ux + dz * c.f.uz, lb = -dx * c.f.uz + dz * c.f.ux;
     return Math.abs(la) < c.L / 2 && Math.abs(lb) < c.W / 2 ? 0.033 : 0;
+  });
+  // the two fenced courts keep their balls in (over the fence and under a ceiling, the balls only)
+  for (const c of [H1, H2]) CAGES.push({ cx: c.f.cx, cz: c.f.cz, ux: c.f.ux, uz: c.f.uz, ha: c.L / 2 - 0.08, hb: c.W / 2 - 0.08, top: 7.5 });
+  // where he runs like a player: the courts and the training pitches
+  for (const c of [{ f: H1.f, L: H1.L, W: H1.W }, { f: H2.f, L: H2.L, W: H2.W }, ...TRAIN]) PITCHES.push((x, z) => {
+    const dx = x - c.f.cx, dz = z - c.f.cz, la = dx * c.f.ux + dz * c.f.uz, lb = -dx * c.f.uz + dz * c.f.ux;
+    return Math.abs(la) < c.L / 2 + 2 && Math.abs(lb) < c.W / 2 + 2;
   });
 
   // ---- tennis
@@ -779,11 +790,12 @@ export function buildComplexo(terrain: Terrain, phys: Physics): THREE.Group {
       for (const bi of t.inner) lines.seg(f, p0, t.side * bi, p1, t.side * bi, 0.1);
     }
   }
-  goal(TRAIN[0].f, -1.3, 0.3, 1, 7.32, 2.44, 2.5, 0.06);
+  const mid = (f: Frame) => new THREE.Vector3(f.cx, H(f.cx, f.cz), f.cz);
+  goal(TRAIN[0].f, -1.3, 0.3, 1, 7.32, 2.44, 2.5, 0.06, mid(TRAIN[0].f));
   {
     // the second one stands across the right pitch, facing east
     const f = TRAIN[1].f, g = frame(...toW(f, -12.8, -5.1), f.deg + 90);
-    goal(g, 0, 0, -1, 7.32, 2.44, 2.0, 0.06);
+    goal(g, 0, 0, -1, 7.32, 2.44, 2.0, 0.06, mid(f));
   }
 
   /** A prism: the (b, y) outline `pts` extruded along a from a0 to a1, in frame f standing at height gy. */

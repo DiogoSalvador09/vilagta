@@ -3,11 +3,24 @@
 import * as THREE from 'three';
 
 /** A goal: the middle of its line on the ground (`c`), into the goal (`n`, level), along the line (`t`), the posts'
- *  inner width, the bar's height, the net's depth (m). */
-export interface Goal { c: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; w: number; h: number; d: number }
-/** A basketball hoop: the rim's centre (world), into the court (level), the rim's inner radius, and whether a shot
- *  from (x, z) counts three. */
-export interface Hoop { rim: THREE.Vector3; n: THREE.Vector3; r: number; three: (x: number, z: number) => boolean }
+ *  inner width, the bar's height, the net's depth (m); `home`: the pitch's centre spot (a scored ball goes back
+ *  there; null: to where the ball started). */
+export interface Goal { c: THREE.Vector3; n: THREE.Vector3; t: THREE.Vector3; w: number; h: number; d: number; home?: THREE.Vector3 | null }
+
+/** A fenced court the balls can't leave (invisible walls over the fence and a ceiling, for the balls only): its
+ *  centre and axes, half length / width (m), the ceiling over the ground (m). */
+export interface Cage { cx: number; cz: number; ux: number; uz: number; ha: number; hb: number; top: number }
+export const CAGES: Cage[] = [];
+/** A basketball hoop: the rim's centre (world), into the court (level), the rim's inner radius, whether a shot
+ *  from (x, z) counts three, and whether (x, z) is in its key (the garrafão: a dunk starts there). */
+export interface Hoop { rim: THREE.Vector3; n: THREE.Vector3; r: number; three: (x: number, z: number) => boolean; key: (x: number, z: number) => boolean }
+
+/** The pitches and courts (football, futsal, basketball, the stadium's grass): on one the player runs quicker. */
+export const PITCHES: ((x: number, z: number) => boolean)[] = [];
+export function onPitch(x: number, z: number): boolean {
+  for (const f of PITCHES) if (f(x, z)) return true;
+  return false;
+}
 
 export const GOALS: Goal[] = [];
 export const HOOPS: Hoop[] = [];

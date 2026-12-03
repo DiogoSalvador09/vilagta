@@ -9,6 +9,8 @@ export class Input {
   mouseDown = false;
   /** Right button held (aim). */
   aiming = false;
+  /** Left button held (a charged kick / a timed shot). */
+  fireHeld = false;
 
   constructor(target: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -19,10 +21,10 @@ export class Input {
       this.down.add(e.code);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
-    addEventListener('blur', () => this.down.clear());
+    addEventListener('blur', () => { this.down.clear(); this.fireHeld = false; this.aiming = false; });
     addEventListener('mousemove', (e) => { this.mouseDX += e.movementX; this.mouseDY += e.movementY; });
-    addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) this.mouseDown = true; if (e.button === 2) this.aiming = true; });
-    addEventListener('mouseup', (e) => { if (e.button === 2) this.aiming = false; });
+    addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) { this.mouseDown = true; this.fireHeld = true; } if (e.button === 2) this.aiming = true; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.fireHeld = false; if (e.button === 2) this.aiming = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });   // crouched + wheel: no page zoom

@@ -22,6 +22,8 @@ export interface LocoInput {
   back?: boolean;
   /** Aiming: straight into / out of the walk cycle (no start, stop or turn clips). */
   strafe?: boolean;
+  /** Pace multiplier for the run and sprint (on a pitch / court), the clips sped up with it. */
+  boost?: number;
 }
 
 export class Locomotion {

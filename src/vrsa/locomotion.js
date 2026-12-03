@@ -183,7 +183,9 @@ export class Locomotion {
     const gv = this.speeds;
     // Pace: walk ~1.4 m/s, run ~4.6 m/s (17 km/h, a run/sprint clip blend at natural rate), sprint ~7.4 m/s
     // (27 km/h, the sprint clip at 1.24x). Clips are time-scaled to match, max 1.4x, so the feet never slide.
-    const target = !I.dir ? 0 : I.gait === 'walk' ? Math.min(1.4, gv.Walk * 1.4) : I.gait === 'sprint' ? (gv.Sprint || gv.Run) * 1.24 : Math.min(4.6, gv.Run * 1.6);
+    // (I.boost: on a pitch / court the run and sprint go quicker, the clips with them)
+    this.boost = I.boost || 1;
+    const target = (!I.dir ? 0 : I.gait === 'walk' ? Math.min(1.4, gv.Walk * 1.4) : I.gait === 'sprint' ? (gv.Sprint || gv.Run) * 1.24 : Math.min(4.6, gv.Run * 1.6)) * (I.gait === 'walk' ? 1 : this.boost);
     // ---- airborne ----
     // Running (GTA): a leap off the run cycle itself (see startLeap); standing: the hop clips.
     const leapOK = this.gaits.length > 0 && speed > 2.2 && this.state === 'move';
@@ -344,7 +346,7 @@ export class Locomotion {
     let D = 0, V = 0, sw = 0;
     for (const g of this.gaits) { const k = w[g] || 0; D += this.meta[g].dur * k; V += this.speeds[g] * k; sw += k; }
     if (sw < 1e-3) { D = this.meta[this.gaits[0]].dur; V = this.speeds[this.gaits[0]]; sw = 1; } else { D /= sw; V /= sw; }
-    const rate = THREE.MathUtils.clamp(speed / V, 0.5, 1.4) / D;       // cycles per second
+    const rate = THREE.MathUtils.clamp(speed / V, 0.5, 1.4 * Math.max(1, this.boost || 1)) / D;       // cycles per second
     this.phase = (((this.phase + (this.back ? -rate : rate) * dt) % 1) + 1) % 1;
     for (const g of this.gaits) { const M = this.meta[g]; this.act[g].time = ((this.phase + M.phase0) % 1) * M.dur; }
     const base = this.act.Idle; base.time = (base.time + dt) % this.meta.Idle.dur;

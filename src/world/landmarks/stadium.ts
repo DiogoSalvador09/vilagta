@@ -17,7 +17,7 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import type { Box } from '../data';
 import { Batch, beam, paintMat } from './kit';
-import { BALL_SPOTS, GOALS, LIFTS } from '../sport';
+import { BALL_SPOTS, GOALS, LIFTS, PITCHES } from '../sport';
 import { bindNight, nightUniforms } from '../lighting';
 
 export const STADIUM = { x: -286.1, z: 670.9, rot: (14.3 * Math.PI) / 180 };
@@ -698,7 +698,7 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
       for (const sx of [-1, 1]) pole(P(sx * hw, 0, 0), P(sx * hw, 0, GH + R));
       pole(P(-hw - R, 0, GH + R), P(hw + R, 0, GH + R));
       const c0 = toWorld(P(0, 0, 0)), n = toWorld(P(0, 1, 0)).sub(c0).setY(0).normalize(), t = toWorld(P(1, 0, 0)).sub(c0).setY(0).normalize();
-      GOALS.push({ c: c0, n, t, w: W, h: GH, d: D });
+      GOALS.push({ c: c0, n, t, w: W, h: GH, d: D, home: toWorld(new THREE.Vector3(0, ground(0, 0), 0)) });
     }
     // balls on the centre spot, both penalty spots and out on the grass
     for (const [x, z] of [[0, 0], [0, -41.5], [0, 41.5], [-14, -22], [16, 19]]) BALL_SPOTS.push({ kind: 'foot', x: STADIUM.x + c * x + s * z, z: STADIUM.z - s * x + c * z });
@@ -706,6 +706,11 @@ export function buildStadium(terrain: Terrain, phys: Physics): Stadium {
     LIFTS.push((wx, wz) => {
       const dx = wx - STADIUM.x, dz = wz - STADIUM.z, x = c * dx - s * dz, z = s * dx + c * dz;
       return Math.hypot(x, Math.max(Math.abs(z) - HALF, 0)) < (z > 40 ? 54.5 : 50.6) ? 0.045 : 0;
+    });
+    // the grass (and a little round it): he runs like a player there
+    PITCHES.push((wx, wz) => {
+      const dx = wx - STADIUM.x, dz = wz - STADIUM.z, x = c * dx - s * dz, z = s * dx + c * dz;
+      return Math.abs(x) < 38 && Math.abs(z) < 56;
     });
   }
 

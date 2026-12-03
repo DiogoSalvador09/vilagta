@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
-import { BALL_SPOTS, GOALS, HOOPS, liftAt, type Hoop } from '../world/sport';
+import { BALL_SPOTS, CAGES, GOALS, HOOPS, liftAt, type Goal, type Hoop } from '../world/sport';
 
 /** The balls' collision membership: the player's movement and capsule leave it out. */
 export const BALL_BIT = 0x0010;
@@ -33,6 +33,9 @@ interface Ball {
   shot: { three: boolean; hoop: Hoop } | null;
   /** Inside a goal's net (came in through the mouth). */
   inGoal: number;
+  /** A goal scored with it: seconds left before it goes back to the pitch's centre spot. */
+  scored: number;
+  scoredIn: Goal | null;
 }
 /** The player as the balls need him: feet, heading, on foot, hands free (no gun, no move going). */
 export interface BallPlayer { pos: THREE.Vector3; yaw: number; active: boolean; free: boolean }
@@ -78,7 +81,7 @@ export class Balls {
       mesh.name = s.kind === 'foot' ? 'football' : 'basketball';
       mesh.position.set(s.x, y, s.z);
       this.group.add(mesh);
-      this.balls.push({ kind: s.kind, r: sp.r, body, mesh, home: new THREE.Vector3(s.x, y, s.z), touchT: 9, prev: new THREE.Vector3(s.x, y, s.z), shot: null, inGoal: 0 });
+      this.balls.push({ kind: s.kind, r: sp.r, body, mesh, home: new THREE.Vector3(s.x, y, s.z), touchT: 9, prev: new THREE.Vector3(s.x, y, s.z), shot: null, inGoal: 0, scored: 0, scoredIn: null });
     }
   }
 
@@ -100,7 +103,9 @@ export class Balls {
       this.roll(b, p, h);
       this.nets(b, p, h);
       this.hoops(b, p, h);
+      this.cage(b, p);
       b.prev.copy(p);
+      if (b.scored > 0 && (b.scored -= h) <= 0) this.toCentre(b);
     }
     this.carry(h, me);
     // now and then: balls far from home and from the player go back (a lost ball, one that fell through)
@@ -175,6 +180,8 @@ export class Balls {
       if (dep0 <= 0 && dep > 0 && Math.abs(lat) < g.w / 2 - b.r * 0.5 && y < g.h - b.r * 0.5) {
         b.inGoal = 1;
         if (b.kind === 'foot' || b.touchT < 6) this.onSay?.('GOLO!');
+        // a football goes back to the centre spot once the net has had it
+        if (b.kind === 'foot' && !b.scored) { b.scored = 2.2; b.scoredIn = g; }
       }
       if (!inBox) { if (dep < -0.3 || dep > g.d + 0.3 || Math.abs(lat) > g.w / 2 + 0.3) b.inGoal = 0; continue; }
       const v = b.body.linvel();
@@ -245,11 +252,44 @@ export class Balls {
     b.touchT = 0;
   }
 
+  /** The fenced courts keep their balls: a ball that was inside bounces back off the fence's line and the ceiling
+   *  (walls for the balls only; the player walks in and out by the gate). */
+  private cage(b: Ball, p: THREE.Vector3) {
+    for (const c of CAGES) {
+      const loc = (q: THREE.Vector3) => { const dx = q.x - c.cx, dz = q.z - c.cz; return [dx * c.ux + dz * c.uz, -dx * c.uz + dz * c.ux]; };
+      const [a0, b0] = loc(b.prev);
+      if (Math.abs(a0) > c.ha + 0.3 || Math.abs(b0) > c.hb + 0.3) continue;
+      const g = this.heightAt(c.cx, c.cz);
+      if (b.prev.y > g + c.top + 0.5) continue;
+      let [la, lb] = loc(p), y = p.y, hit = false;
+      const v = b.body.linvel();
+      let va = v.x * c.ux + v.z * c.uz, vb = -v.x * c.uz + v.z * c.ux, vy = v.y;
+      const A = c.ha - b.r, B = c.hb - b.r, T = g + c.top - b.r;
+      if (Math.abs(la) > A) { la = Math.sign(la) * A; if (va * la > 0) va *= -0.45; hit = true; }
+      if (Math.abs(lb) > B) { lb = Math.sign(lb) * B; if (vb * lb > 0) vb *= -0.45; hit = true; }
+      if (y > T) { y = T; if (vy > 0) vy *= -0.4; hit = true; }
+      if (!hit) continue;
+      p.set(c.cx + la * c.ux - lb * c.uz, y, c.cz + la * c.uz + lb * c.ux);
+      b.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      b.body.setLinvel({ x: va * c.ux - vb * c.uz, y: vy, z: va * c.uz + vb * c.ux }, true);
+    }
+  }
+
+  /** After a goal: the football back on its pitch's centre spot (or where it started), still. */
+  private toCentre(b: Ball) {
+    const h = b.scoredIn?.home, to = h ? new THREE.Vector3(h.x, h.y + b.r + 0.05, h.z) : b.home.clone();
+    b.scored = 0; b.scoredIn = null; b.inGoal = 0;
+    b.body.setTranslation({ x: to.x, y: to.y, z: to.z }, true);
+    b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    b.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    b.prev.copy(to);
+  }
+
   private reset(b: Ball) {
     b.body.setTranslation({ x: b.home.x, y: b.home.y, z: b.home.z }, true);
     b.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     b.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    b.prev.copy(b.home); b.shot = null; b.inGoal = 0;
+    b.prev.copy(b.home); b.shot = null; b.inGoal = 0; b.scored = 0; b.scoredIn = null;
   }
 
   /**
