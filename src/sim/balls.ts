@@ -9,8 +9,9 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from './physics';
 import { BALL_SPOTS, CAGES, GOALS, HOOPS, liftAt, type Goal, type Hoop } from '../world/sport';
-import { out0, type BallHands, type MoveOut, type SportBody } from './sportPose';
+import { out0, pose0, smooth, type BallHands, type MoveOut, type SportBody, type SportPose } from './sportPose';
 import { CROQUETA, DRAGBACK, PASS, PASS_CONTACT, SHOT, SHOT_CONTACT, STEPOVER, poseAt, type MoveCurves } from './sportMoves';
+import { CROSS, CROSS_T, FADE, JS_BALL, JS_GATHER, JS_VY, JUMPSHOT, LAY_BALL, LAY_JUMP, LAY_REL, LAY_VY, LAYUP, mirror, type BallCurves } from './basketMoves';
 import { Dunk, type DunkFrame, type DunkMe } from './dunk';
 export type { BallHands } from './sportPose';
 
@@ -38,6 +39,27 @@ const SPEC: Record<Kind, { r: number; m: number; e: number; lin: number; ang: nu
 };
 /** The player's body as the balls feel it: capsule radius (m), the dribbling hand's top height. */
 const BODY_R = 0.3, DRIB_H = 0.92;
+/** The held ball in the feet's frame: up, forward, to his right (m). */
+interface Off { y: number; f: number; s: number }
+/**
+ * A basketball shot from the click to the landing: a jump shot / fadeaway (gather, jump, released when left mouse
+ * is let go: best at the top), a layup (off one foot, released by itself near the top), a quick 'set' shot or throw
+ * (in the air, no hoop). Times from the click (s).
+ */
+interface Shot {
+  kind: 'jump' | 'fade' | 'layup' | 'set';
+  t: number; hoop: Hoop | null; v: THREE.Vector3; three: boolean; es: number; ey: number;
+  C: MoveCurves | null; B: BallCurves | null;
+  /** The jump: asked at, its speed, asked yet, the take-off (-1 not yet), the top (expected until the take-off),
+   *  the landing (-1 not yet), how late the take-off came against the curves. */
+  jumpAt: number; vy: number; asked: boolean; tOff: number; apex: number; land: number; late: number;
+  /** Left mouse let go at, released at (-1: not yet), the error's scale from the timing. */
+  letGo: number; rel: number; mult: number;
+  drift: THREE.Vector3 | null;
+  /** The ball and the hands when he clicked (it goes from there into the shot). */
+  from: Off; fromDrib: number; fromHand: 1 | -1;
+}
+const FOLLOW_T = 0.55;
 
 interface Ball {
   kind: Kind; r: number; body: RAPIER.RigidBody; mesh: THREE.Mesh; home: THREE.Vector3;
@@ -68,12 +90,32 @@ export class Balls {
   private pPrev = new THREE.Vector3();
   private pOk = false;
   private pVel = new THREE.Vector3();
+  /** The dribble: its phase (cycles: 0 the ball up in the hand, 0.5 on the floor), how much he dribbles (0 holds
+   *  it), the hand (1 right, -1 left), bounces per stride cycle, the gait's cycle rate (Hz) and last phase. */
   private phase = 0;
   private dribW = 0;
-  /** A shot going up: time since the click (s), at which hoop (null: a throw at `v`), from beyond the arc, its
-   *  errors (speed share, yaw rad; drawn at the click, the solve is from the release point). */
-  private shooting: { t: number; hoop: Hoop | null; v: THREE.Vector3; three: boolean; es: number; ey: number } | null = null;
+  private hand: 1 | -1 = 1;
+  private nB = 2;
+  private gF = 1;
+  private gPrev = -1;
+  /** The game's gait phase (Player.gaitPhase: 0 left foot forward, 0.5 right): the bounces go with the strides. */
+  gait: (() => number) | null = null;
+  /** A crossover going (time, from which hand to which, the ball where it started, from a standing hold); one asked
+   *  (s waiting for the ball to come up into the hand, -1 none); right mouse last step. */
+  private cross: { t: number; from: 1 | -1; to: 1 | -1; off: Off; standing: boolean } | null = null;
+  private crossQ = -1;
+  private altPrev = false;
+  /** A shot from the click to the landing (see Shot). */
+  private shooting: Shot | null = null;
+  /** The follow-through after a release (s left), the hold it follows (the shot's wrist flick, a layup's palm), the
+   *  ball's place at the release (feet frame). */
   private follow = 0;
+  private followKind: 'shoot' | 'palm' = 'shoot';
+  private followOff: Off = { y: 2.05, f: 0.25, s: 0.07 };
+  /** The shot meter frozen after a release (s left, the bar, colour, the verdict). */
+  private meterHold: { t: number; v: number; zone: [number, number]; color: string; label: string } | null = null;
+  /** The body's crouch and lean as the moves last set them (the held ball goes with them). */
+  private poseNow = { crouch: 0, lean: 0 };
   private points = 0;
   private tidyT = 0;
   /** The player's sport hooks (pace, heading, pose...), set by the game. */
@@ -241,7 +283,126 @@ export class Balls {
 
   /** The held basketball's moves (dribble, crossover, jump shot / fadeaway, layup): write `o`. */
   private basketMoves(h: number, me: BallPlayer, o: MoveOut) {
-    void h; void me; void o;
+    const I = this.inp, altEdge = I.alt && !this.altPrev;
+    this.altPrev = I.alt;
+    if (this.dunk) { this.cross = null; this.crossQ = -1; return; }
+    const f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), right = new THREE.Vector3(-f.z, 0, f.x);
+    const s = this.shooting;
+    let pose: SportPose | null = null;
+    if (this.held && !s && me.active) {
+      // on a court he runs quicker with the ball (a player's pace)
+      if (I.boost > 1) o.boost *= 1.1;
+      // the crossover: right mouse; running it waits for the ball to come up into the hand
+      if (altEdge && !this.cross) this.crossQ = 0;
+      if (this.crossQ >= 0 && !this.cross) {
+        this.crossQ += h;
+        const standing = this.dribW < 0.5;
+        if (standing || Math.abs(Math.cos(Math.PI * this.phase)) > 0.86 || this.crossQ > 0.3) {
+          this.cross = { t: 0, from: this.hand, to: (-this.hand) as 1 | -1, off: this.carryOff(me), standing };
+          this.crossQ = -1;
+        }
+      }
+      // dribbling: down a little and over it, the free arm out guarding the ball
+      const sp = Math.hypot(this.pVel.x, this.pVel.z), run = THREE.MathUtils.clamp((sp - 1.5) / 4, 0, 1), dw = this.dribW;
+      pose = pose0();
+      pose.crouch = dw * (0.07 + 0.11 * run); pose.lean = dw * (0.06 + 0.12 * run);
+      const guard = { fwd: 0.5, out: 0.32, elbow: 1.15, w: dw * (0.55 - 0.25 * run) };
+      if (this.hand > 0) pose.LA = guard; else pose.RA = guard;
+      const c = this.cross;
+      if (c) {
+        const u = c.t / CROSS_T, cp = poseAt(CROSS, c.t, true), x = c.to > 0 ? mirror(cp) : cp;
+        pose.crouch += x.crouch; pose.lean += x.lean; pose.tilt += x.tilt; pose.twist += x.twist;
+        pose.L = x.L; pose.R = x.R;
+        if (x.LA && x.LA.w > 0.01) pose.LA = x.LA;
+        if (x.RA && x.RA.w > 0.01) pose.RA = x.RA;
+        // the push across: a side step to the new hand's side
+        const vpk = ((c.standing ? 0.3 : 0.45) * Math.PI) / (2 * CROSS_T);
+        o.slide = right.clone().multiplyScalar(c.to * vpk * Math.sin(Math.PI * Math.min(1, u)));
+      }
+    }
+    if (s) {
+      s.t += h;
+      const hp = s.hoop;
+      if (hp && s.kind !== 'set') { o.face = Math.atan2(hp.rim.x - me.pos.x, hp.rim.z - me.pos.z); o.faceRate = s.kind === 'layup' ? 7 : 14; }
+      if (s.kind !== 'set') {
+        if (!s.asked && s.t >= s.jumpAt) { o.jump = { vy: s.vy }; s.asked = true; }
+        if (s.asked && s.tOff < 0 && me.grounded === false) {
+          // off the floor: the top is vy/g after the step that took him up
+          s.tOff = s.t; s.apex = s.t - h + s.vy / G; s.late = s.tOff - (s.jumpAt + h);
+        }
+        if (s.tOff >= 0 && s.land < 0 && me.grounded !== false && s.t > s.tOff + 0.15) s.land = s.t;
+        o.still = (s.kind !== 'layup' && s.tOff < 0) || (s.land >= 0 && s.t < s.land + 0.12);
+        if (s.asked && s.land < 0 && s.drift) o.airV = s.drift;
+        pose = poseAt(s.C!, s.t - Math.max(0, s.late));
+        // no take-off (blocked, knocked): a quick shot from where he is
+        if (s.asked && s.tOff < 0 && s.t > s.jumpAt + 0.3) { s.kind = 'set'; s.t = 0.2; }
+      }
+      if (this.held && s.rel < 0) {
+        if (!I.fire && s.letGo < 0) s.letGo = s.t;
+        let go = false;
+        if (s.kind === 'jump' || s.kind === 'fade') go = (s.letGo >= 0 && s.tOff >= 0 && s.t >= s.tOff + 0.08) || s.land >= 0;
+        else if (s.kind === 'layup') go = s.tOff >= 0 && s.t - Math.max(0, s.late) >= LAY_REL;
+        else go = s.t >= 0.2;
+        if (go) this.release(me, s);
+      }
+      if (!this.held && s.rel < 0) this.shooting = null;
+      else if (s.rel >= 0 && (s.kind === 'set' || (s.land >= 0 && s.t > s.land + 0.36))) this.shooting = null;
+    }
+    if (pose) {
+      o.pose = pose;
+      this.poseNow.crouch = pose.crouch; this.poseNow.lean = pose.lean;
+    } else { this.poseNow.crouch = 0; this.poseNow.lean = 0; }
+    // the shot meter: from the click to the landing, the green band round the top of the jump
+    const js = this.shooting;
+    if (js && (js.kind === 'jump' || js.kind === 'fade') && js.rel < 0) {
+      const land = js.apex + js.vy / G;
+      this.meter = { v: js.t / land, zone: [(js.apex - 0.045) / land, (js.apex + 0.045) / land], label: js.kind === 'fade' ? 'Fadeaway' : 'Lançamento' };
+    } else if (this.meterHold) {
+      const m = this.meterHold;
+      this.meter = { v: m.v, zone: m.zone, label: m.label, color: m.color };
+      if ((m.t -= h) <= 0) this.meterHold = null;
+    } else if (this.held) this.meter = null;
+  }
+
+  /** Let the ball go at the hoop (the arc from where it is to the rim, the error scaled by the timing) or thrown. */
+  private release(me: BallPlayer, s: Shot) {
+    const ball = this.held!, p = this.ballPos(me);
+    const off = this.carryOffOf(me, p);
+    this.held = null;
+    s.rel = s.t;
+    if (s.kind === 'jump' || s.kind === 'fade') {
+      // the timing: let go at the top of the jump is best
+      const d = s.rel - s.apex, a = Math.abs(d);
+      s.mult = a < 0.045 ? 0.3 : a < 0.1 ? 0.8 : a < 0.18 ? 1.8 : 3.2;
+      const label = a < 0.045 ? 'Perfeito' : a < 0.1 ? 'Bom' : d < 0 ? (a < 0.18 ? 'Cedo' : 'Muito cedo') : a < 0.18 ? 'Tarde' : 'Muito tarde';
+      const color = a < 0.045 ? '#4fd46e' : a < 0.1 ? '#c8dc4a' : a < 0.18 ? '#f0a03c' : '#e0453a';
+      const land = s.apex + s.vy / G;
+      this.meterHold = { t: 0.8, v: s.t / land, zone: [(s.apex - 0.045) / land, (s.apex + 0.045) / land], color, label: `${s.kind === 'fade' ? 'Fadeaway' : 'Lançamento'} · ${label}` };
+    } else if (s.kind === 'layup') s.mult = 0.45;
+    let v = s.v;
+    if (s.hoop) {
+      // the arc from the release point to the rim's middle: steeper close in (and if the rim is that high)
+      const es = s.es * s.mult, ey = s.ey * s.mult;
+      const d = new THREE.Vector3(s.hoop.rim.x - p.x, 0, s.hoop.rim.z - p.z), dist = Math.max(0.3, d.length()), dy = s.hoop.rim.y - p.y;
+      d.divideScalar(dist).applyAxisAngle(new THREE.Vector3(0, 1, 0), ey);
+      let th = dist < 2.5 ? 1.08 : 0.92;
+      while (dist * Math.tan(th) - dy < 0.1 && th < 1.4) th += 0.05;
+      const sp = Math.sqrt((G * dist * dist) / (2 * Math.cos(th) ** 2 * (dist * Math.tan(th) - dy))) * (1 + es);
+      v = d.multiplyScalar(sp * Math.cos(th)).setY(sp * Math.sin(th));
+    }
+    ball.mesh.position.copy(p);
+    ball.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+    ball.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
+    // a backspin off the fingers
+    const back = new THREE.Vector3(v.x, 0, v.z).normalize().cross(new THREE.Vector3(0, 1, 0)).multiplyScalar(-14);
+    ball.body.setAngvel({ x: back.x, y: 0, z: back.z }, true);
+    ball.body.setEnabled(true);
+    ball.prev.copy(p);
+    ball.touchT = 0;
+    ball.shot = s.hoop ? { three: s.three, hoop: s.hoop } : null;
+    this.follow = FOLLOW_T;
+    this.followKind = s.kind === 'layup' ? 'palm' : 'shoot';
+    this.followOff = off;
   }
 
   private dunkMe(me: BallPlayer): DunkMe {
@@ -543,7 +704,7 @@ export class Balls {
   drop() {
     const b = this.held;
     if (!b) return;
-    this.held = null; this.shooting = null; this.hands = null;
+    this.held = null; this.shooting = null; this.hands = null; this.cross = null; this.crossQ = -1;
     const p = b.mesh.position;
     b.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
     b.body.setLinvel({ x: this.pVel.x, y: 0, z: this.pVel.z }, true);
@@ -620,73 +781,180 @@ export class Balls {
       }
       const flat = new THREE.Vector3(camDir.x, 0, camDir.z).normalize();
       const from = new THREE.Vector3(me.pos.x, me.pos.y + 2.2, me.pos.z).addScaledVector(flat, 0.25);
-      // the hoop in front: the one nearest the view's line within 60 degrees and 16 m
-      let hoop: Hoop | null = null, best = Math.cos((60 * Math.PI) / 180);
-      for (const hp of HOOPS) {
+      const grounded = me.grounded !== false, pv = this.pVel, sp = Math.hypot(pv.x, pv.z);
+      // a layup: within 4.6 m of a hoop (on its court side), running at it
+      let lay: Hoop | null = null;
+      if (grounded) for (const hp of HOOPS) {
+        const dx = hp.rim.x - me.pos.x, dz = hp.rim.z - me.pos.z, d = Math.hypot(dx, dz);
+        if (d > 4.6 || d < 0.5) continue;
+        const front = -(dx * hp.n.x + dz * hp.n.z);
+        if ((pv.x * dx + pv.z * dz) / d > 1.8 && front > -0.2) { lay = hp; break; }
+      }
+      // else the hoop in front: the one nearest the view's line within 60 degrees and 16 m
+      let hoop: Hoop | null = lay, best = Math.cos((60 * Math.PI) / 180);
+      if (!hoop) for (const hp of HOOPS) {
         const d = new THREE.Vector3(hp.rim.x - from.x, 0, hp.rim.z - from.z), l = d.length();
         if (l > 16 || l < 0.3) continue;
         const c = d.dot(flat) / l;
         if (c > best) { best = c; hoop = hp; }
       }
       // the error: worse from further out and on the move
-      const dist = hoop ? Math.hypot(hoop.rim.x - from.x, hoop.rim.z - from.z) : 0, moving = Math.hypot(this.pVel.x, this.pVel.z) > 1 ? 1.7 : 1;
-      this.shooting = {
-        t: 0, hoop, v: flat.clone().multiplyScalar(7.5).setY(3.2).addScaledVector(camDir, 1.5), three: !!hoop && hoop.three(me.pos.x, me.pos.z),
+      const dist = hoop ? Math.hypot(hoop.rim.x - from.x, hoop.rim.z - from.z) : 0, moving = sp > 1 ? 1.7 : 1;
+      const kind: Shot['kind'] = lay ? 'layup' : hoop && grounded ? 'jump' : 'set';
+      const s: Shot = {
+        kind, t: 0, hoop, v: flat.clone().multiplyScalar(7.5).setY(3.2).addScaledVector(camDir, 1.5), three: !!hoop && hoop.three(me.pos.x, me.pos.z),
         es: gauss() * (0.004 + 0.0015 * dist) * moving, ey: gauss() * (0.004 + 0.001 * dist) * moving,
+        C: null, B: null, jumpAt: 0, vy: 0, asked: false, tOff: -1, apex: 0, land: -1, late: 0, letGo: -1, rel: -1, mult: 1, drift: null,
+        from: this.carryOff(me), fromDrib: this.cross ? 1 : this.dribW, fromHand: this.cross ? this.cross.to : this.hand,
       };
+      if (hoop && kind !== 'set') {
+        const dx = hoop.rim.x - me.pos.x, dz = hoop.rim.z - me.pos.z, d = Math.max(0.3, Math.hypot(dx, dz)), ux = dx / d, uz = dz / d;
+        if (kind === 'layup') {
+          // off one foot to a point in front of the rim on his side, landing there
+          s.C = LAYUP; s.B = LAY_BALL; s.jumpAt = LAY_JUMP; s.vy = LAY_VY;
+          const tx = -hoop.n.z, tz = hoop.n.x, lat = THREE.MathUtils.clamp(-(dx * tx + dz * tz), -0.6, 0.6) * 0.5;
+          const gx = hoop.rim.x + hoop.n.x * 0.75 + tx * lat, gz = hoop.rim.z + hoop.n.z * 0.75 + tz * lat;
+          const T = (2 * LAY_VY) / G, drift = new THREE.Vector3((gx - me.pos.x) / T, 0, (gz - me.pos.z) / T);
+          if (drift.x * ux + drift.z * uz < 0.5) drift.set(ux * 0.5, 0, uz * 0.5);
+          if (drift.length() > 5.5) drift.setLength(5.5);
+          s.drift = drift;
+        } else {
+          s.jumpAt = JS_GATHER; s.vy = JS_VY;
+          // moving away from the hoop: a fadeaway, drifting back
+          const away = -(pv.x * ux + pv.z * uz);
+          if (away > 0.9) {
+            s.kind = 'fade'; s.C = FADE;
+            s.drift = new THREE.Vector3(-ux * 1.6, 0, -uz * 1.6).addScaledVector(new THREE.Vector3(pv.x + away * ux, 0, pv.z + away * uz), 0.15);
+          } else { s.C = JUMPSHOT; s.drift = new THREE.Vector3(pv.x * 0.12, 0, pv.z * 0.12); }
+          s.B = JS_BALL;
+        }
+        s.apex = s.jumpAt + 1 / 60 + s.vy / G;
+      }
+      this.shooting = s;
+      this.cross = null; this.crossQ = -1;
       return true;
     }
     return false;
   }
 
-  /** The held ball each step: dribbled walking, held standing, taken up over the head and released for a shot. */
+  /** The held ball each step: the dribble's bounce in time with the strides (twice a stride cycle walking, once
+   *  running), the crossover going. */
   private carry(h: number, me: BallPlayer) {
     if (this.follow > 0) this.follow -= h;
     const b = this.held;
     if (!b || this.dunk) return;
     const sp = Math.hypot(this.pVel.x, this.pVel.z);
     this.dribW += ((sp > 0.5 && !this.shooting ? 1 : 0) - this.dribW) * Math.min(1, h * 8);
-    // ~1.7 bounces a second walking, faster running
-    this.phase += h * Math.PI * (1.5 + Math.min(sp, 6) * 0.17) * (this.dribW > 0.05 ? 1 : 0);
-    if (this.shooting) {
-      this.shooting.t += h;
-      if (this.shooting.t >= 0.2) {
-        // release from over the head, a backspin
-        const s = this.shooting, ball = b, p = this.ballPos(me, 1);
-        this.held = null; this.shooting = null;
-        let v = s.v;
-        if (s.hoop) {
-          // the arc from the release point to the rim's middle: steeper close in (and if the rim is that high)
-          const d = new THREE.Vector3(s.hoop.rim.x - p.x, 0, s.hoop.rim.z - p.z), dist = Math.max(0.3, d.length()), dy = s.hoop.rim.y - p.y;
-          d.divideScalar(dist).applyAxisAngle(new THREE.Vector3(0, 1, 0), s.ey);
-          let th = dist < 2.5 ? 1.08 : 0.92;
-          while (dist * Math.tan(th) - dy < 0.1 && th < 1.4) th += 0.05;
-          const sp = Math.sqrt((G * dist * dist) / (2 * Math.cos(th) ** 2 * (dist * Math.tan(th) - dy))) * (1 + s.es);
-          v = d.multiplyScalar(sp * Math.cos(th)).setY(sp * Math.sin(th));
-        }
-        ball.mesh.position.copy(p);
-        ball.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
-        ball.body.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
-        const back = new THREE.Vector3(v.x, 0, v.z).normalize().cross(new THREE.Vector3(0, 1, 0)).multiplyScalar(-14);
-        ball.body.setAngvel({ x: back.x, y: 0, z: back.z }, true);
-        ball.body.setEnabled(true);
-        ball.prev.copy(p);
-        ball.touchT = 0;
-        ball.shot = s.hoop ? { three: s.three, hoop: s.hoop } : null;
-        this.follow = 0.35;
-      }
+    const c = this.cross;
+    if (c) {
+      c.t += h; this.dribW = 1;
+      if (c.t >= CROSS_T) { this.hand = c.to; this.phase = 0; this.cross = null; }
+      return;
     }
+    let rate = 1.8, target: number | null = null;
+    const g = sp > 0.5 && this.gait ? this.gait() : null;
+    if (g !== null) {
+      if (this.gPrev >= 0) {
+        let dg = g - this.gPrev; dg -= Math.round(dg);
+        if (dg >= 0) this.gF += (THREE.MathUtils.clamp(dg / h, 0.4, 3) - this.gF) * Math.min(1, h * 4);
+      }
+      if (this.nB === 2 && this.gF > 1.35) this.nB = 1; else if (this.nB === 1 && this.gF < 1.15) this.nB = 2;
+      rate = this.nB * this.gF;
+      // on the floor as the opposite foot lands (the right hand's with the left foot: phase 0)
+      const at = this.hand > 0 ? 0 : 0.5, x = this.nB * (g - at) + 0.5;
+      target = x - Math.floor(x);
+    }
+    this.gPrev = g ?? -1;
+    if (this.dribW > 0.05) {
+      let ph = this.phase + rate * h;
+      if (target !== null) { let e = target - ph; e -= Math.round(e); ph += e * Math.min(1, h * 5); }
+      this.phase = ph - Math.floor(ph);
+    } else this.phase = 0;
+    void me;
   }
 
-  /** Where the held ball is now (world), `up` 0..1 how far a shot has taken it up over the head. */
-  private ballPos(me: BallPlayer, up: number) {
-    const b = this.held!, f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), r = new THREE.Vector3(-f.z, 0, f.x);
-    const hold = new THREE.Vector3(me.pos.x, me.pos.y + 1.2, me.pos.z).addScaledVector(f, 0.36);
-    const bounce = Math.abs(Math.cos(this.phase));
-    const drib = new THREE.Vector3(me.pos.x, me.pos.y + liftAt(me.pos.x, me.pos.z) + b.r + (DRIB_H - b.r) * bounce, me.pos.z).addScaledVector(f, 0.42).addScaledVector(r, 0.24);
-    const p = hold.lerp(drib, this.dribW);
-    if (up > 0) p.lerp(new THREE.Vector3(me.pos.x, me.pos.y + 2.05, me.pos.z).addScaledVector(f, 0.22), up);
-    return p;
+  /** The carried ball (dribbled, held, crossing over) in the feet's frame. */
+  private carryOff(me: BallPlayer): Off {
+    const r = this.held?.r ?? 0.12, sp = Math.hypot(this.pVel.x, this.pVel.z), run = THREE.MathUtils.clamp((sp - 1.5) / 4, 0, 1);
+    const drop = 0.9 * (1 - Math.cos(this.poseNow.crouch)), lift = liftAt(me.pos.x, me.pos.z);
+    const H = DRIB_H - 0.07 * run - drop, fw = 0.42 + 0.12 * run;
+    const c = this.cross;
+    if (c) {
+      // low across in front: pushed down to the floor in the middle, up into the other hand
+      const u = Math.min(1, c.t / CROSS_T), uc = 0.45, floor = lift + r, top = lift + H;
+      const y = u < uc ? c.off.y + (floor - c.off.y) * (u / uc) ** 2 : floor + (top - floor) * (1 - (1 - (u - uc) / (1 - uc)) ** 2);
+      const fMid = fw + 0.06, fy = u < uc ? c.off.f + (fMid - c.off.f) * smooth(u / uc) : fMid + (fw - fMid) * smooth((u - uc) / (1 - uc));
+      return { y, f: fy, s: c.off.s + (0.24 * c.to - c.off.s) * smooth(u) };
+    }
+    const bounce = Math.abs(Math.cos(Math.PI * this.phase)), w = this.dribW;
+    const hy = 1.2 - drop, dy = lift + r + (H - r) * bounce;
+    return { y: hy + (dy - hy) * w, f: 0.36 + (fw - 0.36) * w, s: 0.24 * this.hand * w };
+  }
+
+  /** The held ball in the feet's frame: carried, or on its way up in a shot (the trunk's lean and dip carry it). */
+  private ballOff(me: BallPlayer): Off {
+    const s = this.shooting, c0 = s ? s.from : this.carryOff(me);
+    if (!s) return c0;
+    const k = smooth(s.t / 0.12);
+    let o: Off;
+    if (s.B) {
+      const c = s.B.at(s.t - Math.max(0, s.late));
+      o = { y: c0.y + (c.y - c0.y) * k, f: c0.f + (c.f - c0.f) * k, s: c0.s + (c.s - c0.s) * k };
+    } else {
+      // a quick shot / throw: up over the head
+      const u = smooth(s.t / 0.18);
+      o = { y: c0.y + (2.05 - c0.y) * u, f: c0.f + (0.22 - c0.f) * u, s: c0.s + (0.06 - c0.s) * u };
+    }
+    const ln = this.poseNow.lean, dy = o.y - 1.0;
+    o.f += dy * Math.sin(ln) * k; o.y = 1.0 + dy * (1 + (Math.cos(ln) - 1) * k) - 0.9 * (1 - Math.cos(this.poseNow.crouch)) * k;
+    return o;
+  }
+
+  /** Where the held ball is now (world). */
+  private ballPos(me: BallPlayer) {
+    const o = this.ballOff(me), f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), r = new THREE.Vector3(-f.z, 0, f.x);
+    return new THREE.Vector3(me.pos.x, me.pos.y + o.y, me.pos.z).addScaledVector(f, o.f).addScaledVector(r, o.s);
+  }
+  /** A world point in the feet's frame. */
+  private carryOffOf(me: BallPlayer, p: THREE.Vector3): Off {
+    const f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), dx = p.x - me.pos.x, dz = p.z - me.pos.z;
+    return { y: p.y - me.pos.y, f: dx * f.x + dz * f.z, s: dx * -f.z + dz * f.x };
+  }
+
+  /** The hands on the held ball this frame: dribbling / holding (sliding between them), crossing over, into a shot. */
+  private handsOn(me: BallPlayer, p: THREE.Vector3): BallHands {
+    const r = this.held!.r, sp = Math.hypot(this.pVel.x, this.pVel.z), run = THREE.MathUtils.clamp((sp - 1.5) / 4, 0, 1);
+    const low = DRIB_H - 0.07 * run - 0.9 * (1 - Math.cos(this.poseNow.crouch)) + r - 0.1;
+    const drib = (hand: 1 | -1): BallHands => ({ ball: p, r, mode: 'dribble', hand, low, w: 1 });
+    const hold: BallHands = { ball: p, r, mode: 'hold', w: 1 };
+    const c = this.cross, s = this.shooting;
+    if (c) {
+      const u = c.t / CROSS_T;
+      const old: BallHands = c.standing ? { ...drib(c.from), prev: hold, k: smooth(u / 0.2) } : drib(c.from);
+      return { ...drib(c.to), prev: old, k: smooth((u - 0.3) / 0.45) };
+    }
+    const carry: BallHands = { ...drib(this.hand), prev: hold, k: smooth((this.dribW - 0.2) / 0.6) };
+    if (!s) return carry;
+    // a shot: from the carry at the click into both hands, then into the shot's hold
+    const fromH: BallHands = { ...drib(s.fromHand), prev: hold, k: smooth((s.fromDrib - 0.2) / 0.6) };
+    const gather: BallHands = { ...hold, prev: fromH, k: smooth(s.t / 0.12) };
+    if (!s.B) return { ball: p, r, mode: 'shoot', w: 1, prev: gather, k: smooth(s.t / 0.16) };
+    const k = s.B.at(s.t - Math.max(0, s.late)).k;
+    if (s.kind === 'layup') {
+      const f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), rt = new THREE.Vector3(-f.z, 0, f.x), up = new THREE.Vector3(0, 1, 0);
+      return { ball: p, r, mode: 'palm', w: 1, prev: gather, k, ...this.layHand(me, f, rt, up, 0) };
+    }
+    return { ball: p, r, mode: 'shoot', w: 1, prev: gather, k };
+  }
+  /** A layup's right hand under and behind the ball (fingers up toward the rim; `flick` rolls them over it), the left
+   *  out in front guarding it. */
+  private layHand(me: BallPlayer, f: THREE.Vector3, rt: THREE.Vector3, up: THREE.Vector3, flick: number) {
+    const a = 0.35 + 0.6 * flick;
+    return {
+      D: up.clone().multiplyScalar(-0.8).addScaledVector(f, -0.5),
+      F: up.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a)),
+      off: new THREE.Vector3(me.pos.x, me.pos.y + 1.32, me.pos.z).addScaledVector(f, 0.34).addScaledVector(rt, -0.2), offW: 1, flick,
+    };
   }
 
   /** Each drawn frame: the balls' meshes from their bodies, the held one in the hands (and where the hands go). */
@@ -703,14 +971,17 @@ export class Balls {
       if (b && this.dunkFr) b.mesh.position.copy(this.dunkFr.ball);
       this.hands = this.dunkFr?.hands ?? null;
     } else if (b) {
-      const up = this.shooting ? THREE.MathUtils.smoothstep(this.shooting.t, 0, 0.18) : 0;
-      b.mesh.position.copy(this.ballPos(me, up));
-      if (this.dribW > 0.05) b.mesh.rotateOnWorldAxis(new THREE.Vector3(-Math.cos(me.yaw), 0, Math.sin(me.yaw)), 0.06);
-      this.hands = { ball: b.mesh.position.clone(), r: b.r, mode: up > 0 ? 'shoot' : this.dribW > 0.5 ? 'dribble' : 'hold', w: 1 };
+      b.mesh.position.copy(this.ballPos(me));
+      if (this.dribW > 0.05 && !this.shooting) b.mesh.rotateOnWorldAxis(new THREE.Vector3(-Math.cos(me.yaw), 0, Math.sin(me.yaw)), 0.06);
+      this.hands = this.handsOn(me, b.mesh.position.clone());
     } else if (this.follow > 0) {
-      // the follow-through: the hands stay up a moment after the release, then come down
-      const f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw));
-      this.hands = { ball: new THREE.Vector3(me.pos.x, me.pos.y + 2.1, me.pos.z).addScaledVector(f, 0.3), r: 0.12, mode: 'shoot', w: Math.min(1, this.follow / 0.2) };
+      // the follow-through: the hands stay up a moment after the release (the wrist flicked), then come down
+      const f = new THREE.Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), rt = new THREE.Vector3(-f.z, 0, f.x), up = new THREE.Vector3(0, 1, 0);
+      const fo = this.followOff, flick = smooth((FOLLOW_T - this.follow) / 0.12), w = Math.min(1, this.follow / 0.2);
+      const ball = new THREE.Vector3(me.pos.x, me.pos.y + fo.y + 0.03 * flick, me.pos.z).addScaledVector(f, fo.f + 0.05 * flick).addScaledVector(rt, fo.s);
+      this.hands = this.followKind === 'palm'
+        ? { ball, r: 0.12, mode: 'palm', w, ...this.layHand(me, f, rt, up, flick) }
+        : { ball, r: 0.12, mode: 'shoot', w, flick };
     } else this.hands = null;
   }
 }

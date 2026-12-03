@@ -252,6 +252,7 @@ async function boot() {
   scene.add(balls.group);
   balls.body = player.sport;
   balls.onSlam = () => footCam.kick(0.06, 0.015);
+  balls.gait = () => player.gaitPhase;
   const ballMe = () => {
     const free = player.active && !player.downed && !player.busy && player.weapon === 'fists' && !player.inCarSeq;
     return { pos: player.position(), yaw: player.mesh.rotation.y, active: player.active && !player.downed, free, grounded: player.onGround, phase: player.gaitPhase };

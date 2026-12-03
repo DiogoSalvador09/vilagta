@@ -17,7 +17,10 @@ import { Ragdoll, type HitOpts } from './ragdoll';
 import { GetUp } from './getup';
 import { sample, sample1, win, S, twoBone, rotW as rotWK, setWorldQ, wpos, FootRest, PoseSnap, type Key } from './seqKit';
 import { CAR, CAR_IN, CAR_OUT, doorPt, type CarClip } from './carEntry';
-import { body0, type SportBody } from './sportPose';
+import { body0, type BallHands, type SportBody } from './sportPose';
+/** An arm's target on a ball (Player.ballHands): the wrist (world), the elbow's pole, the hand's turn, the weight, how
+ *  open the fingers are. */
+interface HandT { wrist: THREE.Vector3; pole: THREE.Vector3; q: THREE.Quaternion; w: number; open: number }
 
 export interface WalkInput {
   forward: number;
@@ -2242,59 +2245,68 @@ export class Player {
   /**
    * The hands on a held ball (src/sim/balls.ts), each drawn frame after the step's pose: dribbling, the right palm
    * over the ball (it waits at hip height while the ball is down); holding, both palms on its sides in front of the
-   * chest; shooting, the right hand behind it and the left on its side, over the head (w fades the follow-through).
+   * chest; shooting, the right hand behind it and the left on its side, over the head (w fades the follow-through,
+   * `flick` the wrist after the release). `prev` + `k` slide the hands from another hold to this one (a gather, a
+   * crossover's hand change), so they never jump between holds.
    */
-  ballHands(h: { ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot' | 'palm'; w: number; hand?: 1 | -1; low?: number; D?: THREE.Vector3; F?: THREE.Vector3; off?: THREE.Vector3 | null; offW?: number } | null) {
+  ballHands(h: BallHands | null) {
     if (!h || !this.ik || !this.model || !this.active || this.act || this.down || this.weapon !== 'fists') return;
-    const ik = this.ik, up = UP, yaw = this.mesh.rotation.y;
+    const ik = this.ik, T = this.handTargets(h);
+    for (const [arm, t] of [[ik.R, T.R], [ik.L, T.L]] as const) {
+      if (!t || t.w <= 0.001 || this.puffArm === arm) continue;
+      reachArm(arm, t.wrist, t.pole, t.q, t.w);
+      curlFingers(arm, t.w, t.open > 0.001 ? lerpCurl(C_REST, C_OPEN, t.open) : C_REST);
+    }
+  }
+  /** A ball hold's hand targets, blended from its `prev` hold by `k`. */
+  private handTargets(h: BallHands): { R: HandT | null; L: HandT | null } {
+    const own = this.handTargets1(h);
+    if (!h.prev || h.k === undefined || h.k >= 0.999) return own;
+    const P = this.handTargets(h.prev), k = Math.max(0, h.k);
+    const mix = (a: HandT | null, b: HandT | null): HandT | null => {
+      if (!a && !b) return null;
+      if (!a) return { ...b!, w: b!.w * k };
+      if (!b) return { ...a, w: a.w * (1 - k) };
+      return { wrist: a.wrist.clone().lerp(b.wrist, k), pole: a.pole.clone().lerp(b.pole, k), q: a.q.clone().slerp(b.q, k), w: a.w + (b.w - a.w) * k, open: a.open + (b.open - a.open) * k };
+    };
+    return { R: mix(P.R, own.R), L: mix(P.L, own.L) };
+  }
+  /** One hold's hand targets (null: that arm is left to the pose). */
+  private handTargets1(h: BallHands): { R: HandT | null; L: HandT | null } {
+    const ik = this.ik!, up = UP, yaw = this.mesh.rotation.y;
     const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-f.z, 0, f.x);
-    const r = h.r, w = h.w;
-    const side = (arm: Arm, s: number, F: THREE.Vector3, U: THREE.Vector3, palm: THREE.Vector3, pole: THREE.Vector3, ww = w) => {
-      if (this.puffArm === arm) return;
-      // the wrist: back from the palm's middle along the fingers, and off the palm's face into the hand
-      const wrist = palm.clone().addScaledVector(F, -0.075).addScaledVector(right, s * 0.025);
-      reachArm(arm, wrist, pole, handQuat(arm, F, U), ww);
-      curlFingers(arm, ww, C_REST);
-    };
+    const r = h.r, w = h.w, out: { R: HandT | null; L: HandT | null } = { R: null, L: null };
+    // the wrist: back from the palm's middle along the fingers, and off the palm's face into the hand
+    const side = (arm: Arm, s: number, F: THREE.Vector3, U: THREE.Vector3, palm: THREE.Vector3, pole: THREE.Vector3, ww = w): HandT =>
+      ({ wrist: palm.clone().addScaledVector(F, -0.075).addScaledVector(right, s * 0.025), pole, q: handQuat(arm, F, U), w: ww, open: 0 });
     const Fs = f.clone().multiplyScalar(0.45).addScaledVector(up, 0.9).normalize(), Us = up.clone().multiplyScalar(0.45).addScaledVector(f, -0.9).normalize();
-    // the free left hand to a point, palm down (a guide hand, the arm out for balance)
-    const offHand = () => {
-      if (!h.off || !(h.offW! > 0.01) || this.puffArm === ik.L) return;
-      reachArm(ik.L, h.off, right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.5), handQuat(ik.L, f, right), w * h.offW!);
-      curlFingers(ik.L, w * h.offW!, C_REST);
-    };
     if (h.mode === 'dribble') {
       // the dribbling hand (right, or left after a crossover) palm down over the ball; it waits low while the ball is down
       const s = h.hand ?? 1, arm = s > 0 ? ik.R : ik.L;
-      if (this.puffArm === arm) return;
       const palm = h.ball.clone().addScaledVector(up, r + 0.015);
       palm.y = Math.max(palm.y, this.mesh.position.y + (h.low ?? 0.94));
-      const wrist = palm.clone().addScaledVector(f, -0.075).addScaledVector(up, 0.025);
-      reachArm(arm, wrist, right.clone().multiplyScalar(0.7 * s).addScaledVector(up, -0.6).addScaledVector(f, -0.5), handQuat(arm, f, right.clone().multiplyScalar(-s)), w);
-      curlFingers(arm, w, C_REST);
+      const t: HandT = { wrist: palm.clone().addScaledVector(f, -0.075).addScaledVector(up, 0.025), pole: right.clone().multiplyScalar(0.7 * s).addScaledVector(up, -0.6).addScaledVector(f, -0.5), q: handQuat(arm, f, right.clone().multiplyScalar(-s)), w, open: 0 };
+      if (s > 0) out.R = t; else out.L = t;
     } else if (h.mode === 'palm' && h.D && h.F) {
       // the right hand on the ball, the back of the hand along D (out of the ball), the fingers along F (layup, dunk)
-      if (this.puffArm !== ik.R) {
-        const D = h.D.clone().normalize(), F = h.F.clone().addScaledVector(D, -h.F.dot(D)).normalize(), U = D.clone().cross(F);
-        const palm = h.ball.clone().addScaledVector(D, r + 0.012);
-        const wrist = palm.clone().addScaledVector(F, -0.075).addScaledVector(D, 0.025);
-        reachArm(ik.R, wrist, right.clone().multiplyScalar(0.6).addScaledVector(up, -0.35).addScaledVector(D, 0.3), handQuat(ik.R, F, U), w);
-        curlFingers(ik.R, w, C_REST);
-      }
-      if (h.off) offHand();
-      else side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), f.clone().multiplyScalar(0.5).addScaledVector(right, -0.8).addScaledVector(up, -0.3), w * (h.offW ?? 1));
+      const D = h.D.clone().normalize(), F = h.F.clone().addScaledVector(D, -h.F.dot(D)).normalize(), U = D.clone().cross(F);
+      const palm = h.ball.clone().addScaledVector(D, r + 0.012);
+      out.R = { wrist: palm.clone().addScaledVector(F, -0.075).addScaledVector(D, 0.025), pole: right.clone().multiplyScalar(0.6).addScaledVector(up, -0.35).addScaledVector(D, 0.3), q: handQuat(ik.R, F, U), w, open: h.flick ?? 0 };
+      // the free left hand to a point, palm down (a guide hand, the arm out for balance), or on the ball's left side
+      if (h.off) out.L = h.offW! > 0.01 ? { wrist: h.off.clone(), pole: right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.5), q: handQuat(ik.L, f, right), w: w * h.offW!, open: 0 } : null;
+      else out.L = side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), f.clone().multiplyScalar(0.5).addScaledVector(right, -0.8).addScaledVector(up, -0.3), w * (h.offW ?? 1));
     } else if (h.mode === 'hold') {
-      side(ik.R, 1, Fs, Us, h.ball.clone().addScaledVector(right, r + 0.012), right.clone().multiplyScalar(0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
-      side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
+      out.R = side(ik.R, 1, Fs, Us, h.ball.clone().addScaledVector(right, r + 0.012), right.clone().multiplyScalar(0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
+      out.L = side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), right.clone().multiplyScalar(-0.8).addScaledVector(up, -0.8).addScaledVector(f, -0.2));
     } else {
-      if (this.puffArm !== ik.R) {
-        const palm = h.ball.clone().addScaledVector(f, -r - 0.012);
-        const wrist = palm.clone().addScaledVector(up, -0.075).addScaledVector(f, -0.025);
-        reachArm(ik.R, wrist, f.clone().addScaledVector(up, -0.2).addScaledVector(right, 0.35), handQuat(ik.R, up, right.clone().negate()), w);
-        curlFingers(ik.R, w, C_REST);
-      }
-      side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), f.clone().multiplyScalar(0.5).addScaledVector(right, -0.8).addScaledVector(up, -0.3));
+      // the shot: the right palm behind the ball, fingers up; after the release the wrist flicks (fingers forward and
+      // down, about the wrist)
+      const a = (h.flick ?? 0) * 1.9, F = up.clone().multiplyScalar(Math.cos(a)).addScaledVector(f, Math.sin(a));
+      const palm = h.ball.clone().addScaledVector(f, -r - 0.012);
+      out.R = { wrist: palm.addScaledVector(up, -0.075).addScaledVector(f, -0.025), pole: f.clone().addScaledVector(up, -0.2).addScaledVector(right, 0.35), q: handQuat(ik.R, F, right.clone().negate()), w, open: h.flick ?? 0 };
+      out.L = side(ik.L, -1, Fs, Us, h.ball.clone().addScaledVector(right, -r - 0.012), f.clone().multiplyScalar(0.5).addScaledVector(right, -0.8).addScaledVector(up, -0.3));
     }
+    return out;
   }
   /** Aimed two-handed: the support thumb forward along the frame, under the gun hand's. */
   private supportThumb(ik: Arms, gm: GunModel) {

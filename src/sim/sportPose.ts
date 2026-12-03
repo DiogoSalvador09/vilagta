@@ -56,6 +56,10 @@ export const out0 = (): MoveOut => ({ boost: 1, face: null, faceRate: 12, pose: 
 export interface BallHands {
   ball: THREE.Vector3; r: number; mode: 'hold' | 'dribble' | 'shoot' | 'palm'; w: number;
   hand?: 1 | -1; low?: number; D?: THREE.Vector3; F?: THREE.Vector3; off?: THREE.Vector3 | null; offW?: number;
+  /** 'shoot' after the release: the wrist flicked (0..1, the fingers from up to forward and down, open). */
+  flick?: number;
+  /** Slide in from another hold: `k` 0 = `prev`'s hands, 1 = these (nests: prev may have its own prev). */
+  prev?: BallHands | null; k?: number;
 }
 
 /**
