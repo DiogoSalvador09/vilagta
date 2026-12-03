@@ -165,6 +165,9 @@ Known issues / next:
   - Bike engines (src/audio/bikeEngine.ts, loops cut from Freesound recordings): the Panigale from "Ducati
     Panigale V4 sample 2" by rsn267 (CC0); the dirt bike's idle from "motorcycle dirt bike motocross start idle,
     rev, stop, kick" by kyles (CC0) and its on-the-gas sound from "YZ450F-Jumping" by madmini (CC BY)
+- Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):
+  "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s) and "Hard Rain on
+  Car Roof" by eRobb4
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM

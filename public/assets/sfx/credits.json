@@ -166,5 +166,30 @@
     "license": "CC-BY",
     "url": "https://freesound.org/people/madmini/sounds/192399/",
     "part": "on the gas, 2.0-2.5 s (seamless loop, loudness-matched)"
+  },
+  "rain_street": {
+    "id": 202899,
+    "name": "EXT_HardRainOnPatio-SMOOTH.wav",
+    "author": "jongrubbs",
+    "license": "CC0",
+    "url": "https://freesound.org/people/jongrubbs/sounds/202899/",
+    "seconds": 51.5
+  },
+  "rain_near": {
+    "id": 412424,
+    "name": "Rain on concrete sound",
+    "author": "DBlover",
+    "license": "CC0",
+    "url": "https://freesound.org/people/DBlover/sounds/412424/",
+    "seconds": 30.4,
+    "part": "first 30 s"
+  },
+  "rain_car_roof": {
+    "id": 344460,
+    "name": "Hard Rain on Car Roof.wav",
+    "author": "eRobb4",
+    "license": "CC0",
+    "url": "https://freesound.org/people/eRobb4/sounds/344460/",
+    "seconds": 32.0
   }
 }

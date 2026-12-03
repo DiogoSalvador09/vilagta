@@ -745,6 +745,7 @@ async function boot() {
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
     rain.update(dt, camera.position);
+    rain.sound.update(dt, rain.intensity, !player.active && !riding, !player.active && !riding && cam.view === 2);
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).
     if ((ssrCheck -= dt) <= 0) {
       ssrCheck = 0.5;

@@ -2,7 +2,7 @@
 // they land and rings on the river (rain/splashes.ts), both stopped by a top-down map of the town
 // (rain/occlusion.ts) and lit by the sky, the nearest street lamps and the car's headlights. The street gets
 // wet over ~20 s and puddles fill over a minute (ground/wet.ts: darker, glossier, mirrors the clouds, the town
-// and the lamps); it dries again over a few minutes when the rain stops.
+// and the lamps); it dries again over a few minutes when the rain stops. It sounds like real rain (audio/rain.ts).
 import * as THREE from 'three';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -14,6 +14,8 @@ import { RainOcclusion } from './rain/occlusion';
 import { buildStreaks } from './rain/streaks';
 import { buildSplashes } from './rain/splashes';
 import { buildMist } from './rain/mist';
+import { wetWorld } from './rain/wetWorld';
+import { RainSound } from '../audio/rain';
 
 export { rainUniforms } from './rain/shared';
 
@@ -51,6 +53,8 @@ export interface RainHookup {
 
 export class Rain {
   readonly mesh = new THREE.Group();
+  /** What it sounds like (audio/rain.ts): main.ts feeds it the intensity and whether you're in a car. */
+  readonly sound = new RainSound();
   raining = false;
   intensity = 0; // 0..1, eased
   private occ: RainOcclusion | null = null;
@@ -89,6 +93,7 @@ export class Rain {
   /** Wire the rain to the town: what it lands on, and the lights that light it. */
   attach(h: RainHookup) {
     this.hook = h;
+    wetWorld([...h.occluders, ...(h.beams ?? [])]);   // facades, roofs, landmarks, furniture, the car (rain/wetWorld.ts)
     this.occ = new RainOcclusion(h.renderer, h.occluders);
     this.occ.update(h.camera.position);   // now, behind the loading screen: its shaders compile here, not on the first Y
     if (h.post) {
@@ -214,7 +219,7 @@ export class Rain {
     b.intensity = b.intensity * (1 - 0.6 * k) + 1e-4;
     const E = (k * g * OVERCAST_FILL) / b.intensity;
     b.color.setRGB(E * 0.93, E * 0.97, E);
-    h.renderer.toneMappingExposure *= 1 - 0.1 * k;
+    h.renderer.toneMappingExposure *= 1 - k * (0.1 + 0.1 * (1 - nightUniforms.uNight.value));   // a dim, heavy day
     // Rain mutes the colours (the grade's saturation boost eases off).
     if (this.grade) this.grade.value = this.gradeSat * (1 - 0.2 * k);
     const fog = scene.fog as THREE.FogExp2 | null;
