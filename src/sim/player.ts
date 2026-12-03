@@ -1561,6 +1561,10 @@ export class Player {
   /** Weight: the gun hand's lagging aim direction (damped spring) and its velocity. */
   private swayDir = new THREE.Vector3(0, 0, 1);
   private swayV = new THREE.Vector3();
+  /** The aiming shoulder's place in the body frame, low-passed (raiseArms); this frame's dt for it. */
+  private aimBase = new THREE.Vector3();
+  private aimBaseOk = false;
+  private aimDt = 1 / 60;
   private hipT = 0;
   private trigger = 0;
   private cool = 0;
@@ -1683,8 +1687,10 @@ export class Player {
     this.drawT = THREE.MathUtils.clamp(this.drawT + (armed ? 1 : -1) * dt / DRAW_TIME, 0, 1);
     if (!this.active) this.drawT = 0;
     this.sprintW += ((this.sprintNow && armed ? 1 : 0) - this.sprintW) * Math.min(1, dt * 6);
-    // aim sway: a damped spring (w 14 rad/s, zeta 0.55: ~0.12 s lag, a small overshoot) chasing the aim direction
-    const W = 14, Z = 0.55;
+    // aim sway: a damped spring (w 14 rad/s, zeta 0.9: ~0.12 s lag, no overshoot to wobble on) chasing the aim
+    const W = 14, Z = 0.9;
+    this.aimDt = dt;
+    if (this.aimW <= 0.005) this.aimBaseOk = false;
     this.swayV.addScaledVector(this.aimDir.clone().sub(this.swayDir), W * W * dt).multiplyScalar(Math.max(0, 1 - 2 * Z * W * dt));
     this.swayDir.addScaledVector(this.swayV, dt);
     if (this.swayDir.angleTo(this.aimDir) > 0.6) { this.swayDir.copy(this.aimDir); this.swayV.set(0, 0, 0); }
@@ -1725,9 +1731,15 @@ export class Player {
     const pitch = Math.asin(THREE.MathUtils.clamp(fwd.y, -0.95, 0.95));
     for (const b of ik.spine) rotW(b, right, pitch * 0.2 * w);
     if (ik.head) rotW(ik.head, right, pitch * 0.25 * w);
-    const SR = ik.R.up.getWorldPosition(new THREE.Vector3());
+    // Steady hold: the gun hangs off the shoulder's place in the body's own frame, low-passed, so the walk's bob and
+    // sway don't reach it; the arm (reaching a little short of straight) takes up each step at the elbow.
+    const SRnow = ik.R.up.getWorldPosition(new THREE.Vector3());
+    const loc = this.mesh.worldToLocal(SRnow.clone());
+    if (!this.aimBaseOk) { this.aimBase.copy(loc); this.aimBaseOk = true; }
+    this.aimBase.lerp(loc, 1 - Math.exp(-this.aimDt * 2.5));
+    const SR = this.mesh.localToWorld(this.aimBase.clone());
     const base = SR.clone().addScaledVector(up, 0.1).addScaledVector(right, -0.05);
-    const reach = 0.95 * (ik.R.a + ik.R.b) + 0.07;
+    const reach = 0.9 * (ik.R.a + ik.R.b) + 0.07;
     const D = base.clone().sub(SR), dd = D.dot(fwd);
     const r = -dd + Math.sqrt(Math.max(0, dd * dd - D.lengthSq() + reach * reach));
     const G = this.aimPoint.clone().sub(base.clone().addScaledVector(fwd, r));
