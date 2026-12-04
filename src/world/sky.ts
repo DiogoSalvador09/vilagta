@@ -36,9 +36,9 @@ export const PRESETS: SkyPreset[] = [
   // Sun energy comes from the photos (measured on load: golden 5.5, midday 4.5, sunset 3.2 in sky irradiance
   // units; half floats clip the hottest suns, hence the >1 multipliers), so sun vs shade on the ground is a
   // clear-day ~3.5-4:1 instead of the old ~1.5:1 that looked overcast.
-  { id: 'morning', label: 'Manhã', file: 'vrsa/golden', start: 6.5, azimuth: 100, exposure: 0.9, sun: 1.35, env: 0.9, skyGain: 1.0, fogDensity: 0.00035, night: 0, bloom: 0 },
+  { id: 'morning', label: 'Manhã', file: 'vrsa/golden', start: 6.5, azimuth: 100, exposure: 0.9, sun: 1.4, env: 0.8, skyGain: 1.0, fogDensity: 0.00035, night: 0, bloom: 0, gold: 0.3 },
   { id: 'midday', label: 'Meio-dia', file: 'vrsa/midday', start: 10, azimuth: 175, exposure: 0.85, sun: 1.3, env: 0.9, skyGain: 1.0, fogDensity: 0.00026, night: 0, bloom: 0 },
-  { id: 'afternoon', label: 'Tarde', file: 'vrsa/midday', start: 14, azimuth: 232, exposure: 0.88, sun: 1.3, env: 0.9, skyGain: 1.0, fogDensity: 0.0003, night: 0, bloom: 0 },
+  { id: 'afternoon', label: 'Tarde', file: 'vrsa/midday', start: 14, azimuth: 232, exposure: 0.88, sun: 1.3, env: 0.8, skyGain: 1.0, fogDensity: 0.0003, night: 0, bloom: 0, gold: 0.15 },
   // Fim de tarde: golden hour. The warm-horizon sky (the sunset photo, deeper), gold low sunlight on the fronts, less
   // sky fill so the shade goes cool and the shadows long (was the white midday-like 'golden' photo: a milky veil).
   { id: 'golden', label: 'Fim de tarde', file: 'vrsa/sunset', start: 17.5, azimuth: 255, exposure: 1.0, sun: 1.6, env: 0.55, skyGain: 0.6, fogDensity: 0.00035, night: 0.08, bloom: 0.05, gold: 0.75 },

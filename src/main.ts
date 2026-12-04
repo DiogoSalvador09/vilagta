@@ -80,7 +80,10 @@ async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   (window as unknown as { __vilaR: THREE.WebGLRenderer }).__vilaR = renderer;   // test hook: boot-lag probes diff programs before/after the reveal
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  // ?res=150 / ?res=200: supersampling (render at 1.5x / 2x the screen's resolution each way and scale down), the
+  // cleanest edges there are, for a strong GPU. Default unchanged.
+  const resQ = Number(new URLSearchParams(location.search).get('res')) || 0;
+  renderer.setPixelRatio(resQ > 0 ? Math.min(devicePixelRatio * THREE.MathUtils.clamp(resQ, 50, 250) / 100, 3) : Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;   // r187 removed PCFSoft and swaps it at the first shadow render, invalidating every precompiled shader
