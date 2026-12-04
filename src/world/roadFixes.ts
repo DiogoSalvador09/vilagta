@@ -43,13 +43,19 @@ const HAND_ZONES: [number, number, number][] = [
   [-177.1, 152.6, 4],
   [-169.3, 150.5, 4],
   [-161.6, 148.5, 4],
-];
+  [-182.0, 181.0, 4.5],   // João de Deus' west kerb by nº 59-63: cars parked along it, no bollards (photos 2026-05)
+  [-179.6, 190.0, 4.5],
+  [-177.2, 199.0, 4.5],
+  [-166.8, 224.0, 4.5],   // and its east kerb by nº 86-92: no bollards in the photos
+  [-164.8, 231.5, 4.5],
+]; 
 
 /** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
  *  that kerb (x, z)]. The generic pass picks a random side otherwise (and lines the other with bollards). */
 const PARK_SIDES: [RegExp, P, P, P][] = [
   [/C[aâ]ndido dos Reis/, [-140, -130], [-100, -50], [-0.967, 0.254]],   // the west side (nº 109-123), photos 2026-05
   [/Jo[aã]o de Deus/, [-183, 172], [-166, 206], [0.964, -0.267]],         // the east side by nº 96-102: van and cars on it (2026-05)
+  [/Jo[aã]o de Deus/, [-180, 217], [-160, 242], [-0.964, 0.267]],         // the west side by nº 53-57: cars parked along it (2026-05)
 ];
 export function parkSideFromPhotos(name: string, x: number, z: number, nx: number, nz: number): number {
   for (const [re, lo, hi, d] of PARK_SIDES) {
