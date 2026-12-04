@@ -27,6 +27,25 @@ function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, 
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
+/** Poly Haven CC0 textures (public/assets/tex/presepio, see its LICENSE.txt), loaded once. */
+const texCache = new Map<string, THREE.Texture>();
+function phTex(name: string, color = true): THREE.Texture {
+  const key = name + color;
+  let t = texCache.get(key);
+  if (!t) {
+    t = new THREE.TextureLoader().load(`/assets/tex/presepio/${name}_${color ? 'color' : 'normal'}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(key, t);
+  }
+  return t;
+}
+/** A self-lit textured material (the hall is lit by its fairy lights, not the sun). */
+function texLit(name: string, tint: string, k = 0.42, normal = 0.6, useMap = true) {
+  const c = new THREE.Color(tint);
+  if (!useMap) return new THREE.MeshStandardMaterial({ normalMap: phTex(name, false), normalScale: new THREE.Vector2(normal, normal), color: c, roughness: 0.9, emissive: c.clone().multiplyScalar(k) });
+  return new THREE.MeshStandardMaterial({ map: phTex(name), normalMap: phTex(name, false), normalScale: new THREE.Vector2(normal, normal), color: c, roughness: 0.9, emissive: c.clone().multiplyScalar(k), emissiveMap: phTex(name) });
+}
 /** Box between x0..x1, y0..y1, z0..z1 into the batch. */
 const bx = (b: Batch, m: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, ry = 0) =>
   b.box(m, Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0), (x0 + x1) / 2, y0, (z0 + z1) / 2, ry);
@@ -235,33 +254,39 @@ export function buildPresepio(FLOOR: number): THREE.Group {
 
   // ---- the landscape: a grid with vertex colours (sand, the rocky banks, olive-green patches)
   const dx = 0.1, nx = Math.round((P.x1 - P.x0) / dx), nz = Math.round((P.z1 - P.z0) / dx);
-  const pos: number[] = [], col: number[] = [], idx: number[] = [];
-  const sand = new THREE.Color('#d9b47a'), sand2 = new THREE.Color('#c9a26a'), green = new THREE.Color('#7a7a4a'), rock = new THREE.Color('#6e6a58'), rock2 = new THREE.Color('#4e4a3e');
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], uvs: number[] = [], rw: number[] = [];
+  const sand = new THREE.Color('#ffe2a0'), sand2 = new THREE.Color('#f2c088'), green = new THREE.Color('#6f7a3a');
   const c = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = P.x0 + i * dx, z = P.z0 + j * dx, [h, rk] = groundR(x, z);
-    pos.push(x, FLOOR + h, z);
+    pos.push(x, FLOOR + h, z); uvs.push(x / 0.9, z / 0.9); rw.push(Math.min(1, rk * 1.4));
     c.copy(sand).lerp(sand2, 0.5 + 0.5 * noise(x * 5, z * 5));
     if (z > DESERT) { const g = 0.5 + 0.5 * noise(x * 1.1 + 4, z * 1.3); if (g > 0.55) c.lerp(green, 0.6 * sstep(0.55, 0.75, g)); }
-    if (rk > 0.05) c.copy(rock).lerp(rock2, 0.5 + 0.5 * noise(x * 11, z * 9));
     col.push(c.r, c.g, c.b);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, bb = a + 1, cc = a + nx + 1, d = cc + 1; idx.push(a, cc, bb, bb, cc, d); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('rockw', new THREE.Float32BufferAttribute(rw, 1));
   geo.setIndex(idx); geo.computeVertexNormals();
-  const landM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  landM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * 0.55;'); };
+  const landM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, map: phTex('sand'), normalMap: phTex('sand', false), normalScale: new THREE.Vector2(0.8, 0.8) });
+  const rockMap = phTex('rock');
+  landM.onBeforeCompile = (sh) => {
+    sh.uniforms.rockMap = { value: rockMap };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rockw;\nvarying float vRock;\nvarying vec3 vP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = rockw; vP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D rockMap;\nvarying float vRock;\nvarying vec3 vP;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 rk = texture2D(rockMap, vec2(vP.x + vP.z * 0.3, vP.y * 2.2 + vP.z * 0.6) * 0.9).rgb * vec3(0.5, 0.47, 0.43);\ndiffuseColor.rgb = mix(diffuseColor.rgb, rk, smoothstep(0.15, 0.6, vRock));')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.5;');
+  };
   landM.customProgramCacheKey = () => 'presepio-land';
   grp.add(new THREE.Mesh(geo, landM));
 
   // ---- the table's sides: grey stone-faced wall with a pale coping; a dark wooden picket fence on parts of the rim
-  const stoneW = new THREE.MeshBasicMaterial({
-    map: tex(256, 128, (g) => { g.fillStyle = '#8a8476'; g.fillRect(0, 0, 256, 128); g.strokeStyle = '#6e695c'; g.lineWidth = 2; for (let i = 0; i < 26; i++) { g.beginPath(); g.ellipse(rnd() * 256, rnd() * 128, 14 + rnd() * 18, 9 + rnd() * 10, rnd() * 3, 0, 7); g.stroke(); } }, true),
-    color: '#a8a4c0',
-  });
-  b.setUV(stoneW, 0.9);
+  const stoneW = new THREE.MeshBasicMaterial({ map: phTex('wall'), color: '#a8a8c0' });
+  b.setUV(stoneW, 1.0);
   const cap = new THREE.MeshBasicMaterial({ color: '#a8acc8' });
   const ew = 0.2;
   for (const [x0, x1, z0, z1] of [[P.x0 - ew, P.x0, P.z0 - ew, P.z1 + ew], [P.x1, P.x1 + ew, P.z0 - ew, P.z1 + ew], [P.x0, P.x1, P.z0 - ew, P.z0], [P.x0, P.x1, P.z1, P.z1 + ew]]) {
@@ -285,9 +310,11 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   const okSpot = (x: number, z: number, r: number) => inside(x, z, r + 0.05) && free(x, z, r) && notRock(x, z, r);
 
   // ---- materials of the little world (beige and cream, warm-lit)
-  const beige = selfLit('#e6d4ac', 0.42), cream = selfLit('#efe6d0', 0.42), whiteH = selfLit('#f4f0e8', 0.42), ochreH = selfLit('#d6a862', 0.42);
+  const beige = texLit('plaster', '#e6d4ac', 0.42, 1.2, false), cream = texLit('plaster', '#efe6d0', 0.42, 1.2, false), whiteH = texLit('plaster', '#f4f0e8', 0.42, 1.2, false), ochreH = texLit('plaster', '#d6a862', 0.42, 1.2, false);
+  for (const m of [beige, cream, whiteH, ochreH]) b.setUV(m, 0.45);
   const dark = selfLit('#3a2a1a', 0.1), litWin = selfLit('#ffc766', 1.4, 0.5);
-  const stoneB = selfLit('#7a7666', 0.3), palmT = selfLit('#4a3a2a', 0.2);
+  const stoneB = texLit('rock', '#b0a898', 0.3, 1); b.setUV(stoneB, 0.35);
+  const palmT = selfLit('#4a3a2a', 0.2);
   const frond = selfLit('#56663a', 0.3, 0.8, { side: THREE.DoubleSide }), olive = selfLit('#7d8660', 0.3), cypress = selfLit('#3e5a34', 0.3);
 
   // a cube house (flat roof with a parapet, sometimes an upper room, a dome, or a row of them as a block)
@@ -353,7 +380,7 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   }
   // the pyramids: three small in a row, two big ones behind, stacked like steps
   {
-    const pm = selfLit('#b88a52', 0.4);
+    const pm = texLit('sandstone', '#c8925a', 0.4); b.setUV(pm, 0.4);
     const pyr = (x: number, z: number, s: number, steps: number) => {
       const y = Y(x, z);
       for (let k = 0; k < steps; k++) { const w = s * (1 - k / steps); b.add(pm, new THREE.CylinderGeometry(w * 0.707 * (1 - 1 / steps) , w * 0.707, s * 0.65 / steps, 4, 1).rotateY(Math.PI / 4), trs(x, y + (s * 0.65 / steps) * (k + 0.5), z)); }
@@ -371,7 +398,7 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   {
     const cx = -3.4, cz = -12.6, y = Y(cx, cz), fw = selfLit('#6a3e22', 0.28);
     for (const [x0, x1, z0, z1] of [[-1.3, 1.3, -1.0, -0.94], [-1.3, 1.3, 0.94, 1.0], [-1.3, -1.24, -1, 1], [1.24, 1.3, -1, 1]]) bx(b, fw, cx + x0, cx + x1, y, y + 0.22, cz + z0, cz + z1);
-    const tm = selfLit('#e6dcc4', 0.45);
+    const tm = texLit('sandstone', '#f4ead4', 0.45); b.setUV(tm, 0.5);
     b.box(tm, 1.0, 0.1, 0.8, cx + 0.15, y, cz);
     b.box(tm, 0.8, 0.5, 0.6, cx + 0.15, y + 0.1, cz + 0.05);
     b.box(tm, 0.86, 0.06, 0.66, cx + 0.15, y + 0.6, cz + 0.05);
@@ -400,7 +427,8 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   // ================= the MOUNTAIN in the middle and its castle (the photos: a long sand-coloured fortress, lit)
   {
     const cx = MT.x, cz = MT.z, y = Y(cx, cz) - 0.02;
-    const fm = selfLit('#d8bf8c', 0.5), W = 2.1, D = 0.95, H = 0.34;
+    const fm = texLit('sandstone', '#f0d8a8', 0.5); b.setUV(fm, 0.5);
+    const W = 2.1, D = 0.95, H = 0.34;
     for (const [x0, x1, z0, z1] of [[-W / 2, W / 2, -D / 2, -D / 2 + 0.07], [-W / 2, W / 2, D / 2 - 0.07, D / 2], [-W / 2, -W / 2 + 0.07, -D / 2, D / 2], [W / 2 - 0.07, W / 2, -D / 2, D / 2]])
       bx(b, fm, cx + x0, cx + x1, y, y + H, cz + z0, cz + z1);
     for (let k = 0; k < 22; k++) { const x = cx - W / 2 + 0.03 + (k / 21) * (W - 0.06); for (const zz of [-D / 2, D / 2 - 0.07]) bx(b, fm, x - 0.022, x + 0.022, y + H, y + H + 0.045, cz + zz, cz + zz + 0.07); }

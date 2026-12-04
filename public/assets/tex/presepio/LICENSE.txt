@@ -1,0 +1,3 @@
+Textures from Poly Haven (https://polyhaven.com), CC0 1.0 (public domain):
+sand = worn_rock_natural_01, rock = cliff_side, wall = stacked_stone_wall,
+plaster = white_plaster_rough_01, sandstone = white_sandstone_bricks. Downscaled.
