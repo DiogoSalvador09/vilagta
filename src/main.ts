@@ -36,6 +36,7 @@ import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
+import { buildSkyLight, skyLightMaterials, skyLightUniforms, updateSkyLight } from './world/skyLight';
 import { distanceCull, updateDistanceCull } from './world/instanceCull';
 import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
@@ -280,8 +281,11 @@ async function boot() {
   const rain = new Rain();
   scene.add(rain.mesh);
   // What the rain lands on (static town), and the lamps and headlights that light it.
-  rain.attach({ renderer, scene, camera, terrain, sky, post, spots: lamps.group.userData.spots, beams: [car.root],
-    occluders: [nearMesh, ...extras, roads, ...built.meshes, built.relief.group, clutter, landmarks.group, life.group, ...(stadium ? [stadium] : [])] });
+  const occluders = [nearMesh, ...extras, roads, ...built.meshes, built.relief.group, clutter, landmarks.group, life.group, ...(stadium ? [stadium] : [])];
+  rain.attach({ renderer, scene, camera, terrain, sky, post, spots: lamps.group.userData.spots, beams: [car.root], occluders });
+  // Sky light from the real buildings (world/skyLight.ts): every lit material, then the town's sky-visibility volume.
+  skyLightMaterials([scene]);
+  buildSkyLight(renderer, occluders, built.meshes);
   const police = new Police(world, terrain, phys, gltf.scene);
   scene.add(police.group);
   // top right (index.html #tr): the stars, the money, the weapon line
@@ -899,6 +903,7 @@ async function boot() {
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
     rain.update(dt, camera.position);
+    updateSkyLight(sky.sun, sky.sun.intensity > 0.4);
     rain.sound.update(dt, rain.intensity, !player.active && !riding, !player.active && !riding && cam.view === 2);
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).
     if ((ssrCheck -= dt) <= 0) {
@@ -1115,7 +1120,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, balls,
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
