@@ -43,7 +43,7 @@ function build(cb: CB) {
       { kind: 'win', s: 3.0, w: 1.4, y0: 0.9, h: 1.3, col: '#efefea', frame: { c: '#d8d8d4', w: 0.06 }, shutter: 0.95 },
       ...[1.6, 3.0].flatMap((s) => [3.4, 6.2].map((y0): Opening => ({ kind: 'french', s, w: 1.0, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 }))),
     ],
-    balconies: [{ s0: 0.2, s1: 4.1, y: 3.0, d: 1.0, rail: '#2c2f31', edge: '#f2f2ee', solid: 0.9 }],
+    balconies: [{ s0: 0.2, s1: 4.1, y: 3.0, d: 1.0, rail: '#2c2f31', edge: '#f2f2ee', front: '#f2f2ee', solid: 0.9 }],
   });
   void h9;
   // ---- 13 ----

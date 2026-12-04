@@ -43,7 +43,7 @@ function build(cb: CB) {
       { kind: 'door', s: 4.9, w: 0.75, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'glass', cols: 1, rows: 3, frame: wf },
       ...[1.6, 4.2].map((s): Opening => ({ kind: 'french', s, w: 1.0, y0: 3.4, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 })),
     ],
-    balconies: [{ s0: 0.2, s1: 5.6, y: 3.1, d: 0.9, rail: '#2c2f31', edge: '#f2f2ee', solid: 0.6 }],
+    balconies: [{ s0: 0.2, s1: 5.6, y: 3.1, d: 0.9, rail: '#2c2f31', edge: '#f2f2ee', front: '#f2f2ee', solid: 0.6 }],
   });
   cb.b.setUV(brownTiles, 0.3);
   // ---- w376236575 ----

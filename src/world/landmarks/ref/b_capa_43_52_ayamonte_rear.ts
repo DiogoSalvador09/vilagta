@@ -48,7 +48,7 @@ function build(cb: CB) {
       { kind: 'win', s: 1.4, w: 0.8, y0: 4.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
       { kind: 'french', s: 3.4, w: 0.9, y0: 3.4, h: 2.0, col: '#efefea', frame: wf, shutter: 0.6 },
     ],
-    balconies: [{ s0: 2.4, s1: 4.4, y: 3.3, d: 0.8, rail: '#1d1e20', edge: '#ecebe6', solid: 0.4 }],
+    balconies: [{ s0: 2.4, s1: 4.4, y: 3.3, d: 0.8, rail: '#1d1e20', edge: '#ecebe6', front: '#ecebe6', solid: 0.4 }],
   });
   // ---- António Capa 52 (west front, s from the north) ----
   house(cb, {

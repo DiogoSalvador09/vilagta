@@ -28,7 +28,7 @@ function build(cb: CB) {
       { kind: 'win', s: 6.4, w: 1.0, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 1, frame: stone },
       { kind: 'french', s: 6.4, w: 1.1, y0: 3.4, h: 2.1, col: '#f2f2ee', fill: 'louvres', frame: 'none' },
     ],
-    balconies: [{ s0: 5.3, s1: 7.8, y: 3.3, d: 1.0, rail: '#1d1e20', edge: '#a9c9a6', solid: 0.3 }],
+    balconies: [{ s0: 5.3, s1: 7.8, y: 3.3, d: 1.0, rail: '#1d1e20', edge: '#a9c9a6', front: '#a9c9a6', solid: 0.3 }],
   });
   cb.mass(mint, [[-195.7, -23.2], [-192.6, -24.1], [-192.0, -21.9], [-195.2, -21.1]], h12.g - 0.5, h12.g + 6.4);
   // ---- Ramirez 50 and 48 (south fronts, s from the west) ----

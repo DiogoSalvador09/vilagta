@@ -54,7 +54,7 @@ function build(cb: CB) {
       { kind: 'win', s: 4.0, w: 1.0, y0: 4.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.6 },
       ...[1.4, 4.0].map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: 6.8, h: 1.2, col: '#efefea', frame: wf, shutter: 0.6 })),
     ],
-    balconies: [{ s0: 0.3, s1: 3.5, y: 3.3, d: 0.9, rail: '#2c2f31', edge: '#e6dccb', solid: 0.4 }],
+    balconies: [{ s0: 0.3, s1: 3.5, y: 3.3, d: 0.9, rail: '#2c2f31', edge: '#e6dccb', front: '#e6dccb', solid: 0.4 }],
   });
   // ---- Ayamonte 18 (south front, s from the west) ----
   const h18 = house(cb, {

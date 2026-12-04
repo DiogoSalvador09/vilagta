@@ -51,7 +51,7 @@ function build(cb: CB) {
       { kind: 'win', s: 5.0, w: 1.2, y0: 1.0, h: 1.1, col: '#efefea', frame: pf, shutter: 0.95 },
       ...[2.2, 4.8].flatMap((s) => [3.5, 6.3].map((y0): Opening => ({ kind: 'french', s, w: 1.1, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 }))),
     ],
-    balconies: [3.4, 6.2].map((y) => ({ s0: 1.0, s1: 6.0, y, d: 0.9, rail: '#2f6a4a', edge: '#ecebe6', solid: 0.5 })),
+    balconies: [3.4, 6.2].map((y) => ({ s0: 1.0, s1: 6.0, y, d: 0.9, rail: '#2f6a4a', edge: '#ecebe6', front: '#ecebe6', solid: 0.5 })),
   });
   // ---- Ramirez 53 (north front, s from the east) ----
   const h53 = house(cb, {
