@@ -60,6 +60,18 @@ function teofiloKerbAt74(r: RawWorld): void {
 }
 export const handPlaced = (x: number, z: number) => HAND_ZONES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
+/** Street-name plates that snapped onto a map outline a rebuilt building no longer has: [baked x, z] -> placed
+ *  [x, z, facing yaw deg, height cm]. No. 74's corner (ref/b_teofilo_65_74_76_papoila.ts, corner B (-300.1, 49.95)):
+ *  each plate 0.5 m from the corner on its own street's face, below the moviSan box sign (2.96 m up). */
+export const PLATE_MOVES: [number, number, number, number, number, number][] = [
+  [-297.1, 51.1, -300.58, 50.09, 12.9, 245],    // RUA DR. TEÓFILO BRAGA, on the south front
+  [-296.7, 50.4, -300.07, 49.45, 93.0, 245],    // RUA EÇA DE QUEIRÓS, on the east front
+];
+
+/** Wall-bracket signs whose wall a rebuilt building no longer has, at a corner where the same sign stands on a pole
+ *  anyway: [baked x, z]. No. 74's corner: the bracket C1 hung over the moviSan box sign. */
+export const SIGN_DROPS: [number, number][] = [[-297.0, 51.4]];
+
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
  *  The white globe on a grey post on the east kerb by Pastelaria Nice, just north of its awning (photos 2018-2026; it's clear of the awning, which spans s 8.8-12.45 m of the Nice front). */
 export const PHOTO_GLOBE_LAMPS: [number, number, number, number][] = [[-317.67, 89.21, -0.962, 0.272]];

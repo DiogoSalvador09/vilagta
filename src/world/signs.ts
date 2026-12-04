@@ -6,7 +6,8 @@
 // proibido, C13 limite de velocidade (50), C16 paragem e estacionamento proibidos, D4 rotunda, H1 estacionamento, H7 passagem para peões, A14 crianças,
 // N1/N2 início/fim de localidade, the "cais ou margem" warning, "zona" parking signs, an additional plate, the
 // yellow chevron board of a central island and urban direction panels. The street-name
-// plates are the municipal ones: dark slate with white serif capitals ("RUA / DR. SOUSA / MARTINS").
+// plates are the municipal ones, as in Diogo's photos at corners all over town: small white enamel plaques with dark
+// capitals inside a thin dark frame ("RUA / EÇA DE QUEIRÓS"), ~0.6 x 0.34 m.
 //
 // Three draw calls for all of it: galvanised poles and brackets, sign faces (their metal backs come from the same
 // silhouettes, back faces of one double-sided quad), and the plates (a one-channel text atlas). At night the faces take
@@ -15,6 +16,9 @@ import * as THREE from 'three';
 import type { World } from './data';
 import type { Terrain } from './ground';
 import { bindNight, LAMP_GLSL } from './lighting';
+import { PLATE_MOVES, SIGN_DROPS } from './roadFixes';
+import { REF_BUILDINGS } from './landmarks/ref';
+import { REF_WALLS } from './landmarks/ref/kit';
 
 interface Panel { t: string; a: 'L' | 'R'; c: 'w' | 'b'; i?: string }
 interface SignsFile {
@@ -236,7 +240,7 @@ function buildAtlas(panels: Panel[]): { tex: THREE.CanvasTexture; faces: Record<
   return { tex, faces };
 }
 
-/** One-channel atlas of the street names (white = paint), cells of 256x144 px = 0.8x0.45 m plates. */
+/** One-channel atlas of the street names and the plaque's frame (white = ink), cells of 256x144 px = 0.6x0.34 m plates. */
 function buildPlateAtlas(names: string[]) {
   const cw = 256, ch = 144, cols = 8, rows = Math.max(1, Math.ceil(names.length / cols));
   const W = cw * cols, H = ch * rows;
@@ -245,15 +249,16 @@ function buildPlateAtlas(names: string[]) {
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const font = (px: number) => `600 ${px.toFixed(1)}px "Times New Roman", Times, Georgia, "Liberation Serif", serif`;
+  const font = (px: number) => `600 ${px.toFixed(1)}px Arial, "Helvetica Neue", "Liberation Sans", sans-serif`;
   const spacing = (px: number) => { (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(px * 0.12).toFixed(1)}px`; };
   names.forEach((t, i) => {
     const x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch;
+    g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(x0 + 9, y0 + 9, cw - 18, ch - 18);   // the thin dark frame
     const lines = t.split('|');
-    let px = Math.min(30, ((ch * 0.72) / lines.length) * 0.84);
+    let px = Math.min(28, ((ch * 0.62) / lines.length) * 0.84);
     g.font = font(px); spacing(px);
     const widest = Math.max(...lines.map((l) => g.measureText(l).width));
-    if (widest > cw * 0.84) { px *= (cw * 0.84) / widest; g.font = font(px); spacing(px); }
+    if (widest > cw * 0.76) { px *= (cw * 0.76) / widest; g.font = font(px); spacing(px); }
     const lh = px * 1.2, top = y0 + ch / 2 - (lh * (lines.length - 1)) / 2;
     lines.forEach((l, k) => g.fillText(l, x0 + cw / 2, top + k * lh + px * 0.04));
   });
@@ -310,10 +315,9 @@ function plateMaterial(atlas: THREE.Texture): THREE.MeshStandardMaterial {
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${VERT_WORLD}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${LAMP_GLSL}\nuniform sampler2D tPlate; varying vec2 vAtlasUv; varying vec3 vPw;`)
-      // Dark slate, white serif capitals; a hairline lighter bevel at the edge.
+      // White enamel, dark capitals and frame.
       .replace('#include <map_fragment>', `float paint = smoothstep(0.22, 0.78, texture2D(tPlate, vAtlasUv).r);
-vec3 slate = vec3(0.068, 0.071, 0.074);
-diffuseColor.rgb = mix(slate, vec3(0.86, 0.85, 0.80), paint);`)
+diffuseColor.rgb = mix(vec3(0.86, 0.86, 0.83), vec3(0.06, 0.065, 0.08), paint);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.5, paint);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vPw) * diffuseColor.rgb * 1.2;');
   };
@@ -346,10 +350,15 @@ export interface Signs { group: THREE.Group; stats: { posts: number; faces: numb
  */
 function wallSnapper(world: World) {
   const C = 8, grid = new Map<string, number[]>(), segs: number[] = [];
-  for (const b of world.buildings) {
-    const p = b.pts, n = p.length / 2;
-    if (n < 3) continue;
-    for (let i = 0; i < n; i++) {
+  // the walls: map outlines, except the buildings rebuilt from photos, whose real walls (REF_WALLS) stand in for them
+  const replaced = new Set(REF_BUILDINGS);
+  const walls: number[][] = [];
+  for (const b of world.buildings) if (!replaced.has(b.id)) walls.push(b.pts as unknown as number[]);
+  for (let k = 0; k + 3 < REF_WALLS.length; k += 4) walls.push([REF_WALLS[k], REF_WALLS[k + 1], REF_WALLS[k + 2], REF_WALLS[k + 3]]);
+  for (const p of walls) {
+    const n = p.length / 2;
+    if (n < 2) continue;
+    for (let i = 0; i < (n === 2 ? 1 : n); i++) {
       const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
       if (Math.hypot(bx - ax, bz - az) < 0.6) continue;
       const s = segs.length; segs.push(ax, az, bx, bz);
@@ -404,6 +413,7 @@ export async function buildSigns(world: World, terrain: Terrain): Promise<Signs>
     const [xd, zd, yawDeg0, codes] = p;
     const wall = p.length > 4 ? (p[4] as number) : null;
     let x = xd / 10, z = zd / 10, yawDeg = yawDeg0;
+    if (SIGN_DROPS.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 0.6)) continue;
     if (wall !== null) {
       // the bracket's wall moved with its building: carry the sign with it
       const wy = (wall * Math.PI) / 180, ox = x - Math.sin(wy) * 0.48, oz = z - Math.cos(wy) * 0.48;
@@ -494,14 +504,15 @@ export async function buildSigns(world: World, terrain: Terrain): Promise<Signs>
   // ---- street-name plates
   if (data.plates.length && data.names.length) {
     const pa = buildPlateAtlas(data.names);
-    const geo = new THREE.PlaneGeometry(0.8, 0.45);
+    const geo = new THREE.PlaneGeometry(0.6, 0.34);
     const rect = new Float32Array(data.plates.length * 4);
     const mesh = new THREE.InstancedMesh(geo, plateMaterial(pa.tex), data.plates.length);
     data.plates.forEach(([xd, zd, ycm, yawDeg, ni], i) => {
-      let x = xd / 10, z = zd / 10, yaw = (yawDeg * Math.PI) / 180;
-      const s = snap(x, z, yaw);
-      if (s) [x, z, yaw] = s;
-      pos.set(x, terrain.heightAt(x, z) + ycm / 100, z); q.setFromAxisAngle(up, yaw); scl.set(1, 1, 1);
+      let x = xd / 10, z = zd / 10, yaw = (yawDeg * Math.PI) / 180, h = ycm;
+      const mv = PLATE_MOVES.find(([bx, bz]) => Math.hypot(bx - x, bz - z) < 0.6);
+      if (mv) { x = mv[2]; z = mv[3]; yaw = (mv[4] * Math.PI) / 180; h = mv[5]; }
+      else { const s = snap(x, z, yaw); if (s) [x, z, yaw] = s; }
+      pos.set(x, terrain.heightAt(x, z) + h / 100, z); q.setFromAxisAngle(up, yaw); scl.set(1, 1, 1);
       mesh.setMatrixAt(i, m4.compose(pos, q, scl));
       const cx = (ni % pa.cols) * pa.cw, cy = Math.floor(ni / pa.cols) * pa.ch;
       // DataTexture rows run bottom-up (flipped on upload above).

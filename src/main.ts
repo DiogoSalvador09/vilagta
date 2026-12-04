@@ -184,13 +184,14 @@ async function boot() {
   scene.add(clutter);
   const lamps = buildLamps(world, terrain);
   scene.add(lamps.group);
-  // Street signs and street-name plates at their real places (world/signs.ts, baked by tools/bake-signs.mjs).
-  const signs = await buildSigns(world, terrain);
-  scene.add(signs.group);
   // The quay apron along the marina promenade is paved with the ground's own calçada (waves included).
   const promenadeTop = makeGroundMaterial(nearMat.userData.masks, nearMat.userData.ortho, true, nearMat.userData.green ?? null, true);
   const landmarks = buildLandmarks(world, terrain, phys, promenadeTop, { renderer, scene, camera });
   scene.add(landmarks.group);
+  // Street signs and street-name plates at their real places (world/signs.ts, baked by tools/bake-signs.mjs); after the
+  // landmarks, so wall plates snap to the rebuilt buildings' real walls (landmarks/ref/kit.ts REF_WALLS).
+  const signs = await buildSigns(world, terrain);
+  scene.add(signs.group);
   // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
   let stadium: THREE.Group | null = null;
   try { stadium = buildStadium(terrain, phys).group; scene.add(stadium); } catch (e) { console.error('landmark stadium failed', e); }

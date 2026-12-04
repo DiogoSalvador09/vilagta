@@ -13,11 +13,15 @@ export { plasterMat, stoneMat } from '../civicKit';
 export const ccw = (r: P[]): P[] => { let a = 0; for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length; a += r[i][0] * r[j][1] - r[j][0] * r[i][1]; } return a < 0 ? [...r].reverse() : r; };
 
 /** A front's frame with its outward normal checked against the outline: s runs from `a` to `b`, o > 0 is outside. */
+/** Every wall line a ref module builds on (ax, az, bx, bz, ...): street signs and name plates snap to these instead
+ *  of the map outlines those modules replace (signs.ts; built after the landmarks). */
+export const REF_WALLS: number[] = [];
 export function front(a: P, b: P, ring: P[]): { F: Fr; L: number } {
   const inside = ([x, y]: P) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const F = Fr.on(a, b);
   if (inside(F.W(L / 2, 0.3))) throw new Error('front(a, b): the outward side is inside the outline; swap a and b');
+  REF_WALLS.push(a[0], a[1], b[0], b[1]);
   return { F, L };
 }
 
