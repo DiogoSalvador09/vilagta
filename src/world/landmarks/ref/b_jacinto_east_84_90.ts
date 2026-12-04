@@ -48,14 +48,26 @@ function louvres(cb: CB, F: Fr, s: number, y: number, w: number, h: number, col:
   }
 }
 const grimy = lazy(() => new THREE.MeshStandardMaterial({ roughness: 0.95, map: rep(textTex(256, 256, (x) => {
-  x.fillStyle = '#f3f2ed'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#f2e6db'; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = 'rgba(150,130,115,0.35)'; x.lineWidth = 1;
+  { let sd = 4; const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 40; i++) { let px = rr() * 256, py = rr() * 256; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 5; k++) { px += (rr() - 0.5) * 30; py += (rr() - 0.5) * 30; x.lineTo(px, py); } x.stroke(); } }
   let seed = 11; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${150 + r() * 40},${145 + r() * 40},${135 + r() * 40},${0.03 + r() * 0.05})`; x.beginPath(); x.ellipse(r() * 256, r() * 256, 6 + r() * 30, 3 + r() * 18, r() * 3, 0, 7); x.fill(); }
+  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${210 + r() * 30},${190 + r() * 30},${180 + r() * 30},${0.08 + r() * 0.1})`; x.beginPath(); x.ellipse(r() * 256, r() * 256, 6 + r() * 30, 3 + r() * 18, r() * 3, 0, 7); x.fill(); }
 })) }));
-const graffiti = lazy(() => textTex(1024, 128, (x) => {
-  x.clearRect(0, 0, 1024, 128); x.lineWidth = 3;
-  const words: [string, string, number][] = [['WOO HOO!', '#222', 60], ['LADRÃO BUFO', '#b02a2a', 330], ['MOSHEN O IMPOSTO', '#b02a2a', 700]];
-  for (const [w, c, px] of words) { x.strokeStyle = c; x.font = 'italic 46px "Comic Sans MS", Arial'; x.strokeText(w, px, 80); }
+/** The graffiti, as in the photo: a circled black "WOO HOO!" tag, and thin red lettering in two lines. */
+const tagWoo = lazy(() => textTex(256, 256, (x) => {
+  x.clearRect(0, 0, 256, 256); x.strokeStyle = '#1c1c1c'; x.lineWidth = 7;
+  x.beginPath(); x.ellipse(128, 128, 110, 104, 0, 0, 7); x.stroke();
+  x.lineWidth = 5; x.font = 'bold 62px "Comic Sans MS", Arial'; x.textAlign = 'center'; x.strokeText('WOO', 128, 115); x.strokeText('HOO!', 132, 180);
+}));
+const tagRed = lazy(() => textTex(1024, 128, (x) => {
+  x.clearRect(0, 0, 1024, 128); x.strokeStyle = '#b3332f'; x.lineWidth = 2.5; x.font = '40px "Segoe Print", "Comic Sans MS", Arial';
+  x.strokeText('O PANELEIRO PUTIN E O CHAVETA', 20, 50); x.strokeText('NATAL LADRÃO BUFO DA PJ', 20, 108);
+}));
+const tagRed2 = lazy(() => textTex(512, 128, (x) => {
+  x.clearRect(0, 0, 512, 128); x.strokeStyle = '#b3332f'; x.lineWidth = 2.5; x.font = '42px "Segoe Print", "Comic Sans MS", Arial';
+  x.strokeText('LUIS ...', 260, 50); x.strokeText('MOSHEN O IMPOSTO', 10, 108);
 }));
 const azul = lazy(() => textTex(64, 64, (x) => {
   x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#1f4f9e';
@@ -83,15 +95,17 @@ function build90(cb: CB) {
   const grey = stoneMat('#9b9c98'), lime = stoneMat('#d6cdb8'), white = paintMat('#f0efe9', 0.7, 0), alu = paintMat('#efefea', 0.45, 0.1), glass = glassMat('#2f3a42');
   const F1 = 3.6, EAVE = 7.2;
   cb.mass(paintMat('#e4e2db', 0.9, 0), ccw([F.W(0, -T), F.W(L, -T), ...RING90.slice(1, 4)]), y(-0.5), y(EAVE));
-  const gw = [0.8, 3.7, 5.3, 7.7, 9.5], uw = [0.8, 3.7, 5.3], door = 2.1, bal: [number, number] = [6.8, 10.3];
+  // laid out from the photo: ground floor (north -> south) the narrow shuttered window, the tag, the door, three windows;
+  // upstairs three windows, then the balcony with two French windows
+  const gw = [0.55, 4.2, 6.3, 8.3], uw = [0.6, 3.9, 6.0], door = 2.35, bal: [number, number] = [6.75, 10.3];
   wallWith(cb, wm, F, L, y(-0.5), y(EAVE + 0.4), [
-    ...gw.map((s) => rect(s - 0.45, s + 0.45, y(1.0), y(2.3))), rect(door - 0.5, door + 0.5, y(0.1), y(2.45)),
+    ...gw.map((s, i) => (i === 0 ? rect(s - 0.35, s + 0.35, y(1.0), y(2.3)) : rect(s - 0.45, s + 0.45, y(1.0), y(2.3)))), rect(door - 0.5, door + 0.5, y(0.1), y(2.45)),
     ...uw.map((s) => rect(s - 0.45, s + 0.45, y(F1 + 0.9), y(F1 + 2.2))), rect(7.25, 8.15, y(F1), y(F1 + 2.2)), rect(9.15, 10.05, y(F1), y(F1 + 2.2))]);
   cb.box(grey, F, -0.02, L + 0.02, -0.01, 0.04, y(-0.3), y(0.6));
-  for (const s of gw) { sash(cb, F, s, y(1.0), 0.9, 1.3, alu, 2, 2, glass); cb.box(white, F, s - 0.52, s + 0.52, -0.01, 0.06, y(0.93), y(1.0)); }
-  cb.box(paintMat('#e8e7e2', 0.5, 0.1), F, 0.35, 1.25, -0.12, -0.1, y(1.7), y(2.3));        // the first window's shutter
+  gw.forEach((s, i) => { const w = i === 0 ? 0.7 : 0.9; sash(cb, F, s, y(1.0), w, 1.3, alu, 2, 2, glass); cb.box(white, F, s - w / 2 - 0.07, s + w / 2 + 0.07, -0.01, 0.06, y(0.93), y(1.0)); });
+  cb.box(paintMat('#e8e7e2', 0.5, 0.1), F, 0.2, 0.9, -0.12, -0.1, y(1.0), y(2.3));          // the first window's shutter, down
   for (const s of uw) sash(cb, F, s, y(F1 + 0.9), 0.9, 1.3, alu, 2, 2, glass);
-  for (const s of [7.7, 9.6]) sash(cb, F, s, y(F1), 0.9, 2.2, alu, 2, 3, glass);
+  for (const s of [7.7, 9.6]) sash(cb, F, s, y(F1), 0.9, 2.2, alu, 2, 3, glass);   // behind the balcony
   // the door: limestone frame, green glazed door, its number
   cb.box(lime, F, door - 0.65, door - 0.5, -0.01, 0.06, y(0.1), y(2.6)); cb.box(lime, F, door + 0.5, door + 0.65, -0.01, 0.06, y(0.1), y(2.6));
   cb.box(lime, F, door - 0.65, door + 0.65, -0.01, 0.06, y(2.45), y(2.6));
@@ -109,7 +123,11 @@ function build90(cb: CB) {
   for (let s = bal[0] + 0.05; s < bal[1]; s += 0.12) cb.box(iron, F, s - 0.01, s + 0.01, 0.8, 0.82, y(F1), y(F1 + 0.97));
   for (const e of [bal[0], bal[1]]) cb.box(iron, F, e - 0.02, e + 0.02, 0, 0.84, y(F1 + 0.95), y(F1 + 1.0));
   cb.solid(F, bal[0], bal[1], 0, 0.85, y(F1 - 0.3), y(F1 + 1.0));
-  cb.plane(graffiti(), F, 4.2, 0.01, y(1.55), 7.5, 0.9, { transparent: true });
+  // the graffiti on the bare wall, never over an opening: the tag between the first window and the door, the red
+  // lettering under the window sills (which sit at 1.0 m)
+  cb.plane(tagWoo(), F, 1.38, 0.012, y(1.2), 0.56, 0.56, { transparent: true });          // 1.10-1.66: clear of 0.90 and 1.88
+  cb.plane(tagRed(), F, 4.75, 0.012, y(0.72), 3.4, 0.4, { transparent: true });          // 3.05-6.45, under the sills (1.0)
+  cb.plane(tagRed2(), F, 8.9, 0.012, y(0.72), 1.9, 0.42, { transparent: true });         // 7.95-9.85, under the sills
   cb.box(white, F, -0.05, L + 0.05, -0.01, 0.12, y(EAVE), y(EAVE + 0.14));
   cb.mass(paintMat('#bdb8ad', 0.95, 0), ring, y(EAVE - 0.02), y(EAVE + 0.01), false);
 }
