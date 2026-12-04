@@ -423,7 +423,9 @@ export class Rider {
     if (spineLow) { K.rotW(spineLow, fw, R.hang); K.rotW(spineLow, up, R.bar * 0.45 + inSide * 0.12 * R.hold * turnAmt); }
     if (spineLow) K.rotW(spineLow, side, fold * (0.12 * R.hold * turnAmt + 0.15 * (R.hug || 0) + 0.24 * (whS || 0)));     // chest down to the tank / apex
     const sp2 = K.bone('Bip01_Spine2'); if (sp2) K.rotW(sp2, fw, (R.chest - R.hang) * 1.0 + R.hang * 0.2);
-    if (spineLow) K.rotW(spineLow, side, fold * (0.5 * R.tuck + 0.22 * (R.burn || 0) - R.back * 0.7 + (dirt ? 0.2 + 0.14 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: chest forward over the bars, more on the gas
+    // a knock into a wall: the upper body lurches forward over the bars and back (~0.4 s, GTA's front shunt)
+    const lurch = b._bumpT > 0 ? (b.bumpK || 0) * Math.sin(Math.PI * (1 - b._bumpT / 0.4)) : 0;
+    if (spineLow) K.rotW(spineLow, side, fold * (0.5 * R.tuck + 0.22 * (R.burn || 0) - R.back * 0.7 + 0.6 * lurch + (dirt ? 0.2 + 0.14 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: chest forward over the bars, more on the gas
     if (spine) K.rotW(spine, side, fold * (0.12 * R.tuck - R.back * 0.3 + vib));
     if (dirt && spineLow) {
       // attack position: chest forward, head over the bars; wheelie: lean back; landing: fold forward

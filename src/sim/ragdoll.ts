@@ -258,7 +258,7 @@ export class Ragdoll {
     else if (this.mode === 'air' && this.modeT > 0.15 && this.clear < 0.75) this.go('fall');
     else if (this.mode === 'fall' && (this.clear < 0.3 || this.modeT > 2.5)) this.go('ground');
     if (this.mode === 'ground' && this.lethal && this.modeT > 1.2) return;   // limp: let it sleep
-    const want = this.mode === 'stagger' ? (this.lethal ? 0.5 : 0.85) : this.mode === 'air' ? 0.45 : this.mode === 'fall' ? (this.lethal ? 0.22 : 0.55)
+    const want = this.mode === 'stagger' ? (this.lethal ? 0.5 : 0.85) : this.mode === 'air' ? (this.thrown ? 0.22 : 0.45) : this.mode === 'fall' ? (this.lethal ? 0.22 : 0.55)   // thrown off a bike: loose in the air (it flew in a stiff T-pose)
       : this.lethal ? 0.02 : 0.36;
     this.tone += (want - this.tone) * Math.min(1, h * (this.mode === 'ground' ? 3 : 8));
     // body frames: pelvis (legs) and chest (arms); x = right, chest y = up, pelvis y = down, z = forward
