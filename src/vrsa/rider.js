@@ -265,8 +265,10 @@ export class Rider {
     const RS = (R.spr ||= { h: { x: 0, v: 0 }, c: { x: 0, v: 0 }, hd: { x: 0, v: 0 } });
     // MotoGP hang-off: keep the turn held at speed and the rider commits more and more (hips off the seat,
     // chest + head down to the inside, knee out). Builds over ~0.6 s, releases quickly.
-    const holding = !dirt && Math.abs(input.st || 0) > 0.8 && av > 16 && Math.abs(b.roll || 0) > 0.52;   // hang-off: 50+ km/h and ~30 deg of lean
-    R.hold = (R.hold || 0) + ((holding ? 1 : 0) - (R.hold || 0)) * (1 - Math.exp(-(holding ? 2.2 : 5) * dt));
+    // (4 Dec, docs/MOTORCYCLE_RESEARCH.md §5) it grows WITH the lean (from ~17 deg, full by ~37), not only after a held
+    // hard turn: a real rider is already off the seat for any proper corner at speed
+    const holdT = dirt ? 0 : THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.3, 0.65) * THREE.MathUtils.smoothstep(av, 12, 20);
+    R.hold = (R.hold || 0) + (holdT - (R.hold || 0)) * (1 - Math.exp(-(holdT > (R.hold || 0) ? 3 : 5) * dt));
     b.hangOff = R.hold;
     // 'hug the bike': at high speed and in wheelies the rider drops onto the tank (hips forward, chest down, head up)
     const hugT = dirt ? 0 : THREE.MathUtils.smoothstep(av, 14, 34);
@@ -285,9 +287,13 @@ export class Rider {
     R.headYaw = (R.headYaw || 0) + (THREE.MathUtils.clamp(yd, -1.1, 1.1) - (R.headYaw || 0)) * k;
     R.thr = (R.thr || 0) + ((input.thr ? 1 : 0) - (R.thr || 0)) * (1 - Math.exp(-14 * dt));
     R.shiftFoot = b.shiftT > 0 ? 1 : (R.shiftFoot || 0) * Math.exp(-14 * dt);
-    R.tuck += ((dirt ? 0 : THREE.MathUtils.smoothstep(av, 16, 40)) - R.tuck) * (1 - Math.exp(-2 * dt)); // tuck in only on the open road (60 -> 145 km/h)
+    // tuck: on the gas the chest drops over the tank (GTA VI and real riders: tuck on the throttle, sit up when idling),
+    // and at open-road speed it stays down
+    R.tuck += ((dirt ? 0 : Math.max(THREE.MathUtils.smoothstep(av, 16, 40), R.thr * THREE.MathUtils.smoothstep(av, 5, 18))) - R.tuck) * (1 - Math.exp(-3 * dt));
+    R.burn = (R.burn || 0) + ((b.burnout ? 1 : 0) - (R.burn || 0)) * (1 - Math.exp(-6 * dt));   // burnout stance
     const surge = THREE.MathUtils.clamp((b.accel || 0) * 0.012, -0.14, 0.08);   // throttle pushes him back, brakes throw him forward
-    R.back += ((b.pitch > 0 ? b.pitch * 0.85 * (1 - (R.wh || 0)) : b.pitch * 0.7) + surge + 0.32 * (R.foot || 0) - R.back) * k;
+    const sitUp = dirt ? 0 : 0.12 * (1 - R.thr) * (1 - THREE.MathUtils.smoothstep(av, 2, 6));   // sport: sits up when idling along
+    R.back += ((b.pitch > 0 ? b.pitch * 0.85 * (1 - (R.wh || 0)) : b.pitch * 0.7) + surge + 0.32 * (R.foot || 0) + sitUp - R.back) * k;
     R.look += ((b.steer || 0) - R.look) * k;                              // look where you're going
     const stopped = av < 0.7 && !input.thr;
     R.foot += ((stopped ? 1 : 0) - R.foot) * (1 - Math.exp(-(stopped ? 5 : 10) * dt));   // foot down at a standstill
@@ -396,8 +402,13 @@ export class Rider {
         if (drop > 0.002) { const wp4 = K.W(rootB).addScaledVector(up, -drop); rootB.position.copy(rootB.parent.worldToLocal(wp4)); rootB.updateMatrixWorld(true); }
       }
     }
+    // burnout: half standing, weight forward over the bars so the rear is light and spins (docs §2: 'stand up / bum
+    // off the seat to unload the rear')
+    if (rootB && (R.burn || 0) > 0.01) { const wpb = K.W(rootB).addScaledVector(up, 0.07 * R.burn).addScaledVector(fw, 0.07 * R.burn); rootB.position.copy(rootB.parent.worldToLocal(wpb)); rootB.updateMatrixWorld(true); }
+    // dirt seated: in the POCKET of the seat, forward by the tank (he sat far back over the rear fender)
+    if (dirt && rootB) { const pk = (1 - (R.stand || 0)) * (1 - (R.foot || 0)) * (1 - (R.rev || 0)) * (1 - (R.wh || 0)) * THREE.MathUtils.smoothstep(av, 0.5, 2.5); if (pk > 0.01) { const wpp = K.W(rootB).addScaledVector(fw, 0.09 * pk); rootB.position.copy(rootB.parent.worldToLocal(wpp)); rootB.updateMatrixWorld(true); } }
     if (rootB && R.hold > 0.01) {
-      const off = side.clone().multiplyScalar(-inSide * 0.13 * R.hold * turnAmt).addScaledVector(up, -0.03 * R.hold);
+      const off = side.clone().multiplyScalar(-inSide * 0.22 * R.hold * turnAmt).addScaledVector(up, -0.05 * R.hold);   // ~22 cm off the seat (research: ~25)
       const wp0 = K.W(rootB).add(off); rootB.position.copy(rootB.parent.worldToLocal(wp0)); rootB.updateMatrixWorld(true);
     }
     if (dirt && rootB) {
@@ -411,8 +422,8 @@ export class Rider {
     if (spineLow) { K.rotW(spineLow, fw, R.hang); K.rotW(spineLow, up, R.bar * 0.45 + inSide * 0.12 * R.hold * turnAmt); }
     if (spineLow) K.rotW(spineLow, side, fold * (0.12 * R.hold * turnAmt + 0.15 * (R.hug || 0) + 0.24 * (whS || 0)));     // chest down to the tank / apex
     const sp2 = K.bone('Bip01_Spine2'); if (sp2) K.rotW(sp2, fw, (R.chest - R.hang) * 1.0 + R.hang * 0.2);
-    if (spineLow) K.rotW(spineLow, side, fold * (0.14 * R.tuck - R.back * 0.7 + (dirt ? 0.06 + 0.14 * R.thr * (1 - (R.wh || 0)) : 0)));   // dirt: chest forward, more on the gas
-    if (spine) K.rotW(spine, side, fold * (0.06 * R.tuck - R.back * 0.3 + vib));
+    if (spineLow) K.rotW(spineLow, side, fold * (0.5 * R.tuck + 0.22 * (R.burn || 0) - R.back * 0.7 + (dirt ? 0.2 + 0.14 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: chest forward over the bars, more on the gas
+    if (spine) K.rotW(spine, side, fold * (0.12 * R.tuck - R.back * 0.3 + vib));
     if (dirt && spineLow) {
       // attack position: chest forward, head over the bars; wheelie: lean back; landing: fold forward
       K.rotW(spineLow, side, fold * (0.55 * (R.stand || 0) + 0.06 * (R.legOut || 0) - 0.2 * (R.wh || 0) + 0.18 * (R.land || 0)));
@@ -443,7 +454,7 @@ export class Rider {
     if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * -0.12 * R.rev);   // a little forward, like walking a bike back   // sport: torso ~35 deg forward (not folded on the tank); dirt: a little forward
     if (spineLow && R.rev > 0.01) K.rotW(spineLow, fw, 0.05 * Math.sin(R.revPh || 0) * R.rev);   // dirt reverse: body sways with the steps   // sits up to look behind; sport: torso up, standing (the reach fold then leans him just enough to keep the bars)
     if (head) {
-      K.rotW(head, side, -fold * ((0.2 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0)));   // eyes up the road when tucked
+      K.rotW(head, side, -fold * ((0.62 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0) + 0.2 * (R.burn || 0)));   // eyes up the road when tucked
       K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) * (1 - R.rev) + lookYaw * 0.67);   // looks into the turn / at the apex
       K.rotW(head, fw, -R.hang * 0.75 - (R.headF - R.hang) * 0.5);       // eyes level-ish, settles last
     }
@@ -478,7 +489,7 @@ export class Rider {
     const out = (s) => side.clone().multiplyScalar(s);
     const elbow = dirt
       ? (s) => { const o = s === -(R.mSide || 1) ? R.mElb || 0 : 0;   // OUTSIDE elbow rises in a turn; elbows bend out/down as the fork dives
-          return fw.clone().multiplyScalar(-0.6).addScaledVector(up, -0.55 + 0.45 * o - 0.2 * (R.mArm || 0)).add(out(s * (0.6 + 0.25 * o))); }   // motocross: elbows out, about level with the bars
+          return fw.clone().multiplyScalar(-0.45).addScaledVector(up, -0.12 + 0.35 * o - 0.2 * (R.mArm || 0)).add(out(s * (0.85 + 0.2 * o))); }   // motocross: ELBOWS UP and out, about level with the bars (they hung down)
       : (s) => up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(s * 0.12));   // elbows tucked in, pointing down at the tank
     // The IK end bone is the WRIST: put it ~5 cm behind and ~4.5 cm above the grip so the PALM closes over the
     // bar from above ("doorknob" grip, knuckles forward-down), then aim the knuckles over the far side of the bar.
