@@ -196,7 +196,6 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
       if (js && a < cs + 15) gwS = full; else if (je && a > total - ce - 15) gwE = full;
     }
     const m0 = mids[0] ?? -1, m1 = mids[1] ?? -1, m2 = mids[2] ?? -1;
-    { const at = (d: number) => { let acc = 0; for (let i = i0; i < i1; i++) { const L = Math.hypot(p[i*2+2]-p[i*2], p[i*2+3]-p[i*2+1]); if (acc + L >= d) { const t = (d - acc) / (L || 1); return [p[i*2] + (p[i*2+2]-p[i*2]) * t, p[i*2+1] + (p[i*2+3]-p[i*2+1]) * t]; } acc += L; } return [p[i1*2], p[i1*2+1]]; }; const Z = ((globalThis as any).__zebras ??= []); if (flags & 2) Z.push({ ri, c, k: 's', at: at(cs + 2.15) }); if (flags & 4) Z.push({ ri, c, k: 'e', at: at(total - ce - 2.15) }); for (const m of mids) Z.push({ ri, c, k: 'm', at: at(m) }); } // [DEBUG-zebra]
     // both give-way ends in one float (each -1 / 1 / 2 -> code 0 / 1 / 2): frees the slot for a third mid-block zebra
     const gwCode = (g: number) => (g < 0 ? 0 : g), gw = gwCode(gwS) * 3 + gwCode(gwE);
     const base = pos.length / 3;
