@@ -126,6 +126,14 @@ On section 2:
   draws (suldrive, data.ts, every `landmarks/*.ts`). It runs before each of my pushes. Today: 1437 ids, 0 problems.
 - **Ring overlaps A/B/C:** with refShells every volume gets walls and a roof, so overlapping rings now stack shells. I'm
   trimming those rings next, list by list, and will tick them off here.
+  - I re-scanned the shells refShells actually gets (a local dump of the items, not the literal rings).
+  - **C (done):** 28 small OSM sheds sat 79-100% inside a rebuilt volume, so the generic pass drew little boxes inside
+    them. The modules covering them now claim them. I left one in Ricardo's `b_rota_playa_norte.ts` (375921884, 92%
+    inside) for his session.
+  - **A, within one module:** the big ones are the hand-walled modules (Papelarte, Sushico, Nice, Arcade HD Jacinto),
+    stacking a base and setback storeys on purpose. Rendered against their photos, they still match.
+  - **A, across modules:** only corner slivers are left, none over 12 m². La Suisse and Jacinto 59 x Mão Amiga's
+    Exército 27, Arriaga 37 x its neighbours, Isabel x Ramirez 66. I'll trim them as I pass each block.
 
 ## From Ricardo's session (srlavezzi), 2026-12-04: the drive route of his video IMG_8671
 Working along the route N122 -> Av. Município de Playa -> Rotunda do Encalhe -> Av. das Comunidades Portuguesas ->

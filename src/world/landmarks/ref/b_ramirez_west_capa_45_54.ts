@@ -128,5 +128,5 @@ function build(cb: CB) {
   for (const s of [1.6, 2.4]) vee(h54.F, h54.g, s, 3.65, green);
 }
 
-const mod: RefModule = { name: 'ramirez-west-capa-45-54', ids: [376236574, 376236575, 376236576, 376978703, 281331106, 281278055, 282030014, 294799100], build };
+const mod: RefModule = { name: 'ramirez-west-capa-45-54', ids: [376236574, 376236575, 376236576, 376978703, 281331106, 281278055, 282030014, 294799100, 281278056], build };
 export default mod;

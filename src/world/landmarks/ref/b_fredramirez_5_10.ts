@@ -58,5 +58,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: 'fredramirez-5-10', ids: [286292909, 286415007, 286401632], build };
+const mod: RefModule = { name: 'fredramirez-5-10', ids: [286292909, 286415007, 286401632, 286292922, 286292920, 286292918], build };
 export default mod;

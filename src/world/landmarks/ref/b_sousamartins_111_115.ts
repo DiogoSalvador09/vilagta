@@ -125,5 +125,5 @@ function build(cb: CB) {
   cb.plane(paintMat('#6b4a32', 0.6, 0), h39.F, 6.0, 0.02, h39.g + 2.1, 0.5, 0.3);
 }
 
-const mod: RefModule = { name: 'sousamartins-111-115', ids: [281794238, 281794239, 281794240, 282061292, 281794249, 281794250, 374057879, 374057881], build };
+const mod: RefModule = { name: 'sousamartins-111-115', ids: [281794238, 281794239, 281794240, 282061292, 281794249, 281794250, 374057879, 374057881, 374057882], build };
 export default mod;

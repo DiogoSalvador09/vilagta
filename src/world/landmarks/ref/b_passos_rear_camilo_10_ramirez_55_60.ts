@@ -117,5 +117,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: 'passos-rear-camilo-10-ramirez-55-60', ids: [377497691, 377497692, 377497693, 289693851, 373901306, 373901316, 376978699, 281803683], build };
+const mod: RefModule = { name: 'passos-rear-camilo-10-ramirez-55-60', ids: [377497691, 377497692, 377497693, 289693851, 373901306, 373901316, 376978699, 281803683, 281812435], build };
 export default mod;

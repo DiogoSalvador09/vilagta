@@ -94,5 +94,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: '25abril-35-41-jornal-20', ids: [287860110, 287860112, 287860114, 287860115, 285193140, 285193128, 285878902, 285878903], build };
+const mod: RefModule = { name: '25abril-35-41-jornal-20', ids: [287860110, 287860112, 287860114, 287860115, 285193140, 285193128, 285878902, 285878903, 291739062], build };
 export default mod;

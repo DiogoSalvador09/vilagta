@@ -127,5 +127,5 @@ function build(cb: CB) {
   eave(h150.F, h150.g, h150.L, 3.3);
 }
 
-const mod: RefModule = { name: 'princesa-102-sousamartins-127', ids: [286087795, 287033947, 287033932, 287037313, 287037311, 282020997, 281803678, 281803677, 281794256], build };
+const mod: RefModule = { name: 'princesa-102-sousamartins-127', ids: [286087795, 287033947, 287033932, 287037313, 287037311, 282020997, 281803678, 281803677, 281794256, 374256597], build };
 export default mod;

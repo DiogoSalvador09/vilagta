@@ -60,5 +60,5 @@ function build(cb: CB) {
   cb.mass(paintMat('#cfcac0', 0.95, 0), ring, g + 12.1, g + 12.13, false);
 }
 
-const mod: RefModule = { name: 'paparocas', ids: [279740893, 376978697], build };
+const mod: RefModule = { name: 'paparocas', ids: [279740893, 376978697, 376978698], build };
 export default mod;
