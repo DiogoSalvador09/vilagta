@@ -396,3 +396,10 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - 000cea1 step 2: burnouts (W+S stopped), rotating with A/D, smoke + rubber marks, launch on S release
   (tools/burnout-qa.mjs).
 - Next: step 3 engine sound from the R6 recording (candidates to Diogo's Downloads first), step 4 rider posture.
+- 8e7655a step 4: rider tucks on the throttle, hangs off with the lean, sits up at idle; MX rider in the seat pocket
+  with elbows up; burnout stance (tools/rider-shots.mjs contact sheets).
+- Step 3 (sound) WAITING FOR DIOGO: candidate A (eng3: R6 freesound 855305 cleaned by a harmonic mask, real to
+  ~7,300 rpm, extended to 14,500 with tools/engine-extend.py) vs B (live eng2) in his Downloads. Banks parked in
+  C:\Users\diogo\projects\vila-sound-pending; uncommitted src/audio/bikeEngine.ts in the main checkout points sport at
+  eng3 and turns the wind layer down. Key finding: every recording I had was labelled an octave too high (idle check:
+  R6 + S1000R idle read 1,200-1,375 raw), and no CC0 superbike recording goes above ~7,000 rpm.
