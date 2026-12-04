@@ -438,12 +438,14 @@ const GRIP = { f: 0.06, n: 0.03, u: 0.0 };
  *  gun arm's reach (share of its length: soft elbow). */
 const HOLD = { up: 0.12, right: 0.06, reach: 0.95 };
 /** The support hand on the grip (m, gun frame: to its left, down, forward), its long axis (forward, down, across to
- *  the right), the thumb side's lean forward, and the palm-to-wrist distance. */
-const SUPPORT = { left: 0.045, down: -0.03, fwd: -0.01, fG: 0.5, fY: 0.62, fX: 0.35, uG: 0.6, wrist: 0.075 };
+ *  the right), the thumb side's lean forward, and the palm-to-wrist distance. The palm on the grip's lower left side
+ *  with the knuckles at its front edge, so the fingers wrap round the front over the gun hand's (it sat level with
+ *  the right wrist: the curled fingers went into the grip and the hand read as twisted and empty). */
+const SUPPORT = { left: 0.04, down: -0.04, fwd: 0.03, fG: 0.85, fY: 0.5, fX: 0.1, uG: 0.5, wrist: 0.075 };
 /** The support thumb's two aim points on the gun (gun frame: x its left, y up, z the muzzle). */
 const SUPPORT_THUMB = [0.03, -0.006, 0.0, 0.03, -0.002, 0.045];
 /** The support hand's fingers: wrapped over the gun hand's fingers. */
-const C_SUPPORT: Curl = [[0.3, 0.2, 0.1], [1.05, 1.15, 0.5], [1.1, 1.2, 0.55], [1.15, 1.15, 0.55]];
+const C_SUPPORT: Curl = [[0.9, 1.0, 0.45], [1.0, 1.1, 0.5], [1.05, 1.1, 0.5], [1.1, 1.1, 0.5]];
 /**
  * The punch combo. Each click throws the next blow; a click while one is still out is kept and thrown as soon as the
  * fist is back far enough (`chain`, seconds into the clip). `hit`: when the fist lands (measured on the clips: the

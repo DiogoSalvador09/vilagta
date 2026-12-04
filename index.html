@@ -136,7 +136,7 @@
     #wwheel { inset: 0; background: radial-gradient(ellipse at center, rgba(12,14,16,.08), rgba(12,14,16,.4)); backdrop-filter: blur(16px) saturate(.8) brightness(.94); -webkit-backdrop-filter: blur(16px) saturate(.8) brightness(.94); opacity: 0; transition: opacity .12s ease; font-family: VilaUi, Bahnschrift, sans-serif; text-shadow: none; }
     #wwheel.on { opacity: 1; }
     #ww-ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-    #ww-ring .link { position: absolute; left: -26.6vh; top: -24.9vh; width: 53.2vh; height: 49.8vh; border: 1px solid rgba(232,232,228,.3); border-radius: 50%; }
+    #ww-ring .link { display: none; }   /* no ring line through the cards */
     #ww-ring .card { position: absolute; width: 19vh; height: 12vh; margin: -6vh 0 0 -9.5vh; box-sizing: border-box; overflow: hidden;
       background: linear-gradient(180deg, rgba(168,170,166,.36), rgba(128,130,126,.3)); border: 1px solid rgba(255,255,255,.16);
       box-shadow: 0 .5vh 1.8vh rgba(0,0,0,.16); transition: background .08s ease; }
@@ -200,13 +200,13 @@
     #stars { font-size: 2vh; letter-spacing: .35vh; line-height: 1; color: #f4f2ec; }
     #stars:empty { display: none; }
     #money { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
-    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .03em; -webkit-text-stroke: .2vh #000; paint-order: stroke fill; text-shadow: .08vh .16vh 0 rgba(0,0,0,.7); }
+    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .03em; -webkit-text-stroke: .25vh #000; paint-order: stroke fill; text-shadow: .1vh .18vh 0 rgba(0,0,0,.7); }
     #money { opacity: 0; transition: opacity .35s ease; }
     #money.on { opacity: 1; }
     #money .row { display: flex; align-items: center; gap: .6vh; }
-    #money .ico { width: 2vh; height: 2vh; filter: drop-shadow(0 .12vh .18vh rgba(0,0,0,.6)); }
-    #money .mv { font-size: 2.15vh; color: #f6f6f2; }
-    #money .md { font-size: 1.75vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .2vh; }
+    #money .ico { width: 2.35vh; height: 2.35vh; filter: drop-shadow(0 .12vh .18vh rgba(0,0,0,.6)); }
+    #money .mv { font-size: 2.55vh; color: #f6f6f2; }
+    #money .md { font-size: 2.05vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .2vh; }
     #money .md.on { height: auto; opacity: 1; }
     #money .md.up { color: #72cc72; }
     #money .md.down { color: #e0473c; }
