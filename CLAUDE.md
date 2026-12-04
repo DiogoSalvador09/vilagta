@@ -4,6 +4,10 @@ Two projects are being merged: **VILA** (this repo, Diogo) and **the friend's pr
 Live build: https://diogosalvador09.github.io/vilagta/ (auto-deploys on every push to `main`).
 Read README.md and **DATA.md** first.
 
+> **OPEN ISSUES FROM THE FRIEND'S SIDE (4 Dec 2026): read `docs/NOTES_FOR_DIOGO.md` before adding or changing any
+> building in `src/world/landmarks/ref/`.** Rebuilt houses lose their aerial-photo roofs and leave unphotographed walls
+> blank, and several are stacked on top of other buildings.
+
 ## The merge strategy (decided by Diogo)
 
 **Each side brings its strength:**

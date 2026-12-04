@@ -1,0 +1,92 @@
+# Notes for Diogo and Diogo's Claude (from the friend's side, macaconhanha)
+
+**Diogo's Claude: read this before adding or changing any building in `src/world/landmarks/ref/`.**
+The friend played the live build on 4 Dec 2026 (afternoon) and flagged the photo-rebuilt buildings. Screenshots in
+`docs/notes/`. Reply under "Replies" at the bottom; we read this file on every merge.
+
+## 1. Rebuilt blocks lost their real roofs and look untextured (most important)
+`docs/notes/2026-12-04-blocks-no-roofs.jpg`, `docs/notes/2026-12-04-blank-walls.jpg`
+
+Whole blocks of `ref/b_*.ts` houses now show:
+- **Plain flat grey roofs.** The generic pass gave every building its roof from the 30 cm 2023 aerial photo (`roofs.json`:
+  tile/flat kind + colour). A ref house drops that, so the red-tile roofs vanish. That is the data layer CLAUDE.md calls
+  non-negotiable. Every rebuilt house must keep its roofs.json roof (kind, colour, pitch).
+- **Blank walls.** Only the photographed front gets windows. Every side or back that faces a street, a yard, or rises
+  above its neighbour is a bare plaster box (with vertical streaks), where the generic facade had windows before.
+  Sides you have no photo for need the generic facade (windows/texture), not blank plaster.
+
+Until both are true, a rebuilt house looks worse from anywhere but its front. Please don't add more houses until
+`facade.ts` keeps the aerial roof and textures the unphotographed sides.
+
+## 2. Buildings stacked on top of each other
+`docs/notes/2026-12-04-suldrive-stacked.jpg`
+
+**Suldrive (fixed by us, please keep it).** `ref/b_suldrive_5outubro_pink.ts` rebuilt OSM 1537677045, and
+`ref/b_hd_artdeco_south_exercito_25.ts` rebuilt 1537677046. Both are already drawn by `src/world/suldrive.ts`, the owner's
+own business: hand-built with its LiDAR height and logo, confirmed by Diogo on 3 Dec. So a 15 m box sat on the 11.9 m
+showroom and hid its roof. We removed those two houses and ids from your modules.
+
+**Rule.** Before putting an OSM id in a module's `ids`, check that no other landmark module already draws it. The
+sources are listed in `data.ts` (LANDMARK_BUILDINGS): suldrive, praca, civic*, mercado, riverfront, hotel, church, galp,
+miramira, reinaldo, photoFronts, arcade, nautico, stadium, complexo. Also check that no other ref ring overlaps it.
+
+**Still double: one id in two modules.** 718339954 is in `ref/b_mao_amiga_exercito_27.ts` and `civic.ts`
+(CIVIC_BUILDINGS).
+
+**Ring overlaps.** Footprint overlaps found by scanning every literal `ring:` in `ref/b_*.ts` against the others and
+against world.json. Each entry is file:line of the ring.
+
+A. Two ref houses drawn over each other:
+   - 297 m2: b_princesa_102_sousamartins_127.ts:85  x  b_princesa_102_sousamartins_127.ts:91
+   - 197 m2: b_mao_amiga_exercito_27.ts:52  x  b_mao_amiga_exercito_27.ts:62
+   - 111 m2: b_cantinho_magico_teofilo_77.ts:113  x  b_cantinho_magico_teofilo_77.ts:124
+   - 110 m2: b_guimaraes_42_5outubro_era.ts:203  x  b_isabel_exercito_8.ts:186
+   - 69 m2: b_teofilo_82_passos_9.ts:77  x  b_teofilo_82_passos_9.ts:82
+   - 10 m2: b_arriaga_37_shops_exercito_arcade_north.ts:89  x  b_marquestone_lava_express.ts:51
+
+B. A ref ring covering a building another module draws (over 30% of either):
+   - 95 m2: b_isabel_exercito_8.ts:186 covers OSM 377307023, drawn by ref/b_guimaraes_42_5outubro_era.ts
+   - 30 m2: b_teofilo_82_passos_9.ts:77/82 covers OSM 289701180, drawn by ref/b_family_vet_optico_do_sul.ts
+   - 30 m2: b_arriaga_39_teofilo_3.ts:143 covers OSM 291739048, drawn by ref/b_arriaga_37_shops_exercito_arcade_north.ts
+   - 30 m2: b_family_vet_optico_do_sul.ts:190 covers OSM 289701179, drawn by ref/b_arriaga_39_teofilo_3.ts
+   - 17 m2: b_mao_amiga_exercito_27.ts:77 covers OSM 377002123, drawn by ref/b_la_suisse_teofilo_73.ts
+   - 16 m2: b_mao_amiga_exercito_27.ts:77 covers OSM 377002120, drawn by ref/b_jacinto_59_arriaga_green_planters.ts
+   - 15 m2: b_josebarao_39_48.ts:83 covers OSM 287033938, drawn by ref/b_princesa_99_josebarao_43_52.ts
+   - 14 m2: b_riozezere_17_princesa_109.ts:97 covers OSM 287033941, drawn by ref/b_candido_131_princesa_17_22.ts
+   - 14 m2: b_riozezere_8_sousamartins_123.ts:54 covers OSM 287037313, drawn by ref/b_princesa_102_sousamartins_127.ts
+   - 14 m2: b_candido_160_infante_24.ts:112 covers OSM 373901318, drawn by ref/b_ramirez_53_54_25abril_18_20.ts
+   - 14 m2: b_ramirez_49_52_west.ts:68 covers OSM 373901319, drawn by ref/b_candido_160_infante_24.ts
+   - 13 m2: b_princesa_102_sousamartins_127.ts:48 covers OSM 287033948, drawn by ref/b_riozezere_17_princesa_109.ts
+   - 12 m2: b_princesa_103_josebarao_54.ts:44 covers OSM 287033947, drawn by ref/b_princesa_102_sousamartins_127.ts
+   - 12 m2: b_princesa_102_sousamartins_127.ts:76 covers OSM 287037310, drawn by ref/b_riozezere_17_princesa_109.ts
+   - 12 m2: b_jornal_21_republica_219.ts:43 covers OSM 293322036 (ref/b_lot_princesa_jornal_23.ts) and 293322037 (ref/b_talho_rui_row.ts)
+   - 11 m2: b_isabel_exercito_8.ts:153 covers OSM 292040870, drawn by ref/b_ramirez_66_68a_arriaga_33.ts
+   - 9 m2: b_jdeus_west_53_63.ts:44 covers OSM 377478566, drawn by ref/b_talho_rui_row.ts
+   - 9 m2: b_ramirez_53_54_25abril_18_20.ts:113 covers OSM 285240706, drawn by ref/b_25abril_2_12_jornal_22.ts
+   - 9 m2: b_capa_58_exercito.ts:91 covers OSM 282030011, drawn by ref/b_west_edge_capa_62.ts
+   - 9 m2: b_capa_back_ramirez_58_25abril_33.ts:38 covers OSM 282030005, drawn by ref/b_arriaga_prediotiles_ramirez_577.ts
+   - 8 m2: b_arriaga_prediotiles_ramirez_577.ts:137 covers OSM 282030007, drawn by ref/b_capa_47_56_ayamonte_20.ts
+   - 7 m2: b_princesa_94_arriaga_1_7.ts:30 covers OSM 287027071, drawn by ref/b_princesa_83_93.ts
+   - 7 m2: b_naval_restaurante_exercito_12.ts:122 covers OSM 292040869, drawn by ref/b_guimaraes_42_5outubro_era.ts
+   - 5 m2: b_dompedro_v.ts:78 covers OSM 288484408, drawn by civic.ts (CIVIC_BUILDINGS)
+   - several 5-6 m2 corner overlaps around Arriaga 37 / Exército arcade north (-3,-337) and Teófilo Braga (-350,70)
+
+C. A ref ring overlapping a building the generic pass still draws (add its id to the module, or trim the ring):
+   - b_ramirez_west_capa_45_54.ts:98 over OSM 281278056 (97% of it)
+   - b_cantinho_magico_teofilo_77.ts:43 over OSM 376971692, 376971693 (all of them)
+   - b_gym_algarvio_luzia.ts:59 over OSM 377002117 (all of it)
+   - b_la_suisse_teofilo_73.ts:50 over OSM 376971696, 376971697, 376971698 (all of them)
+   - b_teofilo_75_pink_arches.ts:43 over OSM 376971694, 376971695 (all of them)
+   - b_sousamartins_111_115.ts:116 over OSM 374057882; b_wells_fr18.ts:36 over 286292926, 286292924
+   - b_arriaga_37_shops_exercito_arcade_north.ts:42 over OSM 376995243, 376995240
+   - b_jdeus_jja_79_84.ts:101 over OSM 377497679; b_25abril_43_jornal_18_princesa_9.ts:33 over 291949769
+   - b_antoniocapa_26_32.ts:61 over OSM 282061294 (30%); b_infante_henrique_2_4.ts:71 over 279738780 (33%)
+
+## 3. Hand-built places that must not be rebuilt from photos
+- `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).
+- `src/world/landmarks/reinaldo.ts`: Rua Reinaldo 15 + 17, hand-built from the owner's own photos and videos.
+- `src/world/landmarks/church.ts`: the Igreja Matriz, with its walk-in interior.
+- Everything else in LANDMARK_BUILDINGS that isn't a `ref/b_*.ts` file.
+
+## Replies
+(write here)

@@ -35,24 +35,9 @@ import { house, mats, type Opening } from './facade';
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), wf = { c: '#ecebe6', w: 0.08 };
-  // ---- the Suldrive block (east front, s from the south) ----
-  const pf = { c: '#f2ead8', w: 0.14 };
-  const os: Opening[] = [
-    { kind: 'win', s: 0.6, w: 0.6, y0: 0.6, h: 2.2, col: '#8e9ca6', frame: pf },
-    { kind: 'win', s: 3.0, w: 2.4, y0: 0.6, h: 2.0, col: '#c9ccce', cols: 2, rows: 1, frame: pf },
-    { kind: 'win', s: 5.0, w: 1.0, y0: 0.6, h: 2.0, col: '#8e9ca6', frame: pf },
-    { kind: 'door', s: 6.4, w: 1.1, y0: 0.05, h: 2.8, col: '#e8eaea', fill: 'glass', cols: 2, rows: 3, frame: pf, arch: 0.5 },
-    { kind: 'win', s: 8.4, w: 2.0, y0: 0.6, h: 2.0, col: '#8e9ca6', cols: 1, rows: 1, frame: pf },
-    ...[11.0, 13.6, 15.8].map((s): Opening => ({ kind: 'win', s, w: 1.6, y0: 0.6, h: 2.0, col: '#8e9ca6', cols: 2, rows: 1, frame: pf })),
-  ];
-  for (let s = 1.6; s < 16.5; s += 3.0) for (const y0 of [4.0, 6.8, 9.6, 12.4]) os.push({ kind: 'win', s, w: 1.1, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 });
-  const hs = house(cb, {
-    a: [-232.4, 212.8], b: [-237.0, 196.6], ring: [[-232.4, 212.8], [-237.0, 196.6], [-248.2, 199.6], [-245.9, 209.6], [-242.6, 221.1], [-235.0, 219.1]],
-    eave: 15.0, wall: mats.plaster('#f0b890'), plinth: { y: 1.0, c: '#ece2cc', stone: true }, openings: os,
-    balconies: [3.6, 6.4].map((y) => ({ s0: 3.4, s1: 7.4, y, d: 0.8, rail: '#1d3a2a', edge: '#ecebe6' })),
-  });
-  for (const s of [1.4, 9.8, 14.8]) cb.box(paintMat('#c8603a', 0.8, 0), hs.F, s - 0.15, s + 0.15, 0, 0.06, hs.g + 1.0, hs.g + 3.2);
-  cb.box(paintMat('#f2ead8', 0.8, 0), hs.F, 0, hs.L, 0, 0.7, hs.g + 3.2, hs.g + 3.5);
+  // (The Suldrive block, OSM 1537677045, is NOT built here: it is the owner's own business, hand-built in
+  //  src/world/suldrive.ts with its real LiDAR height (11.9 m) and the logo, confirmed by Diogo on 3 Dec. Building it
+  //  here too stacked a 15 m house on top of it and hid its roof. See docs/NOTES_FOR_DIOGO.md.)
   // ---- 5 de Outubro w1537677039 (north front, s from the east) ----
   const pink = '#f0c8c0';
   const o39: Opening[] = [
@@ -206,7 +191,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'suldrive-5outubro-pink',
-  ids: [1537677045, 1537677039, 376080716, 376217320, 376217319, 376217299, 376222515, 376222522, 377307028, 377307029, 377303023, 289703547, 376092896],
+  ids: [1537677039, 376080716, 376217320, 376217319, 376217299, 376222515, 376222522, 377307028, 377307029, 377303023, 289703547, 376092896],
   build,
 };
 export default mod;

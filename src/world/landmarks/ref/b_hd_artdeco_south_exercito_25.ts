@@ -35,20 +35,8 @@ const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; re
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), wf = { c: '#ecebe6', w: 0.08 };
-  // ---- the Art Deco block (south front, s from the west) ----
-  const pf = { c: '#f2ead8', w: 0.14 };
-  const o46: Opening[] = [{ kind: 'door', s: 9.4, w: 1.2, y0: 0.05, h: 2.8, col: '#e8eaea', fill: 'glass', cols: 2, rows: 3, frame: pf, arch: 0.6 }];
-  for (let s = 1.6; s < 18.5; s += 3.0) {
-    if (Math.abs(s - 9.4) > 1.4) o46.push({ kind: 'win', s, w: 1.3, y0: 1.2, h: 1.3, col: '#efefea', frame: pf, shutter: 0.9 });
-    for (const y0 of [3.9, 6.7, 9.5, 12.3]) o46.push({ kind: 'french', s, w: 1.1, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 });
-  }
-  const h46 = house(cb, {
-    a: [-261.0, 226.2], b: [-242.6, 221.1], ring: [[-261.0, 226.2], [-242.6, 221.1], [-245.9, 209.6], [-264.3, 214.7]],
-    eave: 15.4, parapet: 15.9, wall: mats.plaster('#f2dc98'), plinth: { y: 1.0, c: '#ece2cc', stone: true }, cornice: '#f2ead8', openings: o46,
-    balconies: [3.7, 6.5, 9.3, 12.1].flatMap((y) => [4.6, 14.2].map((s) => ({ s0: s - 0.9, s1: s + 0.9, y, d: 0.7, rail: '#1d1e20', edge: '#ecebe6' }))),
-  });
-  for (const s of [0.3, h46.L - 0.3]) cb.box(paintMat('#c8603a', 0.8, 0), h46.F, s - 0.25, s + 0.25, 0, 0.08, h46.g + 1.0, h46.g + 15.4);
-  cb.box(paintMat('#f2dc98', 0.9, 0), h46.F, 7.4, 11.4, 0, 0.12, h46.g + 15.9, h46.g + 16.8);
+  // (The Art Deco block w1537677046 is NOT built here: src/world/suldrive.ts already draws it, the Suldrive showroom
+  //  carrying on along its ground floor. Building it here too stacked two houses. See docs/NOTES_FOR_DIOGO.md.)
   // ---- Exército 25 (north front, s from the east) ----
   const teal = mats.tiles('#3a8a88', 0.25);
   const h25 = house(cb, {
@@ -212,7 +200,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'hd-artdeco-south-exercito-25',
-  ids: [1537677046, 376222508, 376217318, 376222512, 376092909, 376092899, 376995224, 376995239, 376995292, 376995290, 376995288, 377303026, 377307033],
+  ids: [376222508, 376217318, 376222512, 376092909, 376092899, 376995224, 376995239, 376995292, 376995290, 376995288, 377303026, 377307033],
   build,
 };
 export default mod;
