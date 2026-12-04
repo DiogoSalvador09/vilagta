@@ -90,14 +90,16 @@ function buildDirt() {
 export const PROFILES = {
   sport: {
     barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.3, leanCapDeg: null,
-    gearV: [40.3, 48.6, 56.9, 65.3, 73.6, 83.0], idle: 1300, red: 11500, pm: 480, ag: 9.6, drag: 0.00078,
+    gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
+    pm: 480, ag: 9.6, drag: 0.00078,
     susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 14.8, dive: 0.075,
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [8, 25],   // dirt: the BIKE leans (8 deg slow -> 25 at 60+), the rider stays upright
-    gearV: [13.9, 18.1, 23.6, 29.2, 38.9], idle: 1800, red: 12000, pm: 240, ag: 8.8, drag: 0.00145,
+    gearV: [20.0, 25.5, 31.7, 36.4, 41.0], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
+    pm: 240, ag: 8.8, drag: 0.00145,
     sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
@@ -601,22 +603,51 @@ export class Bike {
     const IDLE = this.P.idle, RED = this.P.red;
     if (!this.gear) { this.gear = 1; this.rpm = IDLE; this.shiftT = 0; }
     const av = Math.abs(vF);
-    const locked = av / GV[this.gear - 1] * RED;
-    // clutch slip off the line: revs flare to ~6-7k while the bike gets going
-    const slip = thr ? 5200 + 1800 * Math.min(1, av / 8) : IDLE;
-    const target = av < 8 && this.gear === 1 ? Math.max(locked, slip * (1 - Math.min(1, locked / slip)) + locked) : Math.max(IDLE, locked);
-    this.rpm += (Math.min(RED + 150, target) - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 8 : 16));
+    const locked = av / GV[this.gear - 1] * RED;            // engine rpm with the clutch fully home
+    // ENGINE rpm is its own state now (docs/MOTORCYCLE_RESEARCH.md §1.5): the automatic clutch ties it to the rear
+    // wheel when rolling, slips it at pull-away, and frees it at a standstill. W + S stopped = front brake on, clutch
+    // in, rev it in place (the burnout's first half).
+    const standRev = brk && thr && av < 0.6;
+    const UP = this.P.revUp ?? 15000, DN = this.P.revDn ?? 8000, LAUNCH = this.P.launch ?? RED * 0.45;
+    this.limCut = false;
+    if (standRev) {
+      // free revving: climbs at ~15k rpm/s (a superbike with no load), falls at ~8k; at the limiter the ignition
+      // cuts, rpm falls ~300 and it fires again (hard-cut bounce, ~15-20 times a second)
+      if (this._freeCut) { this.rpm -= DN * 1.3 * dt; if (this.rpm <= RED - 300) this._freeCut = false; }
+      else { this.rpm += UP * (0.6 + 0.4 * Math.min(1, this.rpm / RED)) * dt; if (this.rpm >= RED) { this.rpm = RED; this._freeCut = true; } }
+      this.limCut = this._freeCut;
+      this._limT = 0;
+    } else {
+      // rolling: the clutch slips below the speed the engine idles at in 1st (~13 km/h), held near a launch rpm on
+      // the throttle, idle off it; above that it is home and rpm = wheel speed x the gear
+      const slip = thr ? LAUNCH + (RED * 0.5 - LAUNCH) * Math.min(1, av / 8) : IDLE;
+      const target = this.gear === 1 && locked < slip ? Math.max(locked, slip * (1 - Math.min(1, locked / slip)) + locked) : Math.max(IDLE, locked);
+      // a free-revving engine falls back at its own rate (clutch in at a stop after a rev); else it follows quickly
+      // (a shift drops it by the ratio step within ~25 ms)
+      if (this.rpm > target && av < 0.6) this.rpm = Math.max(target, this.rpm - DN * dt);
+      else this.rpm += (target - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 40 : 16));
+      this._freeCut = false;
+      // hard-cut limiter in gear: rpm can't climb past RED; the ignition cuts ~35 ms, fires ~30 ms (~15 Hz bounce,
+      // the 'banging off the limiter' stutter), the drive dropping out with each cut
+      if (thr && this.rpm >= RED - 40) {
+        this._limT = (this._limT || 0) + dt;
+        const ph = this._limT % 0.065;
+        this.limCut = ph < 0.035;
+        this.rpm = this.limCut ? RED - 120 - 120 * (ph / 0.035) : RED;
+      } else this._limT = 0;
+    }
     if (this.shiftT <= 0) {
       // holding a wheelie (dirt): no auto-upshift until the limiter itself (the shift's torque cut drops the front)
       const holdGear = this.P.pop && this.pitch > 0.08 && locked < RED * 1.0;
-      if (thr && locked > RED * 0.955 && this.gear < NG && !holdGear) this.shift(+1);
+      if (!standRev && thr && locked > RED * 0.955 && this.gear < NG && !holdGear) this.shift(+1);
       else if (this.gear > 1 && av / GV[this.gear - 2] * RED < RED * (thr ? 0.8 : 0.62)) this.shift(-1);
     }
     if (this.shiftT > 0) this.shiftT -= dt;
     // torque shape: strong mid-range, tapering at the limiter (a 1000cc four)
     const r = Math.min(1.02, this.rpm / RED);
     const shape = 0.74 + 0.26 * Math.sin(Math.min(1, r * 1.15) * Math.PI * 0.85) - (this.rpm > RED ? 0.5 : 0);
-    const cut = this.shiftT > 0 ? 0.12 : 1;
+    // quickshifter: full ignition cut for the 50 ms of an upshift (a downshift blips instead); the limiter's cuts
+    const cut = (this.shiftT > 0 && this.shiftDir > 0) || this.limCut ? 0 : 1;
     // Panigale V4 S: 215 hp, 198 kg + rider ~283 kg -> ~480 W/kg at the wheel. Grip/wheelie-limited to ~0.98 g off the line,
     // power-limited above ~50 m/s; drag balances power at 299 km/h. 0-100 ~2.8 s, 0-200 ~6.5 s.
     const PM = this.P.pm, AG = this.P.ag * Math.min(1, this.gripMul);   // traction limit scales with grip
@@ -624,7 +655,7 @@ export class Bike {
     // twist grip: W opens the throttle over ~0.2 s (a real grip roll-on), snapping shut takes ~0.06 s
     this.thrS = (this.thrS || 0) + ((thr ? 1 : 0) - (this.thrS || 0)) * Math.min(1, dt / (thr ? 0.2 : 0.06));
     let aDrv = 0;
-    if (this.thrS > 0.01 && vF >= -0.5) aDrv = Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1) * this.thrS;
+    if (this.thrS > 0.01 && vF >= -0.5 && !standRev) aDrv = Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1) * this.thrS;
     // WHEELIE CONTROL (W without Shift, front up): the bike's electronics (Ducati DWC / the MX rider's own clutch
     // and throttle) trim torque to just over what holds the front where it is: a = g cot(th + phi) + 0.45. The
     // front still CLIMBS (slowly, ~2-3 s from a pop to the balance point) and goes over if you stay on it: it slows
@@ -653,10 +684,11 @@ export class Bike {
     if (brk && vF > 0 && vF < 0.4 && !thr) vF = 0;
     if (brk && !revOK && !thr && vF < 0 && vF > -0.3 && !this._relStill) vF = 0;   // braked to a stop: stays stopped
     this.accel = a; this.thr = thr ? 1 : 0;
-    this.audio?.update(this.rpm, thr ? 1 : 0, this.gear, this.shiftT > 0);
+    this.audio?.update(this.rpm, thr ? 1 : 0, this.gear, this.shiftT > 0 || this.limCut);
     return vF;
   }  shift(d) {
-    this.gear += d; this.shiftT = d > 0 ? 0.2 : 0.14;
+    // upshift: quickshifter cut ~50 ms (BMW / Triumph factory units, 1-2 combustion cycles); downshift: auto-blip ~80 ms
+    this.gear += d; this.shiftT = d > 0 ? 0.05 : 0.08; this.shiftDir = d;
     this.shiftKick = d > 0 ? 1 : -0.6;                    // jolt the chassis / camera
     if (d < 0) this.rpm = Math.min(this.P.red - 100, this.rpm * this.P.gearV[this.gear] / this.P.gearV[this.gear - 1]);                          // auto-blip on downshift
     this.audio?.shift(d);
