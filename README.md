@@ -174,7 +174,7 @@ Known issues / next:
     "YZ450F-Jumping" by madmini (CC BY 4.0) and "motorcycle dirt bike motocross onboard lav ..." by kyles (CC0)
 - HUD font (money, weapon wheel): "Barlow Condensed" by The Barlow Project Authors (SIL Open Font License 1.1,
   `public/assets/fonts/BarlowCondensed-OFL.txt`); the cash icon is drawn in code
-- Money font: "Titan One" by Rodrigo Fuenzalida (SIL Open Font License 1.1, `public/assets/fonts/TitanOne-OFL.txt`);
+- Money font: "Anton" by Vernon Adams and the Anton Project Authors (SIL Open Font License 1.1, `public/assets/fonts/Anton-OFL.txt`);
   the health / hunger / thirst icons are drawn in code
 - Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):
   "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s) and "Hard Rain on

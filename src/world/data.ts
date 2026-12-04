@@ -14,6 +14,9 @@ import { REF_BUILDINGS } from './landmarks/ref';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 import { applyAlign } from './align';
 
+/** SULDRIVE's corner block and the next block west (OSM ways; hand-built in world/suldrive.ts). */
+const SULDRIVE_BUILDINGS = [1537677045, 1537677046];
+
 export interface Road {
   name: string | null;
   cls: string;
@@ -124,7 +127,8 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
   onProgress?.(0.5);
   const r: RawWorld = await res.json();
   // OSM registered to the 2024 LiDAR: buildings slid onto the survey, roads onto their measured kerbs (src/world/align.ts)
-  await applyAlign(r, (id, p) => LANDMARK_BUILDINGS.has(id) || REINALDO_BUILDINGS.includes(id) || id === 264634672 || avenidaFront(id, p) !== p);
+  // (SULDRIVE's two blocks stay too: world/suldrive.ts builds them against their OSM corners)
+  await applyAlign(r, (id, p) => LANDMARK_BUILDINGS.has(id) || REINALDO_BUILDINGS.includes(id) || id === 264634672 || SULDRIVE_BUILDINGS.includes(id) || avenidaFront(id, p) !== p);
   const name = (i: number) => (i >= 0 ? r.names[i] : null);
   // Buildings OpenStreetMap doesn't have yet (tools/bake-extra-buildings.mjs). Optional.
   let extra: Building[] = [];

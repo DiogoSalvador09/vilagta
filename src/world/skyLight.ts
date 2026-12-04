@@ -133,7 +133,7 @@ if (uSLK > 0.001) {
   float slV0 = slVis(slP + slN * 1.1), slV = slV0 * slV0;
   reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * mix(1.0, slV, uSLK) + (1.0 - slV0) * uSLK * uSLBounce * BRDF_Lambert(material.diffuseColor);
   reflectedLight.indirectSpecular *= mix(1.0, slV, uSLK * 0.7);
-  float slCl = slCloud(slP);
+  float slCl = uSLCloud.x > 0.0 ? slCloud(slP) : 1.0;   // the noise costs nothing while cloud shadows are off
   reflectedLight.directDiffuse *= slCl; reflectedLight.directSpecular *= slCl;
   if (uSLDbg > 0.5) { reflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0); reflectedLight.indirectSpecular = vec3(0.0); reflectedLight.indirectDiffuse = vec3(slV * 0.3); }
 }

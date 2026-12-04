@@ -1,31 +1,37 @@
-// Health, hunger and thirst, top left: an icon in a dark disc and a slim bar each (red, fried-chicken orange, blue).
-// Hidden until something changes (a hit, getting hungry or thirsty, a meal) or while Tab is held; a lost stretch
-// lingers as a pale ghost on the bar before it slides away.
+// Health, hunger and thirst, top left, in the GTA 6 manner: an outlined (or solid) glyph in a dark disc, and a chunky
+// pastel bar with a dark border whose empty stretch is a dark shade of the same colour. Health is that game's pink,
+// hunger fried-chicken orange, thirst baby blue. Hidden until something changes (a hit, getting hungry or thirsty,
+// a meal) or while Tab is held; a lost stretch lingers as a pale ghost on the bar before it slides away.
 import type { Needs } from '../game/needs';
 
 const ICONS = {
-  health: `<path d="M12 20.3s-7.6-4.5-7.6-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.6 2.7c0 5.7-7.6 10.2-7.6 10.2z"/>`,
-  hunger: `<ellipse cx="9.6" cy="9.4" rx="6.1" ry="4.9" transform="rotate(-45 9.6 9.4)"/>
-<path d="M12.6 12.4 17.4 17.2" stroke-width="2.4" stroke-linecap="round" fill="none"/>
-<circle cx="18.9" cy="16.6" r="1.7"/><circle cx="16.6" cy="18.9" r="1.7"/>`,
-  thirst: `<path d="M12 3.4c3.3 4.4 6.1 7.8 6.1 11.2a6.1 6.1 0 0 1-12.2 0c0-3.4 2.8-6.8 6.1-11.2z"/>`,
+  health: `<path d="M12 19.6s-7-4.2-7-9.4A3.9 3.9 0 0 1 12 7.8a3.9 3.9 0 0 1 7 2.4c0 5.2-7 9.4-7 9.4z" fill="none" stroke-width="2.3" stroke-linejoin="round"/>`,
+  hunger: `<ellipse cx="9.4" cy="9.4" rx="5.9" ry="4.7" transform="rotate(-45 9.4 9.4)" stroke="none"/>
+<path d="M12.4 12.4 16.9 16.9" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+<circle cx="18.6" cy="16.3" r="1.75" stroke="none"/><circle cx="16.3" cy="18.6" r="1.75" stroke="none"/>`,
+  thirst: `<path d="M12 4.4c3 4 5.5 7.1 5.5 10.2a5.5 5.5 0 0 1-11 0c0-3.1 2.5-6.2 5.5-10.2z" fill="none" stroke-width="2.3" stroke-linejoin="round"/>`,
 };
-const COLOURS = { health: '#e8403f', hunger: '#f0922e', thirst: '#3aa6f2' };
+const COLOURS = { health: '#f5a6c8', hunger: '#f7a552', thirst: '#8fd3fb' };
 type Stat = keyof typeof COLOURS;
 
+/** `hex` darkened towards the HUD's near-black (the empty stretch of a bar). */
+function shade(hex: string, k: number) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), d = [24, 22, 30];
+  return `rgb(${c.map((v, i) => Math.round(d[i] + (v - d[i]) * k)).join(',')})`;
+}
+
 const CSS = `
-#stats { position: fixed; left: 2.2vw; top: 2.6vh; z-index: 10; pointer-events: none; display: flex; flex-direction: column; gap: 1vh;
+#stats { position: fixed; left: 2.2vw; top: 2.6vh; z-index: 10; pointer-events: none; display: flex; flex-direction: column; gap: .95vh;
   opacity: 0; transform: translateX(-1.2vh); transition: opacity .35s ease, transform .35s ease; }
 #stats.on { opacity: 1; transform: none; }
-#stats .st { display: flex; align-items: center; gap: 1vh; }
-#stats .ic { width: 3vh; height: 3vh; min-width: 22px; min-height: 22px; border-radius: 50%; background: rgba(18,20,24,.62);
-  box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 .2vh .8vh rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
-#stats .ic svg { width: 62%; height: 62%; }
-#stats .bar { position: relative; width: clamp(150px, 13vw, 250px); height: clamp(6px, .85vh, 10px); border-radius: 1px; overflow: hidden;
-  background: rgba(10,12,14,.5); box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 .15vh .6vh rgba(0,0,0,.35); }
+#stats .st { display: flex; align-items: center; gap: .9vh; }
+#stats .ic { width: 3.5vh; height: 3.5vh; min-width: 26px; min-height: 26px; border-radius: 50%; background: rgba(32,32,38,.92);
+  box-shadow: 0 0 0 .2vh rgba(14,14,18,.9), 0 .2vh .9vh rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+#stats .ic svg { width: 64%; height: 64%; }
+#stats .bar { position: relative; width: clamp(170px, 15vw, 290px); height: clamp(10px, 1.5vh, 17px); overflow: hidden;
+  border: .22vh solid rgba(16,16,20,.95); border-radius: .2vh; box-shadow: 0 .2vh .8vh rgba(0,0,0,.3); }
 #stats .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: left center; }
-#stats .bar .gh { background: rgba(255,255,255,.55); }
-#stats .bar .fl { box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+#stats .bar .gh { background: rgba(255,255,255,.6); }
 `;
 
 export class StatsHud {
@@ -49,7 +55,7 @@ export class StatsHud {
       const row = document.createElement('div');
       row.className = 'st';
       row.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="${c}" stroke="${c}" aria-hidden="true">${ICONS[k]}</svg></div>`
-        + `<div class="bar"><i class="gh"></i><i class="fl" style="background:linear-gradient(${c}, ${c}cc)"></i></div>`;
+        + `<div class="bar" style="background:${shade(c, 0.36)}"><i class="gh"></i><i class="fl" style="background:${c}"></i></div>`;
       this.ghost[k] = row.querySelector('.gh')!;
       this.fill[k] = row.querySelector('.fl')!;
       this.el.appendChild(row);

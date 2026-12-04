@@ -77,17 +77,16 @@
     #nav .t { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 14px; min-width: 0; }
     #nav b { font-weight: 800; font-size: 20px; line-height: 1.05; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #nav span { font-weight: 600; font-size: 16px; line-height: 1.1; color: rgba(255,255,255,.85); }
-    #nav .ic { width: 58px; flex: none; background: #2fd3dc; display: flex; align-items: center; justify-content: center; }
-    #nav svg { width: 34px; height: 34px; fill: none; stroke: #0c1a1d; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    #nav .ic { width: 58px; flex: none; background: #ff7ab6; display: flex; align-items: center; justify-content: center; }
+    #nav svg { width: 34px; height: 34px; fill: none; stroke: #2a0d1a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
     body.nav-on #plaque { bottom: 286px; }
     #north { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: .1em; color: var(--cal); opacity: .8; }
 
-    /* azulejo street plaque */
-    #plaque { left: 28px; bottom: 224px; padding: 7px; background: #fbfaf6; box-shadow: 0 2px 10px rgba(0,0,0,.3);
-      opacity: 0; transform: translateY(6px); transition: opacity .35s ease, transform .35s ease; text-shadow: none; }
+    /* street name over the minimap: plain light text with a soft shadow (no plate), fades in on a new street */
+    #plaque { left: 32px; bottom: 216px; opacity: 0; transform: translateY(4px); transition: opacity .45s ease, transform .45s ease;
+      font-family: VilaUi, Bahnschrift, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.5); }
     #plaque.on { opacity: 1; transform: none; }
-    #plaque .inner { border: 2px solid var(--azulejo); outline: 1px solid var(--azulejo); outline-offset: 2px; padding: 6px 14px 5px; }
-    #plaque-text { display: block; color: var(--azulejo); font-weight: 700; font-size: 17px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    #plaque-text { display: block; color: #f2f0ea; font-weight: 600; font-size: 22px; letter-spacing: .015em; white-space: nowrap; }
 
     #speed { right: 34px; bottom: 30px; text-align: right; }
     #speed-n { font-size: 64px; font-weight: 700; line-height: .9; font-variant-numeric: tabular-nums; }
@@ -197,14 +196,13 @@
     #tr { right: 2.2vw; top: 2.4vh; display: flex; flex-direction: column; align-items: flex-end; gap: .3vh; font-family: VilaUi, Bahnschrift, sans-serif; text-shadow: 0 .15vh .3vh rgba(0,0,0,.55), 0 0 1vh rgba(0,0,0,.2); }
     #stars { font-size: 2vh; letter-spacing: .35vh; line-height: 1; color: #f4f2ec; }
     #stars:empty { display: none; }
-    #money { display: flex; align-items: center; gap: .55vh; line-height: 1; }
-    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; -webkit-text-stroke: .3vh #0b0b0b; paint-order: stroke fill; text-shadow: .15vh .2vh 0 rgba(0,0,0,.85); }
-    #money .mv { font-size: 2.7vh; color: #72d672; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
-    #money .ico { width: 2.1vh; height: 2.1vh; filter: drop-shadow(0 .1vh .25vh rgba(0,0,0,.5)); }
-    #money .md { font-size: 2.1vh; opacity: 0; transition: opacity .35s ease; margin-right: .4vh; font-variant-numeric: tabular-nums; }
-    #money .md.on { opacity: 1; }
-    #money .md.up { color: #7ee09c; }
-    #money .md.down { color: #ef5a4c; }
+    #money { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .01em; -webkit-text-stroke: .36vh #000; paint-order: stroke fill; text-shadow: .14vh .28vh 0 rgba(0,0,0,.7); }
+    #money .mv { font-size: 4.4vh; color: #72cc72; }
+    #money .md { font-size: 3.2vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .3vh; }
+    #money .md.on { height: auto; opacity: 1; }
+    #money .md.up { color: #72cc72; }
+    #money .md.down { color: #e0473c; }
     #ammo { display: flex; align-items: center; gap: .8vh; opacity: 0; transition: opacity .4s ease; line-height: 1; }
     #ammo.on { opacity: 1; }
     #ammo img { width: 2.6vh; height: 2.6vh; filter: drop-shadow(0 .1vh .25vh rgba(0,0,0,.7)); }
@@ -246,7 +244,7 @@
 
   <div id="minimap-wrap" class="hud"><canvas id="minimap"></canvas></div>
   <div id="nav" class="hud"><div class="t"><b id="nav-what"></b><span id="nav-dist"></span></div><div class="ic"><svg id="nav-ic" viewBox="0 0 24 24"><path id="nav-path" d=""/></svg></div></div>
-  <div id="plaque" class="hud"><div class="inner"><span id="plaque-text"></span></div></div>
+  <div id="plaque" class="hud"><span id="plaque-text"></span></div>
   <div id="speed" class="hud"><span id="speed-g">1</span><span id="speed-n">0</span><div id="tach"><i id="tach-f"></i></div><small>KM/H</small></div>
   <div id="radio" class="hud"><img id="radio-logo" alt=""><div id="radio-name"></div><span id="radio-sub"></span></div>
   <div id="toast" class="hud"></div>
