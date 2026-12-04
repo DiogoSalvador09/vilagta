@@ -57,6 +57,7 @@ export function buildCivic3(terrain: Terrain, phys: Physics): THREE.Group {
   const g = new THREE.Group(); g.name = 'civic3';
   const cb = new CB(terrain, phys);
   for (const s of CIVIC3_SITES) {
+    if (s.key === 'hotelaria') continue;   // drawn in full by landmarks/hotelaria.ts (its blocks stay dropped from the generic pass)
     if (s.blocks.some((b) => REF_BUILDINGS.includes(b.id))) continue;   // rebuilt from Diogo's photos in landmarks/ref
     try { site(cb, s); } catch (e) { console.error(`civic3 ${s.key} failed`, e); }
   }
