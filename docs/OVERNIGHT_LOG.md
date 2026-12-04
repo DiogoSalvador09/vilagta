@@ -420,3 +420,19 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - Now (uncapped, clean): riding p99 ~13 ms, on foot ~14-17 ms in the praca/riverfront; capped 60 Hz: riding 0 frames
   over 25 ms, on foot 1 in 906. Remaining cost is draw calls (~690 main + ~370 shadow at the riverfront; materials
   are nearly all unique, so merging by look saves little: tested, 42 meshes).
+
+## 2026-12-04 (day): bikes toward GTA V (goal: movement, jumps, gravity, crashes, getting on within 90% of GTA 5)
+- Method: docs/GTA_BIKE_REFERENCE.md (research agent: handling.meta via gtacars.net, Broughy1322 top speeds) +
+  tools/bike-metrics.mjs (numbers on the test ground) + QA agents that record every scenario headless, cut contact
+  sheets and score vs GTA V per category (round 1 40/100, round 2 52, round 3 56). Videos in vila-perf/data/bike-qa.
+- aa1a6e7: wall hits throw the rider (the head-on check ran a step late), GTA top speeds (237 / 184), brakes ~1.2 g,
+  shown lean at town speeds, get-on 1.5 s, test ground = game get-on / off / throw.
+- 6eb00a4: backflips land (wrapped angle, level to nearest upright), no mid-air knock-off, stoppie balance, no crash
+  bounce, burnout quicker, horizon level.
+- 51f76f5: core/camBlend.ts camera glide on hand-overs, five-ray wall check, landing dip, visible suspension squat.
+- 690b694: ramp-lip camera pop, crash camera, crash body keeps pitch, air steer + flip momentum, crest launch,
+  landing consequences, ragdoll solver passes, get-up floor clamp.
+- 595af3e: 'thrown' ragdoll blow: over the bars head-first (bike crashes used the pedestrian 'car' wrap).
+- 6df8647: crash body never starts inside the ground (back landings stopped dead / fell through), flips keep
+  turning, air steer yaw-only, rear brake 0.55 g, get-up bones above the floor, low-side push clear of the bike.
+- Wheelie physics untouched (Diogo approved them; self-holding wheelie was his 3 Dec no).
