@@ -113,8 +113,8 @@ async function boot() {
     const B = b as unknown as { crashKind?: string; downSide?: number; vel: THREE.Vector2 };
     const kind = B.crashKind ?? 'tumble', ds = B.downSide ?? 1, ox = Math.cos(b.h) * ds, oz = -Math.sin(b.h) * ds, v = B.vel;
     const tv = kind === 'high' ? new THREE.Vector3(v.x * 0.75 - ox * 3.0, 3.0, v.y * 0.75 - oz * 3.0)
-      : kind === 'low' ? new THREE.Vector3(v.x * 0.92 + ox * 0.6, 0.4, v.y * 0.92 + oz * 0.6)
-      : new THREE.Vector3(v.x * 0.9 + ox * 1.8, 1.3, v.y * 0.9 + oz * 1.8);
+      : kind === 'low' ? new THREE.Vector3(v.x * 0.92 + ox * 1.2, 0.8, v.y * 0.92 + oz * 1.2)
+      : new THREE.Vector3(v.x * 0.9 + ox * 2.4, 2.6, v.y * 0.9 + oz * 2.4);
     if (thrown && player.knockDown(tv, true, { kind: 'car' } as never)) { footCam.behind(b.h, player.camTarget()); return; }
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1)); p.y = 0;
     player.spawnAt(p, b.h); footCam.behind(b.h, player.camTarget());
@@ -188,9 +188,9 @@ async function boot() {
         if (near && near.pos.distanceTo(pp) < 3.5) { const spot = bikeSpot(near); if (Math.hypot(spot.x - pp.x, spot.z - pp.z) > 0.3) bikeWalk = { b: near, spot, t: 0, best: 1e9, stall: 0 }; else mount(near, true); }
       }
     }
-    if (input.pressed('KeyR')) putBack(riding ?? bikes[0]);
-    if (input.pressed('Digit1')) putBack(bikes[0]);
-    if (input.pressed('Digit2')) putBack(bikes[1]);
+    // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
+    const back = input.pressed('KeyR') ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
+    if (back) { if (player.downed) say('Espera que ele se levante'); else putBack(back); }
     const busy = !!rider?.busy;
     const bikeIn = riding && !busy ? {
       thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),

@@ -34,7 +34,8 @@ await p.evaluate(() => {
 const C = { t: 0, v: 1, x: 2, y: 3, z: 4, roll: 5, pitch: 6, air: 7, down: 8, h: 9, gear: 10, rpm: 11, riding: 12, busy: 13, dh: 14, px: 15, pz: 16, pdown: 17, walking: 18 };
 const state = () => p.evaluate(() => { const T = window.__test, bk = T.riding ?? T.bikes[window.__bi ?? 0]; return { v: bk.speed() * 3.6, x: bk.root.position.x, z: bk.root.position.z, down: !!bk.downed, riding: !!T.riding, busy: !!T.rider?.busy, air: !!bk.air }; });
 const rec = (on) => p.evaluate((on) => { const r = window.__rec; window.__rec = on ? [] : null; return r; }, on);
-const place = (bi, x, z, h) => p.evaluate(([bi, x, z, h]) => { const T = window.__test; window.__bi = bi; const bk = T.bikes[bi]; T.drop(); bk.place(new T.V3(x, 0, z), h); T.mount(bk, false); }, [bi, x, z, h]);
+const place = async (bi, x, z, h) => { await p.waitForFunction(() => !window.__test.player.downed, null, { timeout: 15000 }).catch(() => {}); return placeNow(bi, x, z, h); };
+const placeNow = (bi, x, z, h) => p.evaluate(([bi, x, z, h]) => { const T = window.__test; window.__bi = bi; const bk = T.bikes[bi]; T.drop(); bk.place(new T.V3(x, 0, z), h); T.mount(bk, false); }, [bi, x, z, h]);
 const keys = new Set();
 const key = async (k, down) => { if (down && !keys.has(k)) { keys.add(k); await p.keyboard.down(k); } else if (!down && keys.has(k)) { keys.delete(k); await p.keyboard.up(k); } };
 const allUp = async () => { for (const k of [...keys]) await key(k, false); };

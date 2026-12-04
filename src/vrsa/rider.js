@@ -669,7 +669,7 @@ export class Rider {
     // look along the orbit toward the pivot, tilted up a touch (the bike sits low in the frame, road ahead above it)
     const lp = el - C.tilt, cl = Math.cos(lp);
     this.camera.lookAt(want.x + Math.sin(h) * cl, want.y - Math.sin(lp), want.z + Math.cos(h) * cl);
-    this.camera.rotateZ(b.leanA * 0.18);                      // a touch of roll with the lean
+    this.camera.rotateZ(b.leanA * 0.06);                      // a touch of roll with the lean (GTA keeps the horizon nearly level: 0.18 -> 0.06)
     // The sense of speed: the lens opens on the throttle and keeps opening with speed (+6 deg at 60 km/h, +10 flat
     // out), eased slowly enough to be felt rather than seen
     this.thrE = (this.thrE || 0) + ((thr ? 1 : 0) - (this.thrE || 0)) * (1 - Math.exp(-(thr ? 1.6 : 1.1) * dt));

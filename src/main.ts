@@ -516,8 +516,8 @@ async function boot() {
     const kind = b.crashKind ?? 'tumble', ds = b.downSide ?? 1;
     const ox = Math.cos(b.h) * ds, oz = -Math.sin(b.h) * ds;
     const tv = kind === 'high' ? new THREE.Vector3(b.vel.x * 0.75 - ox * 3.0, 3.0, b.vel.y * 0.75 - oz * 3.0)
-      : kind === 'low' ? new THREE.Vector3(b.vel.x * 0.92 + ox * 0.6, 0.4, b.vel.y * 0.92 + oz * 0.6)
-      : new THREE.Vector3(b.vel.x * 0.9 + ox * 1.8, 1.3, b.vel.y * 0.9 + oz * 1.8);
+      : kind === 'low' ? new THREE.Vector3(b.vel.x * 0.92 + ox * 1.2, 0.8, b.vel.y * 0.92 + oz * 1.2)
+      : new THREE.Vector3(b.vel.x * 0.9 + ox * 2.4, 2.6, b.vel.y * 0.9 + oz * 2.4);
     if (thrown && player.knockDown(tv, true, { kind: 'car' })) { footCam.behind(b.h, player.camTarget()); return; }
     // Step off to the left.
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
