@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { nightUniforms } from './lighting';
 import { RAIN_LID } from './rain/shared';
-import { StarField, eqToWorld, MW_DEC_MIN } from './stars';
+import { StarField, eqToWorld, moonEq, MW_DEC_MIN, MOON_R } from './stars';
 
 export interface SkyPreset {
   id: string;
@@ -125,6 +125,7 @@ export class SkySystem {
         uGlow: { value: new THREE.Vector3() },
         tMW: { value: null }, tMWc: { value: null }, uEq: { value: new THREE.Matrix3() }, uStars: { value: 0 },
         uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0.2, 0) }, uLidGain: { value: 1 }, uBow: { value: 0 },
+        tMoon: { value: null }, uMoonTex: { value: 0 }, uMoonN: { value: new THREE.Vector3(0, 0.6, -0.8) }, uMoonNight: { value: 1 }, uMoonFrac: { value: 1 },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -139,6 +140,7 @@ export class SkySystem {
         uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
         uniform sampler2D tMW; uniform sampler2D tMWc; uniform mat3 uEq; uniform float uStars;
         uniform float uFlash; uniform vec3 uFlashDir; uniform float uLidGain; uniform float uBow;
+        uniform sampler2D tMoon; uniform float uMoonTex; uniform vec3 uMoonN; uniform float uMoonNight; uniform float uMoonFrac;
         varying vec3 vDir;
         // A rainbow's colour across its band: t 0 (violet, inside) .. 1 (red, outside); soft edges, a little pale.
         vec3 bowCol(float t) {
@@ -162,6 +164,8 @@ export class SkySystem {
           c = min(c, vec3(60.0)) * uGain;
           // The Milky Way (stars.ts): NASA's map, turned with the sidereal time; the air and the town's glow take it
           // out toward the horizon. Gradients taken across the RA seam so it shows no mip line there.
+          vec3 mwC = vec3(0.0);   // (added after the Moon, which hides it)
+          float moonOcc = 0.0;
           if (uStars > 0.001) {
             vec3 e = uEq * dir;
             float dec = asin(clamp(e.z, -1.0, 1.0));
@@ -170,28 +174,36 @@ export class SkySystem {
             gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
             float l = textureGrad(tMW, uvm, gx, gy).r; l *= l;
             vec3 mw = l * mix(vec3(1.0), textureGrad(tMWc, uvm, gx, gy).rgb * 2.0, 0.6);   // its colours, a little muted
-            c += mw * ${MW_GAIN} * uStars * smoothstep(0.02, 0.5, dir.y);
+            mwC = mw * ${MW_GAIN} * uStars * smoothstep(0.02, 0.5, dir.y);
           }
-          // Moon: a lit sphere ~1 deg across with maria and a cool glow (only when it's up and the sky is dark).
+          // The Moon (stars.ts moonEq: where it really is that night, its north toward the celestial pole): NASA's
+          // LRO colour map on a sphere, lit by the sun as the real one (Lommel-Seeliger: no limb darkening at full,
+          // a soft terminator), the dark side faintly earthlit. Its light adds to the air's in front of it (by day a
+          // pale disc in the blue, the dark side invisible); it hides the Milky Way behind it. A cool glow around it,
+          // by how much of it is lit. Bright enough to glow, not so bright the tone curve flattens its maria.
           if (uMoon > 0.001) {
+            float R = ${MOON_R.toFixed(5)};
             float cm = dot(dir, uMoonDir);
-            float R = 0.0175;
-            vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0) + vec3(1e-4, 0.0, 0.0)));
-            vec3 t2 = cross(t1, uMoonDir);
-            vec2 p = vec2(dot(dir, t1), dot(dir, t2)) / R;
+            vec3 mUp = normalize(uMoonN - uMoonDir * dot(uMoonN, uMoonDir));
+            vec3 mRt = cross(uMoonDir, mUp);
+            vec2 p = vec2(dot(dir, mRt), dot(dir, mUp)) / R;
             float r = length(p);
             float glow = exp(-max(acos(clamp(cm, -1.0, 1.0)) - R, 0.0) * 28.0);
-            c += vec3(0.55, 0.65, 0.9) * glow * 0.12 * uMoon;
+            c += vec3(0.55, 0.65, 0.9) * glow * 0.12 * uMoon * uMoonNight * uMoonFrac;
             if (cm > 0.0 && r < 1.0) {
-              vec3 n = vec3(p, sqrt(1.0 - r * r));
-              float maria = smoothstep(0.42, 0.62, fbm(p * 2.2 + 3.0)) * 0.55 + smoothstep(0.55, 0.75, fbm(p * 5.0 + 11.0)) * 0.2;
-              float craters = 0.9 + 0.1 * vn(p * 18.0);
-              float lit = clamp(dot(n, normalize(vec3(-0.28, 0.12, 1.0))), 0.0, 1.0);
-              vec3 moon = vec3(1.0, 0.97, 0.9) * (1.0 - maria) * craters * (0.25 + 0.75 * lit) * (0.82 + 0.18 * n.z);
-              float edge = smoothstep(1.0, 0.96, r);
-              c = mix(c, moon * 3.2, edge * uMoon);
+              vec3 n = vec3(p, sqrt(max(1.0 - r * r, 0.0)));
+              vec3 nW = n.x * mRt + n.y * mUp - n.z * uMoonDir;
+              float mu0 = dot(nW, uSunDir), mu = n.z;
+              float lit = 2.0 * max(mu0, 0.0) / (max(mu0, 0.0) + mu + 1e-3) * smoothstep(-0.03, 0.05, mu0);
+              vec2 uv = vec2(0.5 + atan(n.x, n.z) * RECIPROCAL_PI2, 0.5 + asin(clamp(n.y, -1.0, 1.0)) * RECIPROCAL_PI);
+              vec3 alb = uMoonTex > 0.5 ? texture2D(tMoon, uv).rgb : vec3(0.16);
+              vec3 moon = alb * (min(lit, 1.6) * 5.5 + 0.03);
+              float edge = smoothstep(1.0, 0.95, r);
+              moonOcc = edge * uMoon;
+              c += moon * mix(0.4, 1.0, uMoonNight) * moonOcc;
             }
           }
+          c += mwC * (1.0 - moonOcc);
           // Below the horizon the photo shows a mirror; fade into haze instead.
           float h = smoothstep(-0.02, 0.06, dir.y);
           c = mix(uHaze, c, h);
@@ -229,6 +241,12 @@ export class SkySystem {
     this.dome.renderOrder = -1000;
     scene.add(this.dome);
     this.stars = new StarField(scene, renderer);
+    // The Moon's face: NASA SVS CGI Moon Kit (LRO colour, 2k)
+    new THREE.TextureLoader().load('/assets/sky/moon_2k.jpg', (t) => {
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      renderer.initTexture(t);
+      this.domeMat.uniforms.tMoon.value = t; this.domeMat.uniforms.uMoonTex.value = 1;
+    });
   }
 
   get preset(): SkyPreset { return this.cur; }
@@ -350,12 +368,19 @@ export class SkySystem {
 
     // Sun and moon.
     const { dir: sunDir, elev } = SkySystem.sunAt(h);
-    const { dir: moonDir, elev: moonEl } = SkySystem.sunAt((h + 12.4) % 24);   // a near-full moon, opposite the sun
-    this.moonDir.copy(moonDir);
-    this.domeMat.uniforms.uSunDir.value.copy(sunDir);
+    // The real Moon of that night (stars.ts): a waxing gibbous low in the south in the evening, setting ~2 am.
+    eqToWorld(h, this.eq);
+    const moonDir = moonEq(h, this.moonDir).applyMatrix3(this.eq).normalize();
+    const moonEl = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(moonDir.y, -1, 1)));
+    const mu = this.domeMat.uniforms;
+    mu.uSunDir.value.copy(sunDir);
     this.sunElev = elev;
-    const moonUp = THREE.MathUtils.smoothstep(moonEl, -1, 6) * THREE.MathUtils.smoothstep(c.night, 0.35, 0.95);
-    this.domeMat.uniforms.uMoon.value = moonUp * (1 - this.overcast);
+    mu.uMoonN.value.set(0, 0, 1).applyMatrix3(this.eq).normalize();   // the celestial pole: the Moon's north
+    const moonNight = THREE.MathUtils.smoothstep(c.night, 0.35, 0.95);
+    mu.uMoonNight.value = moonNight;
+    mu.uMoonFrac.value = (1 - moonDir.dot(sunDir)) / 2;               // how much of it is lit
+    const moonUp = THREE.MathUtils.smoothstep(moonEl, -1, 6) * moonNight;   // its light on the town
+    mu.uMoon.value = THREE.MathUtils.smoothstep(moonEl, -1.5, 1.5) * (1 - this.overcast);
     const sunK = THREE.MathUtils.smoothstep(elev, 0.5, 14);
     const sunColor = LA && LB ? LA.sunColor.clone().lerp(LB.sunColor, mix) : (LA?.sunColor.clone() ?? new THREE.Color(1, 0.95, 0.88));
     const sunE = LA && LB ? lerp(LA.sunE, LB.sunE, mix) : (LA?.sunE ?? 5);
@@ -391,8 +416,7 @@ export class SkySystem {
     // rain lid gone, a little washed out by the moon.
     const dark = 1 - THREE.MathUtils.smoothstep(elev, -15, -5);
     const starK = dark * THREE.MathUtils.smoothstep(c.night, 0.5, 1) * (1 - this.overcast) * (1 - 0.25 * u.uMoon.value);
-    eqToWorld(h, this.eq);
-    this.stars.update(starK, this.eq);
+    this.stars.update(starK, this.eq, this.moonDir);
     u.uEq.value.copy(this.eq).transpose();
     u.uStars.value = this.stars.mwLuma ? starK : 0;
     u.tMW.value = this.stars.mwLuma; u.tMWc.value = this.stars.mwChroma;
