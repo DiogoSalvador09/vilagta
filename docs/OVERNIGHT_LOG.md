@@ -377,3 +377,12 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 ## Needs approval
 - A dedicated punch impact sound: needs a Freesound API key on this PC (`FREESOUND_API_KEY`), or tell me a CC0
   pack you'd like used. Until then punches use the licensed body-hit and impact sounds already in the game. (new controls etc.)
+
+## 2026-12-04: bike sound fixed, reverse back, tighter turns
+
+- 9732f0c: the superbike's engine sound "bugged" = a 22 Hz flutter from overlapping 45 ms grains (they shrank with
+  pitch and overlapped out of phase). Now one continuous voice per bank, re-seated in whole engine cycles only when
+  the pitch bend gets big. Flutter at the hop rate 3.4x -> ~1x on in-game recordings (tools/engine-sound-qa.mjs).
+- f95a55b: reverse works again on the rigid bike; dirt bike leans to 45 deg.
+- 50e0857: the sump hitbox scraped the road from ~42 deg of lean (fast corners ran wide); narrowed. Sport at 68 km/h
+  R 63 -> 47 m. Off-throttle wheelie lands without slamming.
