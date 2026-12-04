@@ -198,9 +198,9 @@ function build(cb: CB) {
   cb.box(paintMat('#f4f2ee', 0.8, 0), h66.F, 0, h66.L, 0, 1.2, h66.g + 2.7, h66.g + 2.85);
   cb.plane(textTex(96, 24, (x) => { x.fillStyle = '#f4f2ee'; x.fillRect(0, 0, 96, 24); x.fillStyle = '#c81a1a'; x.font = 'bold 15px sans-serif'; x.fillText('CASA LI', 14, 18); }), h66.F, 1.4, 1.22, h66.g + 2.55, 2.0, 0.4);
   cb.box(paintMat('#d8888a', 0.8, 0), h66.F, 0, h66.L, 0, 1.0, h66.g + 3.2, h66.g + 4.2);
-  // ---- 25 de Abril 55 (north front, s from the east) ----
-  house(cb, {
-    a: [-102.9, 264.5], b: [-116.1, 267.9], ring: [[-102.9, 264.5], [-116.1, 267.9], [-115.5, 270.4], [-112.4, 269.6], [-111.6, 272.7], [-114.7, 273.5], [-114.0, 276.3], [-100.7, 273.1]],
+  // ---- 25 de Abril 55 (north front, s from the east; its west front with Jacinto 64 is in b_isabel_exercito_8) ----
+  const h55 = house(cb, {
+    a: [-102.9, 264.5], b: [-116.1, 267.9], ring: [[-102.9, 264.5], [-116.1, 267.9], [-115.5, 270.4], [-112.4, 269.6], [-111.6, 272.7], [-114.7, 273.5], [-114.0, 276.3], [-100.7, 273.1]], mass: false,
     eave: 6.6, wall: W, plinth: { y: 0.4, c: '#8a8e92' },
     openings: [
       { kind: 'win', s: 2.0, w: 1.1, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.8 },
@@ -210,6 +210,7 @@ function build(cb: CB) {
       ...[2.0, 4.6, 7.3, 10.6].map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: 4.0, h: 1.1, col: '#efefea', frame: { c: '#e2dccc', w: 0.2 }, shutter: 0.6 })),
     ],
   });
+  cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing([[-102.9, 264.5], [-116.1, 267.9], [-114.0, 276.3], [-100.7, 273.1]], 0.3), h55.g - 0.5, h55.g + 6.6);
 }
 
 const mod: RefModule = {
