@@ -386,3 +386,13 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
 - f95a55b: reverse works again on the rigid bike; dirt bike leans to 45 deg.
 - 50e0857: the sump hitbox scraped the road from ~42 deg of lean (fast corners ran wide); narrowed. Sport at 68 km/h
   R 63 -> 47 m. Off-throttle wheelie lands without slamming.
+
+## 2026-12-04 (night 2): real-motorcycle plan from docs/MOTORCYCLE_RESEARCH.md (approved by Diogo)
+- 73a7ccf: arcade bike default again ("rode better before") with the rigid bike's wheelie feel ported in.
+- 2cd0014: NPCs paused (NPCS_PAUSED in main.ts).
+- 7ffb3f5: prop-knock hitch 279 ms -> none (loose-prop shader warmed at boot); boot: no frame > 50 ms in 30 s.
+- 9258ed3 step 1: engine rpm free of the wheel (auto clutch), S1000RR 14,200 / YZ450F 11,700 limiters, real idles,
+  hard-cut limiter bounce, 50 ms quickshifts + 80 ms blips (tools/drivetrain-qa.mjs).
+- 000cea1 step 2: burnouts (W+S stopped), rotating with A/D, smoke + rubber marks, launch on S release
+  (tools/burnout-qa.mjs).
+- Next: step 3 engine sound from the R6 recording (candidates to Diogo's Downloads first), step 4 rider posture.
