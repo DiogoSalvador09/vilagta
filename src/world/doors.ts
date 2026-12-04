@@ -10,7 +10,7 @@ interface Door {
   at: THREE.Vector3;   // where the player stands to use it (the doorway's middle)
 }
 const DOORS: Door[] = [];
-const REACH = 1.7;
+const REACH = 2.1;
 
 /** `leafBox`: the shut leaf's extent in the pivot frame [x0, x1, y0, y1, z0, z1], for the collider. */
 export function addDoor(phys: Physics | null, parent: THREE.Object3D, o: {
