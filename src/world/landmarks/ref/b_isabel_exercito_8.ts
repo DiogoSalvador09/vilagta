@@ -16,8 +16,8 @@
 //    a low gate, a roller window; windows and a railed balcony above.
 //  - Cândido 12 (285193132), south front (s from the west): white over a pale green dado: gridded casements, the
 //    entrance; cream above with green iron balconies.
-//  - Dom Pedro V 14 (289698528), west front (s from the north): white: a roller window, the grille door; a
-//    white-railed balcony.
+//  - Dom Pedro V 14 (289698528), west front (s from the north): white: the white door 14-A in a stone frame, a roller
+//    window, the grille door 14; a white-railed balcony.
 //  - António Passos 10 (289703542), west front (s from the north): white with blue-grey baroque surrounds and plinth
 //    under a panelled cornice: brown casements and the brown door.
 //  - José Guimarães 35 (376080711), east front (s from the south): white under a moulded cornice: a wide roller
@@ -153,7 +153,8 @@ function build(cb: CB) {
     a: [-41.5, 292.8], b: [-39.2, 301.3], ring: [[-41.5, 292.8], [-39.2, 301.3], [-28.6, 298.7], [-29.5, 295.2], [-26.6, 294.5], [-27.8, 289.5], [-31.1, 290.3], [-32.4, 290.6]],
     eave: 9.6, wall: W, plinth: { y: 0.4, c: '#c9c4b8' },
     openings: [
-      { kind: 'win', s: 3.0, w: 1.6, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
+      { kind: 'door', s: 1.3, w: 0.85, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'panels', frame: { c: '#b9b6ae', w: 0.14, stone: true } },
+      { kind: 'win', s: 3.6, w: 1.4, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
       { kind: 'door', s: 6.4, w: 0.85, y0: 0.05, h: 2.3, col: '#d8dcde', fill: 'iron', frame: wf },
       ...[2.0, 5.8].flatMap((s) => [3.8, 6.6].map((y0): Opening => ({ kind: 'french', s, w: 1.2, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 }))),
     ],
