@@ -2,6 +2,9 @@
 // and gravity can be judged in seconds (Diogo 4 Dec: "a test server with nothing on it, just the two bikes and the
 // character; once I'm happy we can publish"). Everything here is the game's own code (Bike, Rider, Player, the
 // engine sound, skids): what feels right here is what the game gets. The panel tunes the jump settings live.
+// asset paths ('/assets/...') fixed for the Pages sub-path (/vilagta/) + download retries: must be first, as in main.ts
+// (without it the live test page loaded no character and the stand-in bikes)
+import './core/base';
 import * as THREE from 'three';
 import { Physics } from './sim/physics';
 import { Player, FootCam } from './sim/player';
