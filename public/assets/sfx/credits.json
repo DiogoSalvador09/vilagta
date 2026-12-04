@@ -270,21 +270,13 @@
     "url": "https://freesound.org/people/PhilllChabbb/sounds/238431/",
     "seconds": 50.31
   },
-  "amb_day": {
-    "id": 392649,
-    "name": "Ambience EXT day cafe street traffic radio people talking chatter portuguese (lisbon portugal).flac",
-    "author": "corkob",
+  "amb_breeze": {
+    "id": 562808,
+    "name": "Exterior calm suburb ambience day time Soft palm trees soft car rev passing at end edlarez.wav",
+    "author": "visionear",
     "license": "CC0",
-    "url": "https://freesound.org/people/corkob/sounds/392649/",
-    "seconds": 182.82
-  },
-  "amb_night": {
-    "id": 510979,
-    "name": "Silent Cais do Sodré's street at night in Lisbon, Portugal",
-    "author": "abomfim",
-    "license": "CC0",
-    "url": "https://freesound.org/people/abomfim/sounds/510979/",
-    "seconds": 145.15
+    "url": "https://freesound.org/people/visionear/sounds/562808/",
+    "seconds": 38.5
   },
   "amb_crickets": {
     "id": 522298,

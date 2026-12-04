@@ -187,8 +187,7 @@ Known issues / next:
   "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s), "Hard Rain on
   Car Roof" by eRobb4 and "SuburbRain_OutdoorLoop" by PhilllChabbb (the lighter rain)
 - Town ambience (src/audio/ambience.ts, Freesound, trimmed to loops and re-encoded, links in credits.json):
-  "Ambience EXT day cafe street traffic radio people talking chatter portuguese (lisbon portugal)" by corkob (CC0),
-  "Silent Cais do Sodré's street at night in Lisbon, Portugal" by abomfim (CC0), "Crickets At Night - Clean sound"
+  "Exterior calm suburb ambience day time Soft palm trees" by visionear (CC0, the first 38 s), "Crickets At Night - Clean sound"
   by Defelozedd94 (CC0), "harbour, seagulls-48k" by Further_Roman (CC0), "Howling Wind Ambience" by DBlover (CC0),
   "20200409.passing.swifts.13" by dobroide (CC BY 4.0, https://freesound.org/s/512467/)
 - Thunder (src/audio/thunder.ts, Freesound, all CC0): "Thunder, Close", "Thunderclap" and "Distant Thunder" 2-4 by

@@ -22,8 +22,9 @@ import { BikeSim } from './vrsa/bikeSim.js';
 // the arcade bike rides (Diogo 4 Dec: 'they were riding better before') with the rigid bike's wheelie feel ported in;
 // ?bike=sim for the rigid-body bike
 const BIKE_SIM = new URLSearchParams(location.search).get('bike') === 'sim';
-/** Headlight beams in the rain (core/beams.ts): only with ?feixes=1 until the user has seen them. */
-const BEAMS = new URLSearchParams(location.search).get('feixes') === '1';
+/** Headlight beams in the rain (core/beams.ts): on (the user, 4 Dec: yes, as long as they never blind you; only your
+ *  own car's lamps, and never from in front of them). ?feixes=0 turns them off. */
+const BEAMS = new URLSearchParams(location.search).get('feixes') !== '0';
 import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';

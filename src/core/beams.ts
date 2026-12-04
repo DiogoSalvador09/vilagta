@@ -42,6 +42,11 @@ export class BeamPass extends Pass {
           float ds = L / float(N);
           vec3 sum = vec3(0.0);
           const float g = 0.25;
+          // Never into your eyes: a lamp you stand in front of (looking back at the car, or on foot ahead of it)
+          // gives no beam; only lamps pointing away from the eye do, the way you see them from the driver's seat.
+          float away[SPOTS];
+          for (int s = 0; s < SPOTS; s++)
+            away[s] = 1.0 - smoothstep(0.4, 0.8, dot(normalize(uCam - uRainSpotP[s].xyz), uRainSpotD[s].xyz));
           for (int i = 0; i < N; i++) {
             vec3 p = uCam + rd * (ds * (float(i) + j));
             for (int s = 0; s < SPOTS; s++) {
@@ -51,7 +56,7 @@ export class BeamPass extends Pass {
               float cone = smoothstep(uRainSpotP[s].w, uRainSpotD[s].w, dot(l, uRainSpotD[s].xyz));
               float c = dot(l, -rd);
               float ph = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
-              sum += uRainSpotC[s] * (cone * cone * ph / (d2 + 2.5));   // (squared: brightest along the beam's axis)
+              sum += uRainSpotC[s] * (away[s] * cone * cone * ph / (d2 + 2.5));   // (squared: brightest along the axis)
             }
           }
           // (soft-capped: looking straight into the lamps must not white the screen out)
