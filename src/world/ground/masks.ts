@@ -6,6 +6,7 @@
 // asphalt), encoded 128 + 16*d, so bilinear filtering recovers road edges to a few centimetres.
 import * as THREE from 'three';
 import type { Box, Road, World } from '../data';
+import { WATER_CUTS } from '../data';
 
 export type Rgb = [number, number, number];
 /** A paint style: fill colour per surface class (null = leave what is under it). */
@@ -58,8 +59,10 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
       const c = style(kind === 'plaza' && isPromenade(a.pts) ? 'promenade' : kind === 'parking' && a.unpaved ? 'lot' : kind);
       if (!c) continue;
       g.fillStyle = c;
+      if (kind === 'water') { g.save(); g.beginPath(); g.rect(-1e5, -1e5, 2e5, 2e5); for (const k of WATER_CUTS) poly(Float32Array.from(k.flat())); g.clip('evenodd'); }
       g.beginPath(); poly(a.pts); for (const hole of a.holes) poly(hole);
       g.fill('evenodd');
+      if (kind === 'water') g.restore();
     }
   }
   // Sidewalks / verges under the asphalt ribbons, then footpaths and cycle lanes.
@@ -83,7 +86,9 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
     const c = style('water');
     if (c) {
       g.fillStyle = c;
+      g.save(); g.beginPath(); g.rect(-1e5, -1e5, 2e5, 2e5); for (const c of WATER_CUTS) poly(Float32Array.from(c.flat())); g.clip('evenodd');   // not over the land cuts
       for (const a of world.areas) if (a.kind === 'water') { g.beginPath(); poly(a.pts); for (const hole of a.holes) poly(hole); g.fill('evenodd'); }
+      g.restore();
     }
   }
   return cv;

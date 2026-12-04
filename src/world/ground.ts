@@ -2,6 +2,7 @@
 // and a height grid that drops the Guadiana and the marina below the quays.
 import * as THREE from 'three';
 import type { Box, World } from './data';
+import { WATER_CUTS } from './data';
 import { buildMasks, paintClasses, type GroundMasks } from './ground/masks';
 import { CALCADA, GROUND_SURFACE, patchStandard } from './ground/glsl';
 import { loadGroundDetail } from './ground/detail';
@@ -9,6 +10,7 @@ import { loadGreen, type GreenMap } from './vegetation/green';
 
 /** River/marina surface: ~0.3 m altitude, i.e. game y = 0.3 - 3.7 (the praça is y = 0). */
 export const WATER_LEVEL = -3.4;
+const CUT_Y = 0.6;   // the raised ground of WATER_CUTS, a little under the N122 by the Rotunda Norte
 const BED_DEPTH = WATER_LEVEL - 1.7;
 
 export const SURFACE_COLOURS: Record<string, string> = {
@@ -118,11 +120,12 @@ export function makeGroundMaterial(masks: GroundMasks, ortho: THREE.Texture, sla
  * The masks and photo are kept on material.userData for the sidewalk slabs (ground/extras.ts).
  */
 export async function nearGroundMaterial(world: World, box: Box, maxAniso: number): Promise<THREE.MeshStandardMaterial> {
-  const [, ortho, green] = await Promise.all([
+  const [, photo, green] = await Promise.all([
     loadGroundDetail(maxAniso),
     new THREE.TextureLoader().loadAsync('/world/ortho.jpg'),
     loadGreen(box, maxAniso),
   ]);
+  const ortho = cutOrtho(photo, box);
   ortho.flipY = false;
   ortho.colorSpace = THREE.SRGBColorSpace;
   ortho.anisotropy = maxAniso;
@@ -130,6 +133,41 @@ export async function nearGroundMaterial(world: World, box: Box, maxAniso: numbe
   ortho.needsUpdate = true;
   const masks = groundMasks(world, box, maxAniso);
   return makeGroundMaterial(masks, ortho, false, green);
+}
+
+/** The orthophoto with WATER_CUTS painted over as the dry ground beside them (the salinas edge the photo shows as
+ *  water where the fields are raised to the road), sampled from the photo just south of the cut. */
+function cutOrtho(photo: THREE.Texture, box: Box): THREE.Texture {
+  const img = photo.image as HTMLImageElement | ImageBitmap, W = img.width, H = img.height;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0);
+  const sx = W / (box.maxx - box.minx), sz = H / (box.maxz - box.minz);
+  const X = (x: number) => (x - box.minx) * sx, Z = (z: number) => (z - box.minz) * sz;
+  let n = 0;
+  for (const c of WATER_CUTS) {
+    let x0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const [x, z] of c) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    if (X(x1) < 0 || X(x0) > W || Z(z1) < 0 || Z(z1 + 40) > H) continue;
+    // the ground colour: the photo's mean over a strip just south of the cut
+    const d = g.getImageData(X(x0), Z(z1 + 10), Math.max(1, X(x1) - X(x0)), Math.max(1, 30 * sz)).data;
+    let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+    const k = 4 / d.length, col = [r * k, gg * k, b * k];
+    g.save(); g.beginPath(); c.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.closePath(); g.clip();
+    g.filter = `blur(${(6 * sx).toFixed(1)}px)`;
+    g.fillStyle = `rgb(${col.map((v) => v | 0).join(',')})`; g.fillRect(0, 0, W, H);
+    g.filter = 'none';
+    for (let i = 0; i < 9000; i++) {   // scrub and bare patches, a few metres each
+      const x = x0 + Math.random() * (x1 - x0), z = z1 - Math.random() * 200, s = (0.6 + Math.random() * 2.5) * sx, v = Math.random() * 40 - 22;
+      g.fillStyle = `rgba(${(col[0] + v) | 0},${(col[1] + v + (v < -10 ? 6 : 0)) | 0},${(col[2] + v) | 0},0.5)`;
+      g.fillRect(X(x), Z(z), s, s);
+    }
+    g.restore(); n++;
+  }
+  if (!n) return photo;
+  const t = new THREE.CanvasTexture(cv);
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 export interface DtmMeta { box: Box; step: number; nx: number; nz: number; praca: number }
@@ -172,6 +210,8 @@ export class Terrain {
       ring(a.pts); for (const hole of a.holes) ring(hole);
       g.fill('evenodd');
     }
+    g.fillStyle = '#000';
+    for (const c of WATER_CUTS) { g.beginPath(); c.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); }
     const px = g.getImageData(0, 0, nx, nz).data;
     const w = new Float32Array(nx * nz);
     // Keep land intact until well into the mask, then drop: quay walls, not beaches.
@@ -194,12 +234,28 @@ export class Terrain {
     this.step = meta.step; this.nx = nx; this.nz = nz;
     this.h = new Float32Array(nx * nz);
     this.water = this.waterMask();
-    const minLand = WATER_LEVEL + 0.45;
+    const minLand = WATER_LEVEL + 0.45, cut = this.cutMask();
     for (let i = 0; i < this.h.length; i++) {
-      const land = Math.max(minLand, v[i] - meta.praca);
+      let land = Math.max(minLand, v[i] - meta.praca);
+      if (cut[i] > 0) land += (Math.max(land, CUT_Y) - land) * cut[i];   // WATER_CUTS: fields at the road's level
       const t = this.water[i];
       this.h[i] = land + (BED_DEPTH - land) * t;
     }
+  }
+
+  /** 0..1 cover of WATER_CUTS, softened over ~25 m so the raised fields slope down to the old ground. */
+  private cutMask(): Float32Array {
+    const { nx, nz, step, box } = this;
+    const cv = document.createElement('canvas'); cv.width = nx; cv.height = nz;
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.fillStyle = '#000'; g.fillRect(0, 0, nx, nz);
+    g.filter = `blur(${(12 / step).toFixed(2)}px)`;
+    g.setTransform(1 / step, 0, 0, 1 / step, -box.minx / step, -box.minz / step);
+    g.fillStyle = '#fff';
+    for (const c of WATER_CUTS) { g.beginPath(); c.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); }
+    const px = g.getImageData(0, 0, nx, nz).data, m = new Float32Array(nx * nz);
+    for (let i = 0; i < m.length; i++) m[i] = px[i * 4] / 255;
+    return m;
   }
 
   /** Far ring: follow the near terrain's edge altitude, drop under the near box so it only fills the horizon. */
