@@ -57,6 +57,7 @@ const HAND_ZONES: [number, number, number][] = [
   [-129.0, 266.8, 5.5],
   [101.5, -7.5, 6.5],     // the river avenue in front of the Garrafeira / Casa da Alfândega: cars parked, no bollards
   [99.0, -17.5, 6.0],
+  [25.0, -96.5, 5.5],     // Frederico Ramirez in front of Wells / nº 18: cars parked along it, no bollards
 ]; 
 
 /** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
