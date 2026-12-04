@@ -9,7 +9,7 @@
 // the lower ones. The entrance is a flat-roofed porch: pierced white screens either side of a round arch, the
 // Turismo de Portugal sign on its fascia, half-round steps up from the gate. A low white wall with pierced panels runs
 // round the whole lot; two solid blocks with plaques flank the iron gate. Out on the plaza: the white litter bin,
-// the MUPI poster stand, a bench and the anchor on its timber plinth.
+// the MUPI poster stand, a bench and the bronze of a seated girl reading, on its corten-steel block.
 //
 // Wall, roof-tile and stone textures and the bench: Poly Haven (CC0): white_stucco, clay_roof_tiles_02,
 // plastered_wall_03, modular_street_seating.
@@ -484,7 +484,7 @@ export function buildHotelaria(terrain: Terrain, phys: Physics | null): THREE.Gr
   { const s = 31.0, o = 3.4, y = cb.ground(Fs.W(s, o)), [px, pz] = Fs.W(s, o), a = 0.3;
     const Ft = new Fr(px, pz, Math.cos(a) * Fs.tx - Math.sin(a) * Fs.tz, Math.sin(a) * Fs.tx + Math.cos(a) * Fs.tz);
     cb.box(white, Ft, -0.18, 0.18, -0.12, 0.12, y, y + 0.6);
-    cb.box(paintMat('#3a2c24', 0.5, 0.3), Ft, -0.72, 0.72, -0.12, 0.12, y + 0.6, y + 2.75);
+    cb.box(paintMat('#9a9ea1', 0.35, 0.7), Ft, -0.72, 0.72, -0.12, 0.12, y + 0.6, y + 2.75);
     cb.solid(Ft, -0.72, 0.72, -0.13, 0.13, y, y + 2.75);
     const poster = textTex(512, 768, (x) => {
       const gr = x.createLinearGradient(0, 0, 0, 768); gr.addColorStop(0, '#1d2733'); gr.addColorStop(1, '#4b3a2a'); x.fillStyle = gr; x.fillRect(0, 0, 512, 768);
@@ -500,17 +500,34 @@ export function buildHotelaria(terrain: Terrain, phys: Physics | null): THREE.Gr
       cb.plane(poster, Ft, 0, side * 0.125, y + 1.7, 1.2, 1.76, { back: side < 0 });
     }
   }
-  // the anchor on its timber plinth, east of the wall's end
-  { const F = Fs, s = 43.2, o = 2.4, y = cb.ground(F.W(s, o)), timber = paintMat('#8b5a36', 0.8, 0), steel = paintMat('#34383b', 0.55, 0.6);
-    cb.box(timber, F, s - 1.2, s + 1.2, o - 0.45, o + 0.45, y, y + 0.4); cb.solid(F, s - 1.2, s + 1.2, o - 0.45, o + 0.45, y, y + 0.45);
-    cb.box(steel, F, s - 0.9, s + 0.7, o - 0.07, o + 0.07, y + 0.4, y + 0.55);                       // the shank, lying down
-    cb.geo(steel, new THREE.TorusGeometry(0.55, 0.07, 6, 16, Math.PI).rotateX(-Math.PI / 2), F, s - 0.9, o, y + 0.5, Math.PI / 2);   // the crown and arms
-    cb.box(steel, F, s + 0.45, s + 0.6, o - 0.45, o + 0.45, y + 0.4, y + 0.53);                       // the stock
-    cb.geo(steel, new THREE.TorusGeometry(0.13, 0.035, 6, 12).rotateX(-Math.PI / 2), F, s + 0.82, o, y + 0.47); }
+  // the bronze by the wall: a girl sitting with her knees up, a sheet of paper on them, on a corten-steel block
+  { const F = Fs, sc = 40.4, oc = 1.0, y = cb.ground(F.W(sc, oc)), y0 = y + 0.42;
+    const corten = paintMat('#8e4a2b', 0.75, 0.35), bronze = paintMat('#6b645b', 0.4, 0.8), paper = paintMat('#d8d6cf', 0.8, 0);
+    cb.box(corten, F, sc - 0.75, sc + 0.75, oc - 0.38, oc + 0.38, y - 0.1, y0); cb.solid(F, sc - 0.75, sc + 0.75, oc - 0.38, oc + 0.38, y, y0 + 0.9);
+    const up = new THREE.Vector3(0, 1, 0);
+    const P = (s: number, o: number, yy: number) => { const [x, z] = F.W(s, o); return new THREE.Vector3(x, yy, z); };
+    const limb = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+      const d = b.clone().sub(a), len = d.length();
+      const m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(1, 1, 1));
+      cb.b.add(bronze, new THREE.CapsuleGeometry(r, len, 4, 10), m);
+    };
+    const s0 = sc - 0.35;   // she faces east (+s), seated at the block's west end
+    limb(P(s0, oc, y0 + 0.12), P(s0 + 0.1, oc, y0 + 0.52), 0.13);                         // torso, leaning forward
+    cb.b.add(bronze, new THREE.SphereGeometry(0.1, 14, 10), new THREE.Matrix4().setPosition(P(s0 + 0.2, oc, y0 + 0.75)));   // head, looking down
+    limb(P(s0 + 0.14, oc, y0 + 0.66), P(s0 + 0.26, oc, y0 + 0.82), 0.06);                // hair gathered at the back... and neck
+    for (const side of [-1, 1]) {
+      limb(P(s0 + 0.02, oc + side * 0.08, y0 + 0.08), P(s0 + 0.42, oc + side * 0.08, y0 + 0.4), 0.065);   // thighs up to the knees
+      limb(P(s0 + 0.42, oc + side * 0.08, y0 + 0.4), P(s0 + 0.66, oc + side * 0.08, y0 + 0.05), 0.05);    // shins down to the feet
+      limb(P(s0 + 0.66, oc + side * 0.08, y0 + 0.04), P(s0 + 0.78, oc + side * 0.08, y0 + 0.03), 0.04);   // feet
+    }
+    limb(P(s0 + 0.08, oc + 0.16, y0 + 0.5), P(s0 + 0.42, oc + 0.1, y0 + 0.44), 0.04);    // arm resting on the knees
+    limb(P(s0 + 0.06, oc - 0.16, y0 + 0.5), P(s0 + 0.36, oc - 0.14, y0 + 0.36), 0.04);   // the other holding the sheet
+    cb.geo(paper, new THREE.BoxGeometry(0.3, 0.42, 0.01).rotateZ(-0.6), F, s0 + 0.55, oc - 0.2, y0 + 0.3, Math.PI / 2);
+  }
   // the bench (Poly Haven's modular street seating: one seat with its back, legs and arms)
-  { const s = 38.6, o = 1.1, y = cb.ground(Fs.W(s, o));
+  { const s = 38.4, o = 0.75, y = cb.ground(Fs.W(s, o));
     cb.solid(Fs, s - 1.2, s + 1.2, o - 0.3, o + 0.3, y, y + 0.5);
-    const keep = new Set(['crossbar', 'legs_double', 'legs_single', 'suspended_support_01', 'back_support_r', 'back_support_l', 'arm_rest_01', 'arm_rest_02', 'seat', 'seat_back']);
+    const keep = new Set(['legs_double', 'back_support_r', 'back_support_l', 'seat', 'seat_back']);
     new GLTFLoader().loadAsync(`${BASE}assets/props/modular_street_seating/modular_street_seating.gltf`).then((gl) => {
       const m = gl.scene;
       for (const c of [...m.children]) if (!keep.has(c.name)) m.remove(c);
