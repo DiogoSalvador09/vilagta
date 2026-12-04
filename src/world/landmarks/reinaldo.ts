@@ -31,7 +31,17 @@ export const REINALDO_BUILDINGS = [377019537, 377019536];
 export const REINALDO_STREET = 'Rua Reinaldo Manuel dos Santos';
 const SA: P = [187.5, 540.4], SB: P = [238.1, 730.7];
 const SL = Math.hypot(SB[0] - SA[0], SB[1] - SA[1]), ST: P = [(SB[0] - SA[0]) / SL, (SB[1] - SA[1]) / SL];
-const ACROSS = 264634672, ACROSS_FRONT = -6.0, ACROSS_BACK = -18.6;   // that block's front row, metres from the centre line (road half-width 3.25)
+const ACROSS = 264634672, ACROSS_FRONT = -6.0, ACROSS_BACK = -18.6;   // that block's front row, metres from the centre line (the road: see ROAD_O / ROAD_W)
+// The road as it is (owner, Dec 2026: "a estrada é maior e o passeio mais pequeno"): 8 m of asphalt between narrow
+// pavements, about 1.1 m each side; its centre 0.9 m toward the block across, since nº 15's front stands at o = +4.2.
+const ROAD_W = 8.0, ROAD_O = -0.9;
+/** Road hook (data.ts): Rua Reinaldo widened to ROAD_W and shifted to ROAD_O off its OSM centre line. */
+export function reinaldoRoad<R extends { name: string | null; width: number; pts: Float32Array<ArrayBuffer> }>(r: R): R {
+  if (r.name !== REINALDO_STREET) return r;
+  const pts = new Float32Array(r.pts);
+  for (let i = 0; i < pts.length; i += 2) { pts[i] += -ST[1] * ROAD_O; pts[i + 1] += ST[0] * ROAD_O; }
+  return { ...r, width: ROAD_W, pts };
+}
 // the houses across, south -> north, coloured as in the 2026 Street View (red, yellow, blue and white, ochre...)
 const ACROSS_COLOURS = ['#d9483b', '#f2c25c', '#cfe0ef', '#f3efe6', '#e7a24a', '#d9483b', '#f6d77c', '#c9dcec', '#f3efe6', '#e8b54f', '#cf5a43', '#f2c25c', '#dfe9f1', '#f0c86a'];
 type SO = [number, number];
@@ -75,9 +85,10 @@ export function reinaldoAcross<B extends { id: number; pts: Float32Array; colour
   return out;
 }
 /** Lamp posts along the pavement across from nº 15: [x, z, toward-road x, z]. */
+const LAMP_O = (ROAD_O - ROAD_W / 2 + ACROSS_FRONT) / 2;   // the middle of the pavement across
 export function REINALDO_LAMPS(): [number, number, number, number][] {
   const nx = -ST[1], nz = ST[0], out: [number, number, number, number][] = [];
-  for (let s = 16; s < SL - 5; s += 22) out.push([SA[0] + ST[0] * s - nx * 3.95, SA[1] + ST[1] * s - nz * 3.95, nx, nz]);
+  for (let s = 16; s < SL - 5; s += 22) out.push([SA[0] + ST[0] * s + nx * LAMP_O, SA[1] + ST[1] * s + nz * LAMP_O, nx, nz]);
   return out;
 }
 
@@ -609,7 +620,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     if (!pr) { pr = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/props/${id}/${id}.gltf`).then((g) => g.scene); gltfs.set(id, pr); }
     return pr;
   };
-  const prop = (id: string, s_: number, o: number, face: [number, number], o2: { w?: number; h?: number; y?: number; hang?: boolean; col?: [number, number, number] } = {}) => {
+  const prop = (id: string, s_: number, o: number, face: [number, number], o2: { w?: number; h?: number; y?: number; hang?: boolean; col?: [number, number, number]; keep?: boolean } = {}) => {
     const [x, z] = Fi.W(s_, o), [x1, z1] = Fi.W(s_ + face[0], o + face[1]);
     const rot = Math.atan2(x1 - x, z1 - z);
     if (o2.col) {   // collider: width across the front, depth, height
@@ -621,7 +632,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
       const m = scene.clone(true);
       const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
       // its long side across the front (a model may be authored either way round)
-      const turn = o2.w !== undefined && size.z > size.x * 1.15 && !o2.hang;
+      const turn = o2.w !== undefined && size.z > size.x * 1.15 && !o2.hang && !o2.keep;   // keep: a chair is deeper than wide, and already faces its own way
       const k = o2.w ? o2.w / Math.max(size.x, size.z) : o2.h ? o2.h / size.y : 1;
       m.scale.setScalar(k);
       const c = box.getCenter(new THREE.Vector3());
@@ -697,7 +708,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   // dining table for six, a metre wide, clear of the sofa's back and of the wall; the chair model looks along -z, so
   // `face` is the way its back is
   fur(oak, 15.95, 16.95, -3.6, -5.8, 0.72, 0.77, true); fur(walnut, 16.25, 16.65, -4.2, -5.2, 0, 0.72);
-  for (const o of [-4.0, -4.7, -5.4]) { prop('dining_chair_02', 15.4, o, [-1, 0], { w: 0.46, col: [0.46, 0.5, 0.95] }); prop('dining_chair_02', 17.5, o, [1, 0], { w: 0.46, col: [0.46, 0.5, 0.95] }); }
+  for (const o of [-4.0, -4.7, -5.4]) { prop('dining_chair_02', 15.4, o, [1, 0], { w: 0.46, col: [0.46, 0.5, 0.95], keep: true }); prop('dining_chair_02', 17.5, o, [-1, 0], { w: 0.46, col: [0.46, 0.5, 0.95], keep: true }); }
   {   // display cabinet on the landing wall: walnut, glass front, lit shelves with vases, books and bowls
     const V0 = 11.6, V1 = 13.2, VB = LF + 0.03, VF = LF + 0.45, gold = paintMat('#c9a75a', 0.3, 0.8);
     fur(walnut, V0, V1, VB, VF, 0, 0.12, true); fur(walnut, V0, V1, VB, VF, 1.86, 1.92);

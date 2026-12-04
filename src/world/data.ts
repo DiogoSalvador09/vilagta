@@ -7,7 +7,7 @@ import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
 import { MERCADO_BUILDINGS } from './landmarks/mercado';
 import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
-import { REINALDO_BUILDINGS, reinaldoAcross } from './landmarks/reinaldo';
+import { REINALDO_BUILDINGS, reinaldoAcross, reinaldoRoad } from './landmarks/reinaldo';
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { MIRAMIRA_BUILDINGS } from './landmarks/miramira';
 import { REF_BUILDINGS, REF_DROPPED_EXTRAS } from './landmarks/ref';
@@ -16,6 +16,13 @@ import { applyAlign } from './align';
 
 /** SULDRIVE's corner block and the next block west (OSM ways; hand-built in world/suldrive.ts). */
 const SULDRIVE_BUILDINGS = [1537677045, 1537677046];
+
+/** Land the OSM water polygons wrongly cover: the salinas outline runs right up to the Rotunda Norte, where Ricardo's
+ *  drive video (IMG_8671, 1:50-2:20) shows fields, scrub and billboards on both sides of the N122. Painted back to land
+ *  over the water mask (ground height and ground colour); [x, z] metres. */
+export const WATER_CUTS: [number, number][][] = [
+  [[-1140, -468], [-1090, -474], [-1040, -466], [-990, -472], [-930, -465], [-870, -470], [-860, -290], [-1150, -290]],
+];
 
 export interface Road {
   name: string | null;
@@ -185,7 +192,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
     roads: r.roads.map((x) => ({
       name: name(x.n), cls: x.c, width: x.w, lanes: x.l, oneway: x.o, drivable: x.d === 1,
       roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
-    })),
+    })).map(reinaldoRoad),
     // (the riverfront Av. da República fronts on their real wall line: landmarks/esplanadasFacades.ts)
     buildings: (r.buildings.filter((b) => !ghosts.has(b.id) && !ESPLANADA_DROPPED.includes(b.id)).flatMap((b) => reinaldoAcross<Building>({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
