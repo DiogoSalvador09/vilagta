@@ -1097,7 +1097,10 @@ async function boot() {
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
     const street = streets.nearest(activePos.x, activePos.z);
     const camDir = camera.getWorldDirection(new THREE.Vector3());
-    hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null, { view: Math.atan2(camDir.x, camDir.z), vehicle: !!riding || !player.active });
+    // gear + revs for the speedometer (bike: its own drivetrain; car: its gearbox, ~7,000 rpm red)
+    const tachO = riding ? { gear: riding.speed() < -0.3 ? 'R' : String(riding.gear || 1), rpm: riding.rpm || 0, red: (riding as unknown as { P?: { red?: number } }).P?.red ?? 11000 }
+      : !player.active ? { gear: car.speed < -0.5 ? 'R' : String(car.gear || 1), rpm: car.rpm || 0, red: 7000 } : {};
+    hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null, { view: Math.atan2(camDir.x, camDir.z), vehicle: !!riding || !player.active, ...tachO });
 
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
     post.render(dt);

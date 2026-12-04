@@ -328,6 +328,7 @@ export class Bike {
     else {
       const v0 = vF;
       vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean, back);
+      if (this.air) vF = v0 - Math.sign(v0) * this.P.drag * v0 * v0 * dt;   // airborne: the wheels push on nothing, only the air slows it
       // measured forward acceleration (smoothed ~0.1 s): the only thing that can hold a front wheel up
       this.aLong = (this.aLong || 0) + ((vF - v0) / Math.max(dt, 1e-3) - (this.aLong || 0)) * Math.min(1, dt * 25);   // ~0.04 s: the pitch reacts to a throttle chop at once
     }
@@ -423,7 +424,6 @@ export class Bike {
       if (!back && !frontLean) this.airPitch *= Math.exp(-1.6 * dt);
       this.airT = (this.airT || 0) + dt;
     } else if (this.airPitch) {
-      if (Math.abs(this.airPitch) > 0.75 && (this.airT || 0) > 0.3) this.fall();      // landed on the nose / tail
       this.airPitch *= Math.exp(-12 * dt); if (Math.abs(this.airPitch) < 0.002) this.airPitch = 0; this.airT = 0;
     }    // wheelie / stoppie pitch dynamics (pivot moves to the contact wheel)
     if (!crashed) {
@@ -536,10 +536,30 @@ export class Bike {
     }
     const t = this.body.translation();
     const np = { x: t.x + mv.x, y: t.y, z: t.z + mv.z };
-    // ground follow: snap to the surface under the wheels; fall freely off ledges
+    // GROUND OR AIR (Diogo 4 Dec: jumps like GTA / real life). On the ground the bike carries the ground's own climb
+    // rate (vyG); it leaves the ground only where the ground falls away faster than a free-flying bike would (a ramp
+    // lip, a crest, a quay edge): then it flies on with the speed it had up the slope, speed x sin(slope over the
+    // wheelbase), capped so a kerb STEP can't fire it into the air. A ledge drop of a few cm is a short hop.
     const gy = this.groundAt(np.x, t.y, np.z);
-    if (gy !== null && gy > t.y - 0.25 - Math.max(0, -this.vy) * dt) { np.y = gy; this.vy = 0; this.air = false; }
-    else { this.vy -= 9.81 * dt; np.y = t.y + this.vy * dt; this.air = true; if (gy !== null && np.y < gy) { np.y = gy; this.vy = 0; } }
+    this.slopeS = (this.slopeS || 0) + ((this.air ? this.slopeS || 0 : this.terrainPitch || 0) - (this.slopeS || 0)) * Math.min(1, dt / 0.1);
+    if (!this.air) {
+      const yb = t.y + (this.vy || 0) * dt - 4.905 * dt * dt;
+      if (gy !== null && gy >= yb - 0.06 && !crashed) {
+        this.vyG = (this.vyG || 0) + ((gy - t.y) / dt - (this.vyG || 0)) * Math.min(1, dt / 0.08);
+        np.y = gy; this.vy = this.vyG;
+      } else if (gy !== null && crashed) { np.y = gy; this.vy = 0; this.vyG = 0; }
+      else {
+        const vSlope = Math.abs(vF) * Math.sin(this.slopeS || 0);
+        this.vy = Math.min(this.vyG || 0, Math.max(0, vSlope) + 0.6);
+        this.air = true; this.airT = 0; this.airAtt = this.slopeS || 0; this.airTop = t.y;
+        np.y = t.y + this.vy * dt - 4.905 * dt * dt;
+      }
+    } else {
+      this.vy -= 9.81 * dt; np.y = t.y + this.vy * dt; this.airTop = Math.max(this.airTop ?? t.y, np.y);
+      // attitude in the air: keeps what it left the lip with, easing a little toward the flight path
+      this.airAtt = (this.airAtt || 0) + (Math.atan2(this.vy, Math.max(Math.abs(vF), 1)) * 0.5 - (this.airAtt || 0)) * Math.min(1, dt * 0.8);
+      if (gy !== null && np.y <= gy + 0.02) { const vImp = this.vy; np.y = gy; this.air = false; this.vy = 0; this.vyG = 0; this.land(vImp, np, f); }
+    }
     if (np.y < -5) np.y = 0.1;
     this.body.setNextKinematicTranslation(np);
     // visual lean
@@ -608,7 +628,7 @@ export class Bike {
     }
     this.compF = THREE.MathUtils.clamp(S.yF - S.hF, -this.P.droop, this.P.bump);
     this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -this.P.droop, this.P.bump);
-    this.terrainPitch = Math.atan2(S.hF - S.hR, L);
+    this.terrainPitch = this.air ? (this.airAtt || 0) : Math.atan2(S.hF - S.hR, L);   // in the air: the bike's own attitude
     this.visY = this.pitch < 0 ? S.hF : S.hR;
     this.groundOff = this.pitch < 0 ? S.yF - S.hF : S.yR - S.hR;   // road height minus the drawn root (rider sag, bumps): rider.js feet use it
     if (Math.abs(this.visY - np.y) > 1.2) { Object.assign(S, { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 }); this.visY = np.y; }
@@ -630,7 +650,7 @@ export class Bike {
     const holding = brk && thr && (av < 3 || this.burnout);
     if (!holding) { this.burnout = false; this._revT = 0; }
     else { this._revT = (this._revT || 0) + dt; if (!this.burnout && av < 0.6 && this._revT > 0.8 && this.rpm > RED * 0.6) { this.burnout = true; this.burnT = 0; } }
-    const standRev = holding && (this.burnout || av < 0.6);
+    const standRev = (holding && (this.burnout || av < 0.6)) || (this.air && !this.burnout);   // in the air the rear wheel spins free: revs like the clutch were in
     const UP = this.P.revUp ?? 15000, DN = this.P.revDn ?? 8000, LAUNCH = this.P.launch ?? RED * 0.45;
     this.limCut = false;
     if (standRev) {
@@ -782,6 +802,16 @@ export class Bike {
     this.hopV -= 9.81 * dt; this.hop += this.hopV * dt;
     if (this.hop < 0) { this.hop = 0; this.hopV = live ? Math.min(3, Math.abs(this.hopV) * 0.35 + sp * 0.04) : 0; }
     if (!live && this.hop === 0 && Math.abs(this.tumbleR - Math.round(this.tumbleR / 6.2832) * 6.2832) < 0.01) { this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; }
+  }
+  /** Touchdown after a jump: nose / tail more than ~34 deg off the ground it lands on, or a hard drop (> ~12.5 m/s
+   *  down, ~8 m), throws you off; otherwise the suspension takes it (its springs start at the impact speed). */
+  land(vImp, np, f) {
+    const air = this.airT || 0; this.airT = 0;
+    if (air < 0.3 || this.crash > 0 || this.downed) return;
+    const L = this.WB * this.SC, gF = this.groundAt(np.x + f.x * L / 2, np.y, np.z + f.y * L / 2), gR = this.groundAt(np.x - f.x * L / 2, np.y, np.z - f.y * L / 2);
+    const slope = gF !== null && gR !== null ? Math.atan2(gF - gR, L) : 0;
+    const att = (this.airAtt || 0) + (this.airPitch || 0) + (this.pitch || 0);
+    if (Math.abs(att - slope) > 0.6 || vImp < -12.5) this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');
   }
   /** CRASH AS A RIGID BODY (Diogo 4 Dec: the canned tumble spun on and rolled the bike about a line on the road, so
    *  half of it went under the road). A dynamic Rapier body with the bike-shaped hitbox (engine, tank, seat, nose,

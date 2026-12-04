@@ -92,6 +92,14 @@
     #speed { right: 34px; bottom: 30px; text-align: right; }
     #speed-n { font-size: 64px; font-weight: 700; line-height: .9; font-variant-numeric: tabular-nums; }
     #speed small { display: block; font-size: 13px; letter-spacing: .2em; opacity: .85; margin-top: 4px; }
+    /* gear + revs, only in a vehicle: the gear beside the speed, a hairline rev bar with the red zone at the end */
+    #speed-g { display: none; font-size: 30px; font-weight: 700; line-height: .9; margin-right: 10px; vertical-align: top; opacity: .9; font-variant-numeric: tabular-nums; }
+    #tach { display: none; position: relative; width: 150px; height: 4px; margin: 8px 0 0 auto; background: rgba(255,255,255,.18); }
+    #tach::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: var(--red-w, 8%); background: rgba(220,60,50,.55); }
+    #tach-f { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #fff; }
+    #tach.lim #tach-f { background: #e0473a; }
+    #speed.veh #speed-g { display: inline-block; }
+    #speed.veh #tach { display: block; }
 
     #radio { left: 50%; top: 26px; transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .4s ease, transform .4s ease; }
     #radio.on { opacity: 1; transform: translate(-50%, 0); }
@@ -234,7 +242,7 @@
   <div id="minimap-wrap" class="hud"><canvas id="minimap"></canvas></div>
   <div id="nav" class="hud"><div class="t"><b id="nav-what"></b><span id="nav-dist"></span></div><div class="ic"><svg id="nav-ic" viewBox="0 0 24 24"><path id="nav-path" d=""/></svg></div></div>
   <div id="plaque" class="hud"><div class="inner"><span id="plaque-text"></span></div></div>
-  <div id="speed" class="hud"><span id="speed-n">0</span><small>KM/H</small></div>
+  <div id="speed" class="hud"><span id="speed-g">1</span><span id="speed-n">0</span><div id="tach"><i id="tach-f"></i></div><small>KM/H</small></div>
   <div id="radio" class="hud"><img id="radio-logo" alt=""><div id="radio-name"></div><span id="radio-sub"></span></div>
   <div id="toast" class="hud"></div>
   <div id="help" class="hud">

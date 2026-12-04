@@ -93,6 +93,12 @@ export class Hud {
   private plaque = $('plaque');
   private plaqueText = $('plaque-text');
   private speed = $('speed-n');
+  private speedBox = $('speed');
+  private gearEl = $('speed-g');
+  private tach = $('tach');
+  private tachF = $('tach-f');
+  private vehOn = false;
+  private gearTxt = '';
   private radioName = $('radio-name');
   private radioSub = $('radio-sub');
   private toast = $('toast');
@@ -127,7 +133,7 @@ export class Hud {
 
   /** heading: where the body / vehicle faces; o.view: where the camera looks (the minimap turns with it, at
    *  once); o.vehicle: driving (the turn card only shows then). */
-  update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null, o: { view?: number; vehicle?: boolean } = {}) {
+  update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null, o: { view?: number; vehicle?: boolean; gear?: string; rpm?: number; red?: number } = {}) {
     this.me = { x, z, heading };
     const view = o.view ?? heading;
     // The minimap's colours follow the light: pale grey by day, deep navy-violet at night (a pale day map glowed
@@ -186,6 +192,15 @@ export class Hud {
     }
 
     this.speed.textContent = String(Math.round(kmh));
+    // gear + revs (Diogo 4 Dec: show the real gearbox): only in a vehicle
+    const veh = !!o.vehicle && o.gear !== undefined;
+    if (veh !== this.vehOn) { this.vehOn = veh; this.speedBox.classList.toggle('veh', veh); }
+    if (veh) {
+      if (o.gear !== this.gearTxt) { this.gearTxt = o.gear!; this.gearEl.textContent = o.gear!; }
+      const red = o.red || 7000, f = Math.min(1, (o.rpm || 0) / (red * 1.04));
+      this.tachF.style.width = (f * 100).toFixed(1) + '%';
+      this.tach.classList.toggle('lim', (o.rpm || 0) >= red * 0.985);
+    }
 
     if (street && street !== this.street) {
       this.street = street;

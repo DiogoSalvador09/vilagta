@@ -100,17 +100,30 @@ class Voice {
       this.seat(now, Math.max(0.01, p0), clampR(rpm / srcRpm(p0)));
     } else {
       this.pos += Math.max(0, now - this.last) * this.rate; this.last = now;
-      // bend beyond the best the recording offers (outside its RPM range even its end is off: don't chase that)
-      const bend = Math.abs(Math.log(rpm / srcRpm(this.pos))) - (this.fixedRpm ? 0 : Math.abs(Math.log(rpm / srcRpm(target))));
-      const end = this.pos > dur - 0.25;
-      if ((!this.fixedRpm && bend > BEND) || end) {
-        // the recording at this RPM (past its top: ~0.3 s back from the end; the idle: back towards the start),
-        // moved to the nearest whole cycle from where the voice is now so the old and new pulses line up
-        let want = this.fixedRpm ? this.pos - dur * 0.6 : Math.min(target, dur - 0.7 - Math.random() * 0.4);   // at the top: loop the last ~1 s
-        want = Math.max(0.01, want);
-        let p = this.pos + Math.round((want - this.pos) / cyc) * cyc;
-        while (p > dur - 0.25) p -= cyc; while (p < 0.01) p += cyc;
-        this.seat(now, p, clampR(rpm / srcRpm(p)));
+      // PAST THE RECORDING'S RANGE (revs above its top / below its bottom): run freely through the ~2.5 s at that end,
+      // pitch matched, and only then go back: chasing the 'best spot' re-seated it every 0.35 s on a fast sweep (Diogo
+      // 4 Dec: off the gas at speed the dirt bike 'loops a sound')
+      const up = b.rpm[b.rpm.length - 1] >= b.rpm[0], REG = Math.min(2.5, dur * 0.45);
+      const pinHi = !this.fixedRpm && rpm > b.max * 1.02, pinLo = !this.fixedRpm && rpm < b.min * 0.98;
+      if (pinHi || pinLo) {
+        const atEnd = (pinHi && up) || (pinLo && !up);          // the range end is the recording's end (else its start)
+        const r0 = atEnd ? dur - 0.25 - REG : 0.01, r1 = atEnd ? dur - 0.25 : REG;
+        if (this.pos > r1 || this.pos < r0 - 0.5) {
+          let p = this.pos + Math.round((r0 + Math.random() * 0.3 - this.pos) / cyc) * cyc;
+          while (p > dur - 0.25) p -= cyc; while (p < 0.01) p += cyc;
+          this.seat(now, p, clampR(rpm / srcRpm(p)));
+        }
+      } else {
+        // in range: bend past +-20 % (or the end of the recording) -> where the recording was at this RPM, moved to the
+        // nearest whole cycle from where the voice is so the old and new firing pulses line up
+        const bend = Math.abs(Math.log(rpm / srcRpm(this.pos)));
+        if ((!this.fixedRpm && bend > BEND) || this.pos > dur - 0.25) {
+          let want = this.fixedRpm ? this.pos - dur * 0.6 : Math.min(target, dur - 0.7 - Math.random() * 0.4);
+          want = Math.max(0.01, want);
+          let p = this.pos + Math.round((want - this.pos) / cyc) * cyc;
+          while (p > dur - 0.25) p -= cyc; while (p < 0.01) p += cyc;
+          this.seat(now, p, clampR(rpm / srcRpm(p)));
+        }
       }
     }
     this.rate = clampR(rpm / srcRpm(this.pos));
