@@ -97,10 +97,32 @@ float wavePattern(vec2 p) {
 // Pedestrian streets: a pair of basalt border lines either side of the centreline.
 float pedPattern(float dc) { return 0.11 - abs(dc - 2.05); }
 
+// Ordinary pavements of the town core: the diagonal lattice ("malha de losangos") in Diogo's photos all over the
+// centre: single-stone basalt lines at 45 deg to the street grid, 0.5 m apart (diamonds ~0.7 m long), lines ~2 stones wide, on white limestone. The outskirts
+// (concrete slabs, red pavers in the photos) don't get it: it fades out 650-750 m from the praça.
+float latticePattern(vec2 p, float fp) {
+  if (length(p - PRACA_C) > 750.0) return -9.0;
+  vec2 q = toGrid(p);
+  vec2 d = vec2(q.x + q.y, q.x - q.y) * 0.70710678;
+  const float P = 0.5, HW = 0.045;
+  vec2 f = abs(fract(d / P + 0.5) - 0.5) * P;            // distance to the nearest line in each direction
+  float s = HW - min(f.x, f.y);
+  // the lines are one stone wide: past the pixel size they'd shimmer, so they fade to the stone's average
+  float far = smoothstep(0.06, 0.16, fp) + smoothstep(650.0, 750.0, length(p - PRACA_C));
+  return mix(s, -9.0, clamp(far, 0.0, 1.0));
+}
+
 float calcPattern(vec2 p, float decor, float ped) {
   float s = pracaPattern(p);
   if (decor > 0.5) s = max(s, wavePattern(p));
   if (ped < 3.0) s = max(s, pedPattern(ped));
+  return s;
+}
+float calcPatternFp(vec2 p, float decor, float ped, float fp) {
+  float s = calcPattern(p, decor, ped);
+  // the lattice: everywhere else (not on the praça's square, the promenade's waves or a pedestrian street's borders)
+  vec2 q = toGrid(p - PRACA_C);
+  if (max(abs(q.x), abs(q.y)) > 27.0 && decor <= 0.5 && ped >= 3.0) s = max(s, latticePattern(p, fp));
   return s;
 }
 
@@ -112,7 +134,7 @@ void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nr
   float l = dot(texture2D(tCalc, uv).rgb, vec3(0.333));
   float lm = dot(textureLod(tCalc, vec2(0.5), 12.0).rgb, vec3(0.333));   // texture mean (smallest mip)
   float k = clamp(l / max(lm, 1e-3), 0.0, 1.6);                            // 1 = average stone, ~0.3 = joint
-  float black = smoothstep(-fp, fp, calcPattern(p, decor, ped));
+  float black = smoothstep(-fp, fp, calcPatternFp(p, decor, ped, fp));
   float grime = fbm3(p * 0.35);
   float stain = smoothstep(0.55, 0.85, fbm3(p * 0.09 + 11.0));
   vec3 white = vec3(0.60, 0.585, 0.545) * (0.42 + 0.58 * k);
@@ -168,7 +190,7 @@ void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nr
 void calcadaProcedural(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nrm, out float rough) {
   float far = smoothstep(0.32, 0.85, fp / CS);
   // Average look for when stones are sub-pixel: pattern AA'd by the footprint.
-  float black = smoothstep(-fp, fp, calcPattern(p, decor, ped));
+  float black = smoothstep(-fp, fp, calcPatternFp(p, decor, ped, fp));
   float grime = fbm3(p * 0.35);
   vec3 whiteAvg = vec3(0.43, 0.415, 0.37), blackAvg = vec3(0.055, 0.053, 0.052);
   float stain = smoothstep(0.55, 0.85, fbm3(p * 0.09 + 11.0));
