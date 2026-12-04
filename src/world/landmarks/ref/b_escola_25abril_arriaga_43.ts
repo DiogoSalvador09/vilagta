@@ -22,8 +22,8 @@
 //    stone-framed windows and black iron balconies above.
 //  - Jacinto 55 (377271853), east front (s from the south): white over grey stone: the brown door with a fanlight in a
 //    stone frame, a brown louvred window in a stone frame.
-//  - Jacinto 48 / 46 (377324456 / 377271888), west fronts (s from the north): a weathered single storey with a roller and
-//    a grilled window; then white with an orange band: the white door, a white roller garage door under transom lights.
+//  - Jacinto 48 / 46 (377324456 / 377271888), west fronts (s from the north): weathered single storeys with roller and
+//    grilled windows (the white house with the garage under an orange band beyond them is Jacinto 44).
 //  - João de Deus 17 (377303014), south front (s from the west): cream with a pale green band over a stone dado: a white
 //    louvred window, a small window.
 import { paintMat, rangeRoof } from './kit';
@@ -170,13 +170,10 @@ function build(cb: CB) {
   });
   const h46 = house(cb, {
     a: [-90.5, 362.6], b: [-89.5, 366.3], ring: [[-90.5, 362.6], [-89.5, 366.3], [-80.2, 363.9], [-82.3, 356.3], [-91.6, 358.8], [-91.4, 359.5], [-88.5, 358.8], [-87.7, 361.9]],
-    eave: 5.6, wall: W, plinth: { y: 0.3, c: '#d6d3cb' },
-    bands: [{ y0: 5.2, y1: 5.6, c: '#e87830', p: 0.03 }],
+    eave: 4.6, wall: mats.weathered('#ece8de'), wallUV: 2.5, plinth: { y: 0.4, c: '#c9c4b8' }, cornice: '#d8d6cf',
     openings: [
-      { kind: 'door', s: 0.7, w: 0.85, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'panels', frame: wf },
-      { kind: 'door2', s: 2.5, w: 2.0, y0: 0.05, h: 2.3, col: '#e8e8e4', fill: 'louvres', frame: { c: '#c9c6be', w: 0.14, stone: true } },
-      { kind: 'win', s: 2.5, w: 2.0, y0: 2.5, h: 0.35, col: '#3a3c3e', cols: 3, rows: 1, frame: wf },
-      { kind: 'win', s: 2.0, w: 1.3, y0: 3.4, h: 1.2, col: '#efefea', frame: wf, shutter: 0.6 },
+      { kind: 'win', s: 1.0, w: 0.8, y0: 1.0, h: 1.2, col: '#c9ccce', fill: 'iron', frame: wf },
+      { kind: 'win', s: 2.7, w: 1.0, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.8 },
     ],
   });
   void h46;
