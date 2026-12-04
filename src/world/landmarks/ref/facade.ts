@@ -57,7 +57,7 @@ export interface Opening {
   /** a segmental head (rise in m) */
   arch?: number;
 }
-export interface Balcony { s0: number; s1: number; y: number; d: number; front?: string; rail?: string; solid?: number }
+export interface Balcony { s0: number; s1: number; y: number; d: number; front?: string; rail?: string; solid?: number; glass?: boolean; edge?: string }
 export interface Band { y0: number; y1: number; c: string; p?: number; s0?: number; s1?: number; mat?: THREE.Material }
 export interface HouseSpec {
   a: P; b: P; ring: P[];
@@ -200,9 +200,18 @@ function opening(cb: CB, F: Fr, o: Opening, y: (v: number) => number) {
 }
 
 function balcony(cb: CB, F: Fr, b: Balcony, y: (v: number) => number) {
-  const slabM = paintMat('#f1f0ea', 0.7, 0), y0 = y(b.y);
+  const slabM = paintMat(b.edge ?? '#f1f0ea', 0.7, 0), y0 = y(b.y);
   cb.box(slabM, F, b.s0, b.s1, 0, b.d, y0 - 0.16, y0);
   cb.solid(F, b.s0, b.s1, 0, b.d, y0 - 0.16, y0 + 1.0);
+  if (b.glass) {
+    // frameless glass panels on the slab edge, a thin steel top rail
+    const gl = once('balglass', () => new THREE.MeshStandardMaterial({ color: '#bcd7dc', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.15, side: THREE.DoubleSide, depthWrite: false }));
+    const steel = paintMat('#c9ccce', 0.3, 0.8);
+    cb.box(gl, F, b.s0 + 0.02, b.s1 - 0.02, b.d - 0.04, b.d - 0.02, y0, y0 + 1.0);
+    cb.box(gl, F, b.s0, b.s0 + 0.02, 0, b.d - 0.02, y0, y0 + 1.0); cb.box(gl, F, b.s1 - 0.02, b.s1, 0, b.d - 0.02, y0, y0 + 1.0);
+    cb.box(steel, F, b.s0, b.s1, b.d - 0.05, b.d - 0.01, y0 + 1.0, y0 + 1.04);
+    return;
+  }
   if (b.solid) {
     const fm = b.front?.startsWith('#') ? paintMat(b.front, 0.4, 0.05) : mats.tiles(b.front ? b.front : '#26364f');
     cb.box(fm, F, b.s0, b.s1, b.d - 0.06, b.d, y0, y0 + b.solid);
