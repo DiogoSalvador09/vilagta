@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { beam, hipRoof, prism, textures, trs } from './kit';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addDoor } from '../doors';
 import { nightUniforms } from '../lighting';
 import { CB, Fr, type P, glassMat, paintMat, plasterMat, textTex, tileMat } from './civicKit';
@@ -594,16 +595,46 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
 
   // ---------- furniture ----------
   const fur = (m: THREE.Material, s0: number, s1: number, o0: number, o1: number, h0: number, h1: number, col = false) => box(m, Math.min(s0, s1), Math.max(s0, s1), Math.max(o0, o1), Math.min(o0, o1), y2 + h0, y2 + h1, col);
-  const leather = paintMat('#1f1f21', 0.45, 0.05), oak = paintMat('#c7ad86', 0.6, 0), walnut = paintMat('#6e4a2c', 0.55, 0), whiteF = paintMat('#f1f0ec', 0.4, 0.05);
+  const oak = paintMat('#c7ad86', 0.6, 0), walnut = paintMat('#6e4a2c', 0.55, 0), whiteF = paintMat('#f1f0ec', 0.4, 0.05);
   const steel = paintMat('#c3c6c8', 0.3, 0.8), linen = paintMat('#eeebe4', 0.9, 0), blanket = paintMat('#3d4b5c', 0.9, 0), blanket2 = paintMat('#b2694f', 0.9, 0);
   const screen = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: 0.15, metalness: 0.3, emissive: '#16202c' });
   const rgb = new THREE.MeshStandardMaterial({ color: '#7a3cff', emissive: '#6a2cff', emissiveIntensity: 1.4 });
   const rgb2 = new THREE.MeshStandardMaterial({ color: '#00c8ff', emissive: '#00b4ff', emissiveIntensity: 1.2 });
   const clothes = [paintMat('#2b2f3a', 0.9, 0), paintMat('#8a8f96', 0.9, 0), paintMat('#5a2f2f', 0.9, 0), paintMat('#e5e2da', 0.9, 0), paintMat('#3e5a46', 0.9, 0)];
-  const chairS = (s: number, o: number, backDs: number) => {   // chair at a table, back toward ±s
-    fur(oak, s - 0.21, s + 0.21, o - 0.21, o + 0.21, 0.43, 0.48); fur(walnut, s - 0.02, s + 0.02, o - 0.02, o + 0.02, 0, 0.43);
-    fur(oak, s + backDs * 0.2 - 0.02, s + backDs * 0.2 + 0.02, o - 0.21, o + 0.21, 0.48, 0.98);
+  // Real furniture models (Poly Haven, CC0, 1k textures, public/assets/props/<id>): loaded after the town is up and
+  // dropped in place; the colliders are plain boxes added now. `face`: the way its front looks, in (s, o).
+  const gltfs = new Map<string, Promise<THREE.Group>>();
+  const loadProp = (id: string) => {
+    let pr = gltfs.get(id);
+    if (!pr) { pr = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/props/${id}/${id}.gltf`).then((g) => g.scene); gltfs.set(id, pr); }
+    return pr;
   };
+  const prop = (id: string, s_: number, o: number, face: [number, number], o2: { w?: number; h?: number; y?: number; hang?: boolean; col?: [number, number, number] } = {}) => {
+    const [x, z] = Fi.W(s_, o), [x1, z1] = Fi.W(s_ + face[0], o + face[1]);
+    const rot = Math.atan2(x1 - x, z1 - z);
+    if (o2.col) {   // collider: width across the front, depth, height
+      const [cw, cd, chh] = o2.col, ux = face[0], uo = face[1];
+      const a = Math.abs(ux) > Math.abs(uo);
+      cb.solid(Fi, s_ - (a ? cd : cw) / 2, s_ + (a ? cd : cw) / 2, o - (a ? cw : cd) / 2, o + (a ? cw : cd) / 2, y2, y2 + chh);
+    }
+    loadProp(id).then((scene) => {
+      const m = scene.clone(true);
+      const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+      // its long side across the front (a model may be authored either way round)
+      const turn = o2.w !== undefined && size.z > size.x * 1.15 && !o2.hang;
+      const k = o2.w ? o2.w / Math.max(size.x, size.z) : o2.h ? o2.h / size.y : 1;
+      m.scale.setScalar(k);
+      const c = box.getCenter(new THREE.Vector3());
+      const g = new THREE.Group();
+      m.position.set(-c.x * k, (o2.hang ? -box.max.y : -box.min.y) * k, -c.z * k);
+      const tw = new THREE.Group(); tw.add(m); if (turn) tw.rotation.y = Math.PI / 2;
+      g.add(tw);
+      g.position.set(x, o2.hang ? c2 : y2 + (o2.y ?? 0), z); g.rotation.y = rot;
+      m.traverse((n) => { const mm = n as THREE.Mesh; if (mm.isMesh) { mm.castShadow = true; mm.receiveShadow = true; } });
+      grp.add(g);
+    }).catch((e) => console.warn('prop', id, e));
+  };
+
   /** Bed with its head against a wall: at s = s0 (alongS) or at o = o0. */
   const bed = (s0: number, s1: number, o0: number, o1: number, alongS: boolean, cover: THREE.Material) => {
     fur(walnut, s0, s1, o0, o1, 0.1, 0.3, true); fur(linen, s0, s1, o0, o1, 0.3, 0.5);
@@ -611,11 +642,11 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     if (alongS) {
       fur(cover, s0 + ds * 0.6, s1, o0, o1, 0.48, 0.56); fur(walnut, s0, s0 + ds * 0.06, o0, o1, 0.1, 1.1);
       fur(whiteF, s0 + ds * 0.08, s0 + ds * 0.45, o0 + dO * 0.1, o1 - dO * 0.1, 0.5, 0.64);
-      for (const [a, b] of [[o0 - dO * 0.45, o0 - dO * 0.03], [o1 + dO * 0.03, o1 + dO * 0.45]]) fur(walnut, s0, s0 + ds * 0.42, a, b, 0, 0.5, true);
+      for (const oc of [o0 - dO * 0.25, o1 + dO * 0.25]) prop('side_table_01', s0 + ds * 0.22, oc, [ds, 0], { w: 0.42, col: [0.42, 0.42, 0.55] });
     } else {
       fur(cover, s0, s1, o0 + dO * 0.6, o1, 0.48, 0.56); fur(walnut, s0, s1, o0, o0 + dO * 0.06, 0.1, 1.1);
       fur(whiteF, s0 + ds * 0.1, s1 - ds * 0.1, o0 + dO * 0.08, o0 + dO * 0.45, 0.5, 0.64);
-      for (const [a, b] of [[s0 - ds * 0.45, s0 - ds * 0.03], [s1 + ds * 0.03, s1 + ds * 0.45]]) fur(walnut, a, b, o0, o0 + dO * 0.42, 0, 0.5, true);
+      for (const sc of [s0 - ds * 0.25, s1 + ds * 0.25]) prop('side_table_01', sc, o0 + dO * 0.22, [0, dO], { w: 0.42, col: [0.42, 0.42, 0.55] });
     }
   };
   const wc = (s_: number, o: number, backDs: number, backDo: number) => {
@@ -640,23 +671,36 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   fur(walnut, 16.6, 18.1, HF - 0.06, HF - 0.5, 0, 0.82, true); fur(oak, 16.58, 18.12, HF - 0.06, HF - 0.52, 0.82, 0.86);
   box(lamp, 17.27, 17.43, HF - 0.06, HF - 0.11, y2 + 1.75, y2 + 1.95); box(lamp, 21.3, 21.46, HF - 0.06, HF - 0.11, y2 + 1.75, y2 + 1.95);
   fur(whiteF, 18.25, 19.25, HF - 0.06, HF - 0.4, 0, 1.0, true);
-  box(walnut, BW_ - 0.07, BW_ - 0.06, -10.75, -11.15, y2 + 1.35, y2 + 1.95); box(paintMat('#c79f86', 0.8, 0), BW_ - 0.075, BW_ - 0.07, -10.79, -11.11, y2 + 1.39, y2 + 1.91);
+  prop('hanging_picture_frame_02', BW_ - 0.08, -10.95, [-1, 0], { w: 0.5, y: 1.35 });   // the picture at the end of the hall
+  prop('ceramic_vase_01', 17.75, HF - 0.28, [0, 1], { h: 0.4, y: 0.86 });             // on the sideboard
   fur(black, 16.0, 16.65, HB + 0.06, HB + 0.38, 0, 0.9, true);   // shoe rack
   cb.cyl(walnut, Fi, 17.2, HB + 0.35, 0.03, 0.03, y2, y2 + 1.75, 6);   // coat stand
   for (const [s_, o] of [[15.6, -9.9], [18.0, -9.9], [20.6, -9.9]] as const) lampAt(s_, o);
   // sala (by the entrance, out to the varanda): the long TV unit with shelves on the south wall, dining table for six,
   // black leather sofa by the glass doors, AC over them, the Christmas tree
-  fur(oak, SS0 + 0.01, SS0 + 0.48, -1.8, -5.6, 0, 0.55, true); fur(walnut, SS0 + 0.01, SS0 + 0.49, -2.0, -2.6, 0.08, 0.5);
+  prop('modern_wooden_cabinet', SS0 + 0.24, -3.7, [1, 0], { w: 2.4, col: [2.4, 0.45, 0.6] });   // TV unit
   fur(screen, SS0 + 0.02, SS0 + 0.07, -2.8, -4.6, 1.0, 2.0);
   for (const h of [1.25, 1.7]) fur(black, SS0 + 0.01, SS0 + 0.26, -5.0, -7.2, h, h + 0.04);
-  fur(leather, 13.6, 14.4, -1.4, -4.8, 0, 0.42, true); fur(leather, 14.16, 14.4, -1.4, -4.8, 0.42, 0.85);   // sofa facing the TV
-  fur(leather, 12.3, 13.6, -1.4, -2.2, 0, 0.42, true); fur(leather, 12.3, 14.4, -1.4, -1.64, 0.42, 0.62);
-  fur(paintMat('#a33a2a', 0.9, 0), 13.92, 14.16, -2.6, -3.05, 0.42, 0.8); fur(paintMat('#e9e6df', 0.9, 0), 13.92, 14.16, -3.3, -3.75, 0.42, 0.8);
-  fur(walnut, 12.0, 12.9, -2.9, -4.1, 0, 0.4, true);   // coffee table
+  prop('sofa_02', 14.0, -3.7, [-1, 0], { w: 2.5, col: [2.5, 0.95, 0.8] });              // black leather sofa facing the TV
+  prop('modern_coffee_table_01', 12.4, -3.7, [-1, 0], { w: 1.2, col: [1.2, 0.6, 0.45] });
+  prop('potted_plant_02', SS0 + 0.45, -0.95, [1, 0], { h: 0.95 }); prop('potted_plant_04', 15.0, -7.9, [0, 1], { h: 0.6 });
+  prop('hanging_picture_frame_01', 12.4, LF + 0.03, [0, 1], { w: 0.8, y: 1.25 });
+  prop('modern_ceiling_lamp_01', 16.4, -4.7, [1, 0], { h: 1.0, hang: true });
+  prop('throw_pillows_01', 13.95, -3.7, [-1, 0], { w: 1.0, y: 0.42 });
   fur(oak, 15.6, 17.2, -3.6, -5.8, 0.72, 0.77, true); fur(walnut, 16.0, 16.8, -4.2, -5.2, 0, 0.72);
-  for (const o of [-4.0, -4.7, -5.4]) { chairS(15.35, o, -1); chairS(17.45, o, 1); }
+  for (const o of [-4.0, -4.7, -5.4]) { prop('dining_chair_02', 15.3, o, [1, 0], { w: 0.46, col: [0.46, 0.5, 0.95] }); prop('dining_chair_02', 17.5, o, [-1, 0], { w: 0.46, col: [0.46, 0.5, 0.95] }); }
   box(whiteF, 16.0, 17.0, O0 - 0.012, O0 - 0.25, y2 + 2.35, y2 + 2.62);   // AC unit
-  cb.cyl(paintMat('#2f5d3a', 0.9, 0), Fi, SS0 + 0.6, -7.8, 0.42, 0.02, y2 + 0.25, y2 + 1.75, 10); cb.cyl(paintMat('#6b3a1f', 0.8, 0), Fi, SS0 + 0.6, -7.8, 0.05, 0.05, y2, y2 + 0.25, 6);
+  {   // the Christmas tree: tiers of branches, baubles, a star, in a pot
+    const TS = SS0 + 0.6, TO = -7.75, pine = paintMat('#24502f', 0.85, 0), pine2 = paintMat('#2e6339', 0.85, 0);
+    cb.cyl(paintMat('#8c3b2a', 0.7, 0), Fi, TS, TO, 0.2, 0.16, y2, y2 + 0.3, 14); cb.cyl(paintMat('#5a3a22', 0.8, 0), Fi, TS, TO, 0.05, 0.05, y2 + 0.3, y2 + 0.5, 6);
+    [[0.5, 0.45, 1.0], [0.42, 0.85, 1.35], [0.32, 1.2, 1.65], [0.2, 1.5, 1.95]].forEach(([r, a, b], i) => cb.cyl(i % 2 ? pine2 : pine, Fi, TS, TO, r, 0.03, y2 + a, y2 + b, 12));
+    const bm = [paintMat('#c8202a', 0.25, 0.4), paintMat('#d9b44a', 0.2, 0.8), paintMat('#e8e4dc', 0.25, 0.3)];
+    for (let i = 0; i < 22; i++) {
+      const h = 0.55 + (i * 0.061) % 1.25, r = 0.5 * (1 - (h - 0.45) / 1.55) + 0.02, a = i * 2.4;
+      cb.cyl(bm[i % 3], Fi, TS + Math.cos(a) * r, TO + Math.sin(a) * r, 0.04, 0.04, y2 + h, y2 + h + 0.07, 8);
+    }
+    cb.cyl(paintMat('#ffd76a', 0.2, 0.6), Fi, TS, TO, 0.08, 0.01, y2 + 1.95, y2 + 2.12, 5);
+  }
   for (const [s_, o] of [[12.3, -4.3], [16.4, -4.3], [14.3, -7.0]] as const) lampAt(s_, o);
   // varanda (enclosed, sala to quarto 3): clothes lines and washing, the washing machine at the north end
   for (const o of [0.4, 0.8]) cb.b.add(paintMat('#e9d36a', 0.6, 0), beam(W3(ms(C0) + 0.3, o, y2 + 2.1), W3(ms(W) - 0.3, o, y2 + 2.1), 0.006));
@@ -668,6 +712,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   wc(S1 - 0.25, -6.3, 1, 0); shower(S1 - 0.95, S1, -7.3, HF + 0.07);
   fur(whiteF, E3S + 0.07, E3S + 0.5, E3B - 0.1, E3B - 0.7, 0.6, 0.85);
   lampAt(21.2, -3.0); lampAt(23.4, -7.0);
+  prop('mid_century_lounge_chair', 19.4, -1.35, [1, -1], { w: 0.8, col: [0.75, 0.75, 0.9] });   // reading chair by the glass door
   // bathroom at the end of the hall: shower along the back, toilet, basin with mirror
   shower(BW_ + 0.07, S1, -11.9, BB_ + 0.07);
   wc(S1 - 0.25, -9.2, 1, 0);
@@ -686,6 +731,8 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   fur(steel, KQ - 0.8, KQ - 0.06, -17.6, -18.6, 0, 1.85, true);
   fur(whiteF, KQ - 0.68, KQ - 0.06, -18.65, -20.0, 0, 2.2, true); fur(screen, KQ - 0.69, KQ - 0.68, -18.8, -19.4, 0.9, 1.45);
   for (const [s_, o] of [[13.0, -17.2], [13.0, -20.2], [15.2, -13.5]] as const) lampAt(s_, o);
+  prop('modern_ceiling_lamp_01', 13.2, -18.5, [1, 0], { h: 0.9, hang: true });   // over the kitchen table
+  prop('wall_clock', 14.4, CO1 - 0.03, [0, -1], { w: 0.34, y: 1.75 });
   // quarto 1 (his): bathroom just left inside the door (toilet on the left, shower in the right corner); bed on the
   // left facing right, a bedside table each side; sliding wardrobe by the bed on the bathroom wall (one door half
   // open, clothes hanging, drawers shut); chest of drawers facing the bed with the big TV on the wall, PS5 and pad;
