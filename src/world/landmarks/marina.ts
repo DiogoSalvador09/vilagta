@@ -1,20 +1,21 @@
 // Porto de Recreio do Guadiana: floating pontoons where OSM + the 2023 ortho put them, and the boats moored
 // along them, one per hull detected in the 30 cm photo (tools/landmark-marina.mjs): position, heading (bow =
 // narrow end), length, beam and deck/cover colours all come from the photo. Plus the VRSA-Ayamonte ferry
-// docked at its floating terminal. Boats are instanced (a handful of draw calls) and bob on the swell.
+// docked at its floating terminal. Boats are procedural and instanced per type (boats.ts) and bob on the swell.
 import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import { WATER_LEVEL } from '../ground';
 import type { Physics } from '../../sim/physics';
-import { hash01 } from '../data';
 import { nightUniforms } from '../lighting';
 import { Batch, beam, paintMat, plasterMat, prism, stoneMat, textures, trs } from './kit';
-import { BOATS, PONTOON_AREAS, PONTOON_LINES } from './marinaData';
+import { PONTOON_AREAS, PONTOON_LINES } from './marinaData';
+import { buildBoats } from './boats';
 
 const DECK_Y = WATER_LEVEL + 0.35; // floating pontoon deck top
 const FIXED_Y = 0.12; // fixed pier deck top (quay level)
 
-export interface Marina { group: THREE.Group; update(t: number): void }
+/** `cam`: the boats pick their level of detail by distance to it. */
+export interface Marina { group: THREE.Group; update(t: number, cam?: THREE.Camera): void }
 
 export function buildMarina(terrain: Terrain, phys: Physics): Marina {
   const group = new THREE.Group();
@@ -26,7 +27,7 @@ export function buildMarina(terrain: Terrain, phys: Physics): Marina {
   group.add(ferry.group);
   return {
     group,
-    update(t) { boats.update(t); ferry.update(t); },
+    update(t, cam) { boats.update(t, cam); ferry.update(t); },
   };
 }
 
@@ -152,10 +153,8 @@ function buildPontoons(terrain: Terrain, phys: Physics): THREE.Group {
   return grp;
 }
 
-// ---------------------------------------------------------------- boats
-interface BoatParts { hull: THREE.BufferGeometry; white: THREE.BufferGeometry; glass: THREE.BufferGeometry; canvas: THREE.BufferGeometry; metal?: THREE.BufferGeometry }
-
-// Unit boat: x = -0.5 (stern) .. 0.5 (bow), z = beam -0.5..0.5, y in units of length (waterline at 0).
+// ---------------------------------------------------------------- ferry hull
+// Unit hull for the ferry: x = -0.5 (stern) .. 0.5 (bow), z = beam -0.5..0.5, y in units of length (waterline at 0).
 const halfBeam = (s: number) => (s < 0.5 ? 0.5 * (0.86 + 0.14 * (s / 0.5)) : 0.5 * Math.pow(Math.max(0, 1 - Math.pow((s - 0.5) / 0.5, 2.0)), 0.6));
 const sheer = (s: number, base: number) => base + 0.035 * s * s;
 
@@ -195,166 +194,6 @@ function hullGeo(free: number): { hull: THREE.BufferGeometry; deck: THREE.Buffer
   deck.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3));
   deck.computeVertexNormals();
   return { hull, deck };
-}
-
-const merge = (list: THREE.BufferGeometry[]) => {
-  const b = new Batch();
-  const m = new THREE.MeshBasicMaterial();
-  b.setUV(m, 1, true);
-  for (const g of list) b.add(m, g);
-  const grp = b.build('tmp');
-  return (grp.children[0] as THREE.Mesh).geometry;
-};
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, taperFront = 0) => {
-  const g = new THREE.BoxGeometry(w, h, d);
-  if (taperFront) {
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) if (p.getX(i) > 0 && p.getY(i) > 0) p.setX(i, p.getX(i) - taperFront);
-  }
-  g.translate(x, y + h / 2, z);
-  return g;
-};
-
-/** Side profile (x, y) extruded across the beam (z), centred. */
-function profile(pts: [number, number][], width: number, y0: number): THREE.BufferGeometry {
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: width, bevelEnabled: false });
-  g.translate(0, y0, -width / 2);
-  return g;
-}
-
-/** Thin boot-top stripe round the hull just above the waterline. */
-function bootStripe(y0: number, y1: number, sheerBase = -1): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const ST = 18;
-  for (const side of [-1, 1]) for (let i = 0; i < ST; i++) {
-    const s0 = i / ST, s1 = (i + 1) / ST;
-    const b0 = Math.max(0.004, halfBeam(s0)) * 0.985 + 0.004, b1 = Math.max(0.004, halfBeam(s1)) * 0.985 + 0.004;
-    const x0 = s0 - 0.5, x1 = s1 - 0.5;
-    const o0 = sheerBase >= 0 ? sheer(s0, sheerBase) : 0, o1 = sheerBase >= 0 ? sheer(s1, sheerBase) : 0;
-    const a = [x0, y0 + o0, side * b0], b = [x0, y1 + o0, side * b0], c = [x1, y1 + o1, side * b1], d = [x1, y0 + o1, side * b1];
-    if (side > 0) pos.push(...a, ...b, ...c, ...a, ...c, ...d); else pos.push(...a, ...c, ...b, ...a, ...d, ...c);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-function motorParts(): BoatParts {
-  const { hull, deck } = hullGeo(0.1);
-  const top = 0.105;
-  // Cabin with a raked windscreen, hardtop overhanging the cockpit on two struts.
-  const cabin: [number, number][] = [[-0.2, 0], [0.24, 0], [0.24, 0.012], [0.1, 0.07], [-0.2, 0.074]];
-  const glassBand: [number, number][] = [[-0.17, 0.03], [0.17, 0.03], [0.108, 0.064], [-0.17, 0.068]];
-  return {
-    hull,
-    white: merge([deck, profile(cabin, 0.6, top), box(0.3, 0.008, 0.56, -0.2, top + 0.074, 0), box(0.11, 0.018, 0.82, -0.445, top - 0.035, 0)]),
-    glass: merge([profile(glassBand, 0.614, top), bootStripe(-0.012, -0.004, 0.1)]),
-    canvas: merge([bootStripe(0.006, 0.02), box(0.016, 0.07, 0.014, -0.33, top + 0.004, 0.25), box(0.016, 0.07, 0.014, -0.33, top + 0.004, -0.25), box(0.14, 0.03, 0.5, -0.38, top - 0.01, 0)]),
-  };
-}
-
-function sailParts(): BoatParts {
-  const { hull, deck } = hullGeo(0.075);
-  const top = 0.08, mx = 0.1, mh = 1.32, zs = 0.034; // mast x, mast height, z-size compensating beam scale
-  const rig = (a: number[], c: number[], w = 0.0025) => beam(new THREE.Vector3(...a), new THREE.Vector3(...c), w, w * 2.8);
-  return {
-    hull,
-    white: merge([deck, box(0.34, 0.032, 0.52, 0.0, top, 0, 0.06)]),
-    glass: merge([box(0.3, 0.012, 0.53, 0.0, top + 0.012, 0, 0.05), bootStripe(-0.01, -0.003, 0.075)]),
-    // Furled mainsail cover along the boom + sprayhood.
-    canvas: merge([bootStripe(0.006, 0.018), box(0.36, 0.022, 0.07, mx - 0.2, top + 0.13, 0), box(0.08, 0.04, 0.42, -0.13, top + 0.03, 0)]),
-    metal: merge([
-      box(0.012, mh, zs, mx, top, 0), // mast
-      box(0.4, 0.008, 0.02, mx - 0.2, top + 0.115, 0), // boom
-      box(0.006, 0.006, 0.55, mx, top + mh * 0.55, 0), // spreaders
-      rig([mx, top + mh, 0], [0.5, top + 0.035, 0]), // forestay
-      rig([mx, top + mh, 0], [-0.5, top, 0]), // backstay
-      rig([mx, top + mh, 0], [mx - 0.02, top + mh * 0.55, 0.27]), rig([mx - 0.02, top + mh * 0.55, 0.27], [mx - 0.03, top, 0.47]),
-      rig([mx, top + mh, 0], [mx - 0.02, top + mh * 0.55, -0.27]), rig([mx - 0.02, top + mh * 0.55, -0.27], [mx - 0.03, top, -0.47]),
-      box(0.02, 0.02, 0.92, -0.42, top + 0.06, 0), // pushpit rail
-      box(0.02, 0.06, 0.02, -0.42, top, 0.45), box(0.02, 0.06, 0.02, -0.42, top, -0.45),
-    ]),
-  };
-}
-
-const HULL_PALETTE = ['#f4f3ef', '#f4f3ef', '#f1efe8', '#f4f3ef', '#f4f3ef', '#eceae2', '#1f2c45', '#24456c', '#7d2222', '#2d4a3c', '#e5dcc4', '#f4f3ef', '#f4f3ef', '#3b4f63'];
-const CANVAS_PALETTE = ['#203556', '#2a4d7a', '#d8d1bf', '#8b8f93', '#1e3f5a', '#c9c1ab', '#4a6b8a'];
-
-function buildBoats(): { group: THREE.Group; update(t: number): void } {
-  const group = new THREE.Group();
-  group.name = 'boats';
-  const mats = {
-    hull: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0.05, envMapIntensity: 1.2 }),
-    white: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.38, metalness: 0.0 }),
-    glass: new THREE.MeshStandardMaterial({ color: '#16222b', roughness: 0.08, metalness: 0.7 }),
-    canvas: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85, metalness: 0 }),
-    metal: new THREE.MeshStandardMaterial({ color: '#c9cdd0', roughness: 0.3, metalness: 0.85 }),
-  };
-  type Kind = 'motor' | 'sail';
-  const kinds: Record<Kind, BoatParts> = { motor: motorParts(), sail: sailParts() };
-  const list: { kind: Kind; x: number; z: number; h: number; len: number; beam: number; hull: THREE.Color; deck: THREE.Color; canvas: THREE.Color; ph: number }[] = [];
-  const c1 = new THREE.Color(), c2 = new THREE.Color();
-  BOATS.forEach(([x, z, h, len, bm, hi, lo, alongside], i) => {
-    const r = hash01(i * 13 + 7), r2 = hash01(i * 31 + 5), r3 = hash01(i * 17 + 1);
-    const sailP = len < 6.2 ? 0 : len > 15 ? 0.15 : alongside ? 0.3 : 0.42;
-    const kind: Kind = r < sailP ? 'sail' : 'motor';
-    // Deck/cabin tone from the photo (lifted toward white: the photo is shaded), canvas from the photo when it's
-    // clearly coloured, else a typical navy/beige.
-    c1.set(hi); c1.lerp(new THREE.Color('#ffffff'), 0.45);
-    c2.set(lo);
-    const hsl = { h: 0, s: 0, l: 0 }; c2.getHSL(hsl);
-    const canvas = hsl.s > 0.18 && hsl.l > 0.15 ? c2.clone().multiplyScalar(1.25) : new THREE.Color(CANVAS_PALETTE[Math.floor(r2 * CANVAS_PALETTE.length)]);
-    list.push({ kind, x, z, h, len, beam: Math.max(bm, len * (kind === 'sail' ? 0.3 : 0.33)), hull: new THREE.Color(HULL_PALETTE[Math.floor(r3 * HULL_PALETTE.length)]), deck: c1.clone(), canvas, ph: r * 100 });
-  });
-
-  const meshes: { kind: Kind; mesh: THREE.InstancedMesh; ids: number[] }[] = [];
-  for (const kind of ['motor', 'sail'] as Kind[]) {
-    const ids = list.map((b, i) => (b.kind === kind ? i : -1)).filter((i) => i >= 0);
-    if (!ids.length) continue;
-    const parts = kinds[kind];
-    for (const part of ['hull', 'white', 'glass', 'canvas', 'metal'] as const) {
-      const geo = parts[part];
-      if (!geo) continue;
-      const mesh = new THREE.InstancedMesh(geo, mats[part], ids.length);
-      mesh.castShadow = part !== 'glass'; mesh.receiveShadow = true;
-      mesh.name = `boats-${kind}-${part}`;
-      ids.forEach((id, k) => {
-        const b = list[id];
-        if (part === 'hull') mesh.setColorAt(k, b.hull);
-        else if (part === 'white') mesh.setColorAt(k, b.deck);
-        else if (part === 'canvas') mesh.setColorAt(k, b.canvas);
-      });
-      meshes.push({ kind, mesh, ids });
-      group.add(mesh);
-    }
-  }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const place = (t: number) => {
-    for (const { mesh, ids } of meshes) {
-      ids.forEach((id, k) => {
-        const b = list[id];
-        const sw = Math.min(1, 6 / b.len); // small boats move more
-        // Yaw to the heading, then roll about the boat's length (local x) and pitch about its beam (local z).
-        q.setFromEuler(new THREE.Euler(0, -b.h, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(t * 0.83 + b.ph * 1.7) * 0.03 * sw, 0, Math.sin(t * 1.1 + b.ph) * 0.012 * sw)));
-        p.set(b.x, WATER_LEVEL + Math.sin(t * 1.3 + b.ph * 2.3) * 0.035 * sw, b.z);
-        s.set(b.len, b.len, b.beam);
-        mesh.setMatrixAt(k, m.compose(p, q, s));
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    }
-  };
-  place(0);
-  for (const { mesh } of meshes) mesh.computeBoundingSphere();
-  let last = -1;
-  return {
-    group,
-    update(t) {
-      if (t - last < 1 / 30) return; // bobbing at 30 Hz is plenty
-      last = t;
-      place(t);
-    },
-  };
 }
 
 // ---------------------------------------------------------------- ferry

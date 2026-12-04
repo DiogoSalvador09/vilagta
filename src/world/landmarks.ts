@@ -32,7 +32,7 @@ export interface Landmarks { group: THREE.Group; update(time: number, ctx?: Chur
 export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material, gfx?: ChurchGfx): Landmarks {
   const group = new THREE.Group();
   group.name = 'landmarks';
-  const parts: { update(t: number): void }[] = [];
+  const parts: { update(t: number, cam?: THREE.Camera): void }[] = [];
   const safe = <T>(name: string, f: () => T): T | null => {
     try { return f(); } catch (e) { console.error(`landmark ${name} failed`, e); return null; }
   };
@@ -113,6 +113,6 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   return {
     group,
     church: ch,
-    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time); ch?.update(time, ctx); cull(time, ctx?.camera); },
+    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time, ctx?.camera); ch?.update(time, ctx); cull(time, ctx?.camera); },
   };
 }
