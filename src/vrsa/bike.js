@@ -94,7 +94,7 @@ export const PROFILES = {
     // docs/GTA_BIKE_REFERENCE.md); the S1000RR's ratios kept, all 0.775x -> 235 km/h at the limiter
     gearV: [31.0, 39.4, 47.6, 54.9, 60.5, 65.3], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00078,
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 11.5, dive: 0.09,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 8.2, dive: 0.09,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
@@ -103,7 +103,7 @@ export const PROFILES = {
     // GTA V scale: the Sanchez tops 192 km/h (Broughy1322): the YZ450F's ratios 1.25x -> ~185 km/h
     gearV: [25.0, 31.9, 39.6, 45.5, 51.3], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
     pm: 240, ag: 8.8, drag: 0.00145,
-    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 10.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
+    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 7.8, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -812,7 +812,7 @@ export class Bike {
     // Space = rear brake. Front in the air: the rear tyre carries everything, a hard rear stop ~0.7 g (Cossalter
     // ch. 4: rear-only braking 0.5-0.8 g on a dry road). It pitches the nose down about the rear contact.
     // Space = the rear brake: a locked rear slides at ~0.55 g (it was 1.6-1.8 g, stronger than both brakes, QA round 3)
-    if (hand) a -= this.pitch > 0.03 && vF > 0.5 ? 5.4 * this.gripMul : Math.sign(vF) * (5.4 + 2 * Math.abs(this.beta || 0));
+    if (hand) a -= this.pitch > 0.03 && vF > 0.5 ? 4.3 * this.gripMul : Math.sign(vF) * (4.3 + 1.5 * Math.abs(this.beta || 0));   // ~0.45 g
     if (!thr && vF > 1) a -= 0.5 + 2.6 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking: ~0.2-0.35 g in 1st/2nd at mid-high revs (big four / 450 single on a shut throttle), ~0.1-0.2 g in top
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
     if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
@@ -964,22 +964,27 @@ export class Bike {
     // (the hitbox reaches ~1 m ahead of the bike's centre, the riding capsule much less: 0.5 m left its nose in the
     // wall and the push out of it popped the bike 1.6 m up the face in one frame, QA round 8)
     if (this.wallHit) {
-      const W2 = this.wallHit, tr = B.translation(), clr = Math.max(1.1, 0.9 + W2.v / 60);
+      const W2 = this.wallHit, tr = B.translation(), clr = (dirt ? 1.1 : 0.8) + W2.v / 120;   // the hitbox's nose clear of the face (the tall dirt bike reaches further)
       B.setTranslation({ x: tr.x + W2.nx * clr, y: tr.y, z: tr.z + W2.nz * clr }, true);
+      this._cbVisOff = new THREE.Vector3(-W2.nx * clr, 0, -W2.nz * clr);   // drawn from where it was, easing over ~0.1 s (it snapped back 1.3 m in a frame)
       // it has hit the wall: none of its speed goes on into it (a little bounce off), or it rams it again next step
       // and the contact flings it up the face (dirt @130, QA round 9)
       const lv0 = B.linvel(), into = -(lv0.x * W2.nx + lv0.z * W2.nz);
       if (into > 0) B.setLinvel({ x: lv0.x + W2.nx * into * 1.1, y: lv0.y, z: lv0.z + W2.nz * into * 1.1 }, true);
-    }
+      // and no tumble toward the wall: a nose rotating into the face got pushed out upward (popped 1.8 m at 40 km/h)
+      const aw0 = B.angvel(); B.setAngvel({ x: aw0.x * 0.3, y: aw0.y * 0.3, z: aw0.z * 0.3 }, true);
+      this._cbWall = true;
+    } else this._cbWall = false;
     this.crashBody = B; this.cbT = 0; this.cbCalm = 0;
     this._cbCur = { p: new THREE.Vector3(t.x, y + 0.02, t.z), q: q.clone() }; this._cbPrev = null;
   }
   crashStep(dt) {
     const B = this.crashBody, t = B.translation(), r = B.rotation(), av = B.angvel();
+    if (this._cbVisOff) { this._cbVisOff.multiplyScalar(Math.exp(-dt / 0.035)); if (this._cbVisOff.lengthSq() < 1e-4) this._cbVisOff = null; }
     let lv = B.linvel();
     // no fling: in its first 1.5 s a contact pushing out of the ground can't send it up faster than a hop
     // and no pop up in its first 0.3 s (a start overlapping something is pushed out sideways or settles, not launched)
-    if ((this.cbT || 0) < 0.3 && lv.y > 3) { B.setLinvel({ x: lv.x, y: 3, z: lv.z }, true); lv = B.linvel(); }   // (a velocity cap: clamping the position made it hover)
+    if ((this.cbT || 0) < (this._cbWall ? 1.5 : 0.3) && lv.y > (this._cbWall ? 1.5 : 3)) { B.setLinvel({ x: lv.x, y: this._cbWall ? 1.5 : 3, z: lv.z }, true); lv = B.linvel(); }   // (a velocity cap: clamping the position made it hover; at a wall longer and lower)
     // fell through the ground anyway: back on top of it
     { const gyr = this.groundAt(t.x, t.y + 3, t.z); if (gyr !== null && t.y < gyr - 1.2) { B.setTranslation({ x: t.x, y: gyr + 0.5, z: t.z }, true); B.setLinvel({ x: lv.x * 0.5, y: 0, z: lv.z * 0.5 }, true); } }
     const capY = this._crashBig ? 4 : 2.5;   // a big crash may cartwheel a little (0.5-1.5 m), not 4-11 m (QA)
@@ -1040,6 +1045,7 @@ export class Bike {
     if (this.crashBody) {
       const A = this._cbPrev || this._cbCur, Bp = this._cbCur; if (!Bp) return;
       this.root.position.lerpVectors(A.p, Bp.p, alpha); this.root.quaternion.slerpQuaternions(A.q, Bp.q, alpha);
+      if (this._cbVisOff) this.root.position.add(this._cbVisOff);
       this.lean.rotation.z = 0; this.pivot.rotation.x = 0; this.pivot.position.set(0, this.R * this.SC, -this.WB * this.SC / 2); this.model.position.set(0, -this.R * this.SC, this.WB * this.SC / 2);
       return;
     }

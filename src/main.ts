@@ -510,7 +510,7 @@ async function boot() {
     if (!thrown && rider && rider.mounted === b && !rider.busy && Math.abs(b.speed()) < 2) {
       const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62 * ((rider as unknown as { mountSide?: number }).mountSide ?? 1)));   // the side he got on
       p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
-      offBike = b;
+      offBike = b; footCam.behind(b.h, b.pos.clone().setY(b.pos.y + 1.45));   // the foot camera starts at the bike (it cut from 17 m mid get-off)
       rider.startDismount(b, p.y, (s) => {
         offBike = null;
         rider?.dismount();
@@ -537,7 +537,7 @@ async function boot() {
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
-    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * (into + 2.5); tv.z += wh.nz * (into + 2.5); tv.y = 1.5; tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * (into + 2.5); tv.z += wh.nz * (into + 2.5); tv.y = 0.8; tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
     // the somersault from the bike's own travel (into a wall the throw above goes mostly up), and the rig lifted out of
     // the road first (after an upside-down landing his legs were 1.2 m under it: the ragdoll was fired 13 m up)
     const bv = (b as unknown as { vel: THREE.Vector2 }).vel, bsp = Math.hypot(bv.x, bv.y);

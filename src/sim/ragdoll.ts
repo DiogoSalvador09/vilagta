@@ -394,7 +394,9 @@ export class Ragdoll {
     if (this.clear < 1.5) {
       const pb = this.parts[0].bone, pt = this.parts[0].body.translation(), g = pt.y - this.clear;
       let low = Infinity; for (const b of this.allBones) low = Math.min(low, b.getWorldPosition(v).y);
-      const need = Math.max(0, g + 0.03 - (low - this.lift));
+      // (the bones were just rebuilt from the bodies, so `low` has no lift in it: subtracting the old lift again made it
+      // grow every frame and floated the body 2-5 m up, QA round 10; capped at 0.3 m)
+      const need = Math.min(0.3, Math.max(0, g + 0.03 - low));
       this.lift = need > this.lift ? Math.min(need, this.lift + 2 * dt) : Math.max(need, this.lift - 0.5 * dt);
       if (this.lift > 0.001) { const parent = pb.parent!; pb.getWorldPosition(v); v.y += this.lift; pb.position.copy(parent.worldToLocal(v)); pb.updateMatrixWorld(true); }
     }
