@@ -86,6 +86,7 @@ export const PHOTO_WALL_LAMPS: [number, number, number, number, number][] = [
   [69.6, 81.3, 3.3, 0.264, 0.965],      // Casa Pisa, between its first two windows (c4)
   [-136.9, -58.8, 3.2, -0.264, -0.965], // Frederico Ramirez 42's corner with José Guimarães (c3)
   [-20.0, 169.0, 3.4, 0.964, -0.265],   // Sousa Martins nº 19, the Combatentes corner house (west side)
+  [87.6, 84.0, 3.2, -0.264, -0.965],    // Humberto Delgado nº 7, right of its door (south side)
 ];
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
@@ -138,6 +139,7 @@ export function applyRoadFixes(r: RawWorld): void {
   settsWhere(r, /Frederico Ramirez/, [-140, -62], [-108, -54]);
   settsWhere(r, /Humberto Delgado/, [62, 62], [120, 98]);
   settsWhere(r, /Jos[eé] Guimar[aã]es/, [-162, -114], [-128, -54]);
+  settsWhere(r, /Princesa/, [78, 82], [106, 128]);
   arriagaPavement(r);
 }
 
