@@ -37,6 +37,7 @@ import { StreetIndex } from './ui/map';
 import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
+import { Spray } from './sim/spray';
 import { Rain } from './world/rain';
 import { Weather } from './world/weather';
 import { Ambience } from './audio/ambience';
@@ -404,6 +405,8 @@ async function boot() {
   };
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
+  const spray = new Spray();   // tyre spray on wet roads (sim/spray.ts)
+  scene.add(spray.mesh);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
   let singlePassT = 3;
   const singlePass = () => {
@@ -1000,7 +1003,7 @@ async function boot() {
       offBike.root.updateMatrixWorld(true);
       rider.animateRider(offBike, dt, {});
     }
-    skids.update(car, dt, camera);
+    skids.update(car, dt, camera, spray.k);
     player.tickSeated(dt);
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
@@ -1027,6 +1030,7 @@ async function boot() {
     // Overcast while it rains: no sun or shadows, grey clouds and flat light, thick haze (rain.ts).
     sky.tick(dt);
     rain.weather(weather.light());   // (and a lightning flash)
+    spray.update(dt, camera.position, sky.sun, car, traffic.cars, bikes);
     // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
     post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
     post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom) * (1 - 0.45 * rain.intensity);   // softer in the rain (headlights glared)
@@ -1267,7 +1271,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
