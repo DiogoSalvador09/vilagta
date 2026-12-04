@@ -125,17 +125,25 @@ function build(cb: CB) {
   // ---- Exército 48 (south front, s from the west) ----
   const bm = mats.tiles('#6a9ab8', 0.08);
   cb.b.setUV(bm, 0.08);
-  house(cb, {
+  const h48 = house(cb, {
     a: [-387.1, -187.5], b: [-376.8, -190.3], ring: [[-387.1, -187.5], [-376.8, -190.3], [-377.3, -192.1], [-375.7, -192.6], [-375.5, -196.9], [-388.6, -193.4]],
     eave: 10.4, wall: W, base: { y: 3.0, m: bm, uv: 0.08 }, plinth: { y: 0.05, c: '#3a5a7a' },
+    // (the barber's door and window from the closer 2026-05 photos of w376071563 / w376254801)
     openings: [
-      { kind: 'door', s: 1.6, w: 1.1, y0: 0.05, h: 2.6, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 2, frame: wf },
-      { kind: 'win', s: 5.6, w: 2.6, y0: 0.4, h: 2.0, col: '#5a5a7a', cols: 1, rows: 1, frame: wf },
-      { kind: 'win', s: 5.6, w: 2.6, y0: 2.45, h: 0.45, col: '#c9d0d4', cols: 4, rows: 1, frame: wf },
-      { kind: 'door', s: 8.6, w: 0.9, y0: 0.05, h: 2.4, col: gr, fill: 'glass', cols: 1, rows: 3, frame: wf },
+      { kind: 'door', s: 1.15, w: 0.85, y0: 0.05, h: 2.45, col: '#f0f0ec', fill: 'glass', cols: 1, rows: 1, frame: wf },
+      { kind: 'win', s: 3.1, w: 2.5, y0: 0.55, h: 1.95, col: '#e8eaea', cols: 1, rows: 1, frame: wf },
+      { kind: 'door', s: 5.0, w: 1.05, y0: 0.05, h: 2.45, col: '#f0f0ec', fill: 'glass', cols: 1, rows: 2, frame: wf },
+      { kind: 'win', s: 7.2, w: 1.8, y0: 0.55, h: 1.95, col: '#3a3c40', cols: 1, rows: 1, frame: wf },
+      { kind: 'door', s: 8.95, w: 0.9, y0: 0.05, h: 2.4, col: gr, fill: 'glass', cols: 1, rows: 3, frame: wf },
       ...[1.8, 5.0, 8.4].flatMap((s) => [4.0, 6.9].map((y0): Opening => ({ kind: 'win', s, w: 1.3, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 }))),
     ],
   });
+  // the blue ledge over the shop fronts and the BARBER SHOP fascia
+  cb.box(bm, h48.F, 0, 6.1, -0.01, 0.35, h48.g + 2.75, h48.g + 2.9);
+  cb.plane(textTex(512, 64, (x) => {
+    x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#4a4c50'; x.font = '38px serif';
+    x.fillText('BARBER', 120, 48); x.fillText('SHOP', 316, 48); x.beginPath(); x.arc(276, 30, 14, 0, 7); x.fill();
+  }), h48.F, 3.0, 0.04, h48.g + 3.2, 5.4, 0.62);
   // ---- Jacinto 34 (west front, s from the north) ----
   const h34 = house(cb, {
     a: [-74.8, 416.1], b: [-72.3, 425.3], ring: [[-74.8, 416.1], [-72.3, 425.3], [-64.7, 423.3], [-67.1, 414.0]],
@@ -183,7 +191,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'teofilo-90-gothic-arches',
-  ids: [376967472, 377956927, 717516796, 717516795, 376064940, 377956931, 376064949, 376254821, 376071562, 377174341, 377168838, 285870794, 377271872, 376967473, 376967474],
+  ids: [376967472, 377956927, 717516796, 717516795, 376064940, 377956931, 376064949, 376254821, 376071562, 377174341, 377168838, 285870794, 377271872, 376967473, 376967474, 376071563],
   build,
 };
 export default mod;
