@@ -1,7 +1,9 @@
 // Rua Conselheiro Frederico Ramirez 45 / 46 and Rua Combatentes da Grande Guerra 3, from Diogo's photos (Street View
 // 2026-05), on the align.json fronts. Openings in the order the photos show them.
-//  - Ramirez 45 (OSM 373906052), north front (s from the east): white, two storeys, a ledge between them, a plinth of
-//    vertical grooves: windows with roller shutters in stone frames, in a steady rhythm to the west end.
+//  - Ramirez 45 / 47 (OSM 373906052, one outline), north front (s from the east): 45 is white, two storeys, a ledge
+//    between them, a plinth of vertical grooves, three windows a floor with roller shutters in stone frames; 47 to the
+//    west is mint green, one storey under a planted terrace: the white garage door, the white door, the grille door "47"
+//    (the photo from Jacinto José de Andrade shows it).
 //  - Ramirez 46 (376083425), south front (s from the west): cream pilasters over grey marble under a projecting slab:
 //    the white door with its sidelight and transom, the shop window with a rusted panel below it, a panel of orange-brown
 //    tiles round a window behind white louvres.
@@ -11,22 +13,36 @@ import * as THREE from 'three';
 import { paintMat, rangeRoof, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 
 const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), stone = { c: '#d8d6cf', w: 0.12, stone: true }, wf = { c: '#ecebe6', w: 0.08 };
-  // ---- Ramirez 45 ----
-  const L45 = Math.hypot(17.7, 4.8);
+  // ---- Ramirez 45 (white, east) and 47 (mint green, west): one OSM outline, two houses ----
+  const ring45: [number, number][] = [[-172.9, -39.5], [-190.6, -34.7], [-189.5, -30.5], [-187.6, -31.0], [-185.3, -22.7], [-183.4, -23.3], [-185.0, -29.2], [-182.7, -29.7], [-181.9, -26.8], [-170.2, -29.9]];
+  const split = 8.5, mint = mats.plaster('#a9c9a6');
   const wins: Opening[] = [];
-  for (let s = L45 - 1.2; s > 0.8; s -= 2.6) for (const y0 of [1.0, 4.0]) wins.push({ kind: 'win', s, w: 1.05, y0, h: 1.15, col: '#efefea', frame: { ...stone, sill: true }, shutter: 0.95 });
+  for (const s of [1.3, 3.9, 6.5]) for (const y0 of [1.0, 4.0]) wins.push({ kind: 'win', s, w: 1.05, y0, h: 1.15, col: '#efefea', frame: { ...stone, sill: true }, shutter: 0.95 });
   const h45 = house(cb, {
-    a: [-172.9, -39.5], b: [-190.6, -34.7], ring: [[-172.9, -39.5], [-190.6, -34.7], [-189.5, -30.5], [-187.6, -31.0], [-185.3, -22.7], [-183.4, -23.3], [-185.0, -29.2], [-182.7, -29.7], [-181.9, -26.8], [-170.2, -29.9]],
-    eave: 6.4, wall: W, plinth: { y: 0.5, c: '#ecebe6' }, bands: [{ y0: 3.1, y1: 3.25, c: '#ecebe6', p: 0.06 }],
-    openings: wins,
+    a: ring45[0], b: ring45[1], ring: ring45, mass: false, roof: false, eave: 6.4, wall: W, plinth: { y: 0.5, c: '#ecebe6' },
+    bands: [{ y0: 3.1, y1: 3.25, c: '#ecebe6', p: 0.06, s0: 0, s1: split }],
+    openings: [
+      ...wins,
+      { kind: 'door2', s: 10.0, w: 1.8, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'louvres', frame: wf },
+      { kind: 'door', s: 14.0, w: 0.8, y0: 0.05, h: 2.4, col: '#f3f3ef', fill: 'panels', frame: wf },
+      { kind: 'door', s: 17.4, w: 0.7, y0: 0.05, h: 2.4, col: '#f3f3ef', fill: 'iron', frame: wf },
+    ],
   });
-  for (let s = 0.2; s < h45.L; s += 0.45) cb.box(paintMat('#d9d8d2', 0.8, 0), h45.F, s, s + 0.03, 0.02, 0.04, h45.g + 0.05, h45.g + 0.5);
+  for (let s = 0.2; s < split; s += 0.45) cb.box(paintMat('#d9d8d2', 0.8, 0), h45.F, s, s + 0.03, 0.02, 0.04, h45.g + 0.05, h45.g + 0.5);
+  // 47: mint green, one storey, a planted terrace on top; the white wall above stands for the house set back behind it
+  cb.box(mint, h45.F, split, h45.L, -0.005, 0.01, h45.g + 0.5, h45.g + 3.2);
+  cb.box(paintMat('#d6d0c2', 0.8, 0), h45.F, split, h45.L, -0.005, 0.015, h45.g, h45.g + 0.5);
+  cb.box(mint, h45.F, split, h45.L, -0.3, 0.06, h45.g + 3.2, h45.g + 3.7);
+  for (let s = split + 0.6; s < h45.L - 0.3; s += 1.0) cb.geo(paintMat('#5d8a3e', 0.9, 0), new THREE.IcosahedronGeometry(0.22, 0), h45.F, s, -0.6, h45.g + 3.9);
+  const in45 = insetRing(ring45, 0.3);
+  cb.mass(paintMat('#e3ded2', 0.9, 0), in45, h45.g - 0.5, h45.g + 3.4);
+  cb.mass(paintMat('#e3ded2', 0.9, 0), [h45.F.W(0.3, -0.3), h45.F.W(split, -0.3), h45.F.W(split, -9.5), h45.F.W(0.3, -9.5)], h45.g + 3.4, h45.g + 6.4);
   // ---- Ramirez 46 ----
   const cream = '#ecdcb0';
   const tiles = new THREE.MeshStandardMaterial({ roughness: 0.3, map: rep(textTex(32, 32, (x) => { x.fillStyle = '#c8682c'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#a84f1e'; x.fillRect(0, 0, 15, 15); x.fillRect(16, 16, 16, 16); x.strokeStyle = '#e9d9c0'; x.lineWidth = 1; x.strokeRect(0.5, 0.5, 31, 31); })) });
