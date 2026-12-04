@@ -4,7 +4,7 @@
 // "ears", string courses, plinth, cornice), windows with an interior-mapped room behind the glass,
 // terracotta roofs with overhanging eaves, flat terraces with parapets.
 import * as THREE from 'three';
-import { foodSignColours } from './landmarks/food';
+import { foodSignColours, NAME_BOARDS } from './landmarks/food';
 import { hash01, type Building, type World } from './data';
 import type { Terrain } from './ground';
 import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
@@ -168,7 +168,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
       // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
       // a name the photos already gave this building isn't repeated
-      for (const sg of bSigns) {
+      for (const sg of NAME_BOARDS ? bSigns : []) {
         if (sg.edge !== i || len < 2.5 || (!sg.fix && photoSign && norm(spec!.sign!.text).includes(norm(sg.text).slice(0, 6)))) continue;
         const [bg, fg] = sg.bg && sg.fg ? [sg.bg, sg.fg] : foodSignColours(sg.kind, sg.text) ?? signColours(sg.kind);
         const text = sg.label ?? sg.text;
@@ -178,7 +178,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
         signQueue.push({ x: ax + (bx - ax) * tt + nx * 0.09, y: yS, z: az + (bz - az) * tt + nz * 0.09, ry: Math.atan2(nx, nz), w, h: sg.h ?? THREE.MathUtils.clamp(w / 7.3, 0.32, 0.6), text, bg, fg });
       }
       // shop / bank / cafÃ© name read off the photos: a lettered fascia over the ground floor of the main wall
-      if (photoSign && main && spec.sign && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
+      if (NAME_BOARDS && photoSign && main && spec.sign && !signed.has(b.id) && len > 2.5 && st !== S.Party) {
         signed.add(b.id);
         const w = Math.min(len * 0.72, Math.max(2.2, spec.sign.text.length * 0.32));
         const yS = ground + Math.min(3.15, height - 0.6);
@@ -1206,7 +1206,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             opR = vec4(0.3, 0.45, sp - 0.3, 2.75); opD = 0.2; opK = 3.0;
             if (isDoor > 0.5) drR = vec4(cxw - 0.55, 0.0, cxw + 0.55, 2.55);
             frame = aab(vec2(fu, fv), vec2(0.18, 0.0), vec2(sp - 0.18, 2.88), dF);
-            sign = aab(vec2(fu, fv), vec2(0.18, 2.95), vec2(sp - 0.18, 3.5), dF);
+            // (no painted sign band over every shopfront: the dark strip with coloured 'lettering' squares matched no real
+            //  shop; Diogo, 4 Dec 2026. Real signs are built per shop from photos.)
           } else if (isDoor > 0.5) {
             opR = vec4(cxw - 0.55, 0.0, cxw + 0.55, 2.5); opD = pomb ? 0.32 : 0.24; opK = 2.0;
             frame = aab(vec2(fu, fv), vec2(cxw - 0.72, 0.0), vec2(cxw + 0.72, 2.68), dF);

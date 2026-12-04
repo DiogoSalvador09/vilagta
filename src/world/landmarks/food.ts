@@ -12,6 +12,10 @@ import type { Physics } from '../../sim/physics';
 import { CB, Fr, type P, glassMat, letters, paintMat, stoneMat, textTex } from './civicKit';
 import { FOOD_PLACES, type FoodPlace } from './foodData';
 
+/** Plain lettered name boards over shops (the place list's names, photo-read names): off at Diogo's call (4 Dec 2026,
+ *  "that doesn't happen anywhere"). Real signage is built per shop from photos (landmarks/photoFronts.ts etc.). */
+export const NAME_BOARDS = false;
+
 type Kind = 'cafe' | 'pastry' | 'restaurant' | 'bar' | 'kebab' | 'pizza' | 'tasca' | 'icecream' | 'grill';
 const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 
@@ -144,7 +148,7 @@ function front(cb: CB, p: FoodPlace, b: World['buildings'][number] | undefined, 
     }
   }
   // places missing from the place list: their own fascia (the listed ones are lettered by buildings.ts)
-  if (!p.signed && text) {
+  if (NAME_BOARDS && !p.signed && text) {
     const [bg, fg] = look.bg && look.fg ? [look.bg, look.fg] : [st.bg, st.fg];
     cb.box(paintMat(bg, 0.6, 0.05), F, sCentre - signW / 2, sCentre + signW / 2, 0, 0.08, signY - signH / 2, signY + signH / 2);
     const th = Math.min(signH * 0.8, (signW - 0.2) / 8), tw = th * 8;
