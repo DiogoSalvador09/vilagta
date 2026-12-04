@@ -113,6 +113,6 @@ C. A ref ring overlapping a building the generic pass still draws (add its id to
 ## From Ricardo's session (srlavezzi), 2026-12-04: the drive route of his video IMG_8671
 Working along the route N122 -> Av. Município de Playa -> Rotunda do Encalhe -> Av. das Comunidades Portuguesas ->
 Estrada da Mata -> Av. Eng. Sebastião Ramirez -> Rua Reinaldo. Rebuilt houses go in `ref/b_rota_*.ts` (their `ids`
-claim the OSM ways, so the photo pass skips them). Done: `b_rota_casa.ts` + `rotaKit.ts` (the streets round Rua Reinaldo), `b_rota_encalhe.ts` (the Rua do Encalhe bairro), `b_rota_playa_nascente.ts` (east side opposite 15-25), `b_rota_playa_norte.ts` (the stretch south of the Rotunda Norte), `b_rota_playa_1_25.ts` (Av. Município de Playa 1-25, west
+claim the OSM ways, so the photo pass skips them). Done: `b_rota_aldi.ts`, `b_rota_lidl.ts`, `b_rota_casa.ts` + `rotaKit.ts` (the streets round Rua Reinaldo), `b_rota_encalhe.ts` (the Rua do Encalhe bairro), `b_rota_playa_nascente.ts` (east side opposite 15-25), `b_rota_playa_norte.ts` (the stretch south of the Rotunda Norte), `b_rota_playa_1_25.ts` (Av. Município de Playa 1-25, west
 side). Kerbs now use a granite texture (ground/kerbs.ts). Next on this route: the east side of Município de Playa
 (2, 4, Blocos F/G), Rua do Encalhe, Rua Manuel Caldeira.
