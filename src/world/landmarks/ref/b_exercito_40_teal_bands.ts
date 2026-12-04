@@ -17,8 +17,8 @@
 //    door; solid cream balconies above.
 //  - w376064965, east front (s from the south): white over a stone dado: the brown door, a brown louvred window; a
 //    balustraded balcony above.
-//  - w376977573, west front (s from the north): cream stone cladding under a dark overhang: glazed doors and the gym's
-//    shop windows under roller shutters.
+//  - w376977573, west front (s from the north): cream stone cladding under a dark overhang: the gym's window and glazed
+//    door at its north corner, shops behind roller shutters.
 //  - w1537677050, north front (s from the east): white: three green garage doors; an enclosed glazed balcony and cream
 //    floors above.
 //  - João de Deus 48 (377271863), west front (s from the north): white with grey frames: roller windows; a green-railed
@@ -134,10 +134,10 @@ function build(cb: CB) {
     a: [-403.6, 37.2], b: [-399.2, 53.4], ring: [[-403.6, 37.2], [-399.2, 53.4], [-386.2, 50.0], [-390.4, 33.8], [-398.5, 35.9]],
     eave: 13.6, wall: mats.plaster('#f2ead8'), base: { y: 3.2, m: mats.tiles('#e8dcc4', 0.6) }, plinth: { y: 0.05, c: '#c8bca4' },
     openings: [
-      { kind: 'door', s: 6.5, w: 1.0, y0: 0.05, h: 2.6, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 2, frame: dk },
-      { kind: 'door', s: 9.4, w: 1.2, y0: 0.05, h: 2.6, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 1, frame: dk },
-      { kind: 'win', s: 12.4, w: 2.6, y0: 0.3, h: 2.3, col: '#c9d0d4', cols: 1, rows: 1, frame: dk },
-      ...[2.0, 15.2].map((s): Opening => ({ kind: 'win', s, w: 2.0, y0: 0.4, h: 2.2, col: '#c9ccce', fill: 'louvres', frame: dk })),
+      { kind: 'win', s: 1.6, w: 2.6, y0: 0.3, h: 2.3, col: '#c9d0d4', cols: 1, rows: 1, frame: dk },
+      { kind: 'door', s: 3.8, w: 1.1, y0: 0.05, h: 2.6, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 1, frame: dk },
+      ...[6.6, 10.2, 14.4].map((s): Opening => ({ kind: 'win', s, w: 2.4, y0: 0.4, h: 2.2, col: '#c9ccce', fill: 'louvres', frame: dk })),
+      { kind: 'door', s: 12.3, w: 1.0, y0: 0.05, h: 2.6, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 2, frame: dk },
       ...[2.0, 5.2, 8.4, 11.6, 14.8].flatMap((s) => [4.2, 7.1, 10.0].map((y0): Opening => ({ kind: 'win', s, w: 1.3, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 }))),
     ],
   });
