@@ -29,7 +29,35 @@ export const ECONOMICA_CORNER = (() => {
 const HAND_ZONES: [number, number, number][] = [
   [-268, 56, 15],     // the A Económica corner
   [-298, 62, 12],     // in front of Teófilo Braga 57 / 59 / WSZ (no bins or posts in any photo)
+  [-259.5, 72, 8.5],  // Av. Ministro Duarte Pacheco's east kerb by MEO / Papelarte: parked cars there, no bollards
+  [-257.5, 88, 8.5],
 ];
+
+/** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5]];   // MEO's south end on the avenue; in front of Teófilo Braga 53-A
+export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
+
+/** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from
+ *  the final road geometry in applyRoadFixes (filled at load, read by landmarks/ref/b_photo_street.ts). */
+export const IRON_BOLLARD_RUNS: P[][] = [];
+
+/** Teófilo Braga's north kerb in front of 74 and 76 (photos 2018-2026): the drivable way's segment from the
+ *  Francisco Gomes junction (-327, 62.4) to (-292, 53), offset to its north edge, x -324.5 .. -297. */
+function teofiloKerbAt74(r: RawWorld): void {
+  for (const rd of r.roads) {
+    if (!rd.d || rd.n < 0 || !/Te[oó]filo Braga/.test(r.names[rd.n])) continue;
+    for (let k = 0; k + 3 < rd.p.length; k += 2) {
+      const a: P = [rd.p[k] / 10, rd.p[k + 1] / 10], b: P = [rd.p[k + 2] / 10, rd.p[k + 3] / 10];
+      const lo = a[0] < b[0] ? a : b, hi = a[0] < b[0] ? b : a;
+      if (Math.hypot(lo[0] + 327, lo[1] - 62.4) > 2.5 || Math.hypot(hi[0] + 292, hi[1] - 53) > 2.5) continue;
+      const L = Math.hypot(hi[0] - lo[0], hi[1] - lo[1]), tx = (hi[0] - lo[0]) / L, tz = (hi[1] - lo[1]) / L;
+      const nx = tz, nz = -tx, off = rd.w / 2 + 0.35;                     // left of an eastward run = north
+      const at = (x: number): P => { const t = (x - lo[0]) / tx; return [lo[0] + tx * t + nx * off, lo[1] + tz * t + nz * off]; };
+      IRON_BOLLARD_RUNS.push([at(-324.5), at(-297)]);
+      return;
+    }
+  }
+}
 export const handPlaced = (x: number, z: number) => HAND_ZONES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
@@ -74,6 +102,7 @@ export function applyRoadFixes(r: RawWorld): void {
   colacoFernandesAtNice(r);
   franciscoGomesPavement(r);
   carParkAt1537677038(r);
+  teofiloKerbAt74(r);
 }
 
 /** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m

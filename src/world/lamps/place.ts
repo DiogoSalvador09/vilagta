@@ -5,7 +5,7 @@
 //  - Avenues (primary/secondary/tertiary) elsewhere: tall modern LED poles on both sides.
 //  - Residential streets elsewhere: modern poles on one side.
 // Lamps outside the near box only get a halo (the far town / Ayamonte across the river at night).
-import { PHOTO_GLOBE_LAMPS } from '../roadFixes';
+import { PHOTO_GLOBE_LAMPS, noLampHere } from '../roadFixes';
 import { hash01, type World } from '../data';
 import type { Terrain } from '../ground';
 import { REINALDO_LAMPS, REINALDO_STREET } from '../landmarks/reinaldo';
@@ -158,7 +158,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
   };
 
   const pole = (kind: LampKind, x: number, z: number, tx: number, tz: number, scale: number, col: [number, number, number], power: number, minGap: number) => {
-    if (!free(x, z, minGap)) return false;
+    if (!free(x, z, minGap) || noLampHere(x, z)) return false;
     if (onRoad(x, z, 0.35)) return false;
     if (inNear(x, z) && (terrain.isWater(x, z) || insideBuilding(x, z, 0.5))) return false;
     // tx,tz: unit vector from the pole toward the road.
