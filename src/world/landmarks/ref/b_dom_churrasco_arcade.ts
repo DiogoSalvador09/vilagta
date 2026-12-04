@@ -2,7 +2,7 @@
 // the Exército houses 33 and prédios w376254825 / w376254824 / w376064948, the Arriaga houses 60 and prédios w376064964 /
 // w376064967, the 25 de Abril prédio w263129382, Avenida da República 39 and the Rua de Angola prédio w701286156, from
 // Diogo's photos (Street View 2023-08 to 2026-05), on the align.json fronts. Openings in the order the photos show them.
-//  - Dom Churrasco (377271867), west and south fronts: pink, an arcade of round pink columns over cream-tiled shop fronts
+//  - Dom Churrasco (377271867), west front (its south side is w377271875's wall): pink, an arcade of round pink columns over cream-tiled shop fronts
 //    (the restaurant's sign comes from the shop-sign layer); white-railed balconies and white-framed windows above.
 //  - João de Deus 46 (377271864), west front (s from the north): white over dark grey: small windows, a roller window, the
 //    dark-clad entrance; a black-railed balcony above.
@@ -49,7 +49,6 @@ function build(cb: CB) {
     return h;
   };
   const hd = arc([-182.8, 364.7], [-179.0, 379.8]);
-  arc([-179.0, 379.8], [-163.9, 376.0]);
   cb.mass(paintMat(pk, 0.9, 0), insetRing(rd, 0.3), hd.g - 0.5, hd.g + 13.6);
   // ---- João de Deus 46 (west front, s from the north) ----
   const h46 = house(cb, {
