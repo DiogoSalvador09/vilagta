@@ -39,6 +39,7 @@ import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
 import { Weather } from './world/weather';
+import { Ambience } from './audio/ambience';
 import { buildSkyLight, skyLightMaterials, skyLightUniforms, updateSkyLight } from './world/skyLight';
 import { distanceCull, updateDistanceCull } from './world/instanceCull';
 import { buildClutter } from './world/clutter';
@@ -304,6 +305,8 @@ async function boot() {
   rain.attach({ renderer, scene, camera, terrain, sky, post, spots: lamps.group.userData.spots, beams: [car.root], occluders });
   // The weather (world/weather.ts): clear .. thunderstorm, the same for everyone at the same time; Y by hand.
   const weather = new Weather(rain, sky, scene, renderer, camera);
+  // The town's constant background sound (audio/ambience.ts): street life by day, a quiet night, crickets, gulls.
+  const ambience = new Ambience(terrain);
   // Sky light from the real buildings (world/skyLight.ts): every lit material, then the town's sky-visibility volume.
   skyLightMaterials([scene]);
   buildSkyLight(renderer, occluders, built.meshes);
@@ -979,7 +982,8 @@ async function boot() {
     player.tickSeated(dt);
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
-    weather.update(dt, !player.active && !riding ? (cam.view === 2 ? 1 : 0.5) : 0);
+    const muffle = !player.active && !riding ? (cam.view === 2 ? 1 : 0.5) : 0;   // in a car: heard through the glass
+    weather.update(dt, muffle);
     rain.update(dt, camera.position);
     needs.update(dt);
     statsHud.update(dt, input.held('Tab'));   // hold Tab: health, hunger, thirst
@@ -992,6 +996,7 @@ async function boot() {
     post.setDay(sky.dayK, sky.toneK * dayTone);
     post.sunRays(skyLightUniforms.uSLL.value, sky.dayK * THREE.MathUtils.smoothstep(sky.sun.intensity, 0.4, 2.0));
     rain.sound.update(dt, rain.intensity, !player.active && !riding, !player.active && !riding && cam.view === 2);
+    ambience.update(dt, camera.position, { night: sky.preset.night, golden: sky.preset.gold ?? 0, rain: rain.intensity, wind: rain.windK, muffle });
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).
     if ((ssrCheck -= dt) <= 0) {
       ssrCheck = 0.5;
@@ -1221,7 +1226,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, weather, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

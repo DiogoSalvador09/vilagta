@@ -183,6 +183,11 @@ Known issues / next:
 - Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):
   "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s), "Hard Rain on
   Car Roof" by eRobb4 and "SuburbRain_OutdoorLoop" by PhilllChabbb (the lighter rain)
+- Town ambience (src/audio/ambience.ts, Freesound, trimmed to loops and re-encoded, links in credits.json):
+  "Ambience EXT day cafe street traffic radio people talking chatter portuguese (lisbon portugal)" by corkob (CC0),
+  "Silent Cais do Sodré's street at night in Lisbon, Portugal" by abomfim (CC0), "Crickets At Night - Clean sound"
+  by Defelozedd94 (CC0), "harbour, seagulls-48k" by Further_Roman (CC0), "Howling Wind Ambience" by DBlover (CC0),
+  "20200409.passing.swifts.13" by dobroide (CC BY 4.0, https://freesound.org/s/512467/)
 - Thunder (src/audio/thunder.ts, Freesound, all CC0): "Thunder, Close", "Thunderclap" and "Distant Thunder" 2-4 by
   Fission9, "Closeup Thunder Strike 01" by loganzsound, "Thunder med crack roll" by TRP
 - Weather (src/world/weather.ts): clear, cloudy, drizzle, rain, heavy rain and thunderstorm, changing by themselves

@@ -269,5 +269,53 @@
     "license": "CC0",
     "url": "https://freesound.org/people/PhilllChabbb/sounds/238431/",
     "seconds": 50.31
+  },
+  "amb_day": {
+    "id": 392649,
+    "name": "Ambience EXT day cafe street traffic radio people talking chatter portuguese (lisbon portugal).flac",
+    "author": "corkob",
+    "license": "CC0",
+    "url": "https://freesound.org/people/corkob/sounds/392649/",
+    "seconds": 182.82
+  },
+  "amb_night": {
+    "id": 510979,
+    "name": "Silent Cais do Sodré's street at night in Lisbon, Portugal",
+    "author": "abomfim",
+    "license": "CC0",
+    "url": "https://freesound.org/people/abomfim/sounds/510979/",
+    "seconds": 145.15
+  },
+  "amb_crickets": {
+    "id": 522298,
+    "name": "Crickets At Night - Clean sound",
+    "author": "Defelozedd94",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Defelozedd94/sounds/522298/",
+    "seconds": 169
+  },
+  "amb_gulls": {
+    "id": 208074,
+    "name": "harbour, seagulls-48k.wav",
+    "author": "Further_Roman",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Further_Roman/sounds/208074/",
+    "seconds": 134.69
+  },
+  "amb_wind": {
+    "id": 405601,
+    "name": "Howling Wind Ambience",
+    "author": "DBlover",
+    "license": "CC0",
+    "url": "https://freesound.org/people/DBlover/sounds/405601/",
+    "seconds": 85.43
+  },
+  "amb_swifts": {
+    "id": 512467,
+    "name": "20200409.passing.swifts.13.wav",
+    "author": "dobroide",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/dobroide/sounds/512467/",
+    "seconds": 14.43
   }
 }
