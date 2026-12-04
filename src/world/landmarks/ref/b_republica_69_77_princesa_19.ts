@@ -66,5 +66,5 @@ function build(cb: CB) {
   cb.plane(textTex(512, 64, (x) => { x.fillStyle = '#1d1e20'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#f3f2ee'; x.font = 'bold 40px sans-serif'; x.fillText('BARBERSHOP & TATTOO', 14, 46); }), h19.F, 8.0, 0.06, h19.g + 2.85, 2.6, 0.32);
 }
 
-const mod: RefModule = { name: 'republica-69-77-princesa-19', ids: [285240713, 285902598, 285902602, 285902601, 606671039, 287691060], build };
+const mod: RefModule = { name: 'republica-69-77-princesa-19', ids: [285240713, 285902598, 285902602, 285902601, 285902596, 606671039, 287691060], build };
 export default mod;
