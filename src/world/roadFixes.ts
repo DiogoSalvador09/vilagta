@@ -85,6 +85,7 @@ export const PHOTO_WALL_LAMPS: [number, number, number, number, number][] = [
   [95.7, 74.5, 3.0, 0.264, 0.965],      // Humberto Delgado nº 6's corner (c4)
   [69.6, 81.3, 3.3, 0.264, 0.965],      // Casa Pisa, between its first two windows (c4)
   [-136.9, -58.8, 3.2, -0.264, -0.965], // Frederico Ramirez 42's corner with José Guimarães (c3)
+  [-20.0, 169.0, 3.4, 0.964, -0.265],   // Sousa Martins nº 19, the Combatentes corner house (west side)
 ];
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
