@@ -10,6 +10,7 @@ import { PRACA_BUILDINGS } from './landmarks/praca';
 import { REINALDO_BUILDINGS, reinaldoAcross } from './landmarks/reinaldo';
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { MIRAMIRA_BUILDINGS } from './landmarks/miramira';
+import { REF_BUILDINGS } from './landmarks/refBuilds';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 import { applyAlign } from './align';
 
@@ -59,6 +60,7 @@ for (const id of MERCADO_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // the old mar
 for (const id of CIVIC_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // station, Tribunal, Bombeiros, Hotel Apolo... (landmarks/civic*.ts)
 for (const id of PRACA_BUILDINGS) LANDMARK_BUILDINGS.add(id);
 for (const id of MIRAMIRA_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // the MIRAMIRA corner, Av. da República x Teófilo Braga (landmarks/miramira.ts)  // Câmara + the praça's four sides (landmarks/praca.ts)
+for (const id of REF_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // buildings rebuilt one by one from Diogo's photos (landmarks/refBuilds.ts)
 for (const id of REINALDO_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // Rua Reinaldo Manuel dos Santos 15 + 17 (landmarks/reinaldo.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */
