@@ -99,7 +99,7 @@ export class Spray {
           mvPosition.xy += mat2(ca, sa, -sa, ca) * position.xy * aOff.w * k;
           gl_Position = projectionMatrix * mvPosition;
           vUv = uv;
-          vA = aFade.x * smoothstep(0.6, 3.0, d);
+          vA = aFade.x * smoothstep(1.0, 4.0, d);
           if (vA < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // invisible: don't fill the screen with it
           vec3 toEye = normalize(cameraPosition - aOff.xyz);
           float fw = max(dot(toEye, -uSunDir), 0.0);
@@ -140,7 +140,7 @@ export class Spray {
         const s = car.speed;
         if (Math.abs(s) > 4) {
           const v = car.body.linvel(), h = car.heading, fx = Math.sin(h), fz = Math.cos(h);
-          const t = 0.12 * tail + car.brakeLights * (0.15 + 0.35 * tail);
+          const t = 0.06 * tail + car.brakeLights * (0.08 + 0.17 * tail);   // (the tail lights also light it: rain.ts tails)
           for (let i = 0; i < 4; i++) {
             if (!car.ctrl.wheelIsInContact(i)) continue;
             const p = car.ctrl.wheelContactPoint(i);

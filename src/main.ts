@@ -409,6 +409,7 @@ async function boot() {
   scene.add(skids.group);
   const spray = new Spray();   // tyre spray on wet roads (sim/spray.ts)
   let beamGain = 0.15;         // headlight beams' strength (__vila.beamGain while tuning)
+  let tailGain = 1;            // tail lights in the rain / wet street (__vila.tailGain while tuning)
   scene.add(spray.mesh);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
   let singlePassT = 3;
@@ -1013,6 +1014,13 @@ async function boot() {
     police.update(dt, target());
     const muffle = !player.active && !riding ? (cam.view === 2 ? 1 : 0.5) : 0;   // in a car: heard through the glass
     weather.update(dt, muffle);
+    // the car's tail lights light the rain behind it and shine red in the wet street (rain.ts tails): on at night
+    // (as the car's own lamps, carModel.ts), the brake lights brighter; nothing when the car is far away
+    {
+      const near = car.position.distanceToSquared(camera.position) < 90 * 90;
+      const k = near ? (sky.preset.night > 0.3 ? 0.8 : 0) + 3 * car.brakeLights : 0;   // (a street lamp is ~40)
+      rain.tails.forEach((t, i) => { car.tailLight(i ? -1 : 1, t.p); t.c.set(1, 0.035, 0.015).multiplyScalar(k * tailGain); });
+    }
     rain.update(dt, camera.position);
     needs.update(dt);
     statsHud.update(dt, input.held('Tab'));   // hold Tab: health, hunger, thirst
@@ -1277,7 +1285,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, get tailGain() { return tailGain; }, set tailGain(v: number) { tailGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

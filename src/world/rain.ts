@@ -84,6 +84,9 @@ export class Rain {
   private hasPrev = false;
   private camVel = new THREE.Vector3();
   private best: { s: number; i: number }[] = [];
+  /** The player's car's tail lights (world position, colour x intensity), set by main.ts every frame: they light
+   *  the rain behind the car and shine red in the wet street, brighter when braking. */
+  readonly tails = [{ p: new THREE.Vector3(), c: new THREE.Vector3() }, { p: new THREE.Vector3(), c: new THREE.Vector3() }];
   private v = new THREE.Vector3();
   private v2 = new THREE.Vector3();
   private size = new THREE.Vector2();
@@ -283,6 +286,9 @@ export class Rain {
     const spots = this.hook!.spots;
     const on = THREE.MathUtils.smoothstep(nightUniforms.uNight.value, 0.25, 0.6);
     const P = u.uRainLampP.value, C = u.uRainLampC.value;
+    // the street lamps take all but the last slots; those are the car's tail lights (always reserved, so a lamp
+    // never pops in or out when they come on)
+    const NS = RAIN_LAMPS - this.tails.length;
     const best = this.best;
     best.length = 0;
     if (on > 0.001) {
@@ -295,16 +301,17 @@ export class Rain {
         if (d2 > 140 * 140) continue;
         let s = Math.sqrt(d2);
         if ((dx * fx + dz * fz) / (fl * (Math.hypot(dx, dz) || 1)) < -0.3) s = s * 1.8 + 6;   // behind you: matters less
-        if (best.length > RAIN_LAMPS && s >= best[best.length - 1].s) continue;
-        let j = best.length < RAIN_LAMPS + 1 ? best.length : best.length - 1;
+        if (best.length > NS && s >= best[best.length - 1].s) continue;
+        let j = best.length < NS + 1 ? best.length : best.length - 1;
         while (j > 0 && best[j - 1].s > s) { best[j] = best[j - 1]; j--; }
         best[j] = { s, i };
-        if (best.length > RAIN_LAMPS + 1) best.length = RAIN_LAMPS + 1;
+        if (best.length > NS + 1) best.length = NS + 1;
       }
     }
     // Swapping a lamp in or out never pops: the last ranks fade by score.
-    const edge = best.length > RAIN_LAMPS ? best[RAIN_LAMPS].s : 140;
-    for (let j = 0; j < RAIN_LAMPS; j++) {
+    const edge = best.length > NS ? best[NS].s : 140;
+    for (let t = 0; t < this.tails.length; t++) { P[NS + t].copy(this.tails[t].p); C[NS + t].copy(this.tails[t].c); }
+    for (let j = 0; j < NS; j++) {
       const e = best[j];
       if (!e) { C[j].set(0, 0, 0); continue; }
       const l = spots[e.i];
