@@ -69,6 +69,9 @@ export class Rain {
   ease = 0.5;
   intensity = 0; // 0..1, eased
   cloud = 0;     // 0..1, eased (slower than the rain: the sky darkens first and clears last)
+  wind = 1;      // windK, eased
+  /** 0 calm .. 1 a thunderstorm's wind (trees bend, the wind howls). */
+  get storm() { return Math.max(0, Math.min(1, (this.wind - 1) / 0.6)); }
   get raining() { return this.target > 0.001; }
   /** (tools: full rain on / off) */
   set raining(on: boolean) { this.set(on ? 1 : 0, on ? 1 : 0); }
@@ -172,6 +175,7 @@ export class Rain {
     const cr = this.cloudTarget > this.cloud ? 0.35 : 0.12;
     this.cloud += (this.cloudTarget - this.cloud) * Math.min(1, dt * this.ease * cr / 0.5);
     if (Math.abs(this.cloudTarget - this.cloud) < 1e-3) this.cloud = this.cloudTarget;
+    this.wind += (this.windK - this.wind) * Math.min(1, dt * this.ease);
     // The street soaks in ~20 s in a downpour (a drizzle takes minutes and only darkens it), puddles fill over a
     // minute once it is wet and it rains properly; drying takes minutes.
     const wet = nightUniforms.uWet, pud = rainUniforms.uPuddle;
@@ -198,9 +202,9 @@ export class Rain {
     u.uRainDrop.value = drop;
     u.uRainFall.value += dt * (0.3 + 0.7 * drop);
     // Gusts: the wind varies slowly; the offset integrates it so drops never jump.
-    const w = u.uRainWind.value, gust = Math.max(0, this.windK - 1);   // a storm: stronger, gustier
+    const w = u.uRainWind.value, gust = Math.max(0, this.wind - 1);   // a storm: stronger, gustier
     w.set(1.5 + 0.9 * Math.sin(this.t * 0.21) + 0.4 * Math.sin(this.t * 0.73) + gust * 2.2 * Math.max(0, Math.sin(this.t * 0.9) * Math.sin(this.t * 0.31 + 0.7)),
-      0.6 + 0.5 * Math.sin(this.t * 0.17 + 1.3)).multiplyScalar(this.windK);
+      0.6 + 0.5 * Math.sin(this.t * 0.17 + 1.3)).multiplyScalar(this.wind);
     u.uRainWindOff.value.addScaledVector(w, dt);
     u.uRain.value = this.intensity;
 

@@ -45,6 +45,7 @@ import { distanceCull, updateDistanceCull } from './world/instanceCull';
 import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
 import { buildTrees } from './world/trees';
+import { treeUniforms } from './world/trees/materials';
 import { buildTreePits } from './world/trees/pits';
 import { carveGreen, type GreenMap } from './world/vegetation/green';
 import { VegInteract, type Stamp } from './world/vegetation/interact';
@@ -679,6 +680,7 @@ async function boot() {
   let wasOnFoot = false, onFootT = 0;
   let radioStarted = false;
   let ssrCheck = 0;
+  let waterT = 0;   // the river's ripple clock (water.ts)
   const fps = { frames: 0, acc: 0, value: 0 };
   const stamps: Stamp[] = [];
   const lastFoot = new THREE.Vector3();
@@ -996,7 +998,7 @@ async function boot() {
     post.setDay(sky.dayK, sky.toneK * dayTone);
     post.sunRays(skyLightUniforms.uSLL.value, sky.dayK * THREE.MathUtils.smoothstep(sky.sun.intensity, 0.4, 2.0));
     rain.sound.update(dt, rain.intensity, !player.active && !riding, !player.active && !riding && cam.view === 2);
-    ambience.update(dt, camera.position, { night: sky.preset.night, golden: sky.preset.gold ?? 0, rain: rain.intensity, wind: rain.windK, muffle });
+    ambience.update(dt, camera.position, { night: sky.preset.night, golden: sky.preset.gold ?? 0, rain: rain.intensity, wind: rain.wind, muffle });
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).
     if ((ssrCheck -= dt) <= 0) {
       ssrCheck = 0.5;
@@ -1119,10 +1121,14 @@ async function boot() {
     balls.update({ pos: player.mesh.position, yaw: player.mesh.rotation.y, active: player.active, free: true });
     player.ballHands(balls.hands);
     sky.follow(fly.on ? fly.pos : activePos);
-    waterUniforms.uTime.value = now / 1000 * 0.3;   // slow, lazy river
+    // slow, lazy river; choppy and quicker in a storm (time integrated so the ripples never jump)
+    waterT += Math.min(dt, 0.1) * 0.3 * (1 + 1.3 * rain.storm + 0.3 * rain.intensity);
+    waterUniforms.uTime.value = waterT;
+    water.material.uniforms.distortionScale.value = 2.2 + 3.2 * rain.storm + 0.8 * rain.intensity;
     shore?.update(now / 1000);
     updateWaterSun(water, sky.sun);
     trees.update(now / 1000, camera);
+    treeUniforms.uWind.value.z *= 1 + 0.9 * rain.storm;   // the storm bends the trees and palms harder
     // What presses on the grass and the bushes: feet, wheels and car bodies near the player.
     {
       stamps.length = 0;

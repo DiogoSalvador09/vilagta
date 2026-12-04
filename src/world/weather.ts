@@ -116,7 +116,7 @@ export class Weather {
     const L = LEVELS[this.level];
     this.rain.set(L.rain, L.cloud, L.wind);
     this.rain.ease = this.manual !== null ? 0.5 : 0.05;
-    if (snap) { this.rain.intensity = L.rain; this.rain.cloud = Math.max(L.cloud, L.rain > 0 ? 0.6 : 0); this.rain.settle(); }
+    if (snap) { this.rain.intensity = L.rain; this.rain.cloud = Math.max(L.cloud, L.rain > 0 ? 0.6 : 0); this.rain.wind = L.wind; this.rain.settle(); }
     if (L.strikes > 0) this.thunder.preload();
   }
 

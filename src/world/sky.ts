@@ -122,7 +122,7 @@ export class SkySystem {
         uMoonDir: { value: this.moonDir }, uMoon: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uGlow: { value: new THREE.Vector3() },
         tMW: { value: null }, tMWc: { value: null }, uEq: { value: new THREE.Matrix3() }, uStars: { value: 0 },
-        uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0.2, 0) },
+        uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0.2, 0) }, uLidGain: { value: 1 },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -136,7 +136,7 @@ export class SkySystem {
         uniform float uGain; uniform vec3 uHaze; uniform float uOver; uniform vec3 uGlow;
         uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
         uniform sampler2D tMW; uniform sampler2D tMWc; uniform mat3 uEq; uniform float uStars;
-        uniform float uFlash; uniform vec3 uFlashDir;
+        uniform float uFlash; uniform vec3 uFlashDir; uniform float uLidGain;
         varying vec3 vDir;
         #include <common>
         vec3 sky(sampler2D t, mat3 r, vec3 dir) {
@@ -191,7 +191,9 @@ export class SkySystem {
           c = mix(c, uHaze, (1.0 - smoothstep(0.0, 0.12, dir.y)) * 0.55 * h);
           // Rain clouds (rain/shared.ts RAIN_LID): a flat grey lid, darker overhead, lit by the town at night.
           vec3 cloud = mix(vec3(${RAIN_LID.zenith.join(', ')}), vec3(${RAIN_LID.horizon.join(', ')}), 1.0 - smoothstep(0.0, 0.6, dir.y));
-          c = mix(c, cloud * uGain + uGlow, uOver);
+          // (at the sky's own gain, not the day look's dimmed one: the rain's haze is made from the same lid, and a
+          // darker lid left a pale band where the fogged far shore met it)
+          c = mix(c, cloud * uLidGain + uGlow, uOver);
           // Lightning (weather.ts): the cloud deck lights up, brightest around the strike, mottled by the clouds.
           if (uFlash > 0.0) {
             float f = max(dot(dir, uFlashDir), 0.0);
@@ -381,6 +383,7 @@ export class SkySystem {
     this.toneK = THREE.MathUtils.clamp(1 - c.night / 0.06, 0, 1);
     const skyG = c.skyGain * THREE.MathUtils.lerp(1, this.look.sky, dayK);
     u.uGain.value = skyG;
+    u.uLidGain.value = c.skyGain;
     // Environment light: the sky in charge (swapped halfway through the fade, under the blend).
     const envL = mix < 0.5 ? LA : LB;
     const envP = mix < 0.5 ? A : B;
