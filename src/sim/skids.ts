@@ -83,6 +83,7 @@ export class Skids {
       s.age += dt;
       if (s.age > s.life) continue;
       s.pos.addScaledVector(s.vel, dt);
+      s.vel.x *= Math.exp(-1.2 * dt); s.vel.z *= Math.exp(-1.2 * dt);   // air drag: thrown smoke slows into a drifting cloud
       const k = s.age / s.life;
       this.dummy.position.copy(s.pos);
       this.dummy.quaternion.copy(q);
@@ -147,6 +148,32 @@ export class Skids {
     this.next = (this.next + 1) % MAX_MARKS;
     this.marks.count = Math.max(this.marks.count, this.next === 0 ? MAX_MARKS : this.next);
     this.marks.instanceMatrix.needsUpdate = true;
+  }
+
+  private burnLast = new WeakMap<object, THREE.Vector3>();
+  private burnAcc = 0;
+  /** A spinning tyre that isn't going anywhere (bike burnout): a rubber mark wherever the contact patch moves (a
+   *  dark patch when it doesn't, an arc when the tail swings round) and smoke from heat > 0, thickening with it. */
+  burn(key: object, x: number, y: number, z: number, heat: number, dt: number, back?: { x: number; y: number }) {
+    const cur = new THREE.Vector3(x, y, z), prev = this.burnLast.get(key);
+    if (!prev || prev.distanceTo(cur) > 0.12) {
+      if (prev && prev.distanceTo(cur) < 2) this.addMark(prev, cur);
+      this.burnLast.set(key, cur);
+    } else if ((this.burnAcc += dt) > 0.35) {   // standing still: build up a patch
+      this.burnAcc = 0;
+      const j = new THREE.Vector3(x + (Math.random() - 0.5) * 0.12, y, z + (Math.random() - 0.5) * 0.12);
+      this.addMark(cur, j.addScaledVector(j.clone().sub(cur).normalize(), 0.15));
+    }
+    // burnout smoke is THROWN back off the tyre and rolls low along the ground before it lifts and drifts (a tall
+    // column straight up read as a chimney, and a dense one whited the screen out when the camera sat in it)
+    if (heat > 0 && this.puffData.length < MAX_PUFFS && Math.random() < Math.min(1, dt * (4 + 10 * Math.min(1, heat / 2)))) {
+      const bx = back?.x ?? 0, bz = back?.y ?? 0, sp = 1.5 + Math.random() * 2;
+      this.puffData.push({
+        pos: cur.clone().setY(y + 0.18),
+        vel: new THREE.Vector3(bx * sp + (Math.random() - 0.5) * 1.2, 0.15 + Math.random() * 0.35, bz * sp + (Math.random() - 0.5) * 1.2),
+        age: 0, life: 2.4 + Math.random() * 1.4, size: 0.45 + 0.4 * Math.min(1, heat / 2.5) * (0.7 + Math.random() * 0.6),
+      });
+    }
   }
 
   private tmpB = new THREE.Vector3();

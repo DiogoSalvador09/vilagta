@@ -404,6 +404,14 @@ export class Bike {
     this.delta = THREE.MathUtils.lerp(this.steer * LOCK * 0.9, geo, THREE.MathUtils.smoothstep(av, 0.4, 2.5));
     this.slide = Math.abs(this.beta) > 0.12 && av > 5;
     this.barAngle = this.delta;
+    if (this.burnout) {
+      // rotating burnout: the front brake is the pivot, rear thrust slings the tail round (~70 deg/s at full A/D);
+      // the middle of the wheelbase moves so the FRONT contact stays put: lateral speed = -(L/2) w
+      this.w = -this.steer * 1.2; this.wA = this.w; this.yawRate = this.w;
+      this.roll += (-this.steer * 0.06 - this.roll) * Math.min(1, dt * 6); this.rollV = 0;
+      vS = -(L / 2) * this.w; this.vS = vS; this.beta = 0;
+      this.delta = this.barAngle = this.steer * LOCK * 0.5;
+    }
     this.h += this.w * dt;
     this.targetLean = this.roll;
     const f2 = this.fwd(), r2 = new THREE.Vector2(f2.y, -f2.x);
@@ -540,6 +548,13 @@ export class Bike {
     this.shiftKick = (this.shiftKick || 0) * Math.exp(-9 * dt);
     this.susp = (this.susp || 0) + ((-(this.accel || 0) * 0.0042) - (this.susp || 0)) * Math.min(1, dt * 7);
     this.spin += vF / (this.R * this.SC) * dt;
+    this.spinR = (this.spinR || 0) + (this.burnout ? this.rearSpin : vF) / (this.R * this.SC) * dt;
+    // burnout smoke + rubber: the tyre heats with slip; smoke from ~1 s (surface past ~160 C), thickening
+    this.tyreHeat = this.burnout ? (this.tyreHeat || 0) + dt * Math.min(1, Math.abs(this.rearSpin) / 20) : Math.max(0, (this.tyreHeat || 0) - dt * 0.5);
+    if (this.burnout && this.game.skids) {
+      const fw = this.fwd(), rx = np.x - fw.x * L * 0.5, rz = np.z - fw.y * L * 0.5;
+      this.game.skids.burn(this, rx, (this.visY ?? np.y) + 0.02, rz, Math.max(0, this.tyreHeat - 0.8), dt, { x: -fw.x, y: -fw.y });
+    }
     this.suspension(dt, np, f);    this.nextPos = np;
     this.sync();
     return vF;
@@ -607,14 +622,22 @@ export class Bike {
     // ENGINE rpm is its own state now (docs/MOTORCYCLE_RESEARCH.md §1.5): the automatic clutch ties it to the rear
     // wheel when rolling, slips it at pull-away, and frees it at a standstill. W + S stopped = front brake on, clutch
     // in, rev it in place (the burnout's first half).
-    const standRev = brk && thr && av < 0.6;
+    // BURNOUT (docs/MOTORCYCLE_RESEARCH.md §2; GTA VI: brake + gas): W + S held at a standstill revs it; after
+    // ~0.8 s above 60 % of red the clutch drops: the rear wheel spins (~100 km/h of tyre surface at 75 % of red in
+    // 1st) while the front brake holds the bike; A/D swing the tail round the front wheel; let go of S = launch.
+    const holding = brk && thr && (av < 3 || this.burnout);
+    if (!holding) { this.burnout = false; this._revT = 0; }
+    else { this._revT = (this._revT || 0) + dt; if (!this.burnout && av < 0.6 && this._revT > 0.8 && this.rpm > RED * 0.6) { this.burnout = true; this.burnT = 0; } }
+    const standRev = holding && (this.burnout || av < 0.6);
     const UP = this.P.revUp ?? 15000, DN = this.P.revDn ?? 8000, LAUNCH = this.P.launch ?? RED * 0.45;
     this.limCut = false;
     if (standRev) {
       // free revving: climbs at ~15k rpm/s (a superbike with no load), falls at ~8k; at the limiter the ignition
       // cuts, rpm falls ~300 and it fires again (hard-cut bounce, ~15-20 times a second)
       if (this._freeCut) { this.rpm -= DN * 1.3 * dt; if (this.rpm <= RED - 300) this._freeCut = false; }
-      else { this.rpm += UP * (0.6 + 0.4 * Math.min(1, this.rpm / RED)) * dt; if (this.rpm >= RED) { this.rpm = RED; this._freeCut = true; } }
+      // (in a burnout the engine drags the spinning rear tyre: it climbs ~3x slower and the dump drops it ~15 %)
+      else { this.rpm += UP * (this.burnout ? 0.3 : 0.6 + 0.4 * Math.min(1, this.rpm / RED)) * dt; if (this.rpm >= RED) { this.rpm = RED; this._freeCut = true; } }
+      if (this.burnout && this.burnT === 0) this.rpm *= 0.85;
       this.limCut = this._freeCut;
       this._limT = 0;
     } else {
@@ -684,6 +707,9 @@ export class Bike {
     if (brk && vF > 0 && vF < 0.4 && !thr) vF = 0;
     if (brk && !revOK && !thr && vF < 0 && vF > -0.3 && !this._relStill) vF = 0;   // braked to a stop: stays stopped
     this.accel = a; this.thr = thr ? 1 : 0;
+    // rear tyre surface speed: in a burnout the engine's speed through 1st, else the road speed
+    this.rearSpin = this.burnout ? this.rpm / RED * GV[0] : vF;
+    if (this.burnout) { this.burnT += dt; vF *= Math.exp(-6 * dt); }   // the front brake holds it (a slight creep dies)
     this.audio?.update(this.rpm, thr ? 1 : 0, this.gear, this.shiftT > 0 || this.limCut);
     return vF;
   }  shift(d) {
@@ -801,7 +827,7 @@ export class Bike {
     // wheels move in their travel (fork / shock compression)
     this.front.position.y = this.front.userData.y0 + (this.compF || 0) / this.SC;
     this.rear.position.y = this.rear.userData.y0 + (this.compR || 0) / this.SC;
-    this.front.userData.spin.rotation.x = this.spin; this.rear.userData.spin.rotation.x = this.spin;
+    this.front.userData.spin.rotation.x = this.spin; this.rear.userData.spin.rotation.x = this.spinR ?? this.spin;
     // visible steering: big at walking pace, almost none at speed (bikes counter-steer by leaning)
     if (!this.model.userData.real) this.front.rotation.y = this.barAngle || 0;
     if (this.bars) this.bars.rotation.y = this.barAngle || 0;

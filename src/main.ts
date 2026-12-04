@@ -474,7 +474,7 @@ async function boot() {
     riding = b; player.ride(); rider.resetCam(); b.audio?.setRunning(true);
     hud.say(b.kind === 'dirt' ? 'Mota de cross · W acelerar · S travar · A/D guiador · Shift+W cavalo · Espaço derrapar · F sair' : 'Mota · W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift+S stoppie · Espaço travão traseiro · F sair');
   };
-  const bikeGame = { phys: phys.world, scene, toast: (m: string) => hud.say(m), onBikeCrash: (b: Bike) => leaveBike(b, true) };
+  const bikeGame = { phys: phys.world, scene, toast: (m: string) => hud.say(m), onBikeCrash: (b: Bike) => leaveBike(b, true), skids };   // skids: burnout smoke + rubber
   // Awaited before the shader compile + texture upload below: when the bikes arrived after it, their materials
   // (glass, paint) compiled and their textures uploaded in the first gameplay frames (a 150-300 ms hitch).
   const bikesReady = Bike.preload().then(() => {
