@@ -2,8 +2,8 @@
 // Rua do Exército 6 and prédios w376080714 / w376080721 / w376222538, Rua Dom Pedro V 14-A, Rua Dr. António Passos 27,
 // Rua Jacinto José de Andrade 62 and Avenida da República 53, from Diogo's photos (Street View 2026-05), on the
 // align.json fronts. Openings in the order the photos show them.
-//  - Ramirez 66 (376995185): the Casa Li shop windows under its white awning and a pink balcony band (south front, s
-//    from the west); grey granite with a roller-shuttered shop window and the glazed entrance on its west wing.
+//  - Ramirez 66 (376995185), south front (s from the west): the Casa Li shop windows under its white awning and a
+//    pink balcony band.
 //  - Ramirez 68-A (376995201), south front: the "Inst. de Beleza" salon's glass door in granite under a white awning.
 //  - Arriaga 33 (376995202), north front (s from the east): two brown roller garage doors between marble piers, the
 //    glazed door "33"; a yellow solid balcony, a porthole and a railed window above.
@@ -32,7 +32,7 @@ import { house, insetRing, mats, type Opening } from './facade';
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), wf = { c: '#ecebe6', w: 0.08 }, brown = '#5a3a22';
   const gran = paintMat('#7d7a78', 0.4, 0.1);
-  // ---- Ramirez 66 (south front of the Casa Li shop; the west wing) ----
+  // ---- Ramirez 66 (south front of the Casa Li shop) ----
   const r185: P[] = [[-296.6, -24.1], [-297.2, -23.9], [-298.4, -28.9], [-297.1, -29.2], [-298.4, -34.2], [-309.1, -31.5], [-309.6, -33.5], [-296.2, -36.8], [-295.5, -37.0], [-294.9, -34.4], [-290.3, -35.6], [-289.8, -33.8], [-285.4, -16.9], [-290.8, -15.5], [-291.7, -18.9], [-294.4, -18.2], [-293.5, -14.8], [-294.1, -14.6]];
   const s66 = house(cb, {
     a: [-290.8, -15.5], b: [-285.4, -16.9], ring: r185, mass: false, eave: 15.0, wall: W, plinth: { y: 0.1, c: '#5c6164' },
@@ -43,15 +43,7 @@ function build(cb: CB) {
   });
   cb.box(paintMat('#f4f2ee', 0.8, 0), s66.F, 0, s66.L, 0, 1.2, s66.g + 2.7, s66.g + 2.85);
   cb.box(paintMat('#d8888a', 0.8, 0), s66.F, 0, s66.L, 0, 1.0, s66.g + 3.2, s66.g + 4.2);
-  const w66 = house(cb, {
-    a: [-309.1, -31.5], b: [-298.4, -34.2], ring: r185, mass: false, eave: 15.0, wall: W, base: { y: 3.0, m: mats.tiles('#7d7a78', 0.6) }, plinth: { y: 0.1, c: '#5c6164' },
-    openings: [
-      { kind: 'win', s: 2.2, w: 2.8, y0: 0.4, h: 2.2, col: '#e8eaea', fill: 'louvres', frame: { c: '#2c2e30', w: 0.06 } },
-      { kind: 'door', s: 5.4, w: 1.0, y0: 0.05, h: 2.6, col: '#c9d8e0', fill: 'glass', cols: 1, rows: 3, frame: { c: '#1d1e20', w: 0.05 } },
-      ...[2.0, 5.0, 8.0].flatMap((s) => [3.8, 6.6, 9.4, 12.2].map((y0): Opening => ({ kind: 'win', s, w: 1.4, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 }))),
-    ],
-  });
-  cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing(r185, 0.3), w66.g - 0.5, w66.g + 15.0);
+  cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing(r185, 0.3), s66.g - 0.5, s66.g + 15.0);
   // ---- Ramirez 68-A (south front) ----
   const h68 = house(cb, {
     a: [-297.2, -13.9], b: [-294.8, -14.5], ring: [[-297.2, -13.9], [-294.8, -14.5], [-295.7, -17.8], [-298.2, -17.2]],
