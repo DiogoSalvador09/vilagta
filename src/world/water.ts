@@ -62,14 +62,20 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
   // invisible, and the mirror was ~3 ms of every other frame on the promenade. Meshes only: hiding a light would
   // change the light count and need other shaders.
   const small: THREE.Mesh[] = [];
+  // The rest of the landmark meshes are left out of the mirror once they are small for their distance (a piece
+  // under ~10 px tall in the 512 px rippled reflection: water.userData.mirrorK = distance / radius beyond which it
+  // goes, 0 = off). From the praça the mirror drew ~280 landmark pieces each refresh, 3-6 ms (perf 4 Dec).
+  const sized: { m: THREE.Mesh; x: number; y: number; z: number; r: number }[] = [];
+  water.userData.mirrorK = 45;
   let smallAt = -1;
   const findSmall = () => {
-    small.length = 0; const s = new THREE.Sphere();
+    small.length = 0; sized.length = 0; const s = new THREE.Sphere();
     for (const c of scene.children) if (c.name === 'landmarks') c.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.Light).isLight) return;
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
       s.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld);
       if (s.radius < 2.5) small.push(m);
+      else if (!(m as THREE.InstancedMesh).isInstancedMesh) sized.push({ m, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius });
     });
   };
   // Lights are never hidden for the mirror: the light count is part of every lit material's program, so a mirror
@@ -106,6 +112,12 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
     if (high) for (const o of heavy) if (o.visible) { o.visible = false; hidden.push(o); }
     if (smallAt < 0 || frames - smallAt > 600) { findSmall(); smallAt = frames; }   // (landmarks stream in: refreshed every ~20 s)
     for (const o of small) if (o.visible) { o.visible = false; hidden.push(o); }
+    const K = water.userData.mirrorK as number, cp = cam.position;
+    if (K > 0) for (const e of sized) {
+      if (!e.m.visible) continue;
+      const dx = e.x - cp.x, dy = e.y - cp.y, dz = e.z - cp.z;
+      if (Math.sqrt(dx * dx + dy * dy + dz * dz) - e.r > e.r * K) { e.m.visible = false; hidden.push(e.m); }
+    }
     render.apply(this, a);
     for (const o of hidden) o.visible = true;
   };

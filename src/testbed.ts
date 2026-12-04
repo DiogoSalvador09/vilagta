@@ -14,6 +14,7 @@ import { Input } from './core/input';
 import { Skids } from './sim/skids';
 import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
+import { Pacer, PerfMeter } from './core/pacer';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -138,23 +139,17 @@ async function boot() {
   const jumpEl = $('jump');
   let jump: { t: number; x: number; z: number; y0: number; top: number } | null = null;
 
-  // ---- performance meter: fps, the worst frame of the last 2 s, a live frame-time graph (16.7 ms line) ----
-  const meter = $('meter') as HTMLCanvasElement, mg = meter.getContext('2d')!, mText = $('meter-t');
-  const ft: number[] = []; let mAcc = 0, mFrames = 0;
-  const drawMeter = (dtMs: number) => {
-    ft.push(dtMs); if (ft.length > 240) ft.shift();
-    mAcc += dtMs; mFrames++;
-    if (mAcc > 500) { const recent = ft.slice(-120); mText.textContent = `${Math.round(1000 * mFrames / mAcc)} fps · pior ${Math.max(...recent).toFixed(0)} ms`; mAcc = 0; mFrames = 0; }
-    mg.clearRect(0, 0, meter.width, meter.height);
-    mg.fillStyle = 'rgba(255,255,255,0.25)'; const y16 = meter.height - 16.7 * 1.6; mg.fillRect(0, y16, meter.width, 1);
-    ft.forEach((v, i) => { mg.fillStyle = v > 33 ? '#ff5a4a' : v > 20 ? '#ffc24a' : '#e6e6e6'; const h = Math.min(meter.height, v * 1.6); mg.fillRect(i, meter.height - h, 1, h); });
-  };
+  // ---- even frames on high-refresh screens + the frame-time meter (core/pacer.ts) ----
+  const pacer = new Pacer(), meter = new PerfMeter();
 
   // ---- loop ----
-  let last = performance.now();
-  const frame = () => {
-    const now = performance.now(), rawMs = now - last, dt = Math.min(0.05, rawMs / 1000); last = now;
-    drawMeter(rawMs);
+  let last = 0;
+  const frame = (now: number) => {
+    if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }
+    const t0 = performance.now();
+    // the frame's own time stamp (the display refresh it is for): even steps, unlike performance.now() mid-callback
+    const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
+    meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
       if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else { const pp = player.position(); const near = bikes.filter((b) => !(b as unknown as { downed?: boolean }).downed || true).sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0]; if (near && near.pos.distanceTo(pp) < 3.5) mount(near, true); }
@@ -199,6 +194,7 @@ async function boot() {
     }
     renderer.render(scene, camera);
     input.endFrame();
+    pacer.done(performance.now() - t0);
     requestAnimationFrame(frame);
   };
   mount(bikes[0], false);

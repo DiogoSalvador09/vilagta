@@ -75,6 +75,9 @@ import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
+import { Pacer, PerfMeter } from './core/pacer';
+import { makeShadowCull, shadowCull } from './world/shadowCull';
+import { splitInstancedMaterials, syncSplitMaterials } from './world/materialSplit';
 
 const doorPrompt = new DoorPrompt();
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -411,6 +414,7 @@ async function boot() {
       for (const c of o.children) walk(c);
     };
     walk(scene);
+    splitInstancedMaterials(scene);   // and no material shared by instanced and plain meshes (world/materialSplit.ts)
   };
   const asReflected = limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
@@ -682,6 +686,15 @@ async function boot() {
   let ssrCheck = 0;
   let waterT = 0;   // the river's ripple clock (water.ts)
   const fps = { frames: 0, acc: 0, value: 0 };
+  // Where each frame's time goes, by phase (perf probes read __vila.perf; ~10 performance.now() calls a frame):
+  // 0 input+gameplay, 1 physics, 2 after-physics (people, traffic, police, camera), 3 plants + grass, 4 landmarks +
+  // lamps + culling, 5 HUD, 6 matrices, 7 river mirror, 8 render + post. 256-frame ring.
+  const PERF_N = 9, perf = { ring: new Float32Array(256 * PERF_N), i: 0, t: 0, k: 0 };
+  // even frames on high-refresh screens (core/pacer.ts); ?perf shows the frame-time meter
+  const pacer = new Pacer(), meter = new URLSearchParams(location.search).has('perf') ? new PerfMeter() : null;
+  let paceLast = 0;
+  const cullShadows = makeShadowCull(scene);
+  const mark = (k: number) => { const n = performance.now(); perf.ring[(perf.i & 255) * PERF_N + k] = n - perf.t; perf.t = n; };
   const stamps: Stamp[] = [];
   const lastFoot = new THREE.Vector3();
 
@@ -695,6 +708,10 @@ async function boot() {
     // warmed up and waiting on the loading screen for Enter: hold the game still so the slideshow (zoom, image
     // switches) has the machine to itself; it resumes on the first frame after Enter (shaders already built)
     if (holdLoop) { last = now; requestAnimationFrame(frame); return; }
+    if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }   // not this refresh: keep the frames even
+    const workT0 = performance.now();
+    if (paceLast) meter?.update(now - paceLast, pacer);
+    paceLast = now;
     // after Enter: the first frames wake the paused game up (one ~300 ms) behind the black sheet; lift it after
     // 3 frames in a row under 30 ms
     if (smoothResolve) { if (now - (last || now) < 30) { if (++smoothRun >= 3) { smoothResolve(); smoothResolve = null; } } else smoothRun = 0; }
@@ -711,6 +728,7 @@ async function boot() {
     if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
     radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
+    perf.i++; perf.t = performance.now(); perf.ring.fill(0, (perf.i & 255) * PERF_N, (perf.i & 255) * PERF_N + PERF_N);
 
     // Radio wheel (hold Q). On the motorbike Q leans forward instead.
     // radio volume: - / + (also on the numpad), saved between visits
@@ -933,6 +951,7 @@ async function boot() {
       hud.meter(m ? m.v : null, m ? { zone: m.zone, label: m.label, color: m.color } : {});
       hud.sportHint(player.active ? balls.hint : null);
     }
+    mark(0);
     beachRamps?.place();   // once: the ramps go onto the beach collider (rays see it only after a physics step)
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
@@ -943,6 +962,7 @@ async function boot() {
       breakables.step(h);
       balls.step(h, ballMe());
     });
+    mark(1);
     breakables.update();
     car.sync(alpha);
     player.sync(alpha);
@@ -1120,6 +1140,7 @@ async function boot() {
     // the balls where their bodies are; a held one in the hands (from the drawn body: position and heading)
     balls.update({ pos: player.mesh.position, yaw: player.mesh.rotation.y, active: player.active, free: true });
     player.ballHands(balls.hands);
+    mark(2);
     sky.follow(fly.on ? fly.pos : activePos);
     // slow, lazy river; choppy and quicker in a storm (time integrated so the ripples never jump)
     waterT += Math.min(dt, 0.1) * 0.3 * (1 + 1.3 * rain.storm + 0.3 * rain.intensity);
@@ -1155,6 +1176,7 @@ async function boot() {
       shrubs?.update(camera);
       ponta?.update(camera);
     }
+    mark(3);
     life.update(camera.position);
     built.relief.update(camera, renderer.domElement.height);
     updateDistanceCull(camera.position);
@@ -1163,8 +1185,11 @@ async function boot() {
     // every frame (~800 getProgram a frame). For these thin surfaces one pass looks the same. Cars and bikes keep two
     // passes (closed glass). Re-checked every ~10 s for things loaded later.
     if ((singlePassT -= dt) <= 0) { singlePassT = 10; singlePass(); }
+    syncSplitMaterials();
     lamps.update(camera, sky.preset.night);
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
+    cullShadows(now / 1000, activePos);
+    mark(4);
     const street = streets.nearest(activePos.x, activePos.z);
     const camDir = camera.getWorldDirection(new THREE.Vector3());
     // gear + revs for the speedometer (bike: its own drivetrain; car: its gearbox, ~7,000 rpm red)
@@ -1172,9 +1197,19 @@ async function boot() {
       : !player.active ? { gear: car.speed < -0.5 ? 'R' : String(car.gear || 1), rpm: car.rpm || 0, red: 7000 } : {};
     hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null, { view: Math.atan2(camDir.x, camDir.z), vehicle: !!riding || !player.active, ...tachO });
 
+    // The scene's world matrices once per frame, here, before every pass: three.js otherwise redoes the whole scene
+    // (5,600 objects, ~0.4 ms) on each render() of it: the river mirror, the shadow map, the main view, the TAA
+    // velocity pass (~1.5-2 ms of CPU a frame for nothing; perf 4 Dec, Diogo: 'no chops at all')
+    mark(5);
+    if (scene.matrixWorldAutoUpdate) scene.matrixWorldAutoUpdate = false;
+    scene.updateMatrixWorld();
+    mark(6);
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
+    mark(7);
     post.render(dt);
+    mark(8);
     input.endFrame();
+    pacer.done(performance.now() - workT0);
     requestAnimationFrame(frame);
     warmFrames++;
   };
@@ -1238,6 +1273,9 @@ async function boot() {
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
+    shadowCull,
+    perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
+    perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
 }
