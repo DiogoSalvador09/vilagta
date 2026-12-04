@@ -50,8 +50,11 @@ this data. Improve the *look* of everything; keep the *where* and *how big* from
 - `data/` is gitignored (raw downloads ~1.5 GB); baked results in `public/world/` ARE committed.
 - Exception (Diogo's decision, 2 Dec 2026): the loading screen's "GTA Vila" logo and its three artworks
   (public/assets/loading/) are his own and stay. Don't remove or rename them.
-- Only CC0 / CC-BY / open assets, credited in README. No GTA names/art and no assets from other games
-  (including gtalisbon / Sete Colinas).
+- Assets (Diogo's decision, 4 Dec 2026): any licence is OK, including Sketchfab models that aren't CC0 / CC-BY.
+  Check Sketchfab (`tools/fetch-sketchfab.mjs`) before modelling a prop or vehicle from scratch. Credit every
+  asset in README with author, link and licence, and tell Diogo when one is NonCommercial (it would block ever
+  selling the game) or NoDerivatives (can't be modified). Still no GTA names/art and no assets ripped from other
+  games (including gtalisbon / Sete Colinas).
 - Test headless only (`tools/shot.mjs`, `tools/playtest.mjs`); while someone plays, use
   `npx vite preview` (dev server hot-reloads on every save).
 - UI text in **Portuguese from Portugal** (pt-PT).
