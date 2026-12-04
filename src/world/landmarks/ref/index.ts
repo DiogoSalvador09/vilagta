@@ -14,11 +14,14 @@ import { CB } from '../civicKit';
 import type { RefShell } from '../../buildings';
 import { book, HIDDEN, colourOf } from './facade';
 
-export interface RefModule { name: string; ids: number[]; build: (cb: CB) => void }
+/** dropExtras: machine-detected footprints (extra-buildings.json) the photos show are not buildings, e.g. a row of
+ *  balconies and awnings read off the aerial photo as a block standing in the street in front of a rebuilt front. */
+export interface RefModule { name: string; ids: number[]; dropExtras?: number[]; build: (cb: CB) => void }
 
 const mods = import.meta.glob<RefModule>('./b_*.ts', { eager: true, import: 'default' });
 export const REF_MODULES: RefModule[] = Object.values(mods);
 export const REF_BUILDINGS: number[] = REF_MODULES.flatMap((m) => m.ids);
+export const REF_DROPPED_EXTRAS: number[] = REF_MODULES.flatMap((m) => m.dropExtras ?? []);
 
 const inRing = (x: number, z: number, p: [number, number][]) => {
   let c = false;
