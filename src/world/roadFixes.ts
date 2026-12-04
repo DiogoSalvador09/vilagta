@@ -34,6 +34,7 @@ const HAND_ZONES: [number, number, number][] = [
   [-22, 128, 10],      // Rua Dr. Sousa Martins' east pavement (c1 photo: cars parked along it, no bollards)
   [-16, 152, 10],
   [64.5, -158, 4],     // Av. da República in front of Casa Centenária's north half: parked cars, a loading bay (c2)
+  [43, -163, 11],      // Manuel d'Arriaga along Casa Centenária's north wall: parked cars, no bollards (c2)
 ];
 
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
@@ -135,6 +136,7 @@ export function applyRoadFixes(r: RawWorld): void {
   settsWhere(r, /Cândido dos Reis|Candido dos Reis/, [-123, -124], [-108, -56]);
   settsWhere(r, /Frederico Ramirez/, [-140, -62], [-108, -54]);
   settsWhere(r, /Humberto Delgado/, [62, 62], [120, 98]);
+  arriagaPavement(r);
 }
 
 /** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m
@@ -256,5 +258,21 @@ function settsWhere(r: RawWorld, name: RegExp, lo: P, hi: P): void {
       parts.push(piece); a = i;
     }
     r.roads.splice(r.roads.indexOf(rd), 1, ...parts);
+  }
+}
+
+/** Rua Dr. Manuel d'Arriaga along Casa Centenária's north wall (c2 photos): a ~1.3 m calçada pavement and kerb, where
+ *  the ribbon ran up to the wall: the stretch between x 33 and 54 moves 1.3 m north. */
+function arriagaPavement(r: RawWorld): void {
+  const near = (q: number[], k: number, x: number, z: number) => Math.hypot(q[k * 2] / 10 - x, q[k * 2 + 1] / 10 - z) < 2.5;
+  for (const q of r.roads) {
+    if (!q.d || q.n < 0 || !/Arriaga/.test(r.names[q.n])) continue;
+    for (let i = 0; i + 1 < q.p.length / 2; i++) {
+      if (!near(q.p, i, 28.8, -161.7) || !near(q.p, i + 1, 56.4, -169.1)) continue;
+      const L = Math.hypot((q.p[i * 2 + 2] - q.p[i * 2]) / 10, (q.p[i * 2 + 3] - q.p[i * 2 + 1]) / 10);
+      const tAt = (x: number) => L * ((x - q.p[i * 2] / 10) / ((q.p[i * 2 + 2] - q.p[i * 2]) / 10));
+      shiftStretch(q, i, tAt(33), tAt(53), 1.3, 3);           // runs east: north is to the left (+)
+      return;
+    }
   }
 }

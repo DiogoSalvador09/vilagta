@@ -403,6 +403,38 @@ export async function buildSigns(world: World, terrain: Terrain): Promise<Signs>
   }
   const { tex, faces: FACES } = buildAtlas(data.panels ?? []);
 
+  // Posts stand on the pavement: the signs were baked from map points against the raw roads, and the roads have since
+  // moved onto their real kerbs (align.json, roadFixes.ts), which left some posts on the asphalt (Diogo saw stop signs
+  // in the middle of the road). A post inside a drivable ribbon moves out across the nearest edge to 0.45 m behind it.
+  const C = 16, rgrid = new Map<string, number[]>(), rsegs: number[] = [];
+  for (const r of world.roads) {
+    if (!r.drivable) continue;
+    for (let i = 0; i + 3 < r.pts.length; i += 2) {
+      const ax = r.pts[i], az = r.pts[i + 1], bx = r.pts[i + 2], bz = r.pts[i + 3], k = rsegs.length;
+      rsegs.push(ax, az, bx, bz, r.width / 2);
+      for (let gx = Math.floor((Math.min(ax, bx) - 8) / C); gx <= Math.floor((Math.max(ax, bx) + 8) / C); gx++)
+        for (let gz = Math.floor((Math.min(az, bz) - 8) / C); gz <= Math.floor((Math.max(az, bz) + 8) / C); gz++) {
+          const key = gx + ',' + gz; let l = rgrid.get(key); if (!l) rgrid.set(key, (l = [])); l.push(k);
+        }
+    }
+  }
+  const offRoad = (x: number, z: number): [number, number] => {
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const k of rgrid.get(Math.floor(x / C) + ',' + Math.floor(z / C)) ?? []) {
+        const ax = rsegs[k], az = rsegs[k + 1], dx = rsegs[k + 2] - ax, dz = rsegs[k + 3] - az, hw = rsegs[k + 4];
+        const L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+        const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+        if (d >= hw + 0.3) continue;
+        let nx = (x - px) / (d || 1), nz = (z - pz) / (d || 1);
+        if (d < 1e-3) { const L = Math.sqrt(L2); nx = -dz / L; nz = dx / L; }
+        x = px + nx * (hw + 0.45); z = pz + nz * (hw + 0.45); moved = true;
+      }
+      if (!moved) break;
+    }
+    return [x, z];
+  };
+
   // ---- sign faces + poles
   interface Inst { x: number; y: number; z: number; yaw: number; w: number; h: number; rect: Rect }
   const faces: Inst[] = [];
@@ -414,6 +446,7 @@ export async function buildSigns(world: World, terrain: Terrain): Promise<Signs>
     const wall = p.length > 4 ? (p[4] as number) : null;
     let x = xd / 10, z = zd / 10, yawDeg = yawDeg0;
     if (SIGN_DROPS.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < 0.6)) continue;
+    if (wall === null) [x, z] = offRoad(x, z);
     if (wall !== null) {
       // the bracket's wall moved with its building: carry the sign with it
       const wy = (wall * Math.PI) / 180, ox = x - Math.sin(wy) * 0.48, oz = z - Math.cos(wy) * 0.48;
