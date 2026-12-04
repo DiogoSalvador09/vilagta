@@ -57,6 +57,8 @@ export interface Opening {
   frame?: { c: string; w: number; p?: number; stone?: boolean; sill?: boolean } | 'none';
   /** a segmental head (rise in m) */
   arch?: number;
+  /** how far the leaf sits behind the wall face (an arcade or a deep porch; default ~0.2) */
+  depth?: number;
 }
 export interface Balcony { s0: number; s1: number; y: number; d: number; front?: string; rail?: string; solid?: number; glass?: boolean; edge?: string }
 export interface Band { y0: number; y1: number; c: string; p?: number; s0?: number; s1?: number; mat?: THREE.Material }
@@ -193,7 +195,7 @@ function opening(cb: CB, F: Fr, o: Opening, y: (v: number) => number) {
   const s0 = o.s - o.w / 2, s1 = o.s + o.w / 2, y0 = y(o.y0), y1 = y(o.y0 + o.h);
   const col = o.col ?? (o.kind.startsWith('door') ? '#2f5a3f' : '#f1f0ea');
   const leaf = paintMat(col, 0.55, 0.08), dk = paintMat('#1c1b1a', 0.9, 0), glass = glassMat('#2f3a42');
-  const d = o.kind.startsWith('door') ? 0.22 : 0.17;
+  const d = o.depth ?? (o.kind.startsWith('door') ? 0.22 : 0.17);
   // the surround
   if (o.frame !== 'none') {
     const fr = o.frame ?? { c: '#e6dcc6', w: 0.12, stone: true, sill: !o.kind.startsWith('door') };

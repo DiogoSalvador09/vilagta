@@ -19,11 +19,11 @@ import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening, type Balcony } from './facade';
 
-const sign = (cb: CB, F: Parameters<CB['plane']>[1], s: number, y: number, w: number, h: number, bg: string, fg: string, text: string, font = 'bold 30px sans-serif') =>
+const sign = (cb: CB, F: Parameters<CB['plane']>[1], s: number, y: number, w: number, h: number, bg: string, fg: string, text: string, font = 'bold 30px sans-serif', o = 0.08) =>
   cb.plane(textTex(Math.round(64 * w / h), 64, (x) => {
     const W = Math.round(64 * w / h);
     x.fillStyle = bg; x.fillRect(0, 0, W, 64); x.fillStyle = fg; x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, W / 2, 34);
-  }), F, s, 0.08, y, w, h);
+  }), F, s, o, y, w, h);
 
 /** Windows (roller shutter half down) on each upper floor at the given s, and a balcony with a French door where asked. */
 function uppers(floors: number[], cols: { s: number; w?: number; balc?: boolean }[], col = '#f4f4f0', shut = 0.35): Opening[] {
@@ -35,6 +35,8 @@ function uppers(floors: number[], cols: { s: number; w?: number; balc?: boolean 
   }
   return out;
 }
+
+const PIERS = [0.3, 3.9, 7.5, 11.1, 14.7, 18.3, 21.9, 25.5, 29.1, 32.7, 35.6];
 
 function build(cb: CB) {
   const W = mats.plaster('#f5f5f1'), yellow = '#efc85e', stone = mats.stone('#d9ccb4');
@@ -163,27 +165,23 @@ function build(cb: CB) {
     eave: 13.0, parapet: 13.6, wall: W, cornice: '#e9e8e3', plinth: { y: 0.9, c: '#e7e6e1' },
     bands: [{ y0: 3.55, y1: 3.75, c: '#8f949a', p: 0.25 }],
     openings: [
-      // the shops behind the arcade (drawn set back, see below): a dark gap in the wall the full arcade height
-      { kind: 'win', s: 17.9, w: 34.6, y0: 0.9, h: 2.75, col: '#e5e7e8', fill: 'glass', cols: 12, rows: 1, frame: 'none' },
+      // the arcade: a segmental arch between each pair of piers, the shop fronts 2.4 m back
+      ...PIERS.slice(1).map((p, k): Opening => ({ kind: 'win', s: (PIERS[k] + p) / 2, w: p - PIERS[k] - 0.6, y0: 0.9, h: 2.45, arch: 0.4, col: '#3b4046', fill: 'glass', cols: 3, rows: 1, frame: 'none', depth: 2.4 })),
       ...uppers([3.9, 6.8, 9.7], [1.4, 4.2, 7.0, 10.6, 13.4, 16.2, 19.0, 21.8, 25.4, 28.2, 31.0, 33.8].map((s, i) => ({ s, balc: i % 3 === 1, w: i % 3 === 1 ? 1.6 : 1.1 })), '#f4f4f0', 0.45),
     ],
     balconies: [3.9, 6.8, 9.7].flatMap((y): Balcony[] => [3.2, 12.4, 18.0, 27.2].map((s0) => ({ s0, s1: s0 + 2.0, y, d: 0.85, rail: '#9aa0a6' }))),
   });
-  const blue = mats.tiles('#2a3a7a', 0.06), grey = paintMat('#d4d6d8', 0.7, 0);
-  // the piers (blue tiles) and the arches between them; the terrace and its rail; the shops' glass set back
-  const piers = [0.3, 3.9, 7.5, 11.1, 14.7, 18.3, 21.9, 25.5, 29.1, 32.7, 35.6];
-  for (const s of piers) cb.box(blue, ar.F, s - 0.25, s + 0.25, -0.05, 0.45, ar.g + 0.9, ar.g + 3.55);
-  for (let i = 0; i + 1 < piers.length; i++) {
-    const s0 = piers[i] + 0.25, s1 = piers[i + 1] - 0.25;
-    cb.box(W, ar.F, s0, s1, -0.05, 0.4, ar.g + 3.25, ar.g + 3.55);
-    cb.box(W, ar.F, s0, s0 + 0.35, -0.05, 0.4, ar.g + 2.95, ar.g + 3.25); cb.box(W, ar.F, s1 - 0.35, s1, -0.05, 0.4, ar.g + 2.95, ar.g + 3.25);
-  }
-  for (let s = 0.6; s < 35.4; s += 2.2) cb.box(paintMat('#5a5e63', 0.5, 0.4), ar.F, s, s + 0.04, 0.3, 0.34, ar.g + 0.9, ar.g + 1.85);
-  cb.box(paintMat('#5a5e63', 0.5, 0.4), ar.F, 0.3, 35.6, 0.28, 0.36, ar.g + 1.82, ar.g + 1.88);
+  const pier = mats.tiles('#39404f', 0.05), grey = paintMat('#d4d6d8', 0.7, 0);
+  // the piers (dark tiles) running back to the shop fronts, the arcade ceiling, its floor
+  for (const s of PIERS) cb.box(pier, ar.F, s - 0.3, s + 0.3, -2.4, 0.04, ar.g + 0.9, ar.g + 3.4);
+  cb.box(W, ar.F, PIERS[0], PIERS[PIERS.length - 1], -2.4, -0.05, ar.g + 3.35, ar.g + 3.6);
+  cb.box(paintMat('#c9c3b8', 0.8, 0), ar.F, PIERS[0], PIERS[PIERS.length - 1], -2.4, 0, ar.g + 0.82, ar.g + 0.9);
+  for (let s = 0.6; s < 35.4; s += 0.9) cb.box(paintMat('#5a5e63', 0.5, 0.4), ar.F, s, s + 0.03, -0.12, -0.09, ar.g + 0.9, ar.g + 1.85);
+  cb.box(paintMat('#5a5e63', 0.5, 0.4), ar.F, 0.3, 35.6, -0.14, -0.07, ar.g + 1.82, ar.g + 1.88);
   for (const s of [6.0, 22.0]) for (let k = 0; k < 4; k++) cb.box(grey, ar.F, s, s + 1.8, 0.45 + k * 0.28, 0.73 + k * 0.28, ar.g + 0.9 - k * 0.22 - 0.22, ar.g + 0.9 - k * 0.22);   // steps
-  sign(cb, ar.F, 13.0, ar.g + 2.9, 2.6, 0.38, '#f3f3f0', '#1a1a1a', 'ATELIER HAIR FUSION', 'bold 26px sans-serif');
-  sign(cb, ar.F, 19.6, ar.g + 2.9, 2.4, 0.38, '#f3f3f0', '#c62020', 'FLOR DO MAR');
-  sign(cb, ar.F, 26.0, ar.g + 2.9, 2.6, 0.38, '#2b2b2b', '#eeeeea', 'EDIFÍCIO ARCADAS', 'bold 26px sans-serif');
+  sign(cb, ar.F, 13.0, ar.g + 3.12, 2.6, 0.32, '#f3f3f0', '#1a1a1a', 'ATELIER HAIR FUSION', 'bold 26px sans-serif', -2.3);
+  sign(cb, ar.F, 19.6, ar.g + 3.12, 2.4, 0.32, '#f3f3f0', '#c62020', 'FLOR DO MAR', 'bold 30px sans-serif', -2.3);
+  sign(cb, ar.F, 26.0, ar.g + 3.12, 2.6, 0.32, '#2b2b2b', '#eeeeea', 'EDIFÍCIO ARCADAS', 'bold 26px sans-serif', -2.3);
 
   // ---- nº 21: the whitewashed wall, green iron gates, a shed behind ----
   const h21 = house(cb, {
