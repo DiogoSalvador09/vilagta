@@ -1,6 +1,6 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, stationLogo, type Station } from '../audio/radio';
-import { GtaMap, drawPlayer, C_MINI } from './gtamap';
+import { GtaMap, drawPlayer, drawWaypoint, miniPalette, C_MINI } from './gtamap';
 import { WEAPONS, ITEMS, type WeaponId, type ItemId } from '../sim/weapons';
 import { loadUiFonts } from './moneyHud';
 import { loadingProgress, loadingReady } from './loading';
@@ -84,19 +84,12 @@ function nextTurn(r: number[], junction: (x: number, z: number) => boolean, faci
   }
   return { text: 'Segue em frente', dist: total, icon: 'straight', left: false };
 }
-/** Waypoint pin (cyan drop with a dark dot), its tip at (x, y + s). */
-function drawPin(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  g.save(); g.translate(x, y - s * 0.6);
-  g.beginPath(); g.moveTo(0, s * 1.25); g.bezierCurveTo(-s * 0.35, s * 0.7, -s, s * 0.25, -s, -s * 0.15); g.arc(0, -s * 0.15, s, Math.PI, 0); g.bezierCurveTo(s, s * 0.25, s * 0.35, s * 0.7, 0, s * 1.25); g.closePath();
-  g.fillStyle = C_MINI.route; g.fill(); g.lineWidth = s * 0.16; g.strokeStyle = 'rgba(10,30,34,0.9)'; g.stroke();
-  g.beginPath(); g.arc(0, -s * 0.15, s * 0.36, 0, Math.PI * 2); g.fillStyle = 'rgba(10,30,34,0.9)'; g.fill();
-  g.restore();
-}
 
 export class Hud {
   private mini = $<HTMLCanvasElement>('minimap');
   private miniG = this.mini.getContext('2d')!;
   private miniNight = -1;
+  private miniPal = C_MINI;
   private plaque = $('plaque');
   private plaqueText = $('plaque-text');
   private speed = $('speed-n');
@@ -137,10 +130,10 @@ export class Hud {
   update(dt: number, x: number, z: number, heading: number, kmh: number, street: string | null, o: { view?: number; vehicle?: boolean } = {}) {
     this.me = { x, z, heading };
     const view = o.view ?? heading;
-    // At night the minimap dims with the world (a pale day map glowed like a lamp in the dark corner); the GPS
-    // line and blips stay readable. Stepped in 5% so the style only changes as the light does.
+    // The minimap's colours follow the light: pale grey by day, deep navy-violet at night (a pale day map glowed
+    // like a lamp in the dark corner); the pink route and the blips stay readable on both. Stepped in 5%.
     const nq = Math.round(nightUniforms.uNight.value * 20) / 20;
-    if (nq !== this.miniNight) { this.miniNight = nq; this.mini.style.filter = nq > 0 ? `brightness(${(1 - 0.45 * nq).toFixed(3)}) saturate(${(1 - 0.2 * nq).toFixed(3)})` : ''; }
+    if (nq !== this.miniNight) { this.miniNight = nq; this.miniPal = miniPalette(nq); }
     // GPS: re-route every second while a waypoint is set; arriving clears it.
     if (this.waypoint) {
       if (Math.hypot(this.waypoint.x - x, this.waypoint.z - z) < 15) { this.waypoint = null; this.route = null; this.say('Chegaste ao destino'); }
@@ -157,7 +150,7 @@ export class Hud {
       // wanted: the ground washes red (multiply keeps the streets readable), pulsing a little; route and blips stay
       const k = 0.85 + 0.15 * Math.sin(performance.now() / 260);
       const tint = this.wanted > 0 ? `rgb(${Math.round(225 * k)}, ${Math.round(72 * k)}, ${Math.round(62 * k)})` : undefined;
-      const toScreen = this.map.draw(g, W, H, x, z, ppm, rot, { blips: true, route: trimmed, dpr: dpr * 0.85, anchorY: AY, pal: C_MINI, routePx: 7, routeFade: [9, 40], tint });
+      const toScreen = this.map.draw(g, W, H, x, z, ppm, rot, { blips: true, route: trimmed, dpr: dpr * 0.85, anchorY: AY, pal: this.miniPal, routePx: 7, routeFade: [9, 40], tint });
       const ax = W / 2, ay = H * AY, m = 15 * dpr;
       // a point held inside the frame (inset from the rounded corners) along the line from the player
       const edge = (px: number, py: number): [number, number] => {
@@ -167,14 +160,15 @@ export class Hud {
         if (dy > 0) t = Math.min(t, (H - m - ay) / dy); else if (dy < 0) t = Math.min(t, (m - ay) / dy);
         return [ax + dx * t, ay + dy * t];
       };
-      if (this.waypoint) { const [px, py] = toScreen(this.waypoint.x, this.waypoint.z); const [ex, ey] = edge(px, py); drawPin(g, ex, ey, 9 * dpr); }
+      if (this.waypoint) { const [px, py] = toScreen(this.waypoint.x, this.waypoint.z); const [ex, ey] = edge(px, py); drawWaypoint(g, ex, ey, 7 * dpr); }
       // the player: a white arrow in a dark disc, turned by where you face relative to the camera
       g.beginPath(); g.arc(ax, ay, 9.5 * dpr, 0, Math.PI * 2); g.fillStyle = 'rgba(18,20,24,0.92)'; g.fill();
       g.lineWidth = 1.2 * dpr; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.stroke();
       drawPlayer(g, ax, ay, view - heading, 5.2 * dpr, true);
       if (trimmed) {
         g.save(); g.font = `600 ${14 * dpr}px VilaUi, Bahnschrift, sans-serif`; g.textBaseline = 'top';
-        g.fillStyle = this.wanted > 0 ? '#fff' : '#1b1d22'; g.shadowColor = this.wanted > 0 ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; g.shadowBlur = 4 * dpr;
+        const light = this.wanted > 0 || this.miniNight > 0.5;
+        g.fillStyle = light ? '#fff' : '#1b1d22'; g.shadowColor = light ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; g.shadowBlur = 4 * dpr;
         g.fillText(fmtDist(routeLength(trimmed)), 13 * dpr, 11 * dpr);
         g.restore();
       }

@@ -1,6 +1,6 @@
 // GTA-style map of the real VRSA: dark land, darker building blocks, cream roads sized by class (main roads
 // warmer and wider), deep blue-grey water, muted green parks, spaced uppercase district labels, blips, the
-// player arrow and a purple GPS route along the real road network. Drawn as vectors (Path2D in metres), so
+// player arrow and a soft pink GPS route along the real road network. Drawn as vectors (Path2D in metres), so
 // it is sharp at every zoom; the same renderer feeds the pause map and the minimap.
 import type { Box, Road, World } from '../world/data';
 
@@ -17,7 +17,7 @@ export const C = {
   road: '#d8cfb8',      // local streets
   roadMain: '#f0d79a',  // primary / secondary / tertiary
   path: '#5d5b55',
-  route: '#b54fd8',     // GPS
+  route: '#ff7ab6',     // GPS: soft pink
   label: 'rgba(235,232,224,0.78)',
   labelNature: 'rgba(170,200,160,0.7)',
   labelWater: 'rgba(150,185,210,0.75)',
@@ -29,8 +29,33 @@ export const C_MINI: typeof C = {
   ...C,
   bg: '#a9a7a1', land: '#c3c1ba', block: '#a6a8ad', blockEdge: '#9c9ea3', park: '#afbca4', field: '#bfbba5',
   sand: '#d3cbb0', water: '#93a8b6', waterEdge: '#8a9fad', road: '#e2dfd8', roadMain: '#eeebe3', path: '#b6b3ab',
-  route: '#2fd3dc',
+  route: '#ff7ab6',
 };
+
+/** The minimap at night: deep navy-violet ground, lilac-grey streets (the pink route glows over it). */
+export const C_MINI_NIGHT: typeof C = {
+  ...C_MINI,
+  bg: '#15142a', land: '#1f1e36', block: '#2e2c4a', blockEdge: '#363455', park: '#1f2a33', field: '#25243a',
+  sand: '#2c2a40', water: '#141b33', waterEdge: '#1c2442', road: '#56537a', roadMain: '#6a6790', path: '#34324f',
+};
+
+const hexRgb = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+let palMemo: { k: number; p: typeof C } | null = null;
+/** The minimap's colours for how dark it is (0 day .. 1 night), blended key by key (memoised on k). */
+export function miniPalette(k: number): typeof C {
+  if (palMemo && palMemo.k === k) return palMemo.p;
+  const p = { ...C_MINI } as Record<string, string>;
+  for (const key of Object.keys(C_MINI) as (keyof typeof C)[]) {
+    const a = C_MINI[key], b = C_MINI_NIGHT[key];
+    if (a === b || !a.startsWith('#') || !b.startsWith('#')) continue;
+    const A = hexRgb(a), B = hexRgb(b);
+    p[key] = '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join('');
+  }
+  palMemo = { k, p: p as typeof C };
+  return palMemo.p;
+}
+/** `hex` (#rrggbb) at alpha `a`. */
+export const rgba = (hex: string, a: number) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; };
 
 interface Label { name: string; x: number; z: number; kind: string }
 export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' }
@@ -123,7 +148,7 @@ export class GtaMap {
       if (opts.routeFade) {
         // transparent under the player, full a little ahead (gradient in metres: the canvas maps metres here)
         const gr = g.createRadialGradient(cx, cz, (opts.routeFade[0] * dpr) / ppm, cx, cz, (opts.routeFade[1] * dpr) / ppm);
-        gr.addColorStop(0, 'rgba(47,211,220,0)'); gr.addColorStop(1, P.route);
+        gr.addColorStop(0, rgba(P.route, 0)); gr.addColorStop(1, P.route);
         stroke = gr;
       }
       g.strokeStyle = stroke; g.lineWidth = px(5, opts.routePx ?? 4.2); g.stroke(r);
@@ -184,10 +209,13 @@ export function drawPlayer(g: CanvasRenderingContext2D, x: number, y: number, sc
   g.restore();
 }
 
-function drawWaypoint(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  g.save(); g.translate(x, y); g.rotate(Math.PI / 4);
-  g.fillStyle = C.route; g.strokeStyle = '#fff'; g.lineWidth = s * 0.22;
-  g.fillRect(-s * 0.7, -s * 0.7, s * 1.4, s * 1.4); g.strokeRect(-s * 0.7, -s * 0.7, s * 1.4, s * 1.4);
+/** Waypoint: a pink dot in a white ring (as on the minimap). */
+export function drawWaypoint(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = s * 0.6;
+  g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+  g.shadowBlur = 0;
+  g.beginPath(); g.arc(x, y, s * 0.74, 0, Math.PI * 2); g.fillStyle = C.route; g.fill();
   g.restore();
 }
 
