@@ -1,8 +1,8 @@
 // Post-processing with three.js's own composer (pmndrs bloom produced black blocks on this GPU):
 // N8AO ambient occlusion (ported from VRSA: built from the depth of the one beauty render, half resolution,
 // so the city is drawn once per frame, not twice as with GTAO's normal pass), Unreal bloom on true
-// highlights, a warm-highlight / cool-shadow grade with extra saturation and contrast, AgX tone mapping
-// (OutputPass), vignette. Anti-aliasing: TAA (taa.ts) on the lit HDR frame, before grade and bloom; SMAA only
+// highlights, a warm-highlight / cool-shadow grade with extra saturation and contrast, vignette, then tone
+// mapping (TonePass: Neutral while the sun is high, AgX from the golden hour on). Anti-aliasing: TAA (taa.ts) on the lit HDR frame, before grade and bloom; SMAA only
 // when TAA is off (post.taa.enabled = false, or AO off: TAA needs N8AO's depth).
 // Safety: if the composer ever presents black frames, fall back to direct rendering.
 import * as THREE from 'three';
@@ -15,7 +15,6 @@ import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -113,15 +112,64 @@ class RaysPass extends Pass {
   }
 }
 
+/**
+ * Tone mapping + sRGB out (in place of OutputPass), blended by daylight: Khronos PBR Neutral while the sun is high
+ * (true colour: a deep sky, real terracotta, bright whitewash, where AgX greys and desaturates bright daylight)
+ * into AgX from the golden hour on (its soft roll-off is what makes the low sun, the lamps and the night glow).
+ */
+class TonePass extends Pass {
+  readonly uniforms = { tDiffuse: { value: null as THREE.Texture | null }, toneMappingExposure: { value: 1 }, uDay: { value: 0 } };
+  private quad: FullScreenQuad;
+  constructor() {
+    super();
+    this.quad = new FullScreenQuad(new THREE.RawShaderMaterial({
+      name: 'TonePass', uniforms: this.uniforms, depthTest: false, depthWrite: false,
+      vertexShader: /* glsl */ `
+        precision highp float;
+        uniform mat4 modelViewMatrix; uniform mat4 projectionMatrix;
+        attribute vec3 position; attribute vec2 uv; varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform sampler2D tDiffuse; uniform float uDay; varying vec2 vUv;
+        #include <tonemapping_pars_fragment>
+        #include <colorspace_pars_fragment>
+        void main() {
+          vec4 c = texture2D(tDiffuse, vUv);
+          vec3 a = AgXToneMapping(c.rgb);
+          c.rgb = uDay > 0.0 ? mix(a, NeutralToneMapping(c.rgb), uDay) : a;
+          gl_FragColor = sRGBTransferOETF(c);
+        }`,
+    }));
+  }
+  render(r: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+    this.uniforms.tDiffuse.value = read.texture;
+    this.uniforms.toneMappingExposure.value = r.toneMappingExposure;
+    r.setRenderTarget(this.renderToScreen ? null : write);
+    if (this.clear) r.clear();
+    this.quad.render(r);
+  }
+  dispose() { this.quad.material.dispose(); this.quad.dispose(); }
+}
+
 export class Post {
   /** The HDR grade (saturation, contrast, split tone, vignette). */
   readonly grade: ShaderPass;
   /** Daytime grade targets (night keeps the base grade): saturation, contrast, split-tone strength. */
   dayGrade = { sat: 1.32, contrast: 1.18, split: 1.9 };
-  /** Each frame: blend the grade between the day targets and the base by how much it is day (0..1). */
-  setDay(k: number) {
-    const u = this.grade.uniforms, L = THREE.MathUtils.lerp;
-    u.uSat.value = L(1.16, this.dayGrade.sat, k); u.uContrast.value = L(1.1, this.dayGrade.contrast, k); u.uSplit.value = L(1, this.dayGrade.split, k);
+  /** The grade under the daylight (Neutral) tone mapping: it keeps colour by itself, so only a touch. */
+  neutralGrade = { sat: 1.0, contrast: 1.05, split: 1.0, vignette: 0.22 };
+  /** The tone mapping and sRGB output (Neutral by day blended into AgX). */
+  readonly tone: TonePass;
+  /** Each frame: blend the grade between the day targets and the base by how much it is day (0..1), and the
+   *  tone mapping (with its own grade) by how high the sun is (`tone`, 0..1). */
+  setDay(k: number, tone = 0) {
+    const u = this.grade.uniforms, L = THREE.MathUtils.lerp, n = this.neutralGrade;
+    u.uSat.value = L(L(1.16, this.dayGrade.sat, k), n.sat, tone);
+    u.uContrast.value = L(L(1.1, this.dayGrade.contrast, k), n.contrast, tone);
+    u.uSplit.value = L(L(1, this.dayGrade.split, k), n.split, tone);
+    u.uVignette.value = L(0.42, n.vignette, tone);
+    this.tone.uniforms.uDay.value = tone;
   }
   /** Sun shafts (set from the sky each frame: Post.sunRays). */
   readonly rays: RaysPass;
@@ -156,7 +204,7 @@ export class Post {
     this.ao = new N8AOPass(scene, camera, size.x, size.y);
     const c = this.ao.configuration;
     c.transparencyAware = false;          // no extra transparency renders of the scene
-    c.gammaCorrection = false;            // linear HDR out: the grade and OutputPass come after
+    c.gammaCorrection = false;            // linear HDR out: the grade and the tone pass come after
     c.halfRes = true;
     c.aoSamples = 16; c.denoiseSamples = 8; c.denoiseRadius = 10;
     c.aoRadius = 2.2; c.distanceFalloff = 1.2; c.intensity = 2.4;
@@ -214,7 +262,8 @@ export class Post {
     this.composer.addPass(this.grade);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.tone = new TonePass();
+    this.composer.addPass(this.tone);
     this.smaa = new SMAAPass();
     this.composer.addPass(this.smaa);
     this.directRender = false;

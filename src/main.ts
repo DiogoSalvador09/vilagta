@@ -634,6 +634,7 @@ async function boot() {
   const lastFoot = new THREE.Vector3();
 
   let holdLoop = false, smoothRun = 0;
+  const cloudShadow = 0.62;   // how much of the sun a passing cloud takes away
   let smoothResolve: (() => void) | null = null;
   const frame = (now: number) => {
     // warmed up and waiting on the loading screen for Enter: hold the game still so the slideshow (zoom, image
@@ -920,9 +921,12 @@ async function boot() {
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
     rain.update(dt, camera.position);
-    updateSkyLight(sky.sun, sky.sun.intensity > 0.4);
+    updateSkyLight(sky.sun, sky.sun.intensity > 0.4, THREE.MathUtils.lerp(0.07, sky.look.bounce, sky.toneK));
+    // cloud shadows drift over the town by day (~4.5 m/s from the west-southwest); none at night or under the rain lid
+    const cl = skyLightUniforms.uSLCloud.value;
+    cl.x = sky.dayK * (1 - sky.overcast) * cloudShadow; cl.y = -now * 0.0042; cl.z = -now * 0.0016;
     // sun shafts: only the real sun (not the moon), by how bright it is
-    post.setDay(sky.dayK);
+    post.setDay(sky.dayK, sky.toneK);
     post.sunRays(skyLightUniforms.uSLL.value, sky.dayK * THREE.MathUtils.smoothstep(sky.sun.intensity, 0.4, 2.0));
     rain.sound.update(dt, rain.intensity, !player.active && !riding, !player.active && !riding && cam.view === 2);
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).

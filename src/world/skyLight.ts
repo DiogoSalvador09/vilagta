@@ -32,6 +32,8 @@ export const skyLightUniforms = {
   uSLL: { value: new THREE.Vector3(0, 1, 0) },
   /** How much glass and paint reflect the street instead of the open sky (0 off .. 1). */
   uSLRefl: { value: 1 },
+  /** Cloud shadows drifting over the town: strength (0 off), wind offset x, z (m), coverage threshold. */
+  uSLCloud: { value: new THREE.Vector4(0, 0, 0, 0.56) },
 };
 
 const GLSL = /* glsl */ `
@@ -49,6 +51,15 @@ float slH(vec2 xz) {
   return uSLHr.x + uSLHr.y * textureLod(tSLVis, vec3(uv, (uSLY.z - 0.5) / uSLY.z), 0.0).r;
 }
 float slHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// Cloud shadows: cumulus ~600 m up, their shadow cast along the sun onto everything (value-noise fbm, soft edges).
+uniform vec4 uSLCloud;
+float slNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(slHash(i), slHash(i + vec2(1.0, 0.0)), f.x), mix(slHash(i + vec2(0.0, 1.0)), slHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float slCloud(vec3 p) {
+  if (uSLCloud.x < 0.001) return 1.0;
+  vec2 q = p.xz + uSLL.xz * ((600.0 - p.y) / max(uSLL.y, 0.12)) + uSLCloud.yz;
+  float n = 0.58 * slNoise(q / 330.0) + 0.29 * slNoise(q / 120.0 + 17.0) + 0.13 * slNoise(q / 41.0 + 3.0);
+  return 1.0 - uSLCloud.x * smoothstep(uSLCloud.w, uSLCloud.w + 0.13, n);
+}
 `;
 
 // What window glass and car paint see. The photographed sky made every pane a flat blue card, even at the bottom of
@@ -122,11 +133,13 @@ if (uSLK > 0.001) {
   float slV0 = slVis(slP + slN * 1.1), slV = slV0 * slV0;
   reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * mix(1.0, slV, uSLK) + (1.0 - slV0) * uSLK * uSLBounce * BRDF_Lambert(material.diffuseColor);
   reflectedLight.indirectSpecular *= mix(1.0, slV, uSLK * 0.7);
+  float slCl = slCloud(slP);
+  reflectedLight.directDiffuse *= slCl; reflectedLight.directSpecular *= slCl;
   if (uSLDbg > 0.5) { reflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0); reflectedLight.indirectSpecular = vec3(0.0); reflectedLight.indirectDiffuse = vec3(slV * 0.3); }
 }
 `;
 
-const TAG = '|skylight3';
+const TAG = '|skylight4';
 const baseKey = THREE.Material.prototype.customProgramCacheKey;
 const AO = '#include <aomap_fragment>';
 
@@ -290,12 +303,13 @@ export function buildSkyLight(renderer: THREE.WebGLRenderer, roots: THREE.Object
 }
 
 /** Each frame: the bounce follows the sun (its colour and strength on the walls); nothing at night. */
-export function updateSkyLight(sun: THREE.DirectionalLight, sunUp: boolean) {
+export function updateSkyLight(sun: THREE.DirectionalLight, sunUp: boolean, bounce = 0.07) {
   const u = skyLightUniforms;
   u.uSLSun.value.copy(sun.color).multiplyScalar(sun.intensity);
   u.uSLL.value.subVectors(sun.position, sun.target.position).normalize();
   const b = u.uSLBounce.value;
   if (!sunUp) { b.setRGB(0, 0, 0); return; }
   // ~0.6 albedo whitewash, about half the walls in view sunlit at a ~0.4 cosine: ~0.12 of the sun's irradiance
-  b.copy(sun.color).multiplyScalar(sun.intensity * 0.07);
+  // (0.07 kept for the low sun; the high sun's sunlit pavement and walls throw more: main.ts raises it by day)
+  b.copy(sun.color).multiplyScalar(sun.intensity * bounce);
 }

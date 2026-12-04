@@ -74,9 +74,12 @@ export class SkySystem {
   index = 2;
   hours = 15.5;
   /** Daytime look (tuning): sky-fill multiplier, haze multiplier, how far the sun's colour goes to a warm white. */
-  look = { env: 0.62, haze: 0.7, warm: 0.3, sky: 0.55, fog: 0.72 };
+  look = { env: 0.62, haze: 0.7, warm: 0.3, sky: 0.55, fog: 0.72, bounce: 0.25 };
   /** 1 by day .. 0 from the sunset on: how much the daytime look applies (set each update). */
   dayK = 1;
+  /** 1 while the sun is high (manhã, meio-dia, tarde) .. 0 from the golden hour on: the post's daylight tone
+   *  mapping (Neutral) against the evening's AgX (set each update). */
+  toneK = 1;
   /** Overall exposure on top of the presets' (the look's tuning). */
   exposureMul = 1;
   onChange?: (p: SkyPreset) => void;
@@ -87,7 +90,8 @@ export class SkySystem {
   private ready = new Map<string, Loaded>();
   private dome: THREE.Mesh;
   private domeMat: THREE.ShaderMaterial;
-  private overcast = 0;
+  /** 0 clear .. 1 rain lid (read by the cloud shadows). */
+  overcast = 0;
   private envFile = '';
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
@@ -320,6 +324,7 @@ export class SkySystem {
     // Day only: 0 from the sunset on (pôr do sol, anoitecer and noite keep their own look untouched).
     const dayK = THREE.MathUtils.clamp(1 - c.night / 0.3, 0, 1);
     this.dayK = dayK;
+    this.toneK = THREE.MathUtils.clamp(1 - c.night / 0.06, 0, 1);
     const skyG = c.skyGain * THREE.MathUtils.lerp(1, this.look.sky, dayK);
     u.uGain.value = skyG;
     // Environment light: the sky in charge (swapped halfway through the fade, under the blend).

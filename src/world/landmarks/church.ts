@@ -15,7 +15,9 @@ import type { Physics } from '../../sim/physics';
 import { LAMP_GLSL, bindNight } from '../lighting';
 import { Batch, beam, lathe, paintMat, plasterMat, stoneMat, tileMat, trs } from './kit';
 import { IN, interiorBoxes, vaultHulls } from './churchPlan';
-import type { ChurchInterior } from './churchInterior';
+// (bundled, not a lazy chunk: every deploy renames chunks, so a game left open across a push got a 404 here and the
+// doors never opened; it is still only built when the camera comes near)
+import { buildChurchInterior, type ChurchInterior } from './churchInterior';
 
 /** What the interior needs from the game: the renderer (env-map capture, async compile), scene and camera. */
 export interface ChurchGfx { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera }
@@ -515,8 +517,7 @@ export function buildChurch(terrain: Terrain, phys?: Physics, gfx?: ChurchGfx): 
     const away = Math.hypot(Math.max(0, Math.abs(loc.x) - 8), Math.max(0, loc.z), Math.max(0, -37 - loc.z));
     if (!loading && away < 60) {
       loading = true;
-      void import('./churchInterior')
-        .then((m) => m.buildChurchInterior(gfx, grp))
+      void buildChurchInterior(gfx, grp)
         .then((i) => { church.interior = i; church.state.loaded = true; })
         .catch((e) => console.error('church interior failed', e));
     }
