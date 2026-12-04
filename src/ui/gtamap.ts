@@ -1,7 +1,8 @@
 // GTA-style map of the real VRSA: land, building blocks, streets sized by class (main roads wider), water,
-// parks, spaced uppercase district labels, blips, the player arrow and a soft pink GPS route along the real road
-// network. Drawn as vectors (Path2D in metres), so it is sharp at every zoom; the same renderer feeds the pause
-// map and the minimap, both in the minimap's palette (pale by day, navy-violet at night: miniPalette).
+// parks, spaced uppercase place names, blips, the player arrow and a GPS route along the real road network. Drawn
+// as vectors (Path2D in metres), so it is sharp at every zoom. The same renderer feeds the minimap (its palette:
+// pale by day, navy-violet at night, miniPalette) and the pause map (PAUSE_LOOK: GTA VI's colours, tilted, the
+// buildings raised to their LiDAR heights).
 import type { Box, Road, World } from '../world/data';
 
 export const C = {
@@ -39,6 +40,31 @@ export const C_MINI_NIGHT: typeof C = {
   sand: '#2c2a40', water: '#141b33', waterEdge: '#1c2442', road: '#56537a', roadMain: '#6a6790', path: '#34324f',
   label: '#d8d5ee', labelNature: '#a2bcab', labelWater: '#97abdc', halo: '#121126',
 };
+
+/** How the pause map is drawn: palette, shallows, raised buildings, the route's glow. */
+export interface MapLook {
+  pal: typeof C;
+  /** water filled in pal.waterEdge (the shallows) with pal.water laid over it away from every shore */
+  shallows?: boolean;
+  /** buildings raised as blocks seen from the south: metres drawn north per metre of height; walls in these two */
+  extrude?: number; wall?: string; wallLit?: string;
+  /** a soft wide glow under the GPS line */
+  glow?: boolean;
+}
+
+/** "Leonida": the colours of GTA VI's map, measured off a launch screenshot (dark navy ground, slate-blue blocks,
+ *  grey streets, violet water paler along the shores, deep teal greens, a cyan route). */
+export const C_NAVY: typeof C = {
+  ...C,
+  bg: '#0b0e24', land: '#121732', block: '#46527a', blockEdge: '#5b6890', park: '#05453f', field: '#151c38',
+  sand: '#332f2a', water: '#2a2c63', waterEdge: '#4d4f8a', road: '#666a82', roadMain: '#878a9f', path: '#232946',
+  route: '#38e6c6', label: '#a9acd0', labelNature: '#63b3a0', labelWater: '#9a9de0', halo: '#0d1130',
+};
+/** The pause map (the friend's pick of four, 4 Dec: "b leonida 3d ... i love it"): GTA VI's colours, the buildings
+ *  raised (drawn for a view tilted 38°: tan 38° = 0.78, x1.35 so the blocks read), seen tilted (hud.ts drawPause). */
+export const PAUSE_LOOK: MapLook = { pal: C_NAVY, shallows: true, glow: true, extrude: 1.05, wall: '#2b3459', wallLit: '#36406a' };
+/** Place names shown on the pause map: only the river's for now (the friend, 4 Dec: the districts "we'll add later"). */
+const LABEL_KINDS = new Set(['water']);
 
 const hexRgb = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 let palMemo: { k: number; p: typeof C } | null = null;
@@ -78,9 +104,30 @@ export class GtaMap {
   labels: Label[] = [];
   blips: Blip[] = [];
   readonly router: Router;
+  /** Set by the HUD: called when the LiDAR heights have come in, to redraw. */
+  onData: (() => void) | null = null;
+  private bs: World['buildings'];
+  // the raised buildings, built on the pause map's first draw
+  private bTiles: Map<number, number[]> | null = null;          // building indices per tile
+  private bSouth: Float32Array | null = null;                    // each building's southmost z (drawing order)
+  private bRoof: (Path2D | undefined)[] = [];                    // footprint (drawn lifted: the roof)
+  private bWalls: ([Path2D, Path2D] | undefined)[] = [];         // south-facing walls: lit (to the SW), shaded (SE)
+  private bLift: Float32Array | null = null;                     // metres the roof is drawn north of the footprint
+  private hts: Record<string, [number, number]> | null = null;   // heights.json: [wall, ridge] m
+  private stamp: Uint32Array | null = null;
+  private stampN = 0;
+  private wm: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
 
   constructor(world: World) {
     this.box = world.wide;
+    this.bs = world.buildings;
+    // the LiDAR heights for the raised blocks (75 kB; buildings.ts loads it too, so it comes from the cache)
+    fetch('/world/heights.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j) return;
+      this.hts = j as Record<string, [number, number]>;
+      this.bWalls = []; this.bLift = null;   // rebuilt with the real heights
+      this.onData?.();
+    }).catch(() => {});
     const poly = (p: Path2D, pts: Float32Array) => { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); p.closePath(); };
     const line = (p: Path2D, pts: Float32Array) => { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); };
     // Put one shape into every tile its bounding box touches (or the big bucket); `add` writes its path.
@@ -94,13 +141,20 @@ export class GtaMap {
           add((t[layer] ??= new Path2D()));
         }
     };
+    // A hole only a metre or two thick (2 x area / perimeter) is a seam left where the data stitched a polygon's
+    // pieces together, not a place: the Guadiana's one is a 2.8 m x 800 m sliver mid-river, drawn as a hairline of land.
+    const sliver = (h: Float32Array) => {
+      let a = 0, per = 0; const n = h.length / 2;
+      for (let j = 0; j < n; j++) { const m = (j + 1) % n; a += h[j * 2] * h[m * 2 + 1] - h[m * 2] * h[j * 2 + 1]; per += Math.hypot(h[m * 2] - h[j * 2], h[m * 2 + 1] - h[j * 2 + 1]); }
+      return Math.abs(a) / (per || 1) < 3;
+    };
     for (const a of world.areas) {
       const layer: Layer | null = a.kind === 'water' ? 'water'
         : ['park', 'forest', 'scrub', 'pitch', 'marsh', 'track', 'court'].includes(a.kind) ? 'parks'
         : ['field', 'mud'].includes(a.kind) ? 'fields'
         : a.kind === 'sand' ? 'sand' : null;
       if (!layer) continue;
-      put(layer, a.pts, (p) => { poly(p, a.pts); for (const h of a.holes) poly(p, h); });
+      put(layer, a.pts, (p) => { poly(p, a.pts); for (const h of a.holes) if (!sliver(h)) poly(p, h); });
     }
     for (const b of world.buildings) if (b.pts.length >= 6) put('blocks', b.pts, (p) => poly(p, b.pts));
     for (const r of world.roads) {
@@ -128,15 +182,19 @@ export class GtaMap {
     labels?: boolean; blips?: boolean; route?: number[] | null; waypoint?: { x: number; z: number } | null; dpr?: number; anchorY?: number;
     /** colours (default: the dark pause-map look) */ pal?: typeof C; /** multiply wash over the ground */ tint?: string;
     /** GPS line width in screen px (default 4.2), and the radius in px round the anchor over which it fades in */ routePx?: number; routeFade?: [number, number];
+    /** a full-screen look (palette and how the ground is drawn), in place of pal */ look?: MapLook;
   } = {}) {
-    const dpr = opts.dpr ?? 1, ay = opts.anchorY ?? 0.5, P = opts.pal ?? C;
+    const dpr = opts.dpr ?? 1, ay = opts.anchorY ?? 0.5, look = opts.look, P = look?.pal ?? opts.pal ?? C;
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = P.bg; g.fillRect(0, 0, W, H);
     g.translate(W / 2, H * ay); g.rotate(rot); g.scale(ppm, ppm); g.translate(-cx, -cz);
-    // Radius (metres) from the anchor to the farthest screen corner: everything the rotated view can show.
-    const rad = Math.hypot(W / 2, H * Math.max(ay, 1 - ay)) / ppm;
-    this.drawLayers(g, ppm, dpr, cx - rad, cz - rad, cx + rad, cz + rad, P);
+    // What the view can show: north up, the canvas's own rectangle; rotated, the circle out to its farthest corner.
+    if (rot === 0) this.drawLayers(g, ppm, dpr, cx - W / 2 / ppm, cz - (H * ay) / ppm, cx + W / 2 / ppm, cz + (H * (1 - ay)) / ppm, P, look);
+    else {
+      const rad = Math.hypot(W / 2, H * Math.max(ay, 1 - ay)) / ppm;
+      this.drawLayers(g, ppm, dpr, cx - rad, cz - rad, cx + rad, cz + rad, P, look);
+    }
     if (opts.tint) {   // a colour wash over the ground only (multiply), under the route and blips
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = opts.tint; g.fillRect(0, 0, W, H); g.restore();
     }
@@ -152,19 +210,30 @@ export class GtaMap {
         gr.addColorStop(0, rgba(P.route, 0)); gr.addColorStop(1, P.route);
         stroke = gr;
       }
-      g.strokeStyle = stroke; g.lineWidth = px(5, opts.routePx ?? 4.2); g.stroke(r);
+      const lw = px(5, opts.routePx ?? 4.2);
+      if (look?.glow) { g.strokeStyle = rgba(P.route, 0.16); g.lineWidth = lw * 3.6; g.stroke(r); g.strokeStyle = rgba(P.route, 0.3); g.lineWidth = lw * 2; g.stroke(r); }
+      g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(r);
     }
     g.restore();
     const toScreen = (x: number, z: number) => {
       const dx = (x - cx) * ppm, dz = (z - cz) * ppm, c = Math.cos(rot), s = Math.sin(rot);
       return [W / 2 + dx * c - dz * s, H * ay + dx * s + dz * c];
     };
-    if (opts.labels) {
+    this.marks(g, toScreen, P, opts.labels, opts.blips, opts.waypoint, dpr);
+    return toScreen;
+  }
+
+  /** Place names, blips and the waypoint, upright, each at toScreen(its spot): the tilted pause map draws them on a
+   *  flat canvas over itself. */
+  marks(g: CanvasRenderingContext2D, toScreen: (x: number, z: number) => number[], P: typeof C, labels?: boolean, blips?: boolean, waypoint?: { x: number; z: number } | null, dpr = 1) {
+    const W = g.canvas.width, H = g.canvas.height;
+    if (labels) {
       // spaced capitals in the HUD's condensed face, each in a halo of the ground's colour (dark on the pale day
       // map, light at night: the palette's)
       g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       g.strokeStyle = P.halo; g.lineWidth = 3.2 * dpr;
       for (const l of this.labels) {
+        if (!LABEL_KINDS.has(l.kind)) continue;
         const [x, y] = toScreen(l.x, l.z);
         if (x < -200 || y < -50 || x > W + 200 || y > H + 50) continue;
         const big = l.kind === 'town' || l.kind === 'water', t = l.name.toUpperCase();
@@ -175,13 +244,12 @@ export class GtaMap {
       }
       g.restore();
     }
-    if (opts.blips) for (const b of this.blips) { const [x, y] = toScreen(b.x, b.z); drawBlip(g, b.kind, x, y, (opts.labels ? 13 : 10) * dpr); }
-    if (opts.waypoint) { const [x, y] = toScreen(opts.waypoint.x, opts.waypoint.z); drawWaypoint(g, x, y, 9 * dpr); }
-    return toScreen;
+    if (blips) for (const b of this.blips) { const [x, y] = toScreen(b.x, b.z); drawBlip(g, b.kind, x, y, (labels ? 13 : 10) * dpr); }
+    if (waypoint) { const [x, y] = toScreen(waypoint.x, waypoint.z); drawWaypoint(g, x, y, 9 * dpr); }
   }
 
   /** Vector layers for the world rect [x0,x1]x[z0,z1]; `g` already maps metres to pixels at `ppm`. */
-  private drawLayers(g: CanvasRenderingContext2D, ppm: number, dpr: number, x0: number, z0: number, x1: number, z1: number, C: typeof C_MINI) {
+  private drawLayers(g: CanvasRenderingContext2D, ppm: number, dpr: number, x0: number, z0: number, x1: number, z1: number, C: typeof C_MINI, look?: MapLook) {
     // land inside the data box, background beyond it (no grey bands)
     g.fillStyle = C.land; g.fillRect(this.box.minx, this.box.minz, this.box.maxx - this.box.minx, this.box.maxz - this.box.minz);
     const vt: Partial<Record<Layer, Path2D>>[] = [this.big];
@@ -192,15 +260,127 @@ export class GtaMap {
     g.fillStyle = C.field; fill('fields', 'evenodd');
     g.fillStyle = C.sand; fill('sand', 'evenodd');
     g.fillStyle = C.park; fill('parks', 'evenodd');
-    g.fillStyle = C.water; fill('water', 'evenodd');
-    g.lineWidth = 1.5 / ppm * dpr; g.strokeStyle = C.waterEdge; stroke('water');
+    if (look?.shallows) { g.fillStyle = C.waterEdge; fill('water', 'evenodd'); this.deepWater(g, vt, C.water, ppm); }
+    else { g.fillStyle = C.water; fill('water', 'evenodd'); g.lineWidth = 1.5 / ppm * dpr; g.strokeStyle = C.waterEdge; stroke('water'); }
     g.lineCap = 'round'; g.lineJoin = 'round';
     const px = (w: number, minPx: number) => Math.max(w, (minPx * dpr) / ppm);
     if (ppm > 0.6) { g.strokeStyle = C.path; g.lineWidth = px(1.8, 0.8); stroke('paths'); }
+    const streets = () => {
+      g.strokeStyle = C.road; g.lineWidth = px(6.5, 1.3); stroke('streets');
+      g.strokeStyle = C.roadMain; g.lineWidth = px(10, 2.2); stroke('mains');
+    };
+    if (look?.extrude) {
+      streets();   // under the buildings: at a tilt the blocks stand over the street edges
+      this.drawRaised(g, C, look, x0, z0, x1, z1, ppm);
+      return;
+    }
     g.fillStyle = C.block; fill('blocks');
     if (ppm > 1.2) { g.lineWidth = 0.6 / ppm * dpr; g.strokeStyle = C.blockEdge; stroke('blocks'); }
-    g.strokeStyle = C.road; g.lineWidth = px(6.5, 1.3); stroke('streets');
-    g.strokeStyle = C.roadMain; g.lineWidth = px(10, 2.2); stroke('mains');
+    streets();
+  }
+
+  /** The shallows: the water is already filled in its shore colour; the deep colour goes over it with an alpha that
+   *  grows away from every shore (the water mask blurred and squared, at half resolution, with a margin so the
+   *  screen's edges don't read as shores). */
+  private deepWater(g: CanvasRenderingContext2D, vt: Partial<Record<Layer, Path2D>>[], deep: string, ppm: number) {
+    const cv = g.canvas as HTMLCanvasElement;
+    const blur = Math.min(36, Math.max(2, (34 * ppm) / 2));   // ~34 m of shallows, in half-resolution px
+    const M = Math.ceil(blur * 2.5), W = (cv.width >> 1) + 2 * M, H = (cv.height >> 1) + 2 * M;
+    const [ca, cb] = (this.wm ??= [document.createElement('canvas'), document.createElement('canvas')]);
+    for (const c of [ca, cb]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const a = ca.getContext('2d')!, b = cb.getContext('2d')!;
+    const m = g.getTransform();
+    a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, W, H);
+    a.setTransform(m.a / 2, m.b / 2, m.c / 2, m.d / 2, m.e / 2 + M, m.f / 2 + M);
+    a.fillStyle = '#fff'; for (const t of vt) { const p = t.water; if (p) a.fill(p, 'evenodd'); }
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    b.globalCompositeOperation = 'copy'; b.filter = `blur(${blur.toFixed(1)}px)`; b.drawImage(ca, 0, 0); b.filter = 'none';
+    b.globalCompositeOperation = 'destination-in'; b.drawImage(cb, 0, 0); b.drawImage(ca, 0, 0);
+    b.globalCompositeOperation = 'source-in'; b.fillStyle = deep; b.fillRect(0, 0, W, H);
+    b.globalCompositeOperation = 'source-over';
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(cb, M, M, W - 2 * M, H - 2 * M, 0, 0, cv.width, cv.height);
+    g.restore();
+  }
+
+  /** Building indices per tile (each in every tile its box touches), each one's box and southmost z. */
+  private bBox: Float32Array | null = null;
+  private buildingIndex() {
+    if (this.bTiles) return;
+    const t = new Map<number, number[]>(), n = this.bs.length, south = new Float32Array(n), box = new Float32Array(n * 4);
+    this.bs.forEach((b, i) => {
+      const p = b.pts; if (p.length < 6) return;
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 1]); z1 = Math.max(z1, p[k + 1]); }
+      south[i] = z1; box.set([x0, z0, x1, z1], i * 4);
+      for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++)
+        for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) { const k = tileKey(tx, tz); let a = t.get(k); if (!a) t.set(k, (a = [])); a.push(i); }
+    });
+    this.bTiles = t; this.bSouth = south; this.bBox = box; this.stamp = new Uint32Array(n);
+  }
+  /** Each building's lift: its LiDAR height (the mean of wall and ridge) x k; and the biggest (bReach). */
+  private bReach = 0;
+  private lifts(k: number) {
+    if (this.bLift) return this.bLift;
+    const hs = this.hts, L = new Float32Array(this.bs.length);
+    let top = 0;
+    this.bs.forEach((b, i) => {
+      const hh = hs?.[b.id];
+      L[i] = (hh ? (hh[0] + hh[1]) / 2 : b.heights ? (b.heights[0] + b.heights[1]) / 2 : b.height || 6) * k;
+      top = Math.max(top, L[i]);
+    });
+    this.bReach = top;
+    return (this.bLift = L);
+  }
+  private roofPath(i: number) {
+    let p = this.bRoof[i];
+    if (!p) { p = new Path2D(); const q = this.bs[i].pts; p.moveTo(q[0], q[1]); for (let k = 2; k < q.length; k += 2) p.lineTo(q[k], q[k + 1]); p.closePath(); this.bRoof[i] = p; }
+    return p;
+  }
+  /** The south-facing walls of building i raised d metres (north-facing ones are behind its roof; east / west ones are
+   *  edge-on): lit when they face south-west, shaded south-east. */
+  private wallPaths(i: number, d: number): [Path2D, Path2D] {
+    let w = this.bWalls[i];
+    if (w) return w;
+    const q = this.bs[i].pts, n = q.length / 2;
+    let area = 0;   // the rings are counter-clockwise, but don't trust every one
+    for (let j = 0; j < n; j++) { const m = (j + 1) % n; area += q[j * 2] * q[m * 2 + 1] - q[m * 2] * q[j * 2 + 1]; }
+    const sg = area >= 0 ? 1 : -1, lit = new Path2D(), dark = new Path2D();
+    for (let j = 0; j < n; j++) {
+      const m = (j + 1) % n, ax = q[j * 2], az = q[j * 2 + 1], bx = q[m * 2], bz = q[m * 2 + 1];
+      const nx = (bz - az) * sg, nz = -(bx - ax) * sg;   // outward normal
+      if (nz <= 0) continue;
+      const p = nx < 0 ? lit : dark;
+      p.moveTo(ax, az); p.lineTo(bx, bz); p.lineTo(bx, bz - d); p.lineTo(ax, az - d); p.closePath();
+    }
+    return (this.bWalls[i] = w = [lit, dark]);
+  }
+
+  /** Buildings as blocks seen from the south (the tilted pause map): the south-facing walls and the roof lifted north
+   *  by its LiDAR height (heights.json) x look.extrude, northmost first so nearer blocks cover the ones behind. Only
+   *  what reaches the view rect [x0,x1]x[z0,z1] (blocks just south of it still reach in with their lifted roofs);
+   *  paths are built once per building. */
+  private drawRaised(g: CanvasRenderingContext2D, C: typeof C_MINI, look: MapLook, x0: number, z0: number, x1: number, z1: number, ppm: number) {
+    this.buildingIndex();
+    const L = this.lifts(look.extrude!), B = this.bBox!, S = this.bSouth!, seen = this.stamp!, st = ++this.stampN, vis: number[] = [];
+    for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++)
+      for (let tz = Math.floor(z0 / TILE); tz <= Math.floor((z1 + this.bReach) / TILE); tz++)
+        for (const i of this.bTiles!.get(tileKey(tx, tz)) ?? []) {
+          if (seen[i] === st) continue;
+          seen[i] = st;
+          const o = i * 4;
+          if (B[o + 2] >= x0 && B[o] <= x1 && B[o + 3] >= z0 && B[o + 1] - L[i] <= z1) vis.push(i);
+        }
+    vis.sort((a, b) => S[a] - S[b]);
+    for (const i of vis) {
+      const d = L[i], roof = this.roofPath(i);
+      if (d * ppm >= 0.6) {   // under ~half a pixel of wall (far out) it's just the roof
+        const [lit, dark] = this.wallPaths(i, d);
+        g.fillStyle = look.wallLit!; g.fill(lit);
+        g.fillStyle = look.wall!; g.fill(dark);
+      }
+      g.translate(0, -d); g.fillStyle = C.block; g.fill(roof); g.translate(0, d);
+    }
   }
 }
 

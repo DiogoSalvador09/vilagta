@@ -1,6 +1,6 @@
 // HUD: minimap, azulejo street plaque, speed, radio name + wheel, pause map, loading wall.
 import { STATIONS, stationLogo, type Station } from '../audio/radio';
-import { GtaMap, drawPlayer, drawWaypoint, miniPalette, C_MINI } from './gtamap';
+import { GtaMap, drawPlayer, drawWaypoint, miniPalette, C_MINI, PAUSE_LOOK } from './gtamap';
 import { WEAPONS, ITEMS, type WeaponId, type ItemId } from '../sim/weapons';
 import { loadUiFonts } from './moneyHud';
 import { loadingProgress, loadingReady } from './loading';
@@ -28,6 +28,25 @@ const BINOC_SVG = `<svg class="cig" viewBox="0 0 120 60" aria-hidden="true">
 export interface ItemCard { count: number; name: string; thumb: string | null; drink: boolean }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** The pause map lies back like GTA VI's: tilted this far, seen through a CSS perspective of this many screen heights
+ *  (1500 px on the 900 px tall screen it was picked on, so every window sees the same picture), the view centre this
+ *  far down the screen. */
+const TILT = (38 * Math.PI) / 180, PERSP_H = 1500 / 900, TILT_Y = 0.56;
+const TSIN = Math.sin(TILT), TCOS = Math.cos(TILT);
+const persp = () => PERSP_H * innerHeight;
+/** Screen point (CSS px from the top left) -> offset (CSS px) on the tilted plane from the view centre: u east, v south. */
+function planeAt(X: number, Y: number): { u: number; v: number } | null {
+  const P = persp(), Yo = Y - innerHeight * TILT_Y, den = P * TCOS + Yo * TSIN;
+  if (den < 1) return null;   // at or past the horizon (never on screen at this tilt)
+  const v = (Yo * P) / den;
+  return { u: (X - innerWidth / 2) / (P / (P - v * TSIN)), v };
+}
+/** Offset on the tilted plane -> screen point (CSS px). */
+function screenAt(u: number, v: number): [number, number] {
+  const P = persp(), s = P / (P - v * TSIN);
+  return [innerWidth / 2 + u * s, innerHeight * TILT_Y + v * TCOS * s];
+}
 
 // ---- GPS helpers (route = flat [x, z, ...] in metres) ----
 /** The route from the point on it nearest (x, z) onwards; where the line passes you twice (it doubled back),
@@ -115,6 +134,10 @@ export class Hud {
   private wheel = $('wheel');
   private pause = $('pause');
   private pauseCanvas = $<HTMLCanvasElement>('pause-map');
+  /** Names, blips and you, upright over the tilted map. */
+  private pauseTop = $<HTMLCanvasElement>('pause-map-top');
+  /** A pause-map redraw is queued for the next frame (drags and wheels come faster than frames). */
+  private pauseQueued = false;
   private street = '';
   private plaqueTimer = 0;
   private radioTimer = 0;
@@ -145,6 +168,7 @@ export class Hud {
     this.settings = new SettingsMenu(this.pause, () => this.showPauseTab('map'));    this.pause.querySelectorAll<HTMLElement>('#pause-tabs span').forEach((b) => { b.onclick = () => this.showPauseTab(b.dataset.t as 'map' | 'set'); });
     this.bindPauseMap();
     this.buildWheel();
+    this.map.onData = () => { if (this.paused) this.redrawPause(); };
   }
 
   /** heading: where the body / vehicle faces; o.view: where the camera looks (the minimap turns with it, at
@@ -506,67 +530,95 @@ export class Hud {
   }
   /** The map spot under the mouse (metres), for "travel here". */
   cursorWorld(): { x: number; z: number; mpp: number } | null {
-    if (!this.cursor) return null;
-    const r = this.pauseCanvas.getBoundingClientRect();
-    if (this.cursor.x < r.left || this.cursor.x > r.right || this.cursor.y < r.top || this.cursor.y > r.bottom) return null;
-    return { x: this.view.cx + (this.cursor.x - r.left - r.width / 2) / this.view.ppm, z: this.view.cz + (this.cursor.y - r.top - r.height / 2) / this.view.ppm, mpp: 1 / this.view.ppm };
+    return this.cursor ? this.worldAt(this.cursor.x, this.cursor.y) : null;
   }
-  centrePause() { this.view.cx = this.me.x; this.view.cz = this.me.z; this.drawPause(); }
+  /** The world spot (metres) under a screen point (CSS px) of the tilted map, and the metres one screen px spans there. */
+  private worldAt(X: number, Y: number): { x: number; z: number; mpp: number } | null {
+    const p = planeAt(X, Y);
+    if (!p) return null;
+    const P = persp(), s = P / (P - p.v * TSIN);
+    return { x: this.view.cx + p.u / this.view.ppm, z: this.view.cz + p.v / this.view.ppm, mpp: 1 / (this.view.ppm * s) };
+  }
+  /** Screen point (CSS px) of a world spot on the tilted map. */
+  private screenOf(x: number, z: number) { return screenAt((x - this.view.cx) * this.view.ppm, (z - this.view.cz) * this.view.ppm); }
+  centrePause() { this.view.cx = this.me.x; this.view.cz = this.me.z; this.redrawPause(); }
   /** A warning on the map (no street there, no room for the car...). */
   pauseSay(text: string) {
     const el = $('pause-msg'); el.textContent = text; el.classList.add('on');
     clearTimeout(this.msgT); this.msgT = window.setTimeout(() => el.classList.remove('on'), 2600);
   }
 
-  /** Full-screen map: drag to pan, wheel to zoom (around the cursor), click to set / clear a waypoint. */
+  /** Full-screen map: drag to pan (the spot you grabbed stays under the mouse: on the tilted map a screen pixel is
+   *  worth more metres the higher up it is), wheel to zoom round the cursor, click to set / clear a waypoint. */
   private bindPauseMap() {
     const cv = this.pauseCanvas;
-    let drag: { x: number; y: number; moved: boolean } | null = null;
-    const dpr = () => Math.min(2, devicePixelRatio || 1);
-    cv.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
+    let drag: { x: number; y: number; wx: number; wz: number; moved: boolean } | null = null;
+    cv.addEventListener('mousedown', (e) => {
+      const w = this.worldAt(e.clientX, e.clientY);
+      drag = w ? { x: e.clientX, y: e.clientY, wx: w.x, wz: w.z, moved: false } : null;
+    });
     addEventListener('mouseup', (e) => {
       if (!drag || !this.paused || this.pauseTab !== 'map') { drag = null; return; }
-      if (!drag.moved) {
-        const r = cv.getBoundingClientRect();
-        const wx = this.view.cx + (e.clientX - r.left - r.width / 2) / (this.view.ppm), wz = this.view.cz + (e.clientY - r.top - r.height / 2) / (this.view.ppm);
-        if (this.waypoint && Math.hypot(this.waypoint.x - wx, this.waypoint.z - wz) < 12 / this.view.ppm) { this.waypoint = null; this.route = null; }
-        else { this.waypoint = { x: wx, z: wz }; this.routeT = 0; this.route = this.map.router.route(this.me.x, this.me.z, wx, wz); }
-        this.drawPause();
-      }
+      const w = drag.moved ? null : this.worldAt(e.clientX, e.clientY);
       drag = null;
+      if (!w) return;
+      const wp = this.waypoint, at = wp && this.screenOf(wp.x, wp.z);
+      if (at && Math.hypot(at[0] - e.clientX, at[1] - e.clientY) < 14) { this.waypoint = null; this.route = null; }
+      else { this.waypoint = { x: w.x, z: w.z }; this.routeT = 0; this.route = this.map.router.route(this.me.x, this.me.z, w.x, w.z); }
+      this.redrawPause();
     });
     addEventListener('mousemove', (e) => {
       this.cursor = { x: e.clientX, y: e.clientY };
       if (!drag || !this.paused) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-      this.view.cx -= dx / this.view.ppm; this.view.cz -= dy / this.view.ppm;
-      drag.x = e.clientX; drag.y = e.clientY;
-      this.drawPause();
+      if (!drag.moved && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) <= 3) return;
+      drag.moved = true;
+      const p = planeAt(e.clientX, e.clientY);
+      if (!p) return;
+      this.view.cx = drag.wx - p.u / this.view.ppm; this.view.cz = drag.wz - p.v / this.view.ppm;
+      this.redrawPause();
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const r = cv.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
-      const wx = this.view.cx + mx / this.view.ppm, wz = this.view.cz + my / this.view.ppm;
+      const p = planeAt(e.clientX, e.clientY);
+      if (!p) return;
+      const wx = this.view.cx + p.u / this.view.ppm, wz = this.view.cz + p.v / this.view.ppm;
       this.view.ppm = Math.min(6, Math.max(0.12, this.view.ppm * Math.pow(0.85, Math.sign(e.deltaY))));
-      this.view.cx = wx - mx / this.view.ppm; this.view.cz = wz - my / this.view.ppm;
-      this.drawPause();
+      this.view.cx = wx - p.u / this.view.ppm; this.view.cz = wz - p.v / this.view.ppm;
+      this.redrawPause();
     }, { passive: false });
-    addEventListener('resize', () => { if (this.paused) this.drawPause(); });
-    void dpr;
+    addEventListener('resize', () => { if (this.paused) this.redrawPause(); });
+  }
+  /** Redraw the pause map on the next frame, once, however many drags and wheel steps come before it. */
+  private redrawPause() {
+    if (this.pauseQueued) return;
+    this.pauseQueued = true;
+    requestAnimationFrame(() => { this.pauseQueued = false; if (this.paused) this.drawPause(); });
   }
 
+  /** The pause map, GTA VI's default view (the friend's pick of four styles, 4 Dec): the map laid back in perspective
+   *  (CSS 3D on the canvas, so the tilt is the compositor's work, not the drawing's), the buildings raised; names,
+   *  blips and you upright on a flat canvas over it. The canvas is the bounding box of what the screen sees of the
+   *  tilted plane (wide at the far top, the bottom corners off screen). */
   private drawPause() {
-    const cv = this.pauseCanvas, dpr = Math.min(2, devicePixelRatio || 1);
-    const W = (cv.width = Math.round(cv.clientWidth * dpr)), H = (cv.height = Math.round(cv.clientHeight * dpr));
-    const g = cv.getContext('2d')!;
-    // in the minimap's colours (pale by day, navy-violet at night: the friend, 4 Dec, "take minimap as a perfect
-    // example"), the player as on the minimap: a white arrow in a dark disc
-    const toScreen = this.map.draw(g, W, H, this.view.cx, this.view.cz, this.view.ppm * dpr, 0, { labels: true, blips: true, route: this.route, waypoint: this.waypoint, dpr, pal: this.miniPal, routePx: 5.5 });
-    const [px, py] = toScreen(this.me.x, this.me.z);
-    g.beginPath(); g.arc(px, py, 12.5 * dpr, 0, Math.PI * 2); g.fillStyle = 'rgba(18,20,24,0.92)'; g.fill();
-    g.lineWidth = 1.5 * dpr; g.strokeStyle = 'rgba(255,255,255,0.6)'; g.stroke();
-    drawPlayer(g, px, py, -this.me.heading + Math.PI, 6.8 * dpr, true);
+    const cv = this.pauseCanvas, top = this.pauseTop, dpr = Math.min(2, devicePixelRatio || 1);
+    const vw = innerWidth, vh = innerHeight, P = persp(), y0 = planeAt(vw / 2, 0)!.v, y1 = planeAt(vw / 2, vh)!.v;
+    const half = vw / 2 / (P / (P - y0 * TSIN)) + 24, w = Math.ceil(2 * half), h = Math.ceil(y1 - y0);
+    Object.assign(cv.style, { left: `${vw / 2 - half}px`, top: `${vh * TILT_Y + y0}px`, width: `${w}px`, height: `${h}px`, transformOrigin: `${half}px ${-y0}px`, transform: `perspective(${P}px) rotateX(${TILT}rad)` });
+    // at most 1.25 canvas px per CSS px: the canvas is ~2.5x the screen's area, and its far half is shrunk by the tilt
+    const k = Math.min(1.25, dpr), W = Math.round(w * k), H = Math.round(h * k);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    this.map.draw(cv.getContext('2d')!, W, H, this.view.cx, this.view.cz, this.view.ppm * k, 0, { route: this.route, dpr: k, routePx: 5.5, look: PAUSE_LOOK, anchorY: -y0 / h });
+    const TW = Math.round(vw * dpr), TH = Math.round(vh * dpr);
+    if (top.width !== TW || top.height !== TH) { top.width = TW; top.height = TH; }
+    const tg = top.getContext('2d')!;
+    tg.clearRect(0, 0, TW, TH);
+    const project = (x: number, z: number) => { const [X, Y] = this.screenOf(x, z); return [X * dpr, Y * dpr]; };
+    this.map.marks(tg, project, PAUSE_LOOK.pal, true, true, this.waypoint, dpr);
+    // you: a white arrow in a dark disc, as on the minimap
+    const [px, py] = project(this.me.x, this.me.z);
+    tg.beginPath(); tg.arc(px, py, 12.5 * dpr, 0, Math.PI * 2); tg.fillStyle = 'rgba(18,20,24,0.92)'; tg.fill();
+    tg.lineWidth = 1.5 * dpr; tg.strokeStyle = 'rgba(255,255,255,0.6)'; tg.stroke();
+    drawPlayer(tg, px, py, -this.me.heading + Math.PI, 6.8 * dpr, true);
   }
 }
 
