@@ -38,8 +38,9 @@ function build(cb: CB) {
   });
   cb.plane(logo(), h.F, 77.0, 0.2, h.g + 5.3, 2.4, 2.4);
   cb.box(paintMat('#4a4f54', 0.5, 0.3), h.F, 60.5, 75.5, 0, 2.2, h.g + 3.7, h.g + 3.9);   // the flat canopy over the entrance
-  // the pylon on the avenue pavement, its panels facing up and down the road, the white kiosk beside it
-  const P = h.F.sub(57.8, 54.2, 1), pole = paintMat('#b9bdc0', 0.4, 0.5);
+  // the pylon on the avenue pavement (between the car park's service road, ~42 m out, and the avenue's kerb, ~49 m),
+  // its panels facing up and down the road, the white kiosk beside it
+  const P = h.F.sub(57.8, 46.5, 1), pole = paintMat('#b9bdc0', 0.4, 0.5);
   cb.box(pole, P, -0.16, 0.16, -0.16, 0.16, h.g, h.g + 10.9);
   cb.box(paintMat('#0050aa', 0.6, 0), P, -1.45, 1.45, -0.14, 0.14, h.g + 8.1, h.g + 11.0);
   cb.box(paintMat('#1c3f78', 0.6, 0), P, -1.25, 1.25, -0.12, 0.12, h.g + 6.7, h.g + 7.9);
@@ -50,7 +51,7 @@ function build(cb: CB) {
       x.fillText('Seg - Sáb 8:00 - 21:00', 128, 52); x.fillText('Dom 8:00 - 20:00', 128, 94);
     }), P, 0, back ? -0.13 : 0.13, h.g + 7.3, 2.4, 1.15, { back });
   }
-  cb.box(mats.plaster('#f1f0ec'), h.F.sub(56.5, 49.5, 0), -1.6, 1.6, -1.1, 1.1, h.g, h.g + 2.4);
+  cb.box(mats.plaster('#f1f0ec'), h.F.sub(54.0, 44.2, 0), -1.6, 1.6, -1.1, 1.1, h.g, h.g + 2.4);
   cb.solid(P, -0.25, 0.25, -0.25, 0.25, h.g, h.g + 11);
 }
 

@@ -37,8 +37,9 @@ function build(cb: CB) {
   // the logo box on the north corner
   cb.box(mats.plaster('#ffffff'), h.F, L - 4.2, L - 1.6, 0, 0.3, h.g + 6.8, h.g + 9.4);
   cb.plane(logo(), h.F, L - 2.9, 0.31, h.g + 8.1, 2.1, 2.52);
-  // the pylon on the pavement by the north corner, panels facing up and down the avenue
-  const P = h.F.sub(L - 6, 9.5, 1);
+  // the pylon on the pavement by the north corner (short of the stair), between the wall and the cycle lane, panels
+  // facing up and down the avenue; the road edge is ~6 m out, the cycle lane from ~4.8 m
+  const P = h.F.sub(L - 11, 3.0, 1);
   cb.box(paintMat('#6f7579', 0.7, 0.1), P, -0.4, 0.4, -0.4, 0.4, h.g, h.g + 6.3);
   cb.box(paintMat('#ffffff', 0.6, 0), P, -1.25, 1.25, -0.2, 0.2, h.g + 6.15, h.g + 9.05);
   cb.box(paintMat('#2a78c8', 0.6, 0), P, -1.35, 1.35, -0.16, 0.16, h.g + 5.3, h.g + 6.1);
