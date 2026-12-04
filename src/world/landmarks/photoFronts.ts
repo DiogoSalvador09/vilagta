@@ -25,8 +25,9 @@ import { CB, Fr, type P, glassMat, paintMat, plasterMat, stoneMat, textTex } fro
 
 export const PHOTO_FRONT_BUILDINGS = new Set([376967481, 376967482, 376967480, 686624617]);
 /** Machine-detected footprints replaced here: -267 = the flat 'carport' slab over the Continente car park (the real
- *  thing is a row of fabric shade umbrellas, drawn in continente()). */
-export const PHOTO_DROPPED_EXTRAS = [-267];
+ *  thing is a row of fabric shade umbrellas, drawn in continente()). -360 = a flat 3-storey block in the courtyard
+ *  between the pink block and the car park, ~(-277, 145): not there in real life (Diogo, 4 Dec). */
+export const PHOTO_DROPPED_EXTRAS = [-267, -360];
 const PARAPET = 0.6;   // buildings.ts PARAPET
 
 const inPoly = ([x, y]: P, poly: P[]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
