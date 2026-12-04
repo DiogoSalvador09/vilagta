@@ -70,7 +70,7 @@ function build(cb: CB) {
   });
   eave(h18.F, h18.g, 0, h18.L, 2.7);
   // ---- Barão do Rio Zêzere 1 ----
-  const h1 = house(cb, {
+  house(cb, {
     a: [-51.5, -145.3], b: [-38.7, -148.8], ring: [[-51.5, -145.3], [-38.7, -148.8], [-40.6, -155.4], [-44.2, -154.2], [-43.3, -151.1], [-52.4, -148.6]],
     eave: 7.2, wall: W, plinth: { y: 0.4, c: '#d6d3cb' },
     openings: [
