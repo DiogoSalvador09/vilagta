@@ -98,14 +98,23 @@ export function channelGain(ch: 'vehicles' | 'ambient' | 'effects' | 'radio'): n
 /** A gain node in front of ctx.destination for a channel, kept in step with the settings (one per context). */
 const buses = new Map<string, GainNode>();
 const ids = new WeakMap<AudioContext, number>(); let nid = 0;
+// The game runs behind the loading screen for its last seconds (warm-up), so it would be heard over the loading
+// music: main.ts holds every game channel at 0 until you press Enter, then fades them in.
+let held = false;
+const busGain = (ch: 'vehicles' | 'ambient' | 'effects') => (held ? 0 : channelGain(ch));
+export function holdGameAudio() { held = true; for (const [, b] of buses) b.gain.value = 0; }
+export function releaseGameAudio() {
+  if (!held) return; held = false;
+  for (const [k, b] of buses) b.gain.setTargetAtTime(busGain(k.split(':')[1] as 'vehicles' | 'ambient' | 'effects'), b.context.currentTime, 0.15);
+}
 export function channelBus(ctx: AudioContext, ch: 'vehicles' | 'ambient' | 'effects'): AudioNode {
   let id = ids.get(ctx); if (id === undefined) { id = nid++; ids.set(ctx, id); }
   const k = `${id}:${ch}`;
   let g = buses.get(k);
   if (!g) {
     const bus = ctx.createGain(); g = bus;
-    bus.gain.value = channelGain(ch); bus.connect(ctx.destination); buses.set(k, bus);
-    onSetting((sid) => { if (sid === ch || sid === 'master') bus.gain.setTargetAtTime(channelGain(ch), ctx.currentTime, 0.03); });
+    bus.gain.value = busGain(ch); bus.connect(ctx.destination); buses.set(k, bus);
+    onSetting((sid) => { if (sid === ch || sid === 'master') bus.gain.setTargetAtTime(busGain(ch), ctx.currentTime, 0.03); });
   }
   return g;
 }

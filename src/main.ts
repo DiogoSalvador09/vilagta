@@ -81,7 +81,7 @@ import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
-import { bindAction, bindSetting, onSetting, runAction, setSetting, setting } from './game/settings';
+import { bindAction, bindSetting, onSetting, runAction, setSetting, setting, holdGameAudio, releaseGameAudio } from './game/settings';
 import { DevConsole, type Command } from './ui/devConsole';
 import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 import { Pacer, PerfMeter } from './core/pacer';
@@ -94,6 +94,7 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 async function boot() {
   const t0 = performance.now();
+  holdGameAudio();   // game sounds stay silent behind the loading screen; released on Enter
   setLoading(0.04, 'A acordar o motor de física');
   const physP = Physics.create();
   setLoading(0.1, 'A desenrolar o mapa da vila');
@@ -696,23 +697,31 @@ async function boot() {
   post.render(0);
   bootMark('first frame ' + Math.round(performance.now() - tF) + ' ms, +' + (renderer.info.programs!.length - nP) + ' programs');
   // Warm-up: keep the loading wall up and render frames (sun moving, so shadow/post variants all
-  // compile) until three frames in a row are fast; otherwise the game froze for seconds after load.
+  // compile) until nothing new compiles or uploads; otherwise the game froze for seconds after load.
+  // "Settled" = same program / texture / geometry counts as the frame before and no stall (< 100 ms). It used to be
+  // "N frames in a row under 80 / 40 ms": on a big screen or a busy PC the frames never got that fast with the
+  // loading screen on top, so both loops ran out their 25 s + 15 s caps for nothing (Diogo: ~2 min at 98%, 4 Dec).
   setLoading(0.98, 'A aquecer o motor gráfico');
   {
+    let sig = '';
+    const settledFrame = (a: number) => {
+      const i = renderer.info, s = i.programs!.length + '|' + i.memory.textures + '|' + i.memory.geometries;
+      const ok = s === sig && performance.now() - a < 100; sig = s; return ok;
+    };
     let fast = 0;
     const t0w = performance.now();
-    while (fast < 3 && performance.now() - t0w < 25000) {
+    while (fast < 3 && performance.now() - t0w < 8000) {
       const a = performance.now();
       cam.update(car.root, 0, 0.016, false);
       post.render(0.016);
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      fast = performance.now() - a < 80 ? fast + 1 : 0;
+      fast = settledFrame(a) ? fast + 1 : 0;
     }
     // ...and from the camera you actually start with (on foot, behind the character): its view, shadow
     // cascade and LODs differ from the car camera's, and they used to warm up during the first seconds of play.
-    fast = 0;
+    fast = 0; sig = '';
     const t1w = performance.now();
-    while (fast < 4 && performance.now() - t1w < 15000) {
+    while (fast < 4 && performance.now() - t1w < 6000) {
       const a = performance.now();
       footCam.update(player.camTarget(), 0.016);
       post.render(0.016);
@@ -720,11 +729,11 @@ async function boot() {
       // once presented, the canvas reads back cleared (black), which switched post-processing off on every load.
       post.checkBlack();
       await new Promise((r) => requestAnimationFrame(() => r(null)));
-      fast = performance.now() - a < 40 ? fast + 1 : 0;
+      fast = settledFrame(a) ? fast + 1 : 0;
     }
   }
   { const n0 = renderer.info.programs!.length; await compileHidden(false); bootMark('day-light pass +' + (renderer.info.programs!.length - n0) + ' programs'); }
-  await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 20000))]);
+  await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 8000))]);
   bootMark('skies ready');
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
@@ -1422,7 +1431,7 @@ async function boot() {
     const views: number[][] = [];
     for (let k = 0; k < 8; k++) for (const pitch of [0, -0.45, 0.35]) views.push([k * Math.PI / 4, pitch]);
     let vi = -1;
-    while ((warmFrames < 20 || vi < views.length - 1) && performance.now() - tw < 12000) {
+    while ((warmFrames < 20 || vi < views.length - 1) && performance.now() - tw < 6000) {
       const want = Math.min(views.length - 1, Math.floor(warmFrames / 2));
       if (want !== vi) { vi = want; const [yw, pt] = views[vi]; debug.cam = { pos: eye.toArray(), look: [eye.x + Math.sin(yw) * Math.cos(pt) * 10, eye.y + Math.sin(pt) * 10, eye.z + Math.cos(yw) * Math.cos(pt) * 10], fov: 62 }; }
       await new Promise((r) => setTimeout(r, 30));
@@ -1430,12 +1439,12 @@ async function boot() {
     debug.cam = null;
     bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
   }
-  await Promise.race([churchReady, new Promise((r) => setTimeout(r, 20000))]);
+  await Promise.race([churchReady, new Promise((r) => setTimeout(r, 8000))]);
   bootMark('church interior ' + (landmarks.church?.state.loaded ? 'built' : 'NOT built') + ' after ' + Math.round(performance.now() - tChurch) + ' ms');
   singlePass();   // (its materials in their play state too)
   // Every download finished (on a slow connection some textures / sounds arrived after the reveal and were
   // decoded + uploaded in-game). Capped so a stuck file can never hold the game.
-  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 30000))]);
+  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 10000))]);
   if (assetsPending() === 0) for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
   bootMark('downloads idle (' + assetsPending() + ' pending)');
   setLoading(1, 'Pronto');
@@ -1443,6 +1452,7 @@ async function boot() {
   revealAfter(new Promise<void>((r) => { smoothResolve = r; }));
   const entered = hideLoading();
   await entered;                     // the loading screen waits for Enter / a click
+  releaseGameAudio();
   holdLoop = false;
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
