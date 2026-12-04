@@ -339,7 +339,47 @@ function poleMaterial(): THREE.MeshStandardMaterial {
 // ------------------------------------------------------------------------------------------------- build
 export interface Signs { group: THREE.Group; stats: { posts: number; faces: number; plates: number; poles: number } }
 
-export async function buildSigns(_world: World, terrain: Terrain): Promise<Signs> {
+/**
+ * Wall-mounted plates were baked against the raw OSM outlines; the buildings now stand where the LiDAR puts them
+ * (align.json slides blocks up to ~3 m), which left plates hanging in the air. Snap each one onto the nearest
+ * wall that runs parallel to it (within 4 m), just proud of the plaster, facing out of that wall.
+ */
+function wallSnapper(world: World) {
+  const C = 8, grid = new Map<string, number[]>(), segs: number[] = [];
+  for (const b of world.buildings) {
+    const p = b.pts, n = p.length / 2;
+    if (n < 3) continue;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
+      if (Math.hypot(bx - ax, bz - az) < 0.6) continue;
+      const s = segs.length; segs.push(ax, az, bx, bz);
+      for (let gx = Math.floor((Math.min(ax, bx) - 4) / C); gx <= Math.floor((Math.max(ax, bx) + 4) / C); gx++)
+        for (let gz = Math.floor((Math.min(az, bz) - 4) / C); gz <= Math.floor((Math.max(az, bz) + 4) / C); gz++) {
+          const k = gx + ',' + gz; let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(s);
+        }
+    }
+  }
+  /** (x, z) and facing yaw (rad) of a plate -> snapped [x, z, yaw], or null when no wall is near. */
+  return (x: number, z: number, yaw: number, out = 0.03): [number, number, number] | null => {
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    let best: [number, number, number] | null = null, bd = 4;
+    for (const s of grid.get(Math.floor(x / C) + ',' + Math.floor(z / C)) ?? []) {
+      const ax = segs[s], az = segs[s + 1], dx = segs[s + 2] - ax, dz = segs[s + 3] - az, L = Math.hypot(dx, dz);
+      const tx = dx / L, tz = dz / L;
+      let wx = tz, wz = -tx;                                   // a normal of the wall...
+      const par = wx * nx + wz * nz;
+      if (Math.abs(par) < 0.85) continue;                      // ...parallel to the plate
+      if (par < 0) { wx = -wx; wz = -wz; }                     // the side the plate faces
+      const u = Math.min(L - 0.3, Math.max(0.3, (x - ax) * tx + (z - az) * tz));
+      const px = ax + tx * u, pz = az + tz * u, d = Math.hypot(x - px, z - pz);
+      if (d < bd) { bd = d; best = [px + wx * out, pz + wz * out, Math.atan2(wx, wz)]; }
+    }
+    return best;
+  };
+}
+
+export async function buildSigns(world: World, terrain: Terrain): Promise<Signs> {
+  const snap = wallSnapper(world);
   const group = new THREE.Group();
   group.name = 'signs';
   const stats = { posts: 0, faces: 0, plates: 0, poles: 0 };
@@ -361,9 +401,15 @@ export async function buildSigns(_world: World, terrain: Terrain): Promise<Signs
   const poleAt = new Map<string, number>();
   const brackets: { x: number; y: number; z: number; dx: number; dz: number; len: number }[] = [];
   for (const p of data.posts) {
-    const [xd, zd, yawDeg, codes] = p;
+    const [xd, zd, yawDeg0, codes] = p;
     const wall = p.length > 4 ? (p[4] as number) : null;
-    const x = xd / 10, z = zd / 10;
+    let x = xd / 10, z = zd / 10, yawDeg = yawDeg0;
+    if (wall !== null) {
+      // the bracket's wall moved with its building: carry the sign with it
+      const wy = (wall * Math.PI) / 180, ox = x - Math.sin(wy) * 0.48, oz = z - Math.cos(wy) * 0.48;
+      const s = snap(ox, oz, wy, 0);
+      if (s) { x += s[0] - ox; z += s[1] - oz; }
+    }
     if (terrain.isWater(x, z)) continue;
     const y0 = terrain.heightAt(x, z);
     const yaw = (yawDeg * Math.PI) / 180;
@@ -452,8 +498,10 @@ export async function buildSigns(_world: World, terrain: Terrain): Promise<Signs
     const rect = new Float32Array(data.plates.length * 4);
     const mesh = new THREE.InstancedMesh(geo, plateMaterial(pa.tex), data.plates.length);
     data.plates.forEach(([xd, zd, ycm, yawDeg, ni], i) => {
-      const x = xd / 10, z = zd / 10;
-      pos.set(x, terrain.heightAt(x, z) + ycm / 100, z); q.setFromAxisAngle(up, (yawDeg * Math.PI) / 180); scl.set(1, 1, 1);
+      let x = xd / 10, z = zd / 10, yaw = (yawDeg * Math.PI) / 180;
+      const s = snap(x, z, yaw);
+      if (s) [x, z, yaw] = s;
+      pos.set(x, terrain.heightAt(x, z) + ycm / 100, z); q.setFromAxisAngle(up, yaw); scl.set(1, 1, 1);
       mesh.setMatrixAt(i, m4.compose(pos, q, scl));
       const cx = (ni % pa.cols) * pa.cw, cy = Math.floor(ni / pa.cols) * pa.ch;
       // DataTexture rows run bottom-up (flipped on upload above).

@@ -834,7 +834,8 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
     const set = DISPLAY[s.kind];
     if (!set || !inPlay(s.x, s.z)) continue;
     const e = idx.nearestEdge(s.x, s.z, 10);
-    if (!e) continue;
+    // not in front of a landmark (the nearest wall to a shop point was the Centro Cultural's front: rails of clothes there)
+    if (!e || e.b.landmark) continue;
     const r = rng(Math.floor(s.x * 53 + s.z * 1009));
     const out = (u: number, d: number): [number, number] => [e.px + e.tx * u + e.nx * d, e.pz + e.tz * u + e.nz * d];
     // only where cars don't go (well away from any drivable asphalt) and the pavement is deep enough

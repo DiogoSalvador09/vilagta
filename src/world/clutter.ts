@@ -1,4 +1,4 @@
-// Lived-in clutter on the real buildings: wall AC units on upper floors, striped awnings over shops,
+// Lived-in clutter on the real buildings: striped awnings over shops,
 // satellite dishes and solar water heaters on flat terraces. All instanced (a few draw calls).
 import * as THREE from 'three';
 import { FOOD_WALLS } from './landmarks/foodData';
@@ -43,7 +43,7 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
     if (best) shopNear.add(best.id);
   }
 
-  const ac: THREE.Matrix4[] = [], awn: { m: THREE.Matrix4; c: THREE.Color }[] = [], dish: THREE.Matrix4[] = [], solar: THREE.Matrix4[] = [];
+  const awn: { m: THREE.Matrix4; c: THREE.Color }[] = [], dish: THREE.Matrix4[] = [], solar: THREE.Matrix4[] = [];
   const AWNING = ['#2f5e8e', '#b03a2e', '#2e7d4f', '#d8a23e', '#6b4f8a', '#1f1f1f'].map((c) => new THREE.Color(c));
   const play = world.play;
   const tmp = new THREE.Object3D();
@@ -70,22 +70,6 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
       if (blocked(b.id, mx + nx * 0.8, mz + nz * 0.8)) continue;
       const yaw = Math.atan2(nx, nz);
       const seed = hash01(b.id * 31 + i);
-      // AC units: on upper floors of taller buildings, a couple per wall.
-      if (h > 5.5) {
-        const count = Math.floor(seed * 3);
-        for (let k = 0; k < count; k++) {
-          const u = 1 + hash01(b.id + i * 7 + k * 13) * (len - 2);
-          const floor = 1 + Math.floor(hash01(b.id * 3 + k) * Math.max(1, Math.floor((h - 3.4) / 3.1)));
-          // floors counted from the ground at this spot, not the building's first corner (a slope put units on the fascias)
-          const gl = terrain.heightAt(ax + tx * u + nx * 0.3, az + tz * u + nz * 0.3);
-          const y = gl + 3.4 + (floor - 1) * 3.1 + 0.4;
-          if (y > ground + h - 0.8 || y < gl + 3.6) continue;
-          if ((shop || FOOD_WALLS.has(b.id + ':' + i)) && floor === 1) continue;   // first floor over a shopfront: that's where the fascia is
-          tmp.position.set(ax + tx * u + nx * 0.22, y, az + tz * u + nz * 0.22);
-          tmp.rotation.set(0, yaw, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix();
-          ac.push(tmp.matrix.clone());
-        }
-      }
       // Awnings over shopfronts (fold-out, striped), roughly every 3 m along the front.
       if (shop && seed < 0.7 && !PLAIN_FRONTS.has(b.id) && !FOOD_WALLS.has(b.id + ':' + i)) {   // food fronts bring their own (landmarks/food.ts)
         const c = AWNING[Math.floor(hash01(b.id * 5) * AWNING.length)];
@@ -116,11 +100,6 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
     group.add(m);
     return m;
   };
-  // AC unit: box with a dark fan grille on the front.
-  const acGeo = new THREE.BoxGeometry(0.85, 0.58, 0.32);
-  inst(acGeo, new THREE.MeshStandardMaterial({ color: '#d9d9d4', roughness: 0.6, metalness: 0.2 }), ac);
-  const grille = new THREE.CircleGeometry(0.2, 16); grille.translate(0.12, 0, 0.165);
-  inst(grille, new THREE.MeshStandardMaterial({ color: '#3a3d40', roughness: 0.8 }), ac);
   // Awning: sloped striped canvas (stripes drawn in the shader from world position).
   const awnGeo = new THREE.PlaneGeometry(2.9, 1.25, 1, 1); awnGeo.rotateX(-Math.PI / 2 + 0.42); awnGeo.translate(0, -0.25, 0.55);
   const awnMat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
@@ -142,6 +121,6 @@ export async function buildClutter(world: World, terrain: Terrain): Promise<THRE
   inst(panel, new THREE.MeshStandardMaterial({ color: '#1d2836', roughness: 0.15, metalness: 0.5 }), solar);
   const tank = new THREE.CylinderGeometry(0.28, 0.28, 1.3, 12); tank.rotateZ(Math.PI / 2); tank.translate(0, 1.32, -0.62);
   inst(tank, new THREE.MeshStandardMaterial({ color: '#e8e6df', roughness: 0.5 }), solar);
-  console.info(`clutter: ${ac.length} AC, ${awn.length} awnings, ${dish.length} dishes, ${solar.length} solar`);
+  console.info(`clutter: ${awn.length} awnings, ${dish.length} dishes, ${solar.length} solar`);
   return group;
 }

@@ -251,7 +251,7 @@ export class Post {
     this.rays.strength = s;
   }
   /** Overall sun-shaft strength (tuning). */
-  raysGain = 0.9;
+  raysGain = 0.3;
 
   render(_dt: number) {
     if (this._direct) { this.renderer.render(this.scene, this.camera); return; }

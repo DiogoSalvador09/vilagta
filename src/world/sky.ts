@@ -69,7 +69,9 @@ export class SkySystem {
   index = 2;
   hours = 15.5;
   /** Daytime look (tuning): sky-fill multiplier, haze multiplier, how far the sun's colour goes to a warm white. */
-  look = { env: 0.62, haze: 2.5, warm: 0.3 };
+  look = { env: 0.62, haze: 0.7, warm: 0.3, sky: 0.55, fog: 0.72 };
+  /** 1 by day .. 0 from the sunset on: how much the daytime look applies (set each update). */
+  dayK = 1;
   /** Overall exposure on top of the presets' (the look's tuning). */
   exposureMul = 1;
   onChange?: (p: SkyPreset) => void;
@@ -282,7 +284,7 @@ export class SkySystem {
     const sunE = LA && LB ? lerp(LA.sunE, LB.sunE, mix) : (LA?.sunE ?? 5);
     if (sunK > 0.002 && c.sun > 0.05) {
       this.lightDir.copy(sunDir.y < 0.06 ? sunDir.clone().setY(0.06).normalize() : sunDir);
-      this.sun.color.copy(sunColor).lerp(WARM_SUN, this.look.warm * (1 - c.night));
+      this.sun.color.copy(sunColor).lerp(WARM_SUN, this.look.warm * THREE.MathUtils.clamp(1 - c.night / 0.3, 0, 1));
       this.sun.intensity = Math.max(c.sun * sunE * sunK, 0.05);
       this.sun.castShadow = true; this.sun.shadow.intensity = 1;
     } else {
@@ -309,7 +311,12 @@ export class SkySystem {
     if (LA) { u.tSkyA.value = LA.tex; u.uRotA.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LA, A))); }
     if (LB) { u.tSkyB.value = LB.tex; u.uRotB.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LB, B))); }
     u.uMix.value = mix;
-    u.uGain.value = c.skyGain;
+    // By day the photographed sky is dimmed a little (look.sky): a deeper blue behind the white town, as at sunset.
+    // Day only: 0 from the sunset on (pôr do sol, anoitecer and noite keep their own look untouched).
+    const dayK = THREE.MathUtils.clamp(1 - c.night / 0.3, 0, 1);
+    this.dayK = dayK;
+    const skyG = c.skyGain * THREE.MathUtils.lerp(1, this.look.sky, dayK);
+    u.uGain.value = skyG;
     // Environment light: the sky in charge (swapped halfway through the fade, under the blend).
     const envL = mix < 0.5 ? LA : LB;
     const envP = mix < 0.5 ? A : B;
@@ -319,10 +326,9 @@ export class SkySystem {
     }
     // By day (only): less sky fill so sun and shade separate like a clear Algarve day (the shade was a flat grey),
     // and a touch more aerial haze down the long streets and over the river.
-    const dayK = 1 - c.night;
     this.scene.environmentIntensity = c.env * (1 - this.overcast * 0.45) * THREE.MathUtils.lerp(1, this.look.env, dayK);
     // Fog and haze matched to the horizon of the photographed skies.
-    const fogC = (LA && LB ? LA.fog.clone().lerp(LB.fog, mix) : (LA?.fog.clone() ?? new THREE.Color(0.75, 0.8, 0.85))).multiplyScalar(Math.min(1, c.skyGain * 1.6));
+    const fogC = (LA && LB ? LA.fog.clone().lerp(LB.fog, mix) : (LA?.fog.clone() ?? new THREE.Color(0.75, 0.8, 0.85))).multiplyScalar(Math.min(1, c.skyGain * 1.6) * THREE.MathUtils.lerp(1, this.look.fog, dayK));
     const fog = this.scene.fog as THREE.FogExp2;
     fog.color.copy(fogC); fog.density = c.fogDensity * THREE.MathUtils.lerp(1, this.look.haze, dayK);
     u.uHaze.value.copy(fogC);

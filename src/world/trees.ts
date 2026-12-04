@@ -74,7 +74,9 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
   } catch { /* optional */ }
   // Not trees: crowns the photo review found to be structures built as landmarks (findings_outer fixes[1]:
   // the old railway water tower at Rotunda Norte, landmarks/waterTower.ts).
-  raw.trees = raw.trees.filter((t) => !(t[0] === -9343 && t[1] === -3277));
+  // Removed on request: the big broadleaf on Rua dos Pombais' north pavement (the date palm beside it stays).
+  const GONE = new Set(['-9343,-3277', '-6409,-3829']);
+  raw.trees = raw.trees.filter((t) => !GONE.has(t[0] + ',' + t[1]));
 
   const archetypes = buildArchetypes();
   const placed = place(raw.trees, world, terrain, archetypes, masks);

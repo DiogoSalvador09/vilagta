@@ -74,8 +74,10 @@ vec4 slStreet(vec3 P, vec3 R) {
         float c = slHash(floor(h.xz / 7.0));
         alb = mix(vec3(0.74, 0.72, 0.68), vec3(0.8, 0.64, 0.42), step(0.82, c) * 0.75);
         vec2 al = normalize(vec2(-R.z, R.x) + vec2(1e-5, 0.0));
-        float win = step(0.6, fract(dot(h.xz, al) / 2.8 + c * 3.0)) * step(0.42, fract(h.y / 3.1 + 0.2));
-        alb *= 1.0 - 0.8 * win;
+        // soft rows of darker windows (a reflection seen through old glass, not a stencil)
+        float wu = fract(dot(h.xz, al) / 2.8 + c * 3.0), wv = fract(h.y / 3.1 + 0.2);
+        float win = smoothstep(0.5, 0.7, wu) * smoothstep(0.32, 0.52, wv) * smoothstep(1.0, 0.9, wv);
+        alb *= 1.0 - 0.45 * win;
       }
       float nl = max(dot(n, uSLL), 0.0), sh = 1.0;
       if (nl > 0.0) for (int s = 1; s <= 4; s++) {
@@ -99,8 +101,15 @@ if (uSLRefl > 0.001 && material.roughness < 0.4) {
   if (abs(slNw.y) < 0.85) {
     vec3 slRw = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
     vec3 slPw = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-    vec4 slS = slStreet(slPw + slNw * 0.25, slRw);
-    radiance = mix(radiance, slS.rgb, slS.a * uSLRefl * smoothstep(0.4, 0.15, material.roughness));
+    // three rays in a small cone, averaged: a soft, slightly blurred reflection (glass is never a perfect mirror)
+    vec3 slT = normalize(cross(slRw, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)), slB = cross(slT, slRw);
+    vec3 slO = slPw + slNw * 0.25;
+    vec4 slS = slStreet(slO, normalize(slRw + slT * 0.09))
+             + slStreet(slO, normalize(slRw - slT * 0.045 + slB * 0.075))
+             + slStreet(slO, normalize(slRw - slT * 0.045 - slB * 0.075));
+    slS /= 3.0;
+    vec3 slC = slS.a > 0.0 ? slS.rgb / slS.a : vec3(0.0);
+    radiance = mix(radiance, slC, slS.a * 0.75 * uSLRefl * smoothstep(0.4, 0.15, material.roughness));
   }
 }
 #endif
@@ -117,7 +126,7 @@ if (uSLK > 0.001) {
 }
 `;
 
-const TAG = '|skylight2';
+const TAG = '|skylight3';
 const baseKey = THREE.Material.prototype.customProgramCacheKey;
 const AO = '#include <aomap_fragment>';
 

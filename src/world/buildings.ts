@@ -1395,8 +1395,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       }
       col = mix(col, pomb ? vec3(0.06, 0.1, 0.07) : vec3(0.06, 0.065, 0.07), rail);
       gWallNs *= 1.0 - 0.75 * rail;
-      // ---- what hangs on an old town front: downpipes from the eaves at the ends (where the bays leave room), and
-      // the phone / power cables strung along under the first floor between little brackets
+      // ---- downpipes from the eaves at the ends (where the bays leave room). (The painted cables are gone: flat lines.)
       float pipeH = 0.0;
       if (!blk && !industrial && azM < 0.5 && len > 4.0) {
         float clear0 = count < 0.5 ? len : marg + (shop ? 0.18 : sp * 0.5 - 0.95);
@@ -1421,29 +1420,6 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             pipeH = max(pipeH, inP * sh * 0.05 + bkt * 0.01);
             gWallNs *= 1.0 - pmk;
           }
-        }
-      }
-      if (!modern && !industrial && azM < 0.5 && fract(seed * 37.1) < 0.7 && len > 3.0) {
-        float yC = sg.z < 0.5 ? top - 0.45 : shop ? max(sg.x - 0.3, 3.62) : max(sg.x - 0.35, 3.05);
-        if (yC > 2.9 && yC < top - 0.3) {
-          float S = 3.0 + 1.8 * fract(seed * 5.9);
-          float t = fract(u / S + fract(seed * 2.3));
-          float sag = 0.03 + 0.06 * fract(seed * 8.7);
-          float aa = max(dF.y, 0.0015);
-          float ln = 0.0, shd = 0.0;
-          for (int c = 0; c < 2; c++) {
-            float fc = float(c);
-            if (c == 1 && fract(seed * 4.4) < 0.45) break;
-            float yc = yC - fc * 0.07 - sag * (1.0 + 0.5 * fc) * 4.0 * t * (1.0 - t);
-            float w = 0.006 + 0.002 * fc;
-            ln = max(ln, (1.0 - smoothstep(w, w + aa, abs(v - yc))) * min(1.0, 2.0 * w / aa + 0.15));
-            shd = max(shd, 1.0 - smoothstep(0.0, 0.03 + aa, abs(v - (yc - 0.04))));
-          }
-          float du = min(t, 1.0 - t) * S;
-          float br = (1.0 - smoothstep(0.014, 0.014 + dF.x, du)) * (1.0 - smoothstep(0.035, 0.035 + aa, abs(v - yC + 0.01)));
-          col *= 1.0 - 0.16 * shd * (1.0 - ln) * nearK;
-          col = mix(col, vec3(0.025, 0.025, 0.028), max(ln, br));
-          gWallNs *= 1.0 - max(ln, br);
         }
       }
       if (azM > 0.5) { gRough = mix(azR, 0.85, max(frameMask, opM)); gWallR = -1.0; gWallNs = 0.0; }
