@@ -33,8 +33,8 @@ const HAND_ZONES: [number, number, number][] = [
 export const handPlaced = (x: number, z: number) => HAND_ZONES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
- *  The white globe on a grey post on the east kerb in front of Pastelaria Nice (photos 2018-2026). */
-export const PHOTO_GLOBE_LAMPS: [number, number, number, number][] = [[-317.3, 90.4, -0.968, 0.249]];
+ *  The white globe on a grey post on the east kerb by Pastelaria Nice, just north of its awning (photos 2018-2026; it's clear of the awning, which spans s 8.8-12.45 m of the Nice front). */
+export const PHOTO_GLOBE_LAMPS: [number, number, number, number][] = [[-317.67, 89.21, -0.962, 0.272]];
 
 /** Offset a polyline sideways (+ = to the left of travel), for kerb-side placements. */
 export function offsetLine(pts: P[], d: number): P[] {
