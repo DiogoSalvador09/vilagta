@@ -311,6 +311,8 @@ export class Bike {
     const f = this.fwd(), r = new THREE.Vector2(f.y, -f.x);
     let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
+    // a crash is simulated as a real rigid body (crashStep) until it comes to rest; getting on ends it
+    if (this.crashBody) { if (input) this.endCrashBody(); else { this.crashStep(dt); return 0; } }
     // A crashed bike stays on its side until someone gets on: then it is lifted upright (~1 s) before it rides.
     if (this.downed && input) { this.downed = false; this.raise = 1.0; this.roll = 0; this.rollV = 0; this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; this.hop = 0; this.downSide = 1; this.ragdollContact(true); }
     if (this.raise > 0) this.raise -= dt;
@@ -781,6 +783,66 @@ export class Bike {
     if (this.hop < 0) { this.hop = 0; this.hopV = live ? Math.min(3, Math.abs(this.hopV) * 0.35 + sp * 0.04) : 0; }
     if (!live && this.hop === 0 && Math.abs(this.tumbleR - Math.round(this.tumbleR / 6.2832) * 6.2832) < 0.01) { this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; }
   }
+  /** CRASH AS A RIGID BODY (Diogo 4 Dec: the canned tumble spun on and rolled the bike about a line on the road, so
+   *  half of it went under the road). A dynamic Rapier body with the bike-shaped hitbox (engine, tank, seat, nose,
+   *  bars, pegs, both wheels) and the bike's real mass and inertia, started from its speed and lean: it tips, slides
+   *  on its side (box friction 0.5 ~ the 0.45 sliding drag accident reconstruction measures), cartwheels if thrown
+   *  hard, hits walls and stops by itself. When it has settled the arcade bike takes over again, lying where and
+   *  how it ended up. Ragdolls pass through it (they used to be batted around). */
+  startCrashBody(kind, kmh) {
+    const W = this.game.phys, dirt = this.kind === 'dirt', L = this.WB * this.SC, RW = this.R * this.SC, ys = dirt ? 1.12 : 1;
+    const t = this.nextPos || this.body.translation(), y = this.visY ?? t.y;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.h)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), this.leanA || 0))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -((this.pitch || 0) + (this.terrainPitch || 0))));
+    const m = dirt ? 111 : 198, k = 1 / 12;
+    const B = W.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(t.x, y + 0.02, t.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+      .setCcdEnabled(true).setLinearDamping(0.05).setAngularDamping(0.4)
+      .setAdditionalMassProperties(m, { x: 0, y: dirt ? 0.55 : 0.5, z: -L / 2 + (dirt ? 0.66 : 0.72) },
+        { x: m * k * (1.0 + L * L), y: m * k * (0.5 + L * L), z: m * k * (0.5 + 1.0) }, { x: 0, y: 0, z: 0, w: 1 }));
+    const G = (0x0004 << 16) | (0xfffd & ~0x0008);   // hits the world, not ragdolls / the player
+    const box = (hx, hy, hz, x, yy, z, fr = 0.5) => W.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, yy, z).setFriction(fr).setRestitution(0.15).setDensity(0).setCollisionGroups(G), B);
+    box(0.11, 0.14 * ys, 0.3, 0, 0.32 * ys, 0.02); box(0.17, 0.12 * ys, 0.3, 0, 0.74 * ys, 0.12); box(0.12, 0.09 * ys, 0.36, 0, 0.84 * ys, -0.42);
+    box(0.17, 0.2 * ys, 0.12, 0, 0.86 * ys, 0.55); box(0.36, 0.035, 0.05, 0, 0.98 * ys, 0.42, 0.4); box(0.22, 0.03, 0.05, 0, 0.345 * ys, -0.18, 0.4);
+    const zq = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
+    for (const z of [L / 2, -L / 2]) W.createCollider(RAPIER.ColliderDesc.cylinder(0.055, RW * 0.95).setTranslation(0, RW, z).setRotation(zq).setFriction(0.8).setRestitution(0.2).setDensity(0).setCollisionGroups(G), B);
+    // the motion it goes down with
+    const f3 = new THREE.Vector3(Math.sin(this.h), 0, Math.cos(this.h)), sp = kmh / 3.6, sd = this.downSide || 1, rnd = () => Math.random() * 2 - 1;
+    B.setLinvel({ x: this.vel.x, y: (this.vy || 0) + (kind === 'high' ? 2.2 : kind === 'tumble' && kmh > 50 ? 1.4 : 0.2), z: this.vel.y }, true);
+    const rollW = kind === 'high' ? 5.5 : kind === 'low' ? 2.6 : 3.2;   // rad/s about the bike's length, toward the side it goes down on
+    const pitchW = kind === 'tumble' && kmh > 50 ? rnd() * Math.min(5, sp / 6) : rnd() * 0.6;
+    const right3 = new THREE.Vector3(Math.cos(this.h), 0, -Math.sin(this.h));
+    const aw = f3.clone().multiplyScalar(rollW * sd).addScaledVector(right3, pitchW).add(new THREE.Vector3(0, rnd() * 1.2, 0));
+    B.setAngvel({ x: aw.x, y: aw.y, z: aw.z }, true);
+    this.crashBody = B; this.cbT = 0; this.cbCalm = 0;
+    this._cbCur = { p: new THREE.Vector3(t.x, y + 0.02, t.z), q: q.clone() }; this._cbPrev = null;
+  }
+  crashStep(dt) {
+    const B = this.crashBody, t = B.translation(), r = B.rotation(), lv = B.linvel(), av = B.angvel();
+    this._cbPrev = this._cbCur; this._cbCur = { p: new THREE.Vector3(t.x, t.y, t.z), q: new THREE.Quaternion(r.x, r.y, r.z, r.w) };
+    this.vel.set(lv.x, lv.z); this.vy = lv.y;
+    this.nextPos = { x: t.x, y: t.y, z: t.z }; this.visY = t.y;
+    this.body.setNextKinematicTranslation(this.nextPos);
+    this.crash = Math.max(0, this.crash - dt); this.cbT += dt;
+    this.cbCalm = Math.hypot(lv.x, lv.y, lv.z) < 0.3 && Math.hypot(av.x, av.y, av.z) < 0.6 ? this.cbCalm + dt : 0;
+    if (this.cbCalm > 0.8 || this.cbT > 12 || t.y < -20) this.endCrashBody();
+  }
+  /** Back to the arcade bike, lying as the rigid body came to rest (yaw from its length, lean from its up). */
+  endCrashBody() {
+    const B = this.crashBody; if (!B) return;
+    const t = B.translation(), r = B.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    if (Math.hypot(fw.x, fw.z) > 0.2) this.h = Math.atan2(fw.x, fw.z);
+    const X = new THREE.Vector3(Math.cos(this.h), 0, -Math.sin(this.h));
+    const lean = Math.atan2(-up.dot(X), up.y);
+    this.downSide = Math.sign(lean) || 1; this.leanA = THREE.MathUtils.clamp(lean, -1.45, 1.45);
+    this.game.phys.removeRigidBody(B); this.crashBody = null; this._cbCur = this._cbPrev = null;
+    const gy = this.groundAt(t.x, t.y + 0.5, t.z) ?? t.y;
+    this.vel.set(0, 0); this.vy = 0; this.pitch = 0; this.pv = 0; this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; this.hop = 0;
+    this.crash = 0; this.S = null; this.visY = gy; this.prevVis = null;
+    this.nextPos = { x: t.x, y: gy, z: t.z }; this.body.setTranslation(this.nextPos, true); this.body.setNextKinematicTranslation(this.nextPos);
+    this.root.quaternion.identity(); this.sync();
+  }
   fall(kind = 'tumble') {
     if (this.crash > 0 || this.downed) return;
     const kmh = Math.abs(this.speed()) * 3.6;
@@ -794,11 +856,18 @@ export class Bike {
     this.hop = 0; this.hopV = this.tumbling ? (kind === 'high' ? 3.0 : 1.8) : 0;
     this.crash = 2.0; this.pitch = 0; this.pv = 0;
     this.downed = true; this.ragdollContact(false);
+    if (this.kcc) { this.tumbling = false; this.startCrashBody(kind, kmh); }   // the arcade bike: physical crash (BikeSim has its own)
     this.game.onBikeCrash?.(this);
     this.game.toast?.(kind === 'high' ? 'Highside!' : kind === 'low' ? 'Fugiu a frente!' : 'Caíste!');
   }
   /** Blend the drawn pose between the last two physics steps (alpha 0..1). */
   interp(alpha) {
+    if (this.crashBody) {
+      const A = this._cbPrev || this._cbCur, Bp = this._cbCur; if (!Bp) return;
+      this.root.position.lerpVectors(A.p, Bp.p, alpha); this.root.quaternion.slerpQuaternions(A.q, Bp.q, alpha);
+      this.lean.rotation.z = 0; this.pivot.rotation.x = 0; this.pivot.position.set(0, this.R * this.SC, -this.WB * this.SC / 2); this.model.position.set(0, -this.R * this.SC, this.WB * this.SC / 2);
+      return;
+    }
     const p = this.prevVis; if (!p) return;
     const t = this.nextPos || this.body.translation(), y = this.visY ?? t.y;
     this.root.position.set(p.x + (t.x - p.x) * alpha, p.y + (y - p.y) * alpha + (this.hop || 0), p.z + (t.z - p.z) * alpha);

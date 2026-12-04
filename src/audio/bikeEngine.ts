@@ -236,9 +236,11 @@ export class BikeEngine {
       if (this.popT <= 0) { this.popT = 0.05 + Math.random() * 0.22; if (Math.random() < 0.55) this.pop(0.18 + 0.25 * Math.min(1, rpm / red), 0.8 + 0.4 * Math.random()); }
     }
     const v = this.speed;
-    this.wind?.g.gain.setTargetAtTime(Math.min(0.55, Math.pow(v / 45, 2) * 0.5), now, 0.1);
+    // wind: a light layer only (a loud one buried the engine at speed: Diogo 'horrible at high speeds'); games keep it
+    // well under the engine, it never tracks the revs
+    this.wind?.g.gain.setTargetAtTime(0, now, 0.1);   // no wind layer (Diogo 4 Dec: doesn't like it); the engine carries the speed
     this.wind?.f.frequency.setTargetAtTime(500 + v * 18, now, 0.1);
-    this.roll?.g.gain.setTargetAtTime(Math.min(0.14, v / 40 * 0.14), now, 0.1);
+    this.roll?.g.gain.setTargetAtTime(Math.min(0.06, v / 40 * 0.06), now, 0.1);
   }
 }
 const smooth = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1))); return t * t * (3 - 2 * t); };

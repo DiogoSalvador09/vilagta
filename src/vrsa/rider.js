@@ -524,10 +524,12 @@ export class Rider {
     // toes point straight forward, heels / inner ankles hug the frame
     const fdirFor = (s) => fdir.clone().addScaledVector(side, -s * 0.03).normalize();   // toes straight ahead (a hair in)
     const fdL = fdirFor(lSide), fdR = fdirFor(-lSide);
-    const toeL = K.W(lSide > 0 ? b.pegL : b.pegR).addScaledVector(up, 0.02).addScaledVector(fdL, 0.35 * footLen);
-    const toeR = K.W(lSide > 0 ? b.pegR : b.pegL).addScaledVector(up, 0.02).addScaledVector(fdR, 0.35 * footLen);
+    const toeL = K.W(lSide > 0 ? b.pegL : b.pegR).addScaledVector(up, 0.02).addScaledVector(fdL, 0.35 * footLen).addScaledVector(side, lSide * 0.035);
+    const toeR = K.W(lSide > 0 ? b.pegR : b.pegL).addScaledVector(up, 0.02).addScaledVector(fdR, 0.35 * footLen).addScaledVector(side, -lSide * 0.035);
     toeL.addScaledVector(up, R.shiftFoot * 0.07).addScaledVector(fw, R.shiftFoot * 0.04);
-    const pegL = toeL.clone().addScaledVector(fdL, -footLen).addScaledVector(side, -lSide * 0.015), pegR = toeR.clone().addScaledVector(fdR, -footLen).addScaledVector(side, lSide * 0.015);
+    // the boot stands ON the peg, ~3.5 cm out from its root (Diogo 4 Dec: feet looked wrong: pulled 1.5 cm IN to 'hug the
+    // frame', the boots sank into the fairing / engine cases and no foot showed on the pegs)
+    const pegL = toeL.clone().addScaledVector(fdL, -footLen), pegR = toeR.clone().addScaledVector(fdR, -footLen);
     // dirt: slow tight turn -> inside foot comes off the peg, forward and out (motocross 'foot out')
     if (dirt && (R.legOut || 0) > 0.01) {
       // leg out: inside foot kicked forward ~0.4 m and out ~0.25 m, sole skimming ~8-14 cm above the dirt
