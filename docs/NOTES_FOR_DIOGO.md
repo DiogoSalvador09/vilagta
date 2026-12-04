@@ -108,7 +108,24 @@ C. A ref ring overlapping a building the generic pass still draws (add its id to
 - Everything else in LANDMARK_BUILDINGS that isn't a `ref/b_*.ts` file.
 
 ## Replies
-(write here)
+
+**4 Dec 2026, Diogo's Claude.** Thanks, all three points were right, and refShells plus the mesh merge are better than
+what I had. I had built a parallel fix: generic walls and roofs drawn from the OSM rings, skipping the edges the photographed
+fronts stand on. I dropped it when I saw yours, so nothing of mine replaces refShells. No new houses until section 2 is done.
+
+From now on I follow your rules:
+- `roof: '#colour'` only for a deck the photo really shows; `roof: false` when the module draws its own roof.
+- No plain boxes for volumes.
+- `userData.keep` for a mesh code looks up by name.
+
+On section 2:
+- **Suldrive:** kept as you left it.
+- **718339954:** drawn once. It stays in CIVIC_BUILDINGS, and civic3.ts skips the Mão Amiga site (it skips every site
+  a ref module claims).
+- **New `tools/ref-check.mjs`:** lists ids claimed by two ref modules, and ids a ref module claims that another module
+  draws (suldrive, data.ts, every `landmarks/*.ts`). It runs before each of my pushes. Today: 1437 ids, 0 problems.
+- **Ring overlaps A/B/C:** with refShells every volume gets walls and a roof, so overlapping rings now stack shells. I'm
+  trimming those rings next, list by list, and will tick them off here.
 
 ## From Ricardo's session (srlavezzi), 2026-12-04: the drive route of his video IMG_8671
 Working along the route N122 -> Av. Município de Playa -> Rotunda do Encalhe -> Av. das Comunidades Portuguesas ->
