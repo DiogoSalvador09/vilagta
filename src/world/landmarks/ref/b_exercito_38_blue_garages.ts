@@ -16,7 +16,7 @@
 //    under a white overhang; white floors above.
 //  - João de Deus 15 (377271869), east front (s from the south): big cream stone tiles below with a blue azulejo panel
 //    over the entrance, roller windows; pink side panels and white floors above.
-//  - w377302990, south front (s from the west): white over a cream stone dado with small vents: a tall window in a stone
+//  - w377302989, south front (s from the west): white over a cream stone dado with small vents: a tall window in a stone
 //    frame with an iron guard, a small window, the dark green door.
 //  - Jacinto 47 (377271856), east front (s from the south): white with grey frames over grey marble: a roller window, the
 //    white door "53"; pink with a green-railed balcony above.
@@ -24,10 +24,10 @@
 //    roller window, the grey glazed door "56", a roller window.
 //  - Cândido dos Reis 3 (717516790), north front (s from the east): cream: roller windows, the white grille door behind a
 //    low gate; white-railed balconies above.
-import { paintMat, textTex } from './kit';
+import { paintMat, textTex, type P } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 import * as THREE from 'three';
 
 function build(cb: CB) {
@@ -128,10 +128,12 @@ function build(cb: CB) {
   const az = mats.azulejo('#2f4f9f', '#8fa8d8');
   cb.b.setUV(az, 0.3);
   cb.box(az, h15.F, 8.4, 10.0, 0, 0.03, h15.g + 2.75, h15.g + 3.25);
-  // ---- w377302990 (south front, s from the west) ----
+  // ---- w377302989 (south front, s from the west; w377302990 behind it is a plain volume) ----
+  const r2990: P[] = [[-186.1, 350.8], [-171.6, 347.1], [-171.6, 346.9], [-172.0, 345.3], [-175.6, 346.2], [-176.6, 342.6], [-187.4, 345.4]];
+  cb.mass(paintMat('#f4f2ec', 0.9, 0), insetRing(r2990, 0.2), cb.ground(r2990[0]) - 0.5, cb.ground(r2990[0]) + 3.2);
   const h990 = house(cb, {
-    a: [-186.1, 350.8], b: [-171.6, 347.1], ring: [[-186.1, 350.8], [-171.6, 347.1], [-171.6, 346.9], [-172.0, 345.3], [-175.6, 346.2], [-176.6, 342.6], [-187.4, 345.4]],
-    eave: 3.8, wall: W, plinth: { y: 0.6, c: '#e8dcc0', stone: true },
+    a: [-184.7, 356.2], b: [-170.1, 352.6], ring: [[-184.7, 356.2], [-170.1, 352.6], [-171.6, 347.1], [-186.1, 350.8]],
+    eave: 5.0, wall: W, plinth: { y: 0.6, c: '#e8dcc0', stone: true },
     openings: [
       { kind: 'win', s: 5.2, w: 1.5, y0: 0.8, h: 1.9, col: '#efefea', cols: 2, rows: 3, frame: sf },
       { kind: 'win', s: 8.4, w: 0.6, y0: 2.2, h: 0.8, col: '#efefea', frame: sf },
@@ -181,7 +183,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'exercito-38-blue-garages',
-  ids: [376254785, 376222506, 376998972, 376064946, 376064968, 376064969, 376977578, 377271869, 377302990, 377271856, 377271862, 717516790],
+  ids: [376254785, 376222506, 376998972, 376064946, 376064968, 376064969, 376977578, 377271869, 377302990, 377302989, 377271856, 377271862, 717516790],
   build,
 };
 export default mod;
