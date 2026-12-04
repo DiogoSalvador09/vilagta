@@ -38,6 +38,7 @@ import { GtaMap } from './ui/gtamap';
 import { Post } from './core/post';
 import { Skids } from './sim/skids';
 import { Rain } from './world/rain';
+import { Weather } from './world/weather';
 import { buildSkyLight, skyLightMaterials, skyLightUniforms, updateSkyLight } from './world/skyLight';
 import { distanceCull, updateDistanceCull } from './world/instanceCull';
 import { buildClutter } from './world/clutter';
@@ -301,6 +302,8 @@ async function boot() {
   // What the rain lands on (static town), and the lamps and headlights that light it.
   const occluders = [nearMesh, ...extras, roads, ...built.meshes, built.relief.group, clutter, landmarks.group, life.group, ...(stadium ? [stadium] : [])];
   rain.attach({ renderer, scene, camera, terrain, sky, post, spots: lamps.group.userData.spots, beams: [car.root], occluders });
+  // The weather (world/weather.ts): clear .. thunderstorm, the same for everyone at the same time; Y by hand.
+  const weather = new Weather(rain, sky, scene, renderer, camera);
   // Sky light from the real buildings (world/skyLight.ts): every lit material, then the town's sky-visibility volume.
   skyLightMaterials([scene]);
   buildSkyLight(renderer, occluders, built.meshes);
@@ -758,7 +761,7 @@ async function boot() {
     if (hud.weaponWheelOpen) dt *= 0.3;
 
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
-    if (input.pressed('KeyY')) hud.say(rain.toggle() ? 'Chuva' : 'Tempo seco');
+    if (input.pressed('KeyY')) hud.say(weather.cycle());
     if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) { if (riding) rider?.nextView(1); else cam.nextView(); }
     if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
@@ -976,6 +979,7 @@ async function boot() {
     player.tickSeated(dt);
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
+    weather.update(dt, !player.active && !riding ? (cam.view === 2 ? 1 : 0.5) : 0);
     rain.update(dt, camera.position);
     needs.update(dt);
     statsHud.update(dt, input.held('Tab'));   // hold Tab: health, hunger, thirst
@@ -995,7 +999,7 @@ async function boot() {
     }
     // Overcast while it rains: no sun or shadows, grey clouds and flat light, thick haze (rain.ts).
     sky.tick(dt);
-    rain.weather();
+    rain.weather(weather.light());   // (and a lightning flash)
     // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
     post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
     post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom) * (1 - 0.45 * rain.intensity);   // softer in the rain (headlights glared)
@@ -1217,7 +1221,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, needs, peds, player, footCam, traffic, rain, weather, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

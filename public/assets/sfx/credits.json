@@ -98,7 +98,7 @@
   "dry_fire": {
     "id": 674568,
     "name": "9mm Handgun Being Dry Fired",
-    "author": "serøutōnin--deprivəd",
+    "author": "serÃ¸utÅnin--deprivÉ™d",
     "license": "CC0",
     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/674568/",
     "seconds": 0.29
@@ -142,7 +142,7 @@
     "author": "eRobb4",
     "license": "CC0",
     "url": "https://freesound.org/people/eRobb4/sounds/344460/",
-    "seconds": 32.0
+    "seconds": 32
   },
   "eng2_sport_on": {
     "id": 578059,
@@ -205,5 +205,69 @@
     "license": "CC0",
     "url": "https://freesound.org/s/705363/",
     "part": "4 backfire pops 6.3-6.8 s"
+  },
+  "thunder_close_1": {
+    "id": 505113,
+    "name": "Thunder, Close",
+    "author": "Fission9",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Fission9/sounds/505113/",
+    "seconds": 17.28
+  },
+  "thunder_close_2": {
+    "id": 840628,
+    "name": "Closeup Thunder Strike 01",
+    "author": "loganzsound",
+    "license": "CC0",
+    "url": "https://freesound.org/people/loganzsound/sounds/840628/",
+    "seconds": 14
+  },
+  "thunder_close_3": {
+    "id": 534023,
+    "name": "Thunderclap",
+    "author": "Fission9",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Fission9/sounds/534023/",
+    "seconds": 13.47
+  },
+  "thunder_mid_1": {
+    "id": 574416,
+    "name": "Thunder med crack roll 77mel 190414.flac",
+    "author": "TRP",
+    "license": "CC0",
+    "url": "https://freesound.org/people/TRP/sounds/574416/",
+    "seconds": 24.67
+  },
+  "thunder_far_1": {
+    "id": 581124,
+    "name": "Distant Thunder 3",
+    "author": "Fission9",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Fission9/sounds/581124/",
+    "seconds": 8.25
+  },
+  "thunder_far_2": {
+    "id": 581125,
+    "name": "Distant Thunder 4",
+    "author": "Fission9",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Fission9/sounds/581125/",
+    "seconds": 20.36
+  },
+  "thunder_far_3": {
+    "id": 581123,
+    "name": "Distant Thunder 2",
+    "author": "Fission9",
+    "license": "CC0",
+    "url": "https://freesound.org/people/Fission9/sounds/581123/",
+    "seconds": 21.72
+  },
+  "rain_light": {
+    "id": 238431,
+    "name": "SuburbRain_OutdoorLoop.wav",
+    "author": "PhilllChabbb",
+    "license": "CC0",
+    "url": "https://freesound.org/people/PhilllChabbb/sounds/238431/",
+    "seconds": 50.31
   }
 }

@@ -36,6 +36,10 @@ export const rainUniforms = {
   uRainTime: { value: 0 },
   /** 0 dry .. 1 full rain (eased). */
   uRain: { value: 0 },
+  /** Drop size (1 = a downpour's 3-6 mm; a drizzle's are a few tenths of that) and the seconds of fall at a
+   *  downpour's speed so far (integrated: drops slow down in light rain without jumping). */
+  uRainDrop: { value: 1 },
+  uRainFall: { value: 0 },
   /** How full the puddles are: 0 none .. 1 after a couple of minutes of rain (nightUniforms.uWet is the film). */
   uPuddle: { value: 0 },
   /** Wind velocity (m/s, x/z) and how far it has carried the rain so far (m). */
@@ -78,7 +82,7 @@ export const rainUniforms = {
 export const RAIN_GLSL = /* glsl */ `
 #define RAIN_LAMPS ${RAIN_LAMPS}
 #define RAIN_SPOTS ${RAIN_SPOTS}
-uniform float uRainTime; uniform float uRain;
+uniform float uRainTime; uniform float uRain; uniform float uRainDrop; uniform float uRainFall;
 uniform vec2 uRainWind; uniform vec2 uRainWindOff; uniform vec3 uRainCamVel;
 uniform highp sampler2D tRainOcc; uniform vec4 uRainOcc; uniform float uRainOccFar; uniform float uWaterY;
 uniform vec3 uRainLampP[RAIN_LAMPS]; uniform vec3 uRainLampC[RAIN_LAMPS];

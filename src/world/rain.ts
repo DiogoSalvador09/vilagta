@@ -60,8 +60,18 @@ export class Rain {
   readonly mesh = new THREE.Group();
   /** What it sounds like (audio/rain.ts): main.ts feeds it the intensity and whether you're in a car. */
   readonly sound = new RainSound();
-  raining = false;
+  /** What the weather asks for (weather.ts): how hard it rains (0 dry .. 1 the storm's downpour), how much of the
+   *  sky the cloud deck covers (0 clear .. 1 a full grey lid) and how strong the wind is (1 = a rainy day's). */
+  target = 0;
+  cloudTarget = 0;
+  windK = 1;
+  /** How fast the rain eases toward its target (per second; weather.ts slows it for its own changes). */
+  ease = 0.5;
   intensity = 0; // 0..1, eased
+  cloud = 0;     // 0..1, eased (slower than the rain: the sky darkens first and clears last)
+  get raining() { return this.target > 0.001; }
+  /** (tools: full rain on / off) */
+  set raining(on: boolean) { this.set(on ? 1 : 0, on ? 1 : 0); }
   private occ: RainOcclusion | null = null;
   private hook: RainHookup | null = null;
   private lampI = new Float32Array(0);
@@ -124,10 +134,19 @@ export class Rain {
     for (const root of h.beams ?? []) root.traverse((o) => { if ((o as THREE.SpotLight).isSpotLight) this.beams.push(o as THREE.SpotLight); });
   }
 
-  toggle() { this.raining = !this.raining; return this.raining; }
+  /** Rain on (the full downpour) / off, with its clouds. */
+  toggle() { this.set(this.raining ? 0 : 1, this.raining ? 0 : 1); return this.raining; }
+  set(rain: number, cloud: number, wind = 1) { this.target = rain; this.cloudTarget = Math.max(cloud, rain > 0 ? 0.6 : 0); this.windK = wind; }
 
   /** Tests: jump straight to a soaked (1) or dry (0) street, puddles included. */
   soak(k: number) { nightUniforms.uWet.value = k; rainUniforms.uPuddle.value = k; }
+
+  /** The street as it would be after this rain has been falling a while (loading into a storm: already wet). */
+  settle() {
+    const r = this.target;
+    nightUniforms.uWet.value = r > 0 ? THREE.MathUtils.lerp(0.55, 1, THREE.MathUtils.smoothstep(r, 0.1, 0.45)) : 0;
+    rainUniforms.uPuddle.value = r > 0 ? THREE.MathUtils.smoothstep(r, 0.2, 0.7) : 0;
+  }
 
   /** Keep a copy of the lit frame for next frame's reflections (only while the street is wet). */
   private grab(r: THREE.WebGLRenderer, frame: THREE.WebGLRenderTarget) {
@@ -146,14 +165,22 @@ export class Rain {
   }
 
   update(dt: number, eye: THREE.Vector3) {
-    const target = this.raining ? 1 : 0;
-    this.intensity += (target - this.intensity) * Math.min(1, dt * 0.5);
+    const target = this.target;
+    this.intensity += (target - this.intensity) * Math.min(1, dt * this.ease);
     if (Math.abs(target - this.intensity) < 1e-3) this.intensity = target;
-    // The street soaks in ~20 s (spots first), puddles fill over a minute once it is wet; drying takes minutes.
+    // the cloud deck comes in ahead of the rain and leaves after it
+    const cr = this.cloudTarget > this.cloud ? 0.35 : 0.12;
+    this.cloud += (this.cloudTarget - this.cloud) * Math.min(1, dt * this.ease * cr / 0.5);
+    if (Math.abs(this.cloudTarget - this.cloud) < 1e-3) this.cloud = this.cloudTarget;
+    // The street soaks in ~20 s in a downpour (a drizzle takes minutes and only darkens it), puddles fill over a
+    // minute once it is wet and it rains properly; drying takes minutes.
     const wet = nightUniforms.uWet, pud = rainUniforms.uPuddle;
     if (this.raining) {
-      wet.value = Math.min(1, wet.value + dt / SOAK);
-      if (wet.value > 0.35) pud.value = Math.min(1, pud.value + dt / FILL);
+      const r = this.intensity;
+      wet.value = Math.min(THREE.MathUtils.lerp(0.55, 1, THREE.MathUtils.smoothstep(r, 0.1, 0.45)), wet.value + (dt / SOAK) * (0.15 + 0.85 * r));
+      const pudMax = THREE.MathUtils.smoothstep(r, 0.2, 0.7);
+      if (wet.value > 0.35 && pud.value < pudMax) pud.value = Math.min(pudMax, pud.value + (dt / FILL) * r);
+      else if (pud.value > pudMax) pud.value = Math.max(pudMax, pud.value - dt / DRY_PUDDLES);
     } else {
       wet.value = Math.max(0, wet.value - dt / DRY_FILM);
       pud.value = Math.max(0, pud.value - dt / DRY_PUDDLES);
@@ -164,11 +191,16 @@ export class Rain {
 
     const u = rainUniforms;
     this.t = (this.t + dt) % TIME_WRAP;
-    if (this.t < dt) u.uRainWindOff.value.set(0, 0);   // wrapped: start the wind over too (one reshuffle an hour)
+    if (this.t < dt) { u.uRainWindOff.value.set(0, 0); u.uRainFall.value = 0; }   // wrapped: start over (one reshuffle an hour)
     u.uRainTime.value = this.t;
+    // A drizzle's drops are a fraction of a downpour's and fall at a third of its speed.
+    const drop = 0.3 + 0.7 * THREE.MathUtils.smoothstep(this.intensity, 0.08, 0.95);
+    u.uRainDrop.value = drop;
+    u.uRainFall.value += dt * (0.3 + 0.7 * drop);
     // Gusts: the wind varies slowly; the offset integrates it so drops never jump.
-    const w = u.uRainWind.value;
-    w.set(1.5 + 0.9 * Math.sin(this.t * 0.21) + 0.4 * Math.sin(this.t * 0.73), 0.6 + 0.5 * Math.sin(this.t * 0.17 + 1.3));
+    const w = u.uRainWind.value, gust = Math.max(0, this.windK - 1);   // a storm: stronger, gustier
+    w.set(1.5 + 0.9 * Math.sin(this.t * 0.21) + 0.4 * Math.sin(this.t * 0.73) + gust * 2.2 * Math.max(0, Math.sin(this.t * 0.9) * Math.sin(this.t * 0.31 + 0.7)),
+      0.6 + 0.5 * Math.sin(this.t * 0.17 + 1.3)).multiplyScalar(this.windK);
     u.uRainWindOff.value.addScaledVector(w, dt);
     u.uRain.value = this.intensity;
 
@@ -183,7 +215,7 @@ export class Rain {
     u.uRainCamVel.value.copy(this.camVel).multiplyScalar(0.85);
 
     this.mesh.visible = this.intensity > 0.002;
-    if ((!this.mesh.visible && !this.wetNow) || !this.hook) return;
+    if ((!this.mesh.visible && !this.wetNow && this.cloud < 0.002) || !this.hook) return;
     const { renderer, scene, camera, terrain } = this.hook;
     this.occ!.update(eye);
     // The clouds as the sky draws them (sky.ts), and a wall standing in that light (plus lamp spill at night).
@@ -210,10 +242,11 @@ export class Rain {
 
   /** Overcast while it rains (call after sky.tick): no sun and no shadows, a grey cloud deck that lights
    *  everything flat from above, a little less exposure, a thick grey haze. */
-  weather() {
+  weather(flash = 0) {
     const h = this.hook;
     if (!h?.sky) return;
-    const sky = h.sky, k = this.intensity, scene = h.scene;
+    // k: the cloud deck (sun, sky, light, colour); r: the rain itself (haze)
+    const sky = h.sky, k = this.cloud, r = this.intensity, scene = h.scene;
     sky.sun.intensity *= 1 - 0.97 * k;
     sky.sun.shadow.intensity *= 1 - k;
     sky.setOvercast(k);
@@ -224,15 +257,18 @@ export class Rain {
     const b = sky.bounce;
     b.intensity = b.intensity * (1 - 0.6 * k) + 1e-4;
     const E = (k * g * OVERCAST_FILL) / b.intensity;
-    b.color.setRGB(E * 0.93, E * 0.97, E);
+    // lightning lights the whole sky from above for a moment: a cold, violet-white flash (weather.ts)
+    const F = flash / b.intensity;
+    b.color.setRGB(E * 0.93 + F * 0.86, E * 0.97 + F * 0.9, E + F);
     h.renderer.toneMappingExposure *= 1 - k * (0.1 + 0.1 * (1 - nightUniforms.uNight.value));   // a dim, heavy day
     // Rain mutes the colours (the grade's saturation boost eases off).
     if (this.grade) this.grade.value = this.gradeSat * (1 - 0.2 * k);
     const fog = scene.fog as THREE.FogExp2 | null;
     if (fog?.isFogExp2) {
-      fog.density = sky.preset.fogDensity * (1 + 30 * k);    // heavy rain: half hazed at 100 m, gone by 200 m
+      // the storm's downpour: half hazed at 100 m, gone by 200 m; a drizzle only softens the distance
+      fog.density = sky.preset.fogDensity * (1 + 30 * (0.15 * k + 0.85 * Math.pow(r, 1.2)));
       rainLid(this.v, 0.15, g, nightUniforms.uNight.value);
-      this.col.setRGB(this.v.x, this.v.y, this.v.z);
+      this.col.setRGB(this.v.x + flash * 0.05, this.v.y + flash * 0.052, this.v.z + flash * 0.058);
       fog.color.lerp(this.col, k * 0.85);
     }
   }

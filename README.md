@@ -181,8 +181,13 @@ Known issues / next:
 - Money font: "Anton" by Vernon Adams and the Anton Project Authors (SIL Open Font License 1.1, `public/assets/fonts/Anton-OFL.txt`);
   the health / hunger / thirst icons are drawn in code
 - Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):
-  "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s) and "Hard Rain on
-  Car Roof" by eRobb4
+  "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s), "Hard Rain on
+  Car Roof" by eRobb4 and "SuburbRain_OutdoorLoop" by PhilllChabbb (the lighter rain)
+- Thunder (src/audio/thunder.ts, Freesound, all CC0): "Thunder, Close", "Thunderclap" and "Distant Thunder" 2-4 by
+  Fission9, "Closeup Thunder Strike 01" by loganzsound, "Thunder med crack roll" by TRP
+- Weather (src/world/weather.ts): clear, cloudy, drizzle, rain, heavy rain and thunderstorm, changing by themselves
+  on a schedule that is the same for every player at the same moment; Y steps through them. Lightning bolts are
+  grown per strike (src/world/lightning.ts).
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM

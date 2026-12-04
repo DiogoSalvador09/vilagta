@@ -32,7 +32,7 @@ void main() {
   vec3 base = vec3(xz.x, g, xz.y);
   vec3 toEye = cameraPosition - base;
   float dist = max(length(toEye), 1e-3);
-  float sz = (0.035 + 0.03 * aSeed.z) * mix(1.0, 2.2, water);
+  float sz = (0.035 + 0.03 * aSeed.z) * mix(1.0, 2.2, water) * (0.4 + 0.6 * uRainDrop);   // a drizzle's are tiny
   vec3 pos;
   if (water > 0.5) {
     pos = base + vec3(position.x * sz, 0.03, (position.y * 2.0 - 1.0) * sz);       // a ring lying on the water

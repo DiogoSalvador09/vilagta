@@ -122,6 +122,7 @@ export class SkySystem {
         uMoonDir: { value: this.moonDir }, uMoon: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uGlow: { value: new THREE.Vector3() },
         tMW: { value: null }, tMWc: { value: null }, uEq: { value: new THREE.Matrix3() }, uStars: { value: 0 },
+        uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0.2, 0) },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -135,6 +136,7 @@ export class SkySystem {
         uniform float uGain; uniform vec3 uHaze; uniform float uOver; uniform vec3 uGlow;
         uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
         uniform sampler2D tMW; uniform sampler2D tMWc; uniform mat3 uEq; uniform float uStars;
+        uniform float uFlash; uniform vec3 uFlashDir;
         varying vec3 vDir;
         #include <common>
         vec3 sky(sampler2D t, mat3 r, vec3 dir) {
@@ -190,6 +192,13 @@ export class SkySystem {
           // Rain clouds (rain/shared.ts RAIN_LID): a flat grey lid, darker overhead, lit by the town at night.
           vec3 cloud = mix(vec3(${RAIN_LID.zenith.join(', ')}), vec3(${RAIN_LID.horizon.join(', ')}), 1.0 - smoothstep(0.0, 0.6, dir.y));
           c = mix(c, cloud * uGain + uGlow, uOver);
+          // Lightning (weather.ts): the cloud deck lights up, brightest around the strike, mottled by the clouds.
+          if (uFlash > 0.0) {
+            float f = max(dot(dir, uFlashDir), 0.0);
+            float mott = 0.55 + 0.9 * fbm(dir.xz / max(dir.y + 0.15, 0.08) * 1.6 + uFlashDir.xz * 9.0);
+            float lid = smoothstep(-0.05, 0.12, dir.y);
+            c += vec3(0.8, 0.85, 1.0) * uFlash * lid * mott * (0.12 + 0.5 * pow(f, 3.0) + 2.2 * pow(f, 24.0));
+          }
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -255,6 +264,13 @@ export class SkySystem {
     this.index = i;
     this.tick(0);
     this.onChange?.(p);
+  }
+
+  /** Lightning lighting the clouds: brightness (linear, 0 none) and where the strike is. */
+  setFlash(k: number, dir?: THREE.Vector3) {
+    const u = this.domeMat.uniforms;
+    u.uFlash.value = k;
+    if (dir) u.uFlashDir.value.copy(dir);
   }
 
   /** 0 clear .. 1 fully overcast (rain). */
