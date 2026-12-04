@@ -180,9 +180,10 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
   // Rua Reinaldo Manuel dos Santos: white globes on posts along the east pavement (the owner's street, landmarks/reinaldo.ts)
   for (const [x, z, tx, tz] of REINALDO_LAMPS()) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);
   for (const [x, z, tx, tz] of PHOTO_GLOBE_LAMPS) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);   // from Diogo's photos (roadFixes.ts)
-  for (const [x, z, h, ox, oz] of PHOTO_WALL_LAMPS) {   // wall lanterns from the photos (roadFixes.ts)
+  for (const [x, z, h, ox, oz, lightOnly] of PHOTO_WALL_LAMPS) {   // wall lamps from the photos (roadFixes.ts)
     const y = terrain.heightAt(x, z);
-    push({ kind: WALL, x, y: y + h, z, yaw: Math.atan2(-oz, ox), scale: 1, lx: x + ox * 0.52, ly: y + h + 0.33, lz: z + oz * 0.52 }, WARM, 1.0);
+    if (lightOnly) push({ kind: WALL, x, y: y + h, z, yaw: Math.atan2(-oz, ox), scale: 1, lx: x + ox * 0.25, ly: y + h, lz: z + oz * 0.25, noModel: true }, WARM, 0.7);
+    else push({ kind: WALL, x, y: y + h, z, yaw: Math.atan2(-oz, ox), scale: 1, lx: x + ox * 0.52, ly: y + h + 0.33, lz: z + oz * 0.52 }, WARM, 1.0);
   }
 
   for (const { r, i: ri } of roads) {

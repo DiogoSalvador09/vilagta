@@ -6,7 +6,7 @@
 // - Benches, planters and bins along the avenues; extra ecoponto clusters where OSM has none nearby.
 // - A few scooters parked at the kerb in the gaps between cars.
 // Benches, bins, planters, ecopontos, bollards and scooters are knockable (breakables.ts); cars are static boxes.
-import { handPlaced } from './roadFixes';
+import { handPlaced, parkSideFromPhotos } from './roadFixes';
 import { spawnPoint } from './spawn';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -103,16 +103,21 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
     if (!urban) return;
     const rnd = rand(ri * 2654435761 + 17);
     const w = r.width;
-    const parkable = PARK_CLS.has(r.cls) && !r.bridge && !r.roundabout && w >= 5.6;
+    // narrow old-grid streets (4.4 m+ since pavementsFromWalls) still park on one side, as in the photos
+    const parkable = PARK_CLS.has(r.cls) && !r.bridge && !r.roundabout && w >= 4.4;
     // Which sides park: both on wide streets, one (fixed per street) on narrow ones.
-    const oneSide = rnd() < 0.5 ? 1 : -1;
+    let oneSide = rnd() < 0.5 ? 1 : -1;
     const parkSide = (s: number) => parkable && (w >= 8.4 || s === oneSide);
     const avenue = AVENUE(r);
+    const roadOneSide = oneSide;
     for (let si = 0; si < r.pts.length / 2 - 1; si++) {
       const ax = r.pts[si * 2], az = r.pts[si * 2 + 1], bx = r.pts[si * 2 + 2], bz = r.pts[si * 2 + 3];
       const L = Math.hypot(bx - ax, bz - az);
       if (L < 6) continue;
       const tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
+      // the side the photos show cars parked on (roadFixes PARK_SIDES), else the street's random one
+      const ps = parkSideFromPhotos(r.name ?? '', (ax + bx) / 2, (az + bz) / 2, nx, nz);
+      oneSide = ps || roadOneSide;
       for (const s of [1, -1]) {
         // ---- parked cars ----
         if (parkSide(s)) {

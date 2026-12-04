@@ -37,6 +37,19 @@ const HAND_ZONES: [number, number, number][] = [
   [43, -163, 11],      // Manuel d'Arriaga along Casa Centenária's north wall: parked cars, no bollards (c2)
 ];
 
+/** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
+ *  that kerb (x, z)]. The generic pass picks a random side otherwise (and lines the other with bollards). */
+const PARK_SIDES: [RegExp, P, P, P][] = [
+  [/C[aâ]ndido dos Reis/, [-140, -130], [-100, -50], [-0.967, 0.254]],   // the west side (nº 109-123), photos 2026-05
+];
+export function parkSideFromPhotos(name: string, x: number, z: number, nx: number, nz: number): number {
+  for (const [re, lo, hi, d] of PARK_SIDES) {
+    if (!re.test(name) || x < lo[0] || x > hi[0] || z < lo[1] || z > hi[1]) continue;
+    return nx * d[0] + nz * d[1] > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
 const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4], [67.4, -145.3], [59.1, -166.8], [73.6, -121.9]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
 export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
@@ -76,9 +89,10 @@ export const PLATE_MOVES: [number, number, number, number, number, number][] = [
  *  anyway: [baked x, z]. No. 74's corner: the bracket C1 hung over the moviSan box sign. */
 export const SIGN_DROPS: [number, number][] = [[-297.0, 51.4]];
 
-/** Wall lanterns seen in the photos: [x, z, height above ground, outward x, outward z]. Rua Dr. Sousa Martins' east
+/** Wall lamps seen in the photos: [x, z, height above ground, outward x, outward z, 1 = light only (the fixture is
+ *  modelled by its building's ref module)]. Rua Dr. Sousa Martins' east
  *  side (c1 builder): on nº 30's north pilaster, on the Combatentes corner's south face, by the Humberto Delgado corner. */
-export const PHOTO_WALL_LAMPS: [number, number, number, number, number][] = [
+export const PHOTO_WALL_LAMPS: ([number, number, number, number, number] | [number, number, number, number, number, 1])[] = [
   [-18.8, 141.9, 3.2, -0.964, 0.265],
   [-9.1, 167.0, 3.3, 0.251, 0.967],
   [-25.8, 116.6, 3.8, -0.964, 0.265],
@@ -87,6 +101,12 @@ export const PHOTO_WALL_LAMPS: [number, number, number, number, number][] = [
   [-136.9, -58.8, 3.2, -0.264, -0.965], // Frederico Ramirez 42's corner with José Guimarães (c3)
   [-20.0, 169.0, 3.4, 0.964, -0.265],   // Sousa Martins nº 19, the Combatentes corner house (west side)
   [87.6, 84.0, 3.2, -0.264, -0.965],    // Humberto Delgado nº 7, right of its door (south side)
+  // Av. da República 199-213 (fixtures modelled in ref/b_c2_avenida_2.ts: light only here): F(s) = (57.95, -149.99)
+  // + s (-0.2543, -0.9671), out (0.9671, -0.2543)
+  [57.95 - 0.2543 * 48.95, -149.99 - 0.9671 * 48.95, 3.5, 0.9671, -0.2543, 1],
+  [57.95 - 0.2543 * 60.6, -149.99 - 0.9671 * 60.6, 2.9, 0.9671, -0.2543, 1],
+  [57.95 - 0.2543 * 63.7, -149.99 - 0.9671 * 63.7, 2.9, 0.9671, -0.2543, 1],
+  [57.95 - 0.2543 * 32.6, -149.99 - 0.9671 * 32.6, 2.6, 0.9671, -0.2543, 1],
 ];
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
@@ -103,6 +123,7 @@ export function offsetLine(pts: P[], d: number): P[] {
 }
 
 export function applyRoadFixes(r: RawWorld): void {
+  pavementsFromWalls(r);   // first: the photo fixes below then work on the right widths
   // Teófilo Braga's drivable way that ends at the avenue: cut it where the curve starts, add the curve as its own way
   const near = (x: number, z: number, p: P, tol = 1.6) => Math.hypot(x / 10 - p[0], z / 10 - p[1]) < tol;
   const C = ECONOMICA_CORNER;
@@ -279,4 +300,82 @@ function arriagaPavement(r: RawWorld): void {
       return;
     }
   }
+}
+
+/** Pavements as wide as the photos show (Diogo, 4 Dec: "the sidewalk needs to be wider, like in real life"): most
+ *  old-grid streets are ~7 m from wall to wall (LiDAR profile at Cândido dos Reis 113), but every street whose kerbs
+ *  the LiDAR couldn't read kept the 6.5 m default ribbon, leaving ~0.3 m of pavement. For each town street, per
+ *  segment: the distance from its centreline to the nearest wall on each side (map outlines, sampled every 3 m), and
+ *  the road narrows so the closer side keeps PAVE m of pavement (never wider than it was, never under MIN). Ways are
+ *  split only where the width changes by more than 0.4 m, at their vertices (the grid's junctions), so no kerb notches.
+ */
+function pavementsFromWalls(r: RawWorld): void {
+  const PAVE = 1.35, MIN = 3.2, CORE = 760;
+  const CLS = new Set(['residential', 'unclassified', 'living_street', 'tertiary']);
+  // building edges in a 10 m grid
+  const C = 10, grid = new Map<string, number[]>(), E: number[] = [];
+  for (const b of r.buildings) {
+    const p = b.p, n = p.length / 2;
+    if (n < 3) continue;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, ax = p[i * 2] / 10, az = p[i * 2 + 1] / 10, bx = p[j * 2] / 10, bz = p[j * 2 + 1] / 10;
+      if (Math.hypot(ax, az) > CORE + 50) continue;
+      const k = E.length; E.push(ax, az, bx, bz);
+      for (let gx = Math.floor(Math.min(ax, bx) / C); gx <= Math.floor(Math.max(ax, bx) / C); gx++)
+        for (let gz = Math.floor(Math.min(az, bz) / C); gz <= Math.floor(Math.max(az, bz) / C); gz++) {
+          const key = gx + ',' + gz; let l = grid.get(key); if (!l) grid.set(key, (l = [])); l.push(k);
+        }
+    }
+  }
+  // distance along a ray (ox, oz) + t (dx, dz) to the first building edge, up to 12 m
+  const ray = (ox: number, oz: number, dx: number, dz: number): number => {
+    let best = 12;
+    const seen = new Set<number>();
+    for (let t = 0; t <= 12; t += C / 2) {
+      const cx = ox + dx * t, cz = oz + dz * t;
+      for (let gx = Math.floor(cx / C) - 1; gx <= Math.floor(cx / C) + 1; gx++)
+        for (let gz = Math.floor(cz / C) - 1; gz <= Math.floor(cz / C) + 1; gz++)
+          for (const k of grid.get(gx + ',' + gz) ?? []) {
+            if (seen.has(k)) continue; seen.add(k);
+            const ax = E[k], az = E[k + 1], ex = E[k + 2] - ax, ez = E[k + 3] - az;
+            const den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+            const tt = ((ax - ox) * ez - (az - oz) * ex) / den, u = ((ax - ox) * dz - (az - oz) * dx) / den;
+            if (tt > 0.05 && u >= 0 && u <= 1 && tt < best) best = tt;
+          }
+    }
+    return best;
+  };
+  const out: RawWorld['roads'] = [];
+  for (const rd of r.roads) {
+    const name = rd.n >= 0 ? r.names[rd.n] : '';
+    const n = rd.p.length / 2;
+    if (!rd.d || !CLS.has(rd.c) || rd.ra || rd.br || /^Avenida/i.test(name) || n < 2) { out.push(rd); continue; }
+    const want: number[] = [];
+    for (let i = 0; i + 1 < n; i++) {
+      const ax = rd.p[i * 2] / 10, az = rd.p[i * 2 + 1] / 10, bx = rd.p[i * 2 + 2] / 10, bz = rd.p[i * 2 + 3] / 10;
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 4 || Math.hypot((ax + bx) / 2, (az + bz) / 2) > CORE) { want.push(rd.w); continue; }
+      const tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
+      const near: number[] = [];
+      for (let s = 2; s < L - 2; s += 3) {
+        const cx = ax + tx * s, cz = az + tz * s;
+        const dl = ray(cx, cz, nx, nz), dr = ray(cx, cz, -nx, -nz);
+        const m = Math.min(dl, dr);
+        if (m < 12) near.push(m);
+      }
+      if (near.length < 2) { want.push(rd.w); continue; }
+      near.sort((p, q) => p - q);
+      const m = near[Math.floor(near.length * 0.3)];          // a low quantile: the tight stretches decide
+      want.push(Math.min(rd.w, Math.max(MIN, 2 * (m - PAVE))));
+    }
+    // runs of equal width (within 0.4 m), each as its own way
+    let a = 0;
+    for (let i = 1; i <= want.length; i++) {
+      if (i < want.length && Math.abs(want[i] - want[a]) <= 0.4) continue;
+      const w = Math.round(Math.min(...want.slice(a, i)) * 10) / 10;
+      out.push({ ...rd, p: rd.p.slice(a * 2, i * 2 + 2), w });
+      a = i;
+    }
+  }
+  r.roads.splice(0, r.roads.length, ...out);
 }
