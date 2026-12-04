@@ -22,8 +22,8 @@
 //    enclosed balconies and green-railed balconies above.
 //  - w377307031, west front (s from the north): cream over tan banded render: roller windows; white curved balconies
 //    above.
-//  - João de Deus 68 (377303027), west front (s from the north): sage green then pink: white doors, a roller window, a
-//    window.
+//  - João de Deus 68 (377303027), west front (s from the north): sage green: a white door, roller windows (the pink
+//    house beside it is João de Deus 66, drawn on its own).
 //  - Jacinto 65 (377303035), east front (s from the south): white under a tiled roof: a red-framed casement and the red
 //    double door, both in grey stone frames.
 //  - Cândido 8 (291739048), west front: a derelict wall with a boarded door under a broken tile coping.
@@ -169,12 +169,10 @@ function build(cb: CB) {
   house(cb, {
     a: [-140.4, 312.4], b: [-138.1, 320.1], ring: [[-140.4, 312.4], [-138.1, 320.1], [-130.3, 318.1], [-131.5, 313.7], [-126.3, 312.4], [-127.3, 308.8], [-127.8, 309.0], [-128.9, 309.3]],
     eave: 3.6, parapet: 4.0, wall: mats.plaster('#b8c4a8'), plinth: { y: 0.6, c: '#7d858a', stone: true }, cornice: '#ecebe6',
-    bands: [{ y0: 0.6, y1: 4.0, c: '#e8789a', s0: 4.6, s1: 8.0 }],
     openings: [
       { kind: 'door', s: 1.2, w: 0.75, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'glass', cols: 1, rows: 3, frame: wf },
       { kind: 'win', s: 3.0, w: 1.0, y0: 1.0, h: 1.1, col: '#efefea', frame: wf, shutter: 0.8 },
-      { kind: 'door', s: 6.0, w: 0.9, y0: 0.05, h: 2.4, col: '#f3f3ef', fill: 'glass', cols: 2, rows: 3, frame: { c: '#d8d6cf', w: 0.14 }, arch: 0.3 },
-      { kind: 'win', s: 7.4, w: 0.6, y0: 1.4, h: 0.7, col: '#efefea', frame: wf },
+      { kind: 'win', s: 6.2, w: 1.1, y0: 1.0, h: 1.1, col: '#efefea', frame: wf, shutter: 0.8 },
     ],
   });
   // ---- Jacinto 65 (east front, s from the south) ----
