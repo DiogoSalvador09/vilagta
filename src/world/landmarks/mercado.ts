@@ -97,7 +97,7 @@ function gaps(x0: number, x1: number, holes: Hole[], y: number): [number, number
   const cut = holes.filter((h) => h.y0 < y).sort((p, q) => p.x0 - q.x0);
   const out: [number, number][] = [];
   let a = x0;
-  for (const h of cut) { if (h.x0 > a) out.push([a, h.x0]); a = Math.max(a, h.x1); }
+  for (const h of cut) { if (h.x1 <= x0) continue; if (h.x0 >= x1) break; if (h.x0 > a) out.push([a, h.x0]); a = Math.max(a, h.x1); }
   if (x1 > a) out.push([a, x1]);
   return out;
 }

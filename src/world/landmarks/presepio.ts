@@ -178,7 +178,9 @@ export function buildHallInterior(d: HallDims): THREE.Group {
 // bell tower (east). South of it, the VILLAGES: terraces of sand edged by grey-green rocky banks across the table,
 // olive groves, clusters of beige cube houses, a domed chapel with a bell tower, a noria, and near the far end a
 // round stone-ringed pond.
-const P = { x0: -5.75, x1: 5.75, z0: -20.8, z1: 0.6, wall: 0.8 };
+const P = { x0: -5.0, x1: 5.0, z0: -20.8, z1: 0.6, wall: 0.8 };
+/** The big rocky mountain in the middle with the castle on top (centre, radii, height). */
+const MT = { x: 0, z: -5.6, rx: 2.6, rz: 2.4, h: 1.3 };
 const DESERT = -10.2;   // z where the desert meets the villages
 
 const noise = (x: number, z: number) => Math.sin(x * 3.1 + Math.sin(z * 1.7)) * 0.5 + Math.sin(z * 2.3 + x * 0.7) * 0.5;
@@ -206,6 +208,14 @@ function groundR(x: number, z: number): [number, number] {
       if (d < 0.35) { const k = 1 - d / 0.35; h += 0.12 * k * (0.8 + 0.3 * noise(x * 7, z * 7)); rock = Math.max(rock, k); }
     }
     h += 0.015 * noise(x * 2, z * 2);
+    // the mountain: rocky terraces up to a flat top for the castle
+    const k = 1 - (((x - MT.x) / MT.rx) ** 2 + ((z - MT.z) / MT.rz) ** 2) * (1 + 0.08 * noise(x * 3, z * 3));
+    if (k > 0) {
+      const hm = MT.h * sstep(0, 0.72, k), st = 0.22, q = hm / st, f = q - Math.floor(q);
+      h += k > 0.72 ? MT.h : (Math.floor(q) + sstep(0.55, 1, f)) * st;
+      if (k < 0.72 && f > 0.5) rock = Math.max(rock, 1);
+      else if (k < 0.72) rock = Math.max(rock, 0.5 + 0.5 * noise(x * 6, z * 6) > 0.75 ? 1 : 0);
+    }
   }
   return [h, rock];
 }
@@ -214,7 +224,7 @@ const ground = (x: number, z: number) => groundR(x, z)[0];
 /** Collider for the table (the visitors walk round it). */
 export function presepioColliders(box: (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => unknown, FLOOR: number) {
   box(-7.3, 7.3, FLOOR, FLOOR + 4, SHOP + 3.2, SHOP + 3.4);   // the shop's back wall
-  box(P.x0 - 0.2, P.x1 + 0.2, FLOOR, FLOOR + P.wall + 0.25, P.z0 - 0.2, P.z1 + 0.2);
+  box(P.x0 - 0.2, P.x1 + 0.2, FLOOR, FLOOR + 2.4, P.z0 - 0.2, P.z1 + 0.2);   // (high: no climbing onto it)
 }
 
 export function buildPresepio(FLOOR: number): THREE.Group {
@@ -328,9 +338,9 @@ export function buildPresepio(FLOOR: number): THREE.Group {
     for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; b.add(stoneB, new THREE.DodecahedronGeometry(ring ? 0.07 : 0.05, 0), trs(x + Math.cos(a) * r * 1.02, y + 0.03, z + Math.sin(a) * r * 1.02, k, 1.2, ring ? 0.8 : 0.6, 1)); if (ring) b.add(stoneB, new THREE.DodecahedronGeometry(0.06, 0), trs(x + Math.cos(a + 0.1) * r * 1.02, y + 0.11, z + Math.sin(a + 0.1) * r * 1.02, k)); }
     taken.push([x, z, r + 0.1]);
   };
-  pond(-4.2, -18.6, 0.75, false);
-  for (let k = 0; k < 11; k++) { const a = k * 0.62, r = 1.0 + rnd() * 0.6; palm(-4.2 + Math.cos(a) * r, -18.6 + Math.sin(a) * r * 0.9, 1.3 + rnd() * 0.4); }
-  for (const [x, z, ry] of [[-2.6, -19.6, 0.3], [-3.0, -15.6, -0.2], [-1.7, -14.4, 0.1], [-4.4, -14.2, 0.5], [-1.2, -12.9, 0.2]]) tent(x, z, ry);
+  pond(-3.5, -18.4, 0.7, false);
+  for (let k = 0; k < 11; k++) { const a = k * 0.62, r = 0.95 + rnd() * 0.5, x = -3.5 + Math.cos(a) * r, z = -18.4 + Math.sin(a) * r * 0.9; if (inside(x, z, 0.1)) palm(x, z, 1.3 + rnd() * 0.4); }
+  for (const [x, z, ry] of [[-2.6, -19.6, 0.3], [-3.0, -15.6, -0.2], [-1.7, -14.4, 0.1], [-3.9, -14.2, 0.5], [-1.2, -12.9, 0.2]]) tent(x, z, ry);
   // the blue-striped tent
   {
     const x = 0.7, z = -19.0, y = Y(x, z);
@@ -359,7 +369,7 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   }
   // the Temple: a pale block with columns in a courtyard of brown wooden walls (west)
   {
-    const cx = -3.9, cz = -12.6, y = Y(cx, cz), fw = selfLit('#6a3e22', 0.28);
+    const cx = -3.4, cz = -12.6, y = Y(cx, cz), fw = selfLit('#6a3e22', 0.28);
     for (const [x0, x1, z0, z1] of [[-1.3, 1.3, -1.0, -0.94], [-1.3, 1.3, 0.94, 1.0], [-1.3, -1.24, -1, 1], [1.24, 1.3, -1, 1]]) bx(b, fw, cx + x0, cx + x1, y, y + 0.22, cz + z0, cz + z1);
     const tm = selfLit('#e6dcc4', 0.45);
     b.box(tm, 1.0, 0.1, 0.8, cx + 0.15, y, cz);
@@ -382,15 +392,42 @@ export function buildPresepio(FLOOR: number): THREE.Group {
     }
   };
   town(-0.6, -11.4, 1.4, 1.0, 22, () => (rnd() < 0.7 ? whiteH : cream), 0.25);
-  town(4.3, -13.8, 1.1, 2.0, 16, () => ochreH, 0.7, 1.15);
-  { const x = 4.9, z = -15.8, y = Y(x, z); b.box(ochreH, 0.28, 0.9, 0.28, x, y, z); b.box(ochreH, 0.2, 0.25, 0.2, x, y + 0.9, z); b.box(litWin, 0.08, 0.12, 0.004, x, y + 0.95, z - 0.102); b.add(ochreH, new THREE.ConeGeometry(0.15, 0.14, 4).rotateY(Math.PI / 4), trs(x, y + 1.22, z)); taken.push([x, z, 0.25]); }
+  town(3.6, -13.8, 1.0, 2.0, 14, () => ochreH, 0.7, 1.15);
+  { const x = 4.3, z = -15.8, y = Y(x, z); b.box(ochreH, 0.28, 0.9, 0.28, x, y, z); b.box(ochreH, 0.2, 0.25, 0.2, x, y + 0.9, z); b.box(litWin, 0.08, 0.12, 0.004, x, y + 0.95, z - 0.102); b.add(ochreH, new THREE.ConeGeometry(0.15, 0.14, 4).rotateY(Math.PI / 4), trs(x, y + 1.22, z)); taken.push([x, z, 0.25]); }
   // palms scattered over the sand
   for (let k = 0; k < 70; k++) { const x = P.x0 + 0.3 + rnd() * (P.x1 - P.x0 - 0.6), z = P.z0 + 0.3 + rnd() * (DESERT - P.z0); if (okSpot(x, z, 0.08) && rnd() < (x < 0 ? 0.9 : 0.4)) palm(x, z, 1 + rnd() * 0.5); }
+
+  // ================= the MOUNTAIN in the middle and its castle (the photos: a long sand-coloured fortress, lit)
+  {
+    const cx = MT.x, cz = MT.z, y = Y(cx, cz) - 0.02;
+    const fm = selfLit('#d8bf8c', 0.5), W = 2.1, D = 0.95, H = 0.34;
+    for (const [x0, x1, z0, z1] of [[-W / 2, W / 2, -D / 2, -D / 2 + 0.07], [-W / 2, W / 2, D / 2 - 0.07, D / 2], [-W / 2, -W / 2 + 0.07, -D / 2, D / 2], [W / 2 - 0.07, W / 2, -D / 2, D / 2]])
+      bx(b, fm, cx + x0, cx + x1, y, y + H, cz + z0, cz + z1);
+    for (let k = 0; k < 22; k++) { const x = cx - W / 2 + 0.03 + (k / 21) * (W - 0.06); for (const zz of [-D / 2, D / 2 - 0.07]) bx(b, fm, x - 0.022, x + 0.022, y + H, y + H + 0.045, cz + zz, cz + zz + 0.07); }
+    for (const [tx, tz] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2]]) { b.box(fm, 0.22, H + 0.14, 0.22, cx + tx, y, cz + tz); for (let k = 0; k < 4; k++) b.box(fm, 0.05, 0.045, 0.05, cx + tx + ((k & 1) ? 0.085 : -0.085), y + H + 0.14, cz + tz + ((k & 2) ? 0.085 : -0.085)); }
+    b.box(fm, 0.7, H + 0.24, 0.45, cx + 0.35, y, cz + 0.05);   // the keep
+    b.box(fm, 0.3, 0.16, 0.3, cx + 0.5, y + H + 0.24, cz + 0.05);
+    b.box(fm, 0.5, H * 0.6, 0.35, cx - 0.5, y, cz);           // inner buildings
+    b.box(dark, 0.13, 0.19, 0.01, cx - 0.2, y, cz - D / 2 - 0.005);
+    b.box(litWin, 0.09, 0.15, 0.012, cx - 0.2, y, cz - D / 2 - 0.004);
+    for (let k = 0; k < 7; k++) b.box(litWin, 0.025, 0.04, 0.01, cx - 0.9 + k * 0.3, y + H * 0.55, cz - D / 2 - 0.004);
+    for (let k = 0; k < 7; k++) b.box(litWin, 0.025, 0.04, 0.01, cx - 0.9 + k * 0.3, y + H * 0.55, cz + D / 2 + 0.004);
+    // the rocky slopes: boulders on the risers, palms and bushes on the ledges, a few houses on the lower ledges
+    for (let k = 0; k < 260; k++) {
+      const a = rnd() * Math.PI * 2, r = 0.55 + rnd() * 0.45, x = cx + Math.cos(a) * MT.rx * r, z = cz + Math.sin(a) * MT.rz * r;
+      if (!inside(x, z, 0.1)) continue;
+      if (groundR(x, z)[1] > 0.5) { const sz = 0.05 + rnd() * 0.1; b.add(stoneB, new THREE.DodecahedronGeometry(sz, 0), trs(x, Y(x, z) - sz * 0.3, z, rnd() * 3, 1.2, 0.8, 1)); }
+      else if (rnd() < 0.3) palm(x, z, 0.9 + rnd() * 0.3);
+      else if (rnd() < 0.5) tree(x, z, olive, 0.04);
+      else if (r > 0.75 && rnd() < 0.5) { const ry = Math.atan2(x - cx, z - cz); house(x, z, ry, rnd() < 0.5 ? beige : cream, 0.9, 0.1); }
+    }
+    taken.push([cx, cz, Math.max(MT.rx, MT.rz) * 1.02]);
+  }
 
   // ================= the VILLAGES (toward the far end)
   // the domed chapel with its bell tower (west), the noria (east), the round stone pond near the far end
   {
-    const cx = -4.3, cz = -7.4, y = Y(cx, cz), m = beige;
+    const cx = -3.9, cz = -8.6, y = Y(cx, cz), m = beige;
     b.box(m, 0.9, 0.35, 0.5, cx, y, cz); b.add(m, new THREE.SphereGeometry(0.2, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), trs(cx + 0.1, y + 0.35, cz));
     b.add(m, new THREE.CylinderGeometry(0.2, 0.2, 0.08, 14), trs(cx + 0.1, y + 0.39, cz));
     b.box(m, 0.2, 0.75, 0.2, cx - 0.4, y, cz - 0.1); b.box(dark, 0.08, 0.12, 0.004, cx - 0.4, y + 0.55, cz - 0.202);
@@ -399,7 +436,7 @@ export function buildPresepio(FLOOR: number): THREE.Group {
     taken.push([cx, cz, 0.7]);
   }
   {
-    const cx = 4.7, cz = -5.0, y = Y(cx, cz), wd = selfLit('#7a6a5a', 0.3);
+    const cx = 4.0, cz = -1.6, y = Y(cx, cz), wd = selfLit('#7a6a5a', 0.3);
     b.add(wd, new THREE.TorusGeometry(0.22, 0.025, 6, 20), trs(cx, y + 0.3, cz, Math.PI / 2));
     for (let k = 0; k < 8; k++) b.box(wd, 0.015, 0.44, 0.015, cx, y + 0.08, cz, 0); 
     b.add(stoneB, new THREE.CylinderGeometry(0.3, 0.3, 0.12, 16), trs(cx - 0.35, y + 0.06, cz));
@@ -444,7 +481,7 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   };
   // caravans of camels across the desert (some ridden), and round the oasis
   for (let k = 0; k < 70 && nc < 70; k++) {
-    const near = rnd() < 0.5, x = near ? -4.2 + (rnd() - 0.5) * 3.6 : -2.5 + rnd() * 6, z = near ? -18.0 + (rnd() - 0.5) * 5 : -20 + rnd() * 8;
+    const near = rnd() < 0.5, x = near ? -3.5 + (rnd() - 0.5) * 2.8 : -2.5 + rnd() * 6, z = near ? -18.0 + (rnd() - 0.5) * 5 : -20 + rnd() * 8;
     if (!okSpot(x, z, 0.06)) continue;
     const yaw = rnd() * 6.28;
     m4.compose(new THREE.Vector3(x, Y(x, z), z), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(1, 1, 1));
