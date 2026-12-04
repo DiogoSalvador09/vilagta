@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Wallet } from '../dealership/dealership';
 import type { BurgerSite } from '../../world/landmarks/burgerRanch';
-import { MENU } from './menu';
+import { MENU, type FoodItem } from './menu';
 import { FoodMenu, eur2 } from '../../ui/foodMenu';
 import { buildItem, renderThumbs } from '../../world/food/foodModels';
 import { loadCrowd, makeCrowdPerson } from '../../sim/crowd';
@@ -24,6 +24,8 @@ export class BurgerShop {
   private readonly orders: THREE.Group[] = [];
   private worker: { mixer: THREE.AnimationMixer; idle: THREE.AnimationAction | null; talk: THREE.AnimationAction | null; head: THREE.Object3D | null; cap: THREE.Object3D; capUp: number } | null = null;
   onSay?: (msg: string) => void;
+  /** After a purchase: the order is eaten (the player's hunger and thirst, game/needs.ts). */
+  onBought?: (it: FoodItem) => void;
 
   constructor(readonly site: BurgerSite, private readonly wallet: Wallet) {
     this.group.name = 'burger-shop';
@@ -124,6 +126,7 @@ export class BurgerShop {
     this.orders.forEach((o, k) => { o.position.set(0, 0.013, 0.1 - k * 0.1); });
     this.ui.message(`${it.name}: ${eur2(it.price)}. Está no tabuleiro.`);
     this.onSay?.(`${it.name} comprado.`);
+    this.onBought?.(it);
     return true;
   }
 }

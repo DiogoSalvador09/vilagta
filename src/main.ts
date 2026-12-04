@@ -55,6 +55,8 @@ import { buildLandmarks } from './world/landmarks';
 import { buildSuldrive } from './world/suldrive';
 import { Dealership } from './game/dealership/dealership';
 import { BurgerShop } from './game/burgerRanch/shop';
+import { Needs } from './game/needs';
+import { StatsHud } from './ui/statsHud';
 import { BURGER_SITE } from './world/landmarks/burgerRanch';
 import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
@@ -322,6 +324,7 @@ async function boot() {
   };
   // A fighter's jab lands on the player: shoved back, the view knocked; three inside ~5 s and you go down.
   let takenHits = 0, takenT = 0;
+  let needsRef: Needs | null = null;   // (made further down, with the shops)
   // shouldering into someone: a small shove back (more when sprinting)
   peds.onBump = (dir, sp) => { player.shove(dir.clone().multiplyScalar(0.5 + sp * 0.12)); };
   peds.onPush = (dir, ov) => { player.shove(dir.clone().multiplyScalar(ov * 16)); };
@@ -331,6 +334,7 @@ async function boot() {
     const now = performance.now() / 1000;
     if (now - takenT > 5) takenHits = 0;
     takenT = now; takenHits++;
+    needsRef?.damage(0.06);
     hitStop = Math.max(hitStop, 0.06);
     sfx.play('body_hit', { at: player.position().clone().setY(player.position().y + 1.5), vol: 0.9, rate: 0.9 + Math.random() * 0.15 });
     footCam.kick(0.012, (Math.random() - 0.5) * 0.04);
@@ -413,6 +417,15 @@ async function boot() {
   // Burger Ranch: a worker at the till; E in front of it opens the menu (src/game/burgerRanch)
   const burger = BURGER_SITE ? new BurgerShop(BURGER_SITE, game) : null;
   if (burger) { scene.add(burger.group); burger.onSay = (msg) => hud.say(msg, 3); }
+  // Health, hunger and thirst (top left; god mode for now: nothing goes down). Burger Ranch food fills them.
+  const needs = new Needs();
+  const statsHud = new StatsHud(needs);
+  needsRef = needs;
+  if (burger) burger.onBought = (it) => needs.consume(it.parts);
+  { // a knock-down hurts (a car worst); single jabs in onPunchPlayer
+    const knock = player.knockDown.bind(player);
+    player.knockDown = (vel, hard, opts = {}) => { const r = knock(vel, hard, opts); if (r) needs.damage(opts.kind === 'car' ? 0.25 : 0.12); return r; };
+  }
   const radio = new Radio();
   radio.onChange = (s) => hud.showStation(s);
 
@@ -652,7 +665,7 @@ async function boot() {
 
     const inVehicle = !player.active || !!riding;
     if (dealer?.open) { dealer.input(input); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
-    if (burger?.open) { burger.input(input, dt); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
+    if (burger?.open) { burger.input(input, dt); statsHud.update(dt, false); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
     if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
     radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
@@ -921,6 +934,8 @@ async function boot() {
     police.playerOnFoot = player.active && !riding;
     police.update(dt, target());
     rain.update(dt, camera.position);
+    needs.update(dt);
+    statsHud.update(dt, input.held('Tab'));   // hold Tab: health, hunger, thirst
     updateSkyLight(sky.sun, sky.sun.intensity > 0.4, THREE.MathUtils.lerp(0.07, sky.look.bounce, sky.toneK));
     // cloud shadows drift over the town by day (~4.5 m/s from the west-southwest); none at night or under the rain lid
     const cl = skyLightUniforms.uSLCloud.value;
@@ -1144,7 +1159,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, balls,
+    debug, needs, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

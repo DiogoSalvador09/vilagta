@@ -185,9 +185,10 @@
     #stars { font-size: 2vh; letter-spacing: .35vh; line-height: 1; color: #f4f2ec; }
     #stars:empty { display: none; }
     #money { display: flex; align-items: center; gap: .55vh; line-height: 1; }
-    #money .mv { font-weight: 600; font-size: 2.3vh; color: #fff; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
-    #money .ico { width: 1.9vh; height: 1.9vh; filter: drop-shadow(0 .1vh .25vh rgba(0,0,0,.5)); }
-    #money .md { font-weight: 600; font-size: 1.9vh; opacity: 0; transition: opacity .35s ease; margin-right: .4vh; font-variant-numeric: tabular-nums; }
+    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; -webkit-text-stroke: .3vh #0b0b0b; paint-order: stroke fill; text-shadow: .15vh .2vh 0 rgba(0,0,0,.85); }
+    #money .mv { font-size: 2.7vh; color: #72d672; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+    #money .ico { width: 2.1vh; height: 2.1vh; filter: drop-shadow(0 .1vh .25vh rgba(0,0,0,.5)); }
+    #money .md { font-size: 2.1vh; opacity: 0; transition: opacity .35s ease; margin-right: .4vh; font-variant-numeric: tabular-nums; }
     #money .md.on { opacity: 1; }
     #money .md.up { color: #7ee09c; }
     #money .md.down { color: #ef5a4c; }

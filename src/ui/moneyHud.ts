@@ -1,5 +1,5 @@
-// Money, top right (in the #tr stack: stars, money, weapon): the balance in a heavy condensed face (Barlow
-// Condensed, SIL OFL 1.1) with a small round cash icon after it; a change shows for a few seconds to its left,
+// Money, top right (in the #tr stack: stars, money, weapon): the balance in green with a black outline (Titan One,
+// SIL OFL 1.1) with a small round cash icon after it; a change shows for a few seconds to its left,
 // green when money comes in, red when it goes out.
 const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
@@ -12,6 +12,7 @@ export function loadUiFonts() {
   for (const [file, weight] of [['BarlowCondensed-SemiBold.ttf', '600'], ['BarlowCondensed-ExtraBold.ttf', '800']]) {
     new FontFace('VilaUi', `url(${base}${file})`, { weight }).load().then((f) => document.fonts.add(f)).catch(() => { /* fallback face */ });
   }
+  new FontFace('VilaMoney', `url(${base}TitanOne-Regular.ttf)`).load().then((f) => document.fonts.add(f)).catch(() => { /* fallback face */ });
 }
 
 /** A wallet in a dark green disc (drawn here). */
