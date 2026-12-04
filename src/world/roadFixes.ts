@@ -55,6 +55,8 @@ const HAND_ZONES: [number, number, number][] = [
   [-147.0, 271.5, 5.5],   // Rua 25 de Abril between João de Deus and Jacinto: cars parked, no bollards (2026-05)
   [-138.0, 269.2, 5.5],
   [-129.0, 266.8, 5.5],
+  [101.5, -7.5, 6.5],     // the river avenue in front of the Garrafeira / Casa da Alfândega: cars parked, no bollards
+  [99.0, -17.5, 6.0],
 ]; 
 
 /** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
