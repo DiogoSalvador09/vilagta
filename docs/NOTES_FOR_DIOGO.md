@@ -135,6 +135,11 @@ stone ledge inside the church door.
   friend: "still corner in the road"). In the 3D tiles the kerb sweeps round the corner about 2 m off it, so the link
   now curves round it (centreline 5 m from the corner). Both junction nodes are unchanged. It runs before the Teófilo
   Braga fix, so that fix's early `return` doesn't skip it.
+- **`core/base.ts`: the download deadline is now a stall deadline.** An attempt is cut only when no bytes have come
+  for 15 / 20 / 30 / 45 s (the timer re-arms on every body chunk); it used to be 15 / 30 / 60 / 90 s for the whole
+  file. The boot pulls ~100 MB at once, so on a ~20 Mbit line big files still arriving were cut and restarted from
+  zero, again and again. The live check after the glass-menu push never loaded: dtm.bin was aborted three times,
+  though alone it downloads in 3 s. Files that really hang (your Pages case) still get cut after 15 s of silence.
 - **The `\` console and the Admin tab are gone** (the friend asked for both). Its jobs are in Definições › Cheats:
   god mode, money, stars, weather, hour, stopping the clock and slow motion. Y now cycles Automático → Céu limpo → … →
   Tempestade → Automático, and the choice is kept between visits (setting `tempo`, localStorage `vila.tempo`).
