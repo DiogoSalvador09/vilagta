@@ -102,6 +102,7 @@ export const PHOTO_WALL_LAMPS: ([number, number, number, number, number] | [numb
   [-20.0, 169.0, 3.4, 0.964, -0.265],   // Sousa Martins nº 19, the Combatentes corner house (west side)
   [87.6, 84.0, 3.2, -0.264, -0.965],    // Humberto Delgado nº 7, right of its door (south side)
   [-153.9, 164.3, 2.9, 0.965, -0.263],   // the Junta de Freguesia's side door, Jacinto José de Andrade
+  [-141.9, 174.3, 5.4, -0.963, 0.27],   // the street lamp on top of Jacinto José de Andrade 86
   // Av. da República 199-213 (fixtures modelled in ref/b_c2_avenida_2.ts: light only here): F(s) = (57.95, -149.99)
   // + s (-0.2543, -0.9671), out (0.9671, -0.2543)
   [57.95 - 0.2543 * 48.95, -149.99 - 0.9671 * 48.95, 3.5, 0.9671, -0.2543, 1],
