@@ -1,6 +1,13 @@
-// Money, top right (in the #tr stack: stars, money, weapon), laid out as GTA does it: the balance as "€12.345" in
-// green, tall heavy digits (Anton, SIL OFL 1.1) with a thin black outline, no icon; a change shows for a few seconds
-// on its own line underneath, green when money comes in, red when it goes out.
+// Money, top right (in the #tr stack: stars, money, weapon): a green wallet, then the balance as "€12.345" in white,
+// tall heavy digits (Anton, SIL OFL 1.1) with a thin black outline; a change shows for a few seconds on its own line
+// underneath, green when money comes in, red when it goes out.
+
+/** A green wallet (drawn here): the back flap, the body, the clasp with its stud. */
+const WALLET = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+<rect x="4.6" y="3.6" width="13.4" height="5.6" rx="1.5" fill="#9be8ab" stroke="#06200e" stroke-width="1.1"/>
+<rect x="2.6" y="6.8" width="18.8" height="13.6" rx="2.6" fill="#45c264" stroke="#06200e" stroke-width="1.2"/>
+<rect x="14.2" y="11.1" width="7.2" height="5" rx="1.7" fill="#2a8a44" stroke="#06200e" stroke-width="1.1"/>
+<circle cx="16.9" cy="13.6" r="1.05" fill="#d4f7dc"/></svg>`;
 
 /** "€12.345" / "€4,50" (dots between thousands, cents only when there are some). */
 function eur(v: number) {
@@ -31,7 +38,7 @@ export class MoneyHud {
     loadUiFonts();
     const el = document.createElement('div');
     el.id = 'money';
-    el.innerHTML = `<span class="mv"></span><span class="md"></span>`;
+    el.innerHTML = `<span class="row">${WALLET}<span class="mv"></span></span><span class="md"></span>`;
     this.val = el.querySelector('.mv')!; this.delta = el.querySelector('.md')!;
     parent.insertBefore(el, before);
   }

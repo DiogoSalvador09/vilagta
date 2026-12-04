@@ -197,9 +197,11 @@
     #stars { font-size: 2vh; letter-spacing: .35vh; line-height: 1; color: #f4f2ec; }
     #stars:empty { display: none; }
     #money { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
-    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .01em; -webkit-text-stroke: .36vh #000; paint-order: stroke fill; text-shadow: .14vh .28vh 0 rgba(0,0,0,.7); }
-    #money .mv { font-size: 4.4vh; color: #72cc72; }
-    #money .md { font-size: 3.2vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .3vh; }
+    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .02em; -webkit-text-stroke: .26vh #000; paint-order: stroke fill; text-shadow: .1vh .2vh 0 rgba(0,0,0,.7); }
+    #money .row { display: flex; align-items: center; gap: .6vh; }
+    #money .ico { width: 2.6vh; height: 2.6vh; filter: drop-shadow(0 .15vh .2vh rgba(0,0,0,.6)); }
+    #money .mv { font-size: 3vh; color: #f6f6f2; }
+    #money .md { font-size: 2.3vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .25vh; }
     #money .md.on { height: auto; opacity: 1; }
     #money .md.up { color: #72cc72; }
     #money .md.down { color: #e0473c; }
