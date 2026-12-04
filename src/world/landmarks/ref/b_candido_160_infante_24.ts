@@ -9,13 +9,14 @@
 //    with arched muntins in a grey frame.
 //  - Infante 24 (281278061), west front (s from the north): four storeys, cream over a dado of grey-and-cream checker
 //    tiles, a slab over the ground floor: windows with roller shutters, floor on floor.
-//  - The António Passos row (289693840), north front (s from the east): white three-storey town houses: a green door in
+//  - The António Passos row (289693840), north front (s from the east): white three-storey town houses (the photo shows
+//    one; the others repeat it) and, at the west end, an ochre bay with a green garage door: a green door in
 //    a recessed porch between two small green-framed windows, a balcony with horizontal rails above, windows beside.
 //  - Teófilo Braga 66-B (373901304), west front (s from the north): the shop "LAR": yellow ground floor under a white
 //    awning, display windows boarded with graffitied panels, the glass door; white floors above.
 //  - Ramirez 51 (373901319), north front (s from the east): white with a beige panel: the blue door, a roller window.
 import * as THREE from 'three';
-import { textTex } from './kit';
+import { Fr, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
@@ -72,7 +73,7 @@ function build(cb: CB) {
   // ---- the António Passos row (north front, s from the east) ----
   const gfr = { c: '#2f5a3e', w: 0.06 };
   const row: Opening[] = [];
-  for (const c of [2.9, 8.8, 14.8, 20.7]) {
+  for (const c of [2.9, 8.8, 14.8]) {
     row.push({ kind: 'door', s: c, w: 0.85, y0: 0.05, h: 2.3, col: '#1f5a3e', fill: 'panels', frame: { c: '#e6e2d8', w: 0.2 } });
     for (const d of [-1.3, 1.3]) row.push({ kind: 'win', s: c + d, w: 0.5, y0: 1.0, h: 1.0, col: '#efefea', frame: gfr });
     row.push({ kind: 'french', s: c, w: 1.0, y0: 3.4, h: 2.0, col: '#efefea', frame: gfr });
@@ -81,9 +82,16 @@ function build(cb: CB) {
   }
   house(cb, {
     a: [-76.7, 194.5], b: [-99.5, 200.6], ring: [[-76.7, 194.5], [-99.5, 200.6], [-97.7, 206.8], [-88.2, 204.2], [-84.1, 203.1], [-82.9, 207.9], [-80.4, 207.2], [-73.8, 205.6], [-74.8, 201.5], [-76.6, 202.0], [-77.5, 198.8], [-75.7, 198.4]],
-    eave: 9.0, wall: W, plinth: { y: 0.4, c: '#d6d0c2', stone: true }, openings: row,
-    balconies: [2.9, 8.8, 14.8, 20.7].map((c) => ({ s0: c - 0.8, s1: c + 0.8, y: 3.3, d: 0.5, rail: '#3a3c3e', edge: '#ecebe6' })),
+    eave: 9.0, wall: W, plinth: { y: 0.4, c: '#d6d0c2', stone: true }, openings: [
+      ...row,
+      { kind: 'door2', s: 21.0, w: 2.6, y0: 0.05, h: 2.6, col: '#1f5a3e', fill: 'louvres', frame: { c: '#f3f2ee', w: 0.1 } },
+    ],
+    balconies: [2.9, 8.8, 14.8].map((c) => ({ s0: c - 0.8, s1: c + 0.8, y: 3.3, d: 0.5, rail: '#3a3c3e', edge: '#ecebe6' })),
   });
+  // the west end is an ochre bay with a green sectional garage door and a white corner pilaster (photo from A Lojinha)
+  const Frow = Fr.on([-76.7, 194.5], [-99.5, 200.6]), grow = cb.ground([-96.0, 199.6]);
+  for (const [s0, s1, y0, y1] of [[17.9, 19.7, 0.4, 6.0], [22.3, 23.25, 0.4, 6.0], [19.7, 22.3, 2.75, 6.0]]) cb.box(mats.plaster('#e8c46a'), Frow, s0, s1, -0.005, 0.01, grow + y0, grow + y1);
+  cb.box(mats.plaster('#f3f2ee'), Frow, 23.25, 23.6, -0.005, 0.02, grow, grow + 6.0);
   // ---- Teófilo Braga 66-B (west front, s from the north) ----
   const board = textTex(128, 128, (x) => { x.fillStyle = '#f3f2ee'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#3a2a5a'; x.lineWidth = 4; x.beginPath(); x.moveTo(20, 50); x.bezierCurveTo(40, 20, 60, 80, 90, 40); x.moveTo(30, 90); x.bezierCurveTo(50, 70, 80, 110, 100, 80); x.stroke(); });
   const ups: Opening[] = [];
