@@ -51,7 +51,7 @@ function hump(phys: Physics, scene: THREE.Scene, mat: THREE.Material, x: number,
 async function boot() {
   const canvas = $('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // the game's default cap renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
   const scene = new THREE.Scene();
@@ -137,10 +137,23 @@ async function boot() {
   const jumpEl = $('jump');
   let jump: { t: number; x: number; z: number; y0: number; top: number } | null = null;
 
+  // ---- performance meter: fps, the worst frame of the last 2 s, a live frame-time graph (16.7 ms line) ----
+  const meter = $('meter') as HTMLCanvasElement, mg = meter.getContext('2d')!, mText = $('meter-t');
+  const ft: number[] = []; let mAcc = 0, mFrames = 0;
+  const drawMeter = (dtMs: number) => {
+    ft.push(dtMs); if (ft.length > 240) ft.shift();
+    mAcc += dtMs; mFrames++;
+    if (mAcc > 500) { const recent = ft.slice(-120); mText.textContent = `${Math.round(1000 * mFrames / mAcc)} fps · pior ${Math.max(...recent).toFixed(0)} ms`; mAcc = 0; mFrames = 0; }
+    mg.clearRect(0, 0, meter.width, meter.height);
+    mg.fillStyle = 'rgba(255,255,255,0.25)'; const y16 = meter.height - 16.7 * 1.6; mg.fillRect(0, y16, meter.width, 1);
+    ft.forEach((v, i) => { mg.fillStyle = v > 33 ? '#ff5a4a' : v > 20 ? '#ffc24a' : '#e6e6e6'; const h = Math.min(meter.height, v * 1.6); mg.fillRect(i, meter.height - h, 1, h); });
+  };
+
   // ---- loop ----
   let last = performance.now();
   const frame = () => {
-    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const now = performance.now(), rawMs = now - last, dt = Math.min(0.05, rawMs / 1000); last = now;
+    drawMeter(rawMs);
     if (input.pressed('KeyF')) {
       if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else { const pp = player.position(); const near = bikes.filter((b) => !(b as unknown as { downed?: boolean }).downed || true).sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0]; if (near && near.pos.distanceTo(pp) < 3.5) mount(near, true); }
@@ -188,6 +201,14 @@ async function boot() {
     requestAnimationFrame(frame);
   };
   mount(bikes[0], false);
+  // warm-up behind the loading screen (as the game does): every material's shader compiled and a few frames drawn
+  // with the shadows on before you can ride (the meter showed a 259 ms freeze in the first seconds without it)
+  {
+    const hidden: THREE.Object3D[] = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    await renderer.compileAsync(scene, camera);
+    for (let i = 0; i < 4; i++) { renderer.render(scene, camera); await new Promise((r) => requestAnimationFrame(r)); }
+    for (const o of hidden) o.visible = false;
+  }
   $('loading').remove();
   (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, Bike, putBack, camera, scene };
   requestAnimationFrame(frame);
