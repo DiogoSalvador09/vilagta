@@ -4,6 +4,7 @@
 // Openings are rectangles in the front's (s, y) plane; the wall is one extruded slab with real holes.
 import * as THREE from 'three';
 import { CB, Fr, type P, ccw, front, glassMat, paintMat, plasterMat, stoneMat, textTex } from './kit';
+import type { RefShell } from '../../buildings';
 
 export type Hole = [number, number][];
 export const rect = (s0: number, s1: number, y0: number, y1: number): Hole => [[s0, y0], [s1, y0], [s1, y1], [s0, y1]];
@@ -77,16 +78,32 @@ export interface HouseSpec {
   roof?: string | false;
 }
 
+/** The volumes and photographed fronts of one module's build. ref/index.ts hands them to buildings.ts refShells, which
+ *  draws the walls the photos don't show (windows in the town's style, plain against a neighbour) and the roof of the
+ *  2023 aerial photo; the volumes themselves only collide. */
+export interface ShellBook { items: RefShell[]; fronts: [number, number, number, number][] }
+export const SHELLS = new WeakMap<CB, ShellBook>();
+export const book = (cb: CB): ShellBook => { let b = SHELLS.get(cb); if (!b) SHELLS.set(cb, (b = { items: [], fronts: [] })); return b; };
+/** Drawn by refShells instead (kept for the colliders). */
+export const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
+export const colourOf = (m: THREE.Material): THREE.Color | undefined => (m as THREE.MeshStandardMaterial).color?.clone();
+
 /** Build one house front + its volume. Returns the frame for extras. */
 export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
   const ring = ccw(h.ring);
   const { F, L } = front(h.a, h.b, ring);
   const g = cb.base(ring), y = (v: number) => g + v;
   if (h.wallUV) cb.b.setUV(h.wall, h.wallUV);
-  // the volume behind the front wall
+  const bk = book(cb), [fx0, fz0] = F.W(0, 0), [fx1, fz1] = F.W(L, 0);
+  bk.fronts.push([fx0, fz0, fx1, fz1]);
+  // the volume behind the front wall: its other walls and the aerial-photo roof come from refShells
   const same = (p: P, q: P) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;   // by value: specs often repeat the corners as new arrays
   const rest = h.ring.filter((p) => !same(p, h.a) && !same(p, h.b));
-  if (h.mass !== false) cb.mass(paintMat('#e3ded2', 0.9, 0), ccw([F.W(0, -T), F.W(L, -T), ...orderBack(h, rest)]), y(-0.5), y(h.eave));
+  if (h.mass !== false) {
+    const vol = ccw([F.W(0, -T), F.W(L, -T), ...orderBack(h, rest)]);
+    cb.mass(HIDDEN, vol, y(-0.5), y(h.eave));
+    bk.items.push({ pts: vol, ground: g, top: y(h.eave), col: colourOf(h.wall), roof: h.roof === undefined ? 'aerial' : false, fronts: bk.fronts });
+  } else if (h.roof === undefined) bk.items.push({ pts: ring, ground: g, top: y(h.eave), roof: 'aerial', fronts: [], noWalls: true });
   // the front wall with every opening cut through it
   const holes = h.openings.map((o) => (o.arch ? archTop(o.s - o.w / 2, o.s + o.w / 2, y(o.y0), y(o.y0 + o.h), o.arch) : rect(o.s - o.w / 2, o.s + o.w / 2, y(o.y0), y(o.y0 + o.h))));
   const top = h.parapet ?? h.eave;
@@ -126,7 +143,7 @@ export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
   for (const bl of h.balconies ?? []) balcony(cb, F, bl, y);
   if (h.cornice) cb.box(paintMat(h.cornice, 0.7, 0), F, -0.04, L + 0.04, -0.01, 0.12, y(h.eave - 0.12), y(h.eave + 0.04));
   if (h.parapet) cb.box(h.wall, F, 0, L, -0.22, -0.18, y(h.eave), y(h.parapet));
-  if (h.roof !== false) cb.mass(paintMat(h.roof ?? '#bdb8ad', 0.95, 0), ring, y(h.eave - 0.02), y(h.eave + 0.01), false);
+  if (typeof h.roof === 'string') cb.mass(paintMat(h.roof, 0.95, 0), ring, y(h.eave - 0.02), y(h.eave + 0.01), false);   // a deck the photo shows
   return { F, L, g };
 }
 

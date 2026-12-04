@@ -23,6 +23,7 @@ import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
 import { buildRefBuildings } from './landmarks/ref';
+import { refShells } from './buildings';
 import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
@@ -79,7 +80,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (pf) group.add(pf);
   const mm = safe('miramira', () => buildMiramira(_world, terrain, phys));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
   if (mm) group.add(mm);
-  const rb = safe('ref-builds', () => buildRefBuildings(terrain, phys));   // one by one from Diogo's photos (landmarks/refBuilds.ts)
+  const rb = safe('ref-builds', () => buildRefBuildings(terrain, phys, refShells));   // one by one from Diogo's photos (landmarks/refBuilds.ts)
   if (rb) group.add(rb);
 
   // Screen-size culling: ~650 landmark meshes (each a draw call, twice with the river's mirror) were all drawn from

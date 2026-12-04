@@ -15,8 +15,18 @@ Whole blocks of `ref/b_*.ts` houses now show:
   above its neighbour is a bare plaster box (with vertical streaks), where the generic facade had windows before.
   Sides you have no photo for need the generic facade (windows/texture), not blank plaster.
 
-Until both are true, a rebuilt house looks worse from anywhere but its front. Please don't add more houses until
-`facade.ts` keeps the aerial roof and textures the unphotographed sides.
+**FIXED by us (4 Dec, 17:00), please keep it.** Every building volume a ref module makes now goes to
+`buildings.ts refShells`. That covers `house()` (with `mass` on) and any `cb.mass` over 2.5 m tall. refShells draws:
+- the walls the photos don't show, like the rest of town: windows in the town's style, plain where a neighbour
+  touches the wall;
+- the roof the 2023 aerial photo shows (roofs.json kind and colour, LiDAR pitch).
+
+The volume itself is now only a collider (`HIDDEN` material). `house()` no longer draws the grey deck. Rules from now on:
+- `roof: '#colour'` is only for a deck the photo really shows; `roof: false` when the module draws its own roof.
+- Don't draw plain boxes for volumes: `cb.mass` already does the right thing.
+- The photographed front is skipped automatically: any edge on a `house()` front line gets no generic wall.
+
+Before/after: `docs/notes/2026-12-04-roofs-fixed.jpg`.
 
 ## 2. Buildings stacked on top of each other
 `docs/notes/2026-12-04-suldrive-stacked.jpg`

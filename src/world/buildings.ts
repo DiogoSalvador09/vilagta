@@ -264,10 +264,96 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   }
   const arc = arcade.finish();
   if (arc) meshes.push(arc);
+  SHELL_CTX = { material, roofs, heights, index };
   const rel = relief.finish();
   console.info('facade relief', rel.counts);
   await scans;
   return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material, relief: rel };
+}
+
+/** What buildBuildings loaded, kept for refShells. */
+let SHELL_CTX: { material: THREE.MeshStandardMaterial; roofs: Record<string, RoofInfo> | null; heights: Record<string, [number, number]> | null; index: FootprintIndex } | null = null;
+
+/** A volume of a photo-rebuilt house (landmarks/ref) whose walls and roof the photos don't show. */
+export interface RefShell {
+  /** outline (world x, z), any winding */
+  pts: [number, number][];
+  ground: number; top: number;
+  /** wall colour (the house's own render), else the town's palette */
+  col?: THREE.Color;
+  /** roof: 'aerial' = from the 2023 aerial photo (tile/flat/metal, colour, LiDAR pitch); 'flat' = only when the photo
+   *  says flat (a module may draw its own tiles); false = none */
+  roof: 'aerial' | 'flat' | false;
+  /** edges on these lines are the photographed fronts, drawn by the module: no wall there */
+  fronts: [number, number, number, number][];
+  /** no walls at all (a roof over a front-only house) */
+  noWalls?: boolean;
+}
+
+/** The photo-rebuilt houses (landmarks/ref) draw what the photos show: their fronts. Their other walls and their roofs
+ *  come from here, built like every other building in town: windows in the town's style (plain where a neighbour
+ *  stands against the wall), and the roof the 2023 aerial photo shows (roofs.json kind and colour, LiDAR pitch).
+ *  Before, those sides were bare plaster boxes under flat grey decks (the friend, 4 Dec: "blocks with shitty
+ *  textures, no roof"). */
+export function refShells(items: RefShell[]): THREE.Mesh | null {
+  const C = SHELL_CTX;
+  if (!C || !items.length) return null;
+  const acc = new Acc(), cv: number[] = [], ci: number[] = [];
+  const b0 = balconies.length, p0 = parapets.length;
+  const col = new THREE.Color(), trim = new THREE.Color(), roofCol = new THREE.Color();
+  const onFront = (it: RefShell, ax: number, az: number, bx: number, bz: number) => it.fronts.some(([fx0, fz0, fx1, fz1]) => {
+    const fl = Math.hypot(fx1 - fx0, fz1 - fz0), el = Math.hypot(bx - ax, bz - az);
+    if (fl < 0.1 || el < 0.05) return false;
+    const ux = (fx1 - fx0) / fl, uz = (fz1 - fz0) / fl;
+    if (Math.abs((ux * (bx - ax) + uz * (bz - az)) / el) < 0.97) return false;   // not parallel
+    const off = (x: number, z: number) => Math.abs((x - fx0) * uz - (z - fz0) * ux);
+    if (off(ax, az) > 0.7 || off(bx, bz) > 0.7) return false;                    // not on the front's line
+    const t0 = (ax - fx0) * ux + (az - fz0) * uz, t1 = (bx - fx0) * ux + (bz - fz0) * uz;
+    return Math.min(Math.max(t0, t1), fl) - Math.max(Math.min(t0, t1), 0) > 0.5 * el;   // mostly along it
+  });
+  for (const it of items) {
+    const n = it.pts.length;
+    if (n < 3 || it.top - it.ground < 1) continue;
+    let a2 = 0, cx = 0, cz = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += it.pts[i][0] * it.pts[j][1] - it.pts[j][0] * it.pts[i][1]; cx += it.pts[i][0]; cz += it.pts[i][1]; }
+    cx /= n; cz /= n;
+    const sgn = a2 > 0 ? 1 : -1;
+    const pts = Float32Array.from(it.pts.flat());
+    const b = C.index.at(cx, cz);   // the OSM building under it: its roof, LiDAR and type
+    const id = b?.id ?? -1, height = it.top - it.ground;
+    const seed = Math.round(hash01(b ? b.id : Math.floor(Math.abs(cx * 31 + cz * 17))) * 65536) / 65536;
+    const style = b ? styleOf(b, cx, cz, height) : height >= 8.5 ? S.Block : S.House;
+    if (b) pickColours(b, style, seed, col, trim); else { col.set('#f3efe6'); trim.set('#c9c0ad'); }
+    if (it.col) col.copy(it.col);
+    const r = b ? C.roofs?.[b.id] ?? b.roof : undefined;
+    let kind: RoofInfo['k'] = r ? r.k : style === S.House ? 'tile' : 'flat';
+    if (style === S.Industrial && kind === 'tile' && (r?.t ?? 0) < 0.6) kind = 'metal';
+    if (r) setRoofColour(roofCol, r.c, kind); else roofCol.set(kind === 'tile' ? '#b4643f' : kind === 'metal' ? '#9ea4a6' : '#d8d2c6');
+    const lidar = b ? C.heights?.[b.id] ?? b.heights : undefined;
+    const ridgeRise = lidar ? lidar[1] - lidar[0] : NaN;
+    const tile = kind === 'tile' && it.roof === 'aerial';
+    if (!it.noWalls) {
+      const runs = computeRuns(pts);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const ax = pts[i * 2], az = pts[i * 2 + 1], bx = pts[j * 2], bz = pts[j * 2 + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 0.05 || onFront(it, ax, az, bx, bz)) continue;
+        const tx = (bx - ax) / len, tz = (bz - az) / len, nx = tz * sgn, nz = -tx * sgn;
+        const st = C.index.isParty(id, ax, az, bx, bz, nx, nz) ? S.Party : style === S.Canopy ? S.House : style;
+        acc.wall(ax, az, bx, bz, it.ground - 0.4, it.top, it.ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, false, tile, cv, ci);
+      }
+    }
+    if (tile) acc.tileRoof(pts, sgn, it.top, seed, roofCol, r?.u ?? 0.4, col, cv, ci, ridgeRise);
+    else if (it.roof === 'aerial' || (it.roof === 'flat' && r && kind !== 'tile')) {
+      acc.flatRoof(pts, it.top + 0.02, kind === 'metal' ? S.RoofMetal : S.RoofFlat, seed, roofCol, r?.u ?? 0.4, cv, ci, null);
+      if (kind === 'flat' && style !== S.Industrial) acc.roofHousing(pts, it.top, seed, col);
+    }
+  }
+  balconies.length = b0; parapets.length = p0;   // (the photographed fronts carry the real balconies)
+  const m = new THREE.Mesh(acc.geometry(), C.material);
+  m.castShadow = true; m.receiveShadow = true; m.name = 'ref-shells';
+  return m;
 }
 
 const SPEC_STYLE: Record<string, number> = { pombaline: S.Pombaline, block: S.Block, modern: S.Modern, house: S.House };
@@ -366,6 +452,11 @@ class FootprintIndex {
           const k = `${gx},${gz}`; let a = this.cells.get(k); if (!a) this.cells.set(k, (a = [])); a.push(b);
         }
     }
+  }
+  /** The building whose footprint holds the point. */
+  at(x: number, z: number): Building | null {
+    for (const b of this.cells.get(`${Math.floor(x / FootprintIndex.C)},${Math.floor(z / FootprintIndex.C)}`) ?? []) if (pip(x, z, b.pts)) return b;
+    return null;
   }
   inside(self: number, x: number, z: number): boolean {
     for (const b of this.cells.get(`${Math.floor(x / FootprintIndex.C)},${Math.floor(z / FootprintIndex.C)}`) ?? []) {
