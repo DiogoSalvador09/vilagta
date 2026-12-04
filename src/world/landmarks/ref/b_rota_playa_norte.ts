@@ -80,7 +80,7 @@ function build(cb: CB) {
   // ---- w705776547: low white house, brick-lattice parapet ----
   {
     const h = house(cb, {
-      a: [-951.0, -125.8], b: [-946.4, -115.4], ring: [[-951.0, -125.8], [-946.4, -115.4], [-963.6, -108.3], [-967.7, -117.5]],
+      a: [-946.4, -115.4], b: [-951.0, -125.8], ring: [[-951.0, -125.8], [-946.4, -115.4], [-963.6, -108.3], [-967.7, -117.5]],
       eave: 3.3, parapet: 4.2, wall: W, plinth: { y: 0.45, c: '#ebe9e3' }, cornice: '#f2f1ec',
       openings: [
         { kind: 'win', s: 2.2, w: 1.6, y0: 0.9, h: 1.0, col: '#3a3c40', fill: 'alu', shutter: 0.5, frame: stoneF('#e6e1d4') },
@@ -96,7 +96,7 @@ function build(cb: CB) {
   {
     const fl = [3.2, 6.1, 9.0];
     const h = house(cb, {
-      a: [-945.2, -112.5], b: [-940.5, -101.9], ring: [[-945.2, -112.5], [-940.5, -101.9], [-953.1, -95.9], [-958.2, -105.5], [-957.7, -110.3], [-946.4, -115.4]],
+      a: [-940.5, -101.9], b: [-945.2, -112.5], ring: [[-945.2, -112.5], [-940.5, -101.9], [-953.1, -95.9], [-958.2, -105.5], [-957.7, -110.3], [-946.4, -115.4]],
       eave: 12.0, parapet: 12.5, wall: mats.plaster('#f2e2bd'), base: { y: 0.6, m: mats.plaster('#a7aaae') },
       openings: [
         { kind: 'door2', s: 1.6, w: 1.4, y0: 0.05, h: 2.4, col: '#f2f2ee', fill: 'glass', cols: 2, rows: 3, frame: { c: '#f6efdc', w: 0.15, p: 0.05 } },
