@@ -461,8 +461,14 @@ export class Bike {
         // Holding a balance-point wheelie therefore takes a rider: W when it sags, off / S when it climbs.
         const lifting = back && thr;
         const aDrive = (this.aLong || 0) * (lifting && (this.aLong || 0) > 0 ? this.P.wheelieLift : 1);
-        const ang2 = ang + (back ? 0.03 : 0);
+        // rider forward over the bars once it's up (W without Shift): his weight moves the balance point ~10 deg
+        // higher, so a held wheelie sits higher (the rigid-body bike's behaviour Diogo liked, 4 Dec)
+        const overBars = !back && this.pitch > 0.3 ? 0.15 * THREE.MathUtils.smoothstep(this.pitch, 0.3, 0.5) : 0;
+        const ang2 = ang + (back ? 0.03 : 0) - overBars;
         alpha = K * (aDrive * Math.sin(ang2) - g0 * Math.cos(ang2));
+        // off the gas: his weight goes forward at once (Diogo: the front came down too slowly); eased off over the
+        // last ~15 deg and while the nose already falls fast, so the front lands instead of slamming
+        if (!thr && this.pitch > 0.04) alpha -= K * g0 * 0.9 * Math.cos(ang2) * THREE.MathUtils.smoothstep(this.pitch, 0.04, 0.3) * (1 - THREE.MathUtils.smoothstep(-this.pv, 1.5, 3));
         if (popOn && vF > 0.5 && this.P.pop) alpha += K * this.P.pop * (this.popT / 0.45) * Math.sin(ang2);
       } else {
         const ang = -this.pitch + PHI_F;
@@ -471,7 +477,8 @@ export class Bike {
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-0.5 * dt);   // light damping (tyre/suspension losses): slows divergence, never holds an angle
+        this.pv += alpha * dt; this.pv *= Math.exp(-0.5 * dt);
+        if (!thr && this.pitch > 0 && this.pv > 0) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
          this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {

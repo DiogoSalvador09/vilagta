@@ -19,7 +19,9 @@ import { Bike } from './vrsa/bike.js';
 import { BikeSim } from './vrsa/bikeSim.js';
 // The bikes are real rigid bodies (vrsa/bikeSim.js: physical crashes, bike-shaped hitbox, real suspension / tyres);
 // ?bike=old brings back the tuned kinematic bike for comparison
-const BIKE_SIM = new URLSearchParams(location.search).get('bike') !== 'old';
+// the arcade bike rides (Diogo 4 Dec: 'they were riding better before') with the rigid bike's wheelie feel ported in;
+// ?bike=sim for the rigid-body bike
+const BIKE_SIM = new URLSearchParams(location.search).get('bike') === 'sim';
 import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
