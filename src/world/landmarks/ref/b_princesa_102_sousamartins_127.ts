@@ -21,7 +21,9 @@ import * as THREE from 'three';
 import { type Fr, paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
+
+export const RING108: [number, number][] = [[-101.9, -167.7], [-100.2, -162.7], [-91.6, -165.2], [-92.9, -170.1], [-87.9, -171.4], [-86.5, -166.4], [-79.5, -168.3], [-82.2, -178.4], [-84.6, -177.7], [-85.3, -180.0], [-82.8, -180.7], [-83.4, -183.0], [-94.5, -180.0], [-104.5, -177.3]];
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), gr = '#8f9496', grey = { c: gr, w: 0.26 }, wf = { c: '#ecebe6', w: 0.08 }, stone = { c: '#d8d6cf', w: 0.18, stone: true };
@@ -79,9 +81,9 @@ function build(cb: CB) {
     ],
   });
   // ---- Sousa Martins 108 (west front, s from the north) ----
-  house(cb, {
+  const h108 = house(cb, {
     a: [-101.9, -167.7], b: [-100.2, -162.7], ring: [[-101.9, -167.7], [-100.2, -162.7], [-91.6, -165.2], [-92.9, -170.1], [-87.9, -171.4], [-86.5, -166.4], [-79.5, -168.3], [-82.2, -178.4], [-84.6, -177.7], [-85.3, -180.0], [-82.8, -180.7], [-83.4, -183.0], [-94.5, -180.0], [-104.5, -177.3]],
-    eave: 4.6, wall: mats.plaster('#e2927c'), plinth: { y: 0.15, c: '#d6b2a2' }, cornice: '#f3f0ea',
+    mass: false, eave: 4.6, wall: mats.plaster('#e2927c'), plinth: { y: 0.15, c: '#d6b2a2' }, cornice: '#f3f0ea',
     openings: [{ kind: 'door2', s: 1.6, w: 2.4, y0: 0.05, h: 2.6, col: '#c67a4a', fill: 'louvres', frame: { c: '#f3f0ea', w: 0.3 }, arch: 0.4 }],
   });
   // the same pink wall carries on north-west from the garage corner
@@ -89,6 +91,8 @@ function build(cb: CB) {
     a: [-104.5, -177.3], b: [-101.9, -167.7], ring: [[-101.9, -167.7], [-100.2, -162.7], [-91.6, -165.2], [-92.9, -170.1], [-87.9, -171.4], [-86.5, -166.4], [-79.5, -168.3], [-82.2, -178.4], [-84.6, -177.7], [-85.3, -180.0], [-82.8, -180.7], [-83.4, -183.0], [-94.5, -180.0], [-104.5, -177.3]],
     mass: false, roof: false, eave: 4.6, wall: mats.plaster('#e2927c'), plinth: { y: 0.15, c: '#d6b2a2' }, cornice: '#f3f0ea', openings: [],
   });
+  // the mass sits behind both fronts (this one and the António Capa side in b_riozezere_17_princesa_109.ts)
+  cb.mass(paintMat('#e3ded2', 0.9, 0), insetRing(RING108, 0.3), h108.g - 0.5, h108.g + 4.6);
   // ---- Sousa Martins 127 and 129 (east fronts, s from the south) ----
   const h127 = house(cb, {
     a: [-107.6, -156.3], b: [-108.7, -160.7], ring: [[-107.6, -156.3], [-108.7, -160.7], [-115.3, -158.8], [-118.8, -157.8], [-117.6, -153.6]],

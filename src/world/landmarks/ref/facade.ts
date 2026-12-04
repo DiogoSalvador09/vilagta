@@ -242,3 +242,21 @@ function balcony(cb: CB, F: Fr, b: Balcony, y: (v: number) => number) {
 export function shadeHex(hex: string, k: number): string {
   const c = new THREE.Color(hex); c.multiplyScalar(k); return '#' + c.getHexString();
 }
+
+/** The outline pulled in by d metres all round (each edge moved inward, neighbours re-intersected), for a building
+ *  mass that must sit behind fronts drawn on several of its sides. */
+export function insetRing(r: P[], d: number): P[] {
+  const q = ccw(r), n = q.length, out: P[] = [];
+  const line = (i: number) => {
+    const a = q[i], b = q[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    const nx = -dz / l, nz = dx / l;
+    return { p: [a[0] + nx * d, a[1] + nz * d] as P, v: [dx, dz] as P };
+  };
+  for (let i = 0; i < n; i++) {
+    const A = line((i - 1 + n) % n), B = line(i), den = A.v[0] * B.v[1] - A.v[1] * B.v[0];
+    if (Math.abs(den) < 1e-9) { out.push(B.p); continue; }
+    const t = ((B.p[0] - A.p[0]) * B.v[1] - (B.p[1] - A.p[1]) * B.v[0]) / den;
+    out.push([A.p[0] + A.v[0] * t, A.p[1] + A.v[1] * t]);
+  }
+  return out;
+}
