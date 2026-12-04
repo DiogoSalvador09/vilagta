@@ -94,8 +94,15 @@ export function buildRow(b: Batch, pal: Palette, r: RowSpec, collide: Collider) 
   }
 
   // ---- stonework: plinth, cornice ----
+  // The plinth runs along the ranges, not across a gap between them: the north row's gap is the Igreja Matriz, and
+  // the band went straight through its nave, a stone ledge 2 m inside the door (the friend, 4 Dec: "weird slab").
   const gaps = open.filter((o) => o.kind !== 'up' && o.kind !== 'sac' && o.kind !== 'win').map((o) => [o.u - o.w / 2 - 0.2, o.u + o.w / 2 + 0.2] as [number, number]);
-  F.band(pal.stone, u0, u1, BOT, r.plinth, 0.05, gaps);
+  const runs: [number, number][] = [];
+  for (const s of [...r.sections].sort((a, c) => a.u0 - c.u0)) {
+    const last = runs[runs.length - 1];
+    if (last && s.u0 <= last[1] + 0.01) last[1] = Math.max(last[1], s.u1); else runs.push([s.u0, s.u1]);
+  }
+  for (const [a, c] of runs) F.band(pal.stone, a, c, BOT, r.plinth, 0.05, gaps.filter(([g0, g1]) => g1 > a && g0 < c).map(([g0, g1]) => [Math.max(a, g0), Math.min(c, g1)] as [number, number]));
   for (const s of r.sections) {
     if (s.parapet) {
       cornice(F, pal.stone, s.u0 - (s.endL ? 0.3 : 0), s.u1 + (s.endR ? 0.3 : 0), s.eave - 0.35);

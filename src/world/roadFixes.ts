@@ -76,7 +76,7 @@ export function parkSideFromPhotos(name: string, x: number, z: number, nx: numbe
 }
 
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
-const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4], [121.0, 60.1], [67.4, -145.3], [59.1, -166.8], [73.6, -121.9]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4], [121.0, 60.1], [67.4, -145.3], [59.1, -166.8], [73.6, -121.9], [-3.95, -27.35]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet; in the Igreja Matriz's doorway (the friend, 4 Dec)
 export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
 
 /** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from

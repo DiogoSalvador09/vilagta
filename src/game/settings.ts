@@ -1,24 +1,30 @@
 // Player settings (the pause screen's DEFINIÇÕES tab): one list of options, kept between visits (localStorage).
 // Every option here moves something real in the game; "restart" ones are read once at boot.
-export type Tab = 'som' | 'graficos' | 'controlos' | 'ecra' | 'mundo' | 'teclas';
+export type Tab = 'som' | 'graficos' | 'controlos' | 'ecra' | 'admin' | 'teclas';
 export const TABS: { id: Tab; label: string }[] = [
   { id: 'som', label: 'Som' }, { id: 'graficos', label: 'Gráficos' }, { id: 'controlos', label: 'Controlos' },
-  { id: 'ecra', label: 'Ecrã' }, { id: 'mundo', label: 'Mundo' }, { id: 'teclas', label: 'Teclas' },
+  { id: 'ecra', label: 'Ecrã' }, { id: 'admin', label: 'Admin' }, { id: 'teclas', label: 'Teclas' },
 ];
 /** The weather setting's values: 0 automatic, then world/weather.ts LEVELS in order. */
 export const TEMPO_NAMES = ['Automático', 'Céu limpo', 'Nublado', 'Chuvisco', 'Chuva', 'Chuva forte', 'Tempestade'];
 
 export interface Setting {
   id: string; tab: Tab; label: string; desc: string;
-  kind: 'range' | 'toggle';
+  /** action: a button that does something once (Enter, → or a click) */
+  kind: 'range' | 'toggle' | 'action';
   min?: number; max?: number; step?: number; def: number;
   /** Shown value ("45 %", "1,2x"). */
   fmt?: (v: number) => string;
   /** Takes effect on the next start. */
   restart?: boolean;
+  /** An action's button text. */
+  btn?: string;
+  /** A live control with no default (the hour of the day): R leaves it alone. */
+  live?: boolean;
 }
 
 const pct = (v: number) => `${Math.round(v)} %`;
+const hhmm = (v: number) => `${String(Math.floor(v)).padStart(2, '0')}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`;
 export const SETTINGS: Setting[] = [
   { id: 'master', tab: 'som', label: 'Volume geral', desc: 'Todo o som do jogo de uma vez: rádio, motores, cidade e efeitos.', kind: 'range', min: 0, max: 100, step: 5, def: 100, fmt: pct },
   { id: 'radio', tab: 'som', label: 'Rádio', desc: 'As estações de rádio dentro dos veículos. Também muda com - e + a conduzir.', kind: 'range', min: 0, max: 100, step: 5, def: 20, fmt: pct },
@@ -37,7 +43,15 @@ export const SETTINGS: Setting[] = [
   { id: 'fov', tab: 'ecra', label: 'Campo de visão', desc: 'Quanto se vê para os lados. Mais largo mostra mais rua, mais estreito aproxima.', kind: 'range', min: 50, max: 85, step: 1, def: 62, fmt: (v) => `${Math.round(v)}°` },
   { id: 'hints', tab: 'ecra', label: 'Ajuda de teclas', desc: 'A lista de teclas no canto do ecrã ao começar.', kind: 'toggle', def: 1 },
 
-  { id: 'tempo', tab: 'mundo', label: 'Tempo', desc: 'Automático: o tempo muda sozinho, do céu limpo à tempestade, igual para todos. Ou escolhe um e fica sempre assim (também na consola: tempo limpo).', kind: 'range', min: 0, max: 6, step: 1, def: 0, fmt: (v) => TEMPO_NAMES[Math.round(v)] ?? '' },
+  // ADMIN: what the command console does (ui/devConsole.ts), as rows (the user asked for it here, 4 Dec)
+  { id: 'tempo', tab: 'admin', label: 'Tempo', desc: 'Automático: o tempo muda sozinho, do céu limpo à tempestade, igual para todos. Ou escolhe um e fica sempre assim.', kind: 'range', min: 0, max: 6, step: 1, def: 0, fmt: (v) => TEMPO_NAMES[Math.round(v)] ?? '' },
+  { id: 'hora', tab: 'admin', label: 'Hora do dia', desc: 'Muda a hora já: o sol, as sombras e as luzes da rua acompanham.', kind: 'range', min: 0, max: 23.5, step: 0.5, def: 12, live: true, fmt: hhmm },
+  { id: 'relogio', tab: 'admin', label: 'Parar o relógio', desc: 'A hora fica onde está: o dia não passa.', kind: 'toggle', def: 0 },
+  { id: 'deus', tab: 'admin', label: 'Modo deus', desc: 'Não perdes vida: nem com tiros, quedas ou atropelamentos, nem com fome ou sede.', kind: 'toggle', def: 1 },
+  { id: 'feixes', tab: 'admin', label: 'Feixes dos faróis', desc: 'Os feixes de luz dos faróis à noite, na chuva e no nevoeiro.', kind: 'toggle', def: 1 },
+  { id: 'fpsMeter', tab: 'admin', label: 'Mostrar FPS', desc: 'Um contador no canto: imagens por segundo, a pior imagem dos últimos 2 segundos e o gráfico de cada imagem.', kind: 'toggle', def: 0 },
+  { id: 'procurado', tab: 'admin', label: 'Tirar a polícia', desc: 'Deixas de ser procurado: as estrelas e a polícia vão-se embora.', kind: 'action', btn: 'LIMPAR', def: 0 },
+  { id: 'consola', tab: 'admin', label: 'Consola de comandos', desc: 'Uma linha para escrever comandos (ajuda dá a lista). Também abre com a tecla \\ (ao lado do 1, ou por cima do Enter).', kind: 'action', btn: 'ABRIR', def: 0 },
 ];
 
 /** The TECLAS tab: what each key does (read only). */
@@ -46,7 +60,7 @@ export const KEYS: [string, string][] = [
   ['F', 'Entrar e sair de veículos'], ['E', 'Interagir (portas, lojas)'], ['Tab', 'Armas e itens'], ['Botão direito', 'Apontar'],
   ['Botão esquerdo', 'Disparar / comer'], ['R', 'Recarregar'], ['X', 'Silenciador'], ['Q', 'Rádio no veículo / abrigar a pé'],
   ['- / +', 'Volume do rádio'], ['V', 'Câmara'], ['C', 'Olhar para trás'], ['T', 'Hora do dia'], ['Y', 'Mudar o tempo'], ['B', 'Endireitar o carro'],
-  ['N', 'Próxima missão'], ['M / Esc', 'Mapa e definições'], ['T (no mapa)', 'Viajar para o cursor'], ['\\ (ao lado do 1)', 'Consola de comandos'],
+  ['N', 'Próxima missão'], ['M / Esc', 'Mapa e definições'], ['T (no mapa)', 'Viajar para o cursor'], ['\\', 'Consola de comandos (ou Definições › Admin)'],
 ];
 
 const KEY = 'vila.settings';
@@ -72,7 +86,11 @@ export function setSetting(id: string, v: number) {
 /** An option whose value lives elsewhere (the radio keeps its own). */
 export function bindSetting(id: string, get: () => number, set: (v: number) => void) { ext.set(id, { get, set }); }
 export function onSetting(f: (id: string) => void) { subs.push(f); }
-export function resetSettings(tab?: Tab) { for (const s of SETTINGS) if (!tab || s.tab === tab) setSetting(s.id, s.def); }
+export function resetSettings(tab?: Tab) { for (const s of SETTINGS) if ((!tab || s.tab === tab) && s.kind !== 'action' && !s.live) setSetting(s.id, s.def); }
+/** What an action row does. */
+const acts = new Map<string, () => void>();
+export function bindAction(id: string, f: () => void) { acts.set(id, f); }
+export function runAction(id: string) { acts.get(id)?.(); }
 
 /** Volume (0..1) of a sound channel, with the master in it. */
 export function channelGain(ch: 'vehicles' | 'ambient' | 'effects' | 'radio'): number { return (setting('master') / 100) * (ch === 'radio' ? 1 : setting(ch) / 100); }

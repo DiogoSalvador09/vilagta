@@ -1,6 +1,7 @@
-// The command console: the key left of 1 (\ on a Portuguese keyboard, ` on others) opens a line at the bottom left;
-// type a command and Enter runs it (↑ / ↓ go through the last ones, Esc or the same key closes it). `ajuda` lists
-// them. The game keeps running but reads no keys or mouse while it's open (main.ts).
+// The command console: \ opens a line at the bottom left (the key left of 1 on a Portuguese keyboard, the one over
+// Enter on a US one; also Definições › Admin › Consola). Type a command and Enter runs it (↑ / ↓ go through the last
+// ones, Esc or the same key closes it). `ajuda` lists them. The game keeps running but reads no keys or mouse while
+// it's open (main.ts).
 export interface Command {
   /** The word typed (pt-PT), and other words that do the same. */
   name: string; alias?: string[];
@@ -44,7 +45,7 @@ export class DevConsole {
     // the keys typed here stay here (the game's input listens on window)
     this.field.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.code === 'Backquote' || e.code === 'Escape') { e.preventDefault(); this.close(); }
+      if (e.code === 'Backquote' || e.code === 'Backslash' || e.code === 'IntlBackslash' || e.code === 'Escape') { e.preventDefault(); this.close(); }
       else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); this.submit(); }
       else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
         e.preventDefault();

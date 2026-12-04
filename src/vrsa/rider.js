@@ -412,6 +412,8 @@ export class Rider {
       const off = side.clone().multiplyScalar(-inSide * 0.22 * R.hold * turnAmt).addScaledVector(up, -0.05 * R.hold);   // ~22 cm off the seat (research: ~25)
       const wp0 = K.W(rootB).add(off); rootB.position.copy(rootB.parent.worldToLocal(wp0)); rootB.updateMatrixWorld(true);
     }
+    // tucked, the hips slide back a little on the seat and drop (racers sit back, chest on the tank)
+    if (!dirt && rootB && R.tuck > 0.01) { const w = K.W(rootB).addScaledVector(fw, -0.05 * R.tuck).addScaledVector(up, -0.015 * R.tuck); rootB.position.copy(rootB.parent.worldToLocal(w)); rootB.updateMatrixWorld(true); }
     if (dirt && rootB) {
       const sd = R.stand || 0, lo = R.legOut || 0, wh = R.wh || 0, ld = R.land || 0;
       const brkW = THREE.MathUtils.clamp(-(b.accel || 0) / 12, 0, 1) * sd;   // braking while standing: hips back and down
@@ -425,8 +427,19 @@ export class Rider {
     const sp2 = K.bone('Bip01_Spine2'); if (sp2) K.rotW(sp2, fw, (R.chest - R.hang) * 1.0 + R.hang * 0.2);
     // a knock into a wall: the upper body lurches forward over the bars and back (~0.4 s, GTA's front shunt)
     const lurch = b._bumpT > 0 ? (b.bumpK || 0) * Math.sin(Math.PI * (1 - b._bumpT / 0.4)) : 0;
-    if (spineLow) K.rotW(spineLow, side, fold * (0.5 * R.tuck + 0.22 * (R.burn || 0) - R.back * 0.7 + 0.6 * lurch + (dirt ? 0.2 + 0.14 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: chest forward over the bars, more on the gas
-    if (spine) K.rotW(spine, side, fold * (0.12 * R.tuck - R.back * 0.3 + vib));
+    // full tuck (Diogo 5 Dec: looked unrealistic, ~45 deg upright with the head over the screen): chest down to the tank
+    if (spineLow) K.rotW(spineLow, side, fold * (0.85 * (dirt ? 0 : R.tuck) + 0.22 * (R.burn || 0) - R.back * 0.7 + 0.6 * lurch + (dirt ? 0.2 + 0.14 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: chest forward over the bars, more on the gas
+    if (spine) K.rotW(spine, side, fold * (0.28 * (dirt ? 0 : R.tuck) - R.back * 0.3 + vib));
+    // the folds above ADD UP (tuck + hug + hang-off + wheelie + braking): at speed they put the chest through the tank
+    // and the head under the screen (Diogo 5 Dec screenshot). Cap the torso (spine base -> neck) at a real racing
+    // tuck: back ~20 deg above horizontal, chest on the tank, not below it.
+    let torsoBack = 0;
+    if (!dirt && spineLow && neck) {
+      const tv = K.W(neck).sub(K.W(spineLow)).normalize();
+      const ang = Math.atan2(tv.dot(fw), tv.dot(up));                     // 0 = upright, pi/2 = flat along the tank
+      const maxA = THREE.MathUtils.degToRad(70);
+      if (ang > maxA) { torsoBack = ang - maxA; K.rotW(spineLow, side, -fold * torsoBack); }
+    }
     if (dirt && spineLow) {
       // attack position: chest forward, head over the bars; wheelie: lean back; landing: fold forward
       K.rotW(spineLow, side, fold * (0.55 * (R.stand || 0) + 0.06 * (R.legOut || 0) - 0.2 * (R.wh || 0) + 0.18 * (R.land || 0)));
@@ -457,7 +470,8 @@ export class Rider {
     if (spineLow && R.rev > 0.01) K.rotW(spineLow, side, -fold * -0.12 * R.rev);   // a little forward, like walking a bike back   // sport: torso ~35 deg forward (not folded on the tank); dirt: a little forward
     if (spineLow && R.rev > 0.01) K.rotW(spineLow, fw, 0.05 * Math.sin(R.revPh || 0) * R.rev);   // dirt reverse: body sways with the steps   // sits up to look behind; sport: torso up, standing (the reach fold then leans him just enough to keep the bars)
     if (head) {
-      K.rotW(head, side, -fold * ((0.62 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0) + 0.2 * (R.burn || 0)));   // eyes up the road when tucked
+      K.rotW(head, side, -fold * ((1.0 * R.tuck - R.back) * 0.85 + 0.15 * (R.hug || 0) + 0.2 * (R.wh || 0) + 0.2 * (R.burn || 0)));   // eyes up the road when tucked
+      if (torsoBack) K.rotW(head, side, fold * torsoBack);   // the tilt above assumed the uncapped fold: give back what the cap lifted
       K.rotW(head, up, R.look * (0.35 + 0.25 * (R.hold || 0)) * (1 - R.rev) + lookYaw * 0.67);   // looks into the turn / at the apex
       K.rotW(head, fw, -R.hang * 0.75 - (R.headF - R.hang) * 0.5);       // eyes level-ish, settles last
     }

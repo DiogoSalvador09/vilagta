@@ -2,10 +2,13 @@
 // the furnished interior (churchInterior.ts: built behind the loading screen). Church-local frame
 // (church.ts): x across the nave (west -> east), y up from the ground at the frame origin, z out to the praça.
 // The interior fits the real shell: nave walls 0.9 m thick (inner faces x = +-6.55, z = -1.4 / -21.5), the
-// chancel behind (inner x -4.65..3.82, z -22.4..-35.35), the real window openings (flanks: z -10.3 / -16.9,
+// chancel behind (inner x -4.235..4.235, z -22.4..-35.35), the real window openings (flanks: z -10.3 / -16.9,
 // sills 9.0 m; chancel sides: z -26.8 at 9.4 m; the facade window over the door at 8.3 m). An inner lining
 // (0.55 m: pilasters, chapel recesses, splayed window reveals) brings the nave to 12 m wide under a 15 m vault,
 // which clears the real roof (underside 17.35 m at the ridge) like the chancel's sail vault clears its hip roof.
+// The chancel's outer walls stand where the survey has them (x -5.45..4.62, 0.415 m west of the nave's axis), but
+// inside everything is on the one axis, as in the real church: the door, the aisle, the rail's gate, the arch, the
+// altar and the retablo (the friend, 4 Dec: "not symmetric door to end of church"). Its west wall is the thicker.
 export const IN = {
   FL: 0.2,              // nave floor (the terrain inside is 0..0.16 m above the frame origin)
   X: 6.0,               // nave inner face (the lining), both sides
@@ -22,7 +25,7 @@ export const IN = {
   DOOR: { hw: 1.25, y0: 0.15, y1: 5.15 },
   LOFT: { z: -5.6, y: 5.0, t: 0.45 },    // choir loft (coro alto): front edge, floor, slab thickness
   PEWS: { x0: 0.85, x1: 4.55, z0: -8.0, pitch: 1.05, rows: 11 },
-  CX: -0.415, CA: 4.235,                 // chancel axis and inner half-width
+  CX: 0, CA: 4.235,                      // chancel axis (the nave's) and inner half-width
   CZ1: -35.35,          // chancel rear wall, inner face
   CFL: 0.7,             // chancel floor (three steps up)
   CSPR: 7.8,            // chancel vaults' springing
