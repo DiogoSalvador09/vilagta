@@ -32,6 +32,10 @@ const HAND_ZONES: [number, number, number][] = [
 ];
 export const handPlaced = (x: number, z: number) => HAND_ZONES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
+/** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
+ *  The white globe on a grey post on the east kerb in front of Pastelaria Nice (photos 2018-2026). */
+export const PHOTO_GLOBE_LAMPS: [number, number, number, number][] = [[-317.3, 90.4, -0.968, 0.249]];
+
 /** Offset a polyline sideways (+ = to the left of travel), for kerb-side placements. */
 export function offsetLine(pts: P[], d: number): P[] {
   return pts.map((p, i) => {
@@ -66,4 +70,58 @@ export function applyRoadFixes(r: RawWorld): void {
   // and the avenue starts at the same width (no step at the junction)
   const av = r.roads.find((q) => q.d && q.n >= 0 && /Duarte Pacheco/.test(r.names[q.n]) && q.p[0] === end[0] && q.p[1] === end[1]);
   if (av) av.w = Math.max(av.w, C.width);
+
+  colacoFernandesAtNice(r);
+  franciscoGomesPavement(r);
+  carParkAt1537677038(r);
+}
+
+/** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m
+ *  (+ = left of the way's direction), easing in and out over `ease` m so the kerb bends gently. */
+function shiftStretch(rd: RawWorld['roads'][number], seg: number, from: number, to: number, d: number, ease = 6): void {
+  const ax = rd.p[seg * 2] / 10, az = rd.p[seg * 2 + 1] / 10, bx = rd.p[seg * 2 + 2] / 10, bz = rd.p[seg * 2 + 3] / 10;
+  const L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, lx = tz, lz = -tx;
+  const at = (t: number, k: number) => [Math.round((ax + tx * t + lx * d * k) * 10), Math.round((az + tz * t + lz * d * k) * 10)];
+  const ins = [...at(Math.max(1, from - ease), 0), ...at(from, 1), ...at(to, 1), ...at(Math.min(L - 1, to + ease), 0)];
+  rd.p.splice(seg * 2 + 2, 0, ...ins);
+}
+
+const findWay = (r: RawWorld, name: RegExp, a: P) => r.roads.find((rd) => rd.n >= 0 && name.test(r.names[rd.n]) && Array.from({ length: rd.p.length / 2 }, (_, i) => Math.hypot(rd.p[i * 2] / 10 - a[0], rd.p[i * 2 + 1] / 10 - a[1])).some((d) => d < 1.5));
+
+/** Rua Dr. José Sequeira Colaço Fernandes past Pastelaria Nice (photos 2018-2026): one traffic lane plus a row of
+ *  cars along the west kerb, no centre line; the east kerb 2.8 m off the Nice front, i.e. ~1.8 m west of the map's.
+ *  Its last segment (from the Teófilo Braga junction (-327, 62.4) north-east) becomes its own way, single-lane, 7.5 m
+ *  kerb to kerb, and shifts west over z 78-100. */
+function colacoFernandesAtNice(r: RawWorld): void {
+  const rd = findWay(r, /Cola[cç]o Fernandes/, [-327.0, 62.4]);
+  if (!rd) return;
+  const n = rd.p.length / 2, k = Array.from({ length: n }, (_, i) => i).find((i) => Math.hypot(rd.p[i * 2] / 10 + 327.0, rd.p[i * 2 + 1] / 10 - 62.4) < 1.5)!;
+  if (k !== n - 1 || n < 2) return;                                  // expected: the junction is the way's last vertex
+  const head = rd.p.slice(0, (n - 1) * 2), tail = rd.p.slice((n - 2) * 2);
+  const seg = { ...rd, p: tail, w: 7.5, l: 1 };
+  // the segment runs from (-310.5, 126.5) south-west to the junction: west is to the left of travel (+ offset)
+  const L = Math.hypot((tail[2] - tail[0]) / 10, (tail[3] - tail[1]) / 10);
+  const tAt = (z: number) => L * ((tail[1] / 10 - z) / ((tail[1] - tail[3]) / 10));
+  shiftStretch(seg, 0, tAt(100), tAt(78), 1.8);
+  r.roads.splice(r.roads.indexOf(rd), 1, ...(head.length >= 4 ? [{ ...rd, p: head }] : []), seg);
+}
+
+/** Rua Dr. Francisco Gomes beside Teófilo Braga 376977560 (photos): a 1.4 m calçada pavement with a kerb along the
+ *  building's west front, where the map's asphalt ran up to the wall: shift the way ~1.3 m west over z 28-44. */
+function franciscoGomesPavement(r: RawWorld): void {
+  const rd = findWay(r, /Francisco Gomes|Fransico Gomes/, [-327.0, 62.4]);
+  if (!rd || Math.hypot(rd.p[0] / 10 + 327.0, rd.p[1] / 10 - 62.4) > 1.5) return;   // first vertex = the junction
+  const L = Math.hypot((rd.p[2] - rd.p[0]) / 10, (rd.p[3] - rd.p[1]) / 10);
+  const tAt = (z: number) => L * ((rd.p[1] / 10 - z) / ((rd.p[1] - rd.p[3]) / 10));
+  // the way runs from the junction toward -z (north): west is to the left of travel (+ offset)
+  shiftStretch(rd, 0, tAt(44), tAt(28), 1.3, 5);
+}
+
+/** The asphalt car park in front of 1537677038's east face (photo: cars parked nose-in against the wall), where the
+ *  map had calçada: an 8 m deep parking area along the face. */
+function carParkAt1537677038(r: RawWorld): void {
+  const A: P = [-313.2, 172.9], B: P = [-304.2, 158.9];
+  const L = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / L * -1, nz = (B[0] - A[0]) / L;   // east-pointing normal
+  const o = 8, q = (p: P, k: number) => [Math.round((p[0] + nx * k) * 10), Math.round((p[1] + nz * k) * 10)];
+  r.areas.push({ k: 'parking', p: [...q(A, 0.2), ...q(B, 0.2), ...q(B, o), ...q(A, o)], h: [] });
 }

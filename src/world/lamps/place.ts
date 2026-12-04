@@ -5,6 +5,7 @@
 //  - Avenues (primary/secondary/tertiary) elsewhere: tall modern LED poles on both sides.
 //  - Residential streets elsewhere: modern poles on one side.
 // Lamps outside the near box only get a halo (the far town / Ayamonte across the river at night).
+import { PHOTO_GLOBE_LAMPS } from '../roadFixes';
 import { hash01, type World } from '../data';
 import type { Terrain } from '../ground';
 import { REINALDO_LAMPS, REINALDO_STREET } from '../landmarks/reinaldo';
@@ -178,6 +179,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
 
   // Rua Reinaldo Manuel dos Santos: white globes on posts along the east pavement (the owner's street, landmarks/reinaldo.ts)
   for (const [x, z, tx, tz] of REINALDO_LAMPS()) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);
+  for (const [x, z, tx, tz] of PHOTO_GLOBE_LAMPS) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);   // from Diogo's photos (roadFixes.ts)
 
   for (const { r, i: ri } of roads) {
     if (r.name === REINALDO_STREET) continue;
