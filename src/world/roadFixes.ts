@@ -48,6 +48,10 @@ const HAND_ZONES: [number, number, number][] = [
   [-177.2, 199.0, 4.5],
   [-166.8, 224.0, 4.5],   // and its east kerb by nº 86-92: no bollards in the photos
   [-164.8, 231.5, 4.5],
+  [-163.6, 241.0, 6.0],   // João de Deus between nº 41-51 and 80-84: cars parked along both kerbs, no bollards (2026-05)
+  [-162.0, 250.0, 6.0],
+  [-160.0, 258.5, 6.0],
+  [-158.6, 265.0, 5.0],
 ]; 
 
 /** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
