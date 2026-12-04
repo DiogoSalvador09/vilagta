@@ -7,7 +7,8 @@ import type { Wallet } from '../dealership/dealership';
 import type { BurgerSite } from '../../world/landmarks/burgerRanch';
 import { MENU, type FoodItem } from './menu';
 import { FoodMenu, eur2 } from '../../ui/foodMenu';
-import { buildItem, renderThumbs } from '../../world/food/foodModels';
+import { renderThumbs } from '../../world/food/foodModels';
+import type { Inventory } from '../inventory';
 import { loadCrowd, makeCrowdPerson } from '../../sim/crowd';
 
 interface Keys { pressed(code: string): boolean }
@@ -20,22 +21,13 @@ export class BurgerShop {
   private thumbs: string[][] | null = null;
   private readonly ui = new FoodMenu(() => this.thumbs ?? (this.thumbs = MENU.map((s) => renderThumbs(s.items.map((i) => i.parts)))));
   readonly group = new THREE.Group();
-  private readonly tray = new THREE.Group();
-  private readonly orders: THREE.Group[] = [];
   private worker: { mixer: THREE.AnimationMixer; idle: THREE.AnimationAction | null; talk: THREE.AnimationAction | null; head: THREE.Object3D | null; cap: THREE.Object3D; capUp: number } | null = null;
   onSay?: (msg: string) => void;
   /** After a purchase: the order is eaten (the player's hunger and thirst, game/needs.ts). */
   onBought?: (it: FoodItem) => void;
 
-  constructor(readonly site: BurgerSite, private readonly wallet: Wallet) {
+  constructor(readonly site: BurgerSite, private readonly wallet: Wallet, private readonly inv: Inventory) {
     this.group.name = 'burger-shop';
-    // the red tray with its paper sheet
-    this.tray.position.copy(site.tray); this.tray.rotation.y = site.trayYaw;
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.34), new THREE.MeshStandardMaterial({ color: '#b5121b', roughness: 0.45 }));
-    t.position.y = 0.006; t.castShadow = t.receiveShadow = true; this.tray.add(t);
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.28).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f2ead6', roughness: 0.9 }));
-    sheet.position.y = 0.0125; this.tray.add(sheet);
-    this.group.add(this.tray);
     void this.spawnWorker();
   }
 
@@ -116,15 +108,10 @@ export class BurgerShop {
     const it = MENU[sec]?.items[i];
     if (!it) return false;
     if (this.wallet.money < it.price) { this.ui.message('Dinheiro insuficiente', true); return false; }
+    if (!this.inv.canAdd(it.parts)) { this.ui.message('Não tens espaço (máximo 6 de cada)', true); return false; }
     this.wallet.addMoney(-it.price);
-    // on the tray: the newest order at the front, older ones behind (3 at most)
-    const g = buildItem(it.parts);
-    const sz = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
-    if (sz.x > 0.4) g.scale.setScalar(0.4 / sz.x);
-    this.orders.unshift(g); this.tray.add(g);
-    while (this.orders.length > 3) { const old = this.orders.pop()!; this.tray.remove(old); }
-    this.orders.forEach((o, k) => { o.position.set(0, 0.013, 0.1 - k * 0.1); });
-    this.ui.message(`${it.name}: ${eur2(it.price)}. Está no tabuleiro.`);
+    this.inv.add(it.parts, it.name);
+    this.ui.message(`${it.name}: ${eur2(it.price)}. No inventário (Tab › Itens).`);
     this.onSay?.(`${it.name} comprado.`);
     this.onBought?.(it);
     return true;

@@ -17,6 +17,15 @@ const CIGAR_SVG = `<svg class="cig" viewBox="0 0 120 40" aria-hidden="true">
     <rect x="104" y="14.5" width="4" height="11" rx="2" fill="#ff6a2a"/>
   </g></svg>`;
 
+/** The items page's binoculars card. */
+const BINOC_SVG = `<svg class="cig" viewBox="0 0 120 60" aria-hidden="true">
+  <g fill="#1c1d1f"><rect x="22" y="14" width="30" height="40" rx="9"/><rect x="68" y="14" width="30" height="40" rx="9"/>
+  <rect x="30" y="6" width="16" height="12" rx="4"/><rect x="74" y="6" width="16" height="12" rx="4"/></g>
+  <rect x="50" y="22" width="20" height="10" rx="3" fill="#4a4d52"/>
+  <ellipse cx="37" cy="50" rx="11" ry="3" fill="#3a6c96"/><ellipse cx="83" cy="50" rx="11" ry="3" fill="#3a6c96"/></svg>`;
+/** What the game tells the wheel about a food stack: how many, the top one's name and picture. */
+export interface ItemCard { count: number; name: string; thumb: string | null; drink: boolean }
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---- GPS helpers (route = flat [x, z, ...] in metres) ----
@@ -324,6 +333,8 @@ export class Hud {
   /** The wheel's two pages: 0 weapons, 1 items (the mouse wheel turns the page while Tab is held). */
   private wTab = 0;
   private wSmoking = true;
+  /** Set by the game: a food stack's card (items page). */
+  itemCard?: (id: string) => ItemCard | null;
   private buildWeapons() {
     loadUiFonts();
     this.buildRing();
@@ -343,10 +354,14 @@ export class Hud {
       c.style.left = `${x}vh`; c.style.top = `${y}vh`;
       if (this.wTab === 1) {
         const it = ITEMS.find((q) => q.slot === s);
-        if (!it) c.innerHTML = '<i class="plus"></i>';
-        else {
+        const card = it && it.id !== 'cigar' && it.id !== 'binoculars' ? this.itemCard?.(it.id) ?? null : null;
+        if (!it || (card && card.count === 0)) c.innerHTML = '<i class="plus"></i>';
+        else if (card) {
           c.classList.add('has-strip');
-          c.innerHTML = `<i class="glow amber"></i><div class="strip"><span class="res">∞</span></div>${CIGAR_SVG}`;
+          c.innerHTML = `<i class="glow amber"></i><div class="strip"><span class="res">×${card.count}</span></div>${card.thumb ? `<img class="food" alt="" src="${card.thumb}">` : ''}`;
+        } else {
+          c.classList.add('has-strip');
+          c.innerHTML = `<i class="glow amber"></i><div class="strip"><span class="res">${it.id === 'cigar' ? '∞' : ''}</span></div>${it.id === 'cigar' ? CIGAR_SVG : BINOC_SVG}`;
         }
         ring.appendChild(c);
         return;
@@ -418,7 +433,12 @@ export class Hud {
     });
     if (this.wTab === 1) {
       const it = ITEMS.find((x) => x.slot === this.wSlot);
-      const [name, kind] = !it ? ['Vazio', 'Sem item neste espaço'] : ['Charuto', this.wSmoking ? 'Deitar fora' : 'Acender um'];
+      const card = it && it.id !== 'cigar' && it.id !== 'binoculars' ? this.itemCard?.(it.id) ?? null : null;
+      const [name, kind] = !it ? ['Vazio', 'Sem item neste espaço']
+        : it.id === 'cigar' ? ['Charuto', this.wSmoking ? 'Deitar fora' : 'Acender um']
+        : it.id === 'binoculars' ? ['Binóculos', 'Botão direito: ver · roda: zoom']
+        : !card || card.count === 0 ? [it.name, 'Vazio · compra no Burger Ranch']
+        : [card.name, `${card.drink ? 'Beber' : 'Comer'} · ${card.count} de 6`];
       $('ww-centre').innerHTML = `<b>${name}</b><small>${kind}</small>`;
       return;
     }

@@ -242,3 +242,18 @@ export function renderThumbs(items: FoodPart[][], size = 128): string[] {
   r.dispose(); r.forceContextLoss();
   return out;
 }
+
+/** Binoculars (held item): two rubber-armoured barrels on a hinge, eyecups at the back (-z), lenses at the front. */
+export function buildBinoculars(): THREE.Group {
+  const g = new THREE.Group(), body = M('#1c1d1f', 0.75), metal = M('#4a4d52', 0.35, { metalness: 0.7 });
+  const lens = M('#26405a', 0.05, { metalness: 0.4, emissive: '#0d1a28' });
+  for (const s of [-1, 1]) {
+    const bar = mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.12, 18).rotateX(Math.PI / 2), body, s * 0.034, 0, 0); g.add(bar);
+    g.add(mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.016, 18).rotateX(Math.PI / 2), metal, s * 0.034, 0, 0.064));
+    g.add(mesh(new THREE.CircleGeometry(0.022, 18), lens, s * 0.034, 0, 0.0725));
+    g.add(mesh(new THREE.CylinderGeometry(0.017, 0.02, 0.025, 14).rotateX(Math.PI / 2), body, s * 0.03, 0.002, -0.072));
+  }
+  g.add(mesh(new THREE.BoxGeometry(0.03, 0.016, 0.07), metal, 0, 0.006, -0.01));
+  g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.03, 10).rotateZ(Math.PI / 2), metal, 0, 0.02, -0.035));
+  return g;
+}

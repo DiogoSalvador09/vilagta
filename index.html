@@ -147,6 +147,11 @@
     #ww-ring .card .glow.teal { bottom: 18%; background: #3fe0c8; }
     #ww-ring .card .glow.pink { top: -14%; background: #ff7fc4; }
     #ww-ring .card .glow.amber { bottom: 18%; background: #ffb347; }
+    #ww-ring .card img.food { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); height: 78%; }
+    body.scoped > *:not(canvas):not(#game):not(#binoc):not(script):not(style) { visibility: hidden; }
+    #binoc { position: fixed; inset: 0; z-index: 29; pointer-events: none; display: none; }
+    #binoc svg { width: 100%; height: 100%; display: block; }
+    #binoc.on { display: block; }
     #ww-ring .card svg.cig { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); width: 66%; filter: drop-shadow(0 .25vh .4vh rgba(0,0,0,.35)); }
     #ww-ring .card img { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 66%; max-height: 54%; filter: drop-shadow(0 .25vh .4vh rgba(0,0,0,.35)); }
     #ww-ring .card img.glyph { filter: brightness(0) invert(.16) drop-shadow(0 .15vh .2vh rgba(0,0,0,.3)); max-height: 46%; top: 47%; }

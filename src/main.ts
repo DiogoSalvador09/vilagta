@@ -57,6 +57,8 @@ import { Dealership } from './game/dealership/dealership';
 import { BurgerShop } from './game/burgerRanch/shop';
 import { Needs } from './game/needs';
 import { StatsHud } from './ui/statsHud';
+import { Inventory, FOOD_SLOTS, type FoodSlot } from './game/inventory';
+import { buildFood, buildBinoculars, renderThumbs } from './world/food/foodModels';
 import { BURGER_SITE } from './world/landmarks/burgerRanch';
 import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
@@ -415,13 +417,38 @@ async function boot() {
   const dealer = suldrive ? new Dealership(suldrive.site, game, (c, at) => { car.teleport(at.pos.clone(), at.heading); car.repaint(new THREE.Color(c.colour)); }) : null;
   if (dealer) dealer.onSay = (msg) => hud.say(msg, 4);
   // Burger Ranch: a worker at the till; E in front of it opens the menu (src/game/burgerRanch)
-  const burger = BURGER_SITE ? new BurgerShop(BURGER_SITE, game) : null;
+  const inv = new Inventory();
+  const thumbCache = new Map<string, string>();
+  hud.itemCard = (id) => {
+    const s = id as FoodSlot, top = inv.top(s);
+    if (!top) return { count: 0, name: '', thumb: null, drink: false };
+    const k = JSON.stringify(top.part);
+    if (!thumbCache.has(k)) thumbCache.set(k, renderThumbs([[top.part]])[0]);
+    return { count: inv.count(s), name: top.name, thumb: thumbCache.get(k)!, drink: top.part.k === 'cup' || top.part.k === 'water' };
+  };
+  // what's in the right hand from the items page (a food stack or the binoculars)
+  let heldSlot: FoodSlot | 'binoculars' | null = null;
+  const holdSlot = (s: FoodSlot | 'binoculars' | null) => {
+    heldSlot = s;
+    if (s === 'binoculars') { player.holdItem(buildBinoculars(), 'binoc'); return; }
+    const top = s ? inv.top(s) : null;
+    if (!s || !top) { heldSlot = null; player.holdItem(null); return; }
+    player.holdItem(buildFood(top.part), top.part.k === 'cup' || top.part.k === 'water' ? 'drink' : 'eat');
+  };
+  const binocEl = document.createElement('div'); binocEl.id = 'binoc'; document.body.appendChild(binocEl);
+  binocEl.innerHTML = `<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"><defs><mask id="binoc-m"><rect width="160" height="90" fill="#fff"/>
+<circle cx="61" cy="45" r="33" fill="#000"/><circle cx="99" cy="45" r="33" fill="#000"/></mask>
+<radialGradient id="binoc-v" r=".5"><stop offset=".8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient></defs>
+
+<rect width="160" height="90" fill="#000" mask="url(#binoc-m)"/><path d="M80 41v8M76 45h8" stroke="#fff" stroke-opacity=".35" stroke-width=".25"/></svg>`;
+  let scopeFov = 18;
+  const burger = BURGER_SITE ? new BurgerShop(BURGER_SITE, game, inv) : null;
   if (burger) { scene.add(burger.group); burger.onSay = (msg) => hud.say(msg, 3); }
   // Health, hunger and thirst (top left; god mode for now: nothing goes down). Burger Ranch food fills them.
   const needs = new Needs();
   const statsHud = new StatsHud(needs);
   needsRef = needs;
-  if (burger) burger.onBought = (it) => needs.consume(it.parts);
+  // hunger and thirst fill when the food is eaten / drunk (the items page), not when it's bought
   { // a knock-down hurts (a car worst); single jabs in onPunchPlayer
     const knock = player.knockDown.bind(player);
     player.knockDown = (vel, hard, opts = {}) => { const r = knock(vel, hard, opts); if (r) needs.damage(opts.kind === 'car' ? 0.25 : 0.12); return r; };
@@ -710,13 +737,16 @@ async function boot() {
       hud.steerWeapons(wwDX, wwDY);
     } else if (hud.weaponWheelOpen) {
       const page = hud.weaponPage, pick = hud.closeWeapons();
-      if (page === 1) { if (pick === 'cigar') player.useCigar(); }
-      else if (wwT < 0.2 && !wwMoved) swap(lastWeapon);
-      else if (pick && pick !== 'cigar') swap(pick);
+      if (page === 1) {
+        if (pick === 'cigar') player.useCigar();
+        else if (pick === 'binoculars' || (pick && FOOD_SLOTS.some((f) => f.id === pick) && inv.count(pick as FoodSlot) > 0)) { swap('fists'); holdSlot(pick as FoodSlot | 'binoculars'); }
+      }
+      else if (wwT < 0.2 && !wwMoved) { holdSlot(null); swap(lastWeapon); }
+      else if (pick === 'fists' || pick === 'pistol') { holdSlot(null); swap(pick); }
     }
     if (onFoot && !hud.weaponWheelOpen) {
-      if (input.pressed('Digit1')) swap('fists');
-      if (input.pressed('Digit2')) swap('pistol');
+      if (input.pressed('Digit1')) { holdSlot(null); swap('fists'); }
+      if (input.pressed('Digit2')) { holdSlot(null); swap('pistol'); }
     }
     if (hud.weaponWheelOpen) dt *= 0.3;
 
@@ -816,8 +846,13 @@ async function boot() {
         player.aim(armed && input.aiming, at.clone().sub(from).normalize(), at);
       } else player.aim(armed && input.aiming, cd, h ? h.point : o.addScaledVector(cd, 300));
     }
-    if (armed && input.mouseDown) player.pull();
-    else if (onFoot && player.weapon === 'fists' && input.mouseDown && !hud.weaponWheelOpen) {
+    // held items: left click eats / drinks; the binoculars come up while the right button is held
+    player.scoping = onFoot && heldSlot === 'binoculars' && input.aiming && !hud.weaponWheelOpen && !hud.paused;
+    if (onFoot && heldSlot && heldSlot !== 'binoculars' && input.mouseDown && !hud.weaponWheelOpen) {
+      const s = heldSlot;
+      player.useHeld(() => { const e = inv.take(s); if (e) needs.consume([e.part]); holdSlot(inv.count(s) > 0 ? s : null); });
+    } else if (armed && input.mouseDown) player.pull();
+    else if (onFoot && player.weapon === 'fists' && !heldSlot && input.mouseDown && !hud.weaponWheelOpen) {
       // a ball at the feet or in the hands takes the click (a pass / a charged shot, a basketball shot); otherwise a
       // punch, the hit coming back through player.onStrike when the fist lands
       if (!balls.press(ballMe(), camera.getWorldDirection(new THREE.Vector3()))) player.punch();
@@ -1038,8 +1073,19 @@ async function boot() {
       footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);
     } else if ((player.active || player.inCarSeq) && !debug.cam) {
       if (hud.weaponWheelOpen) footCam.look(0, 0, 0);
+      else if (player.scopeW >= 0.99) { const k = scopeFov / 56; footCam.look(input.mouseDX * k, input.mouseDY * k, 0); scopeFov = THREE.MathUtils.clamp(scopeFov * (1 + input.wheel * 0.15), 4, 40); }
       else footCam.look(input.mouseDX, input.mouseDY, hud.wheelOpen ? 0 : input.wheel);
       footCam.update(player.camTarget(), dt);
+      // the binoculars: the view from the eyes along the camera's line, zoomed (the wheel: in / out)
+      const cd = camera.getWorldDirection(new THREE.Vector3());
+      player.scopeDir.copy(cd); player.scopeYaw = player.scoping ? Math.atan2(cd.x, cd.z) : null;
+      const scoped = player.scopeW >= 0.99 && player.scoping;
+      binocEl.classList.toggle('on', scoped); document.body.classList.toggle('scoped', scoped);
+      if (scoped) {
+        const eye = player.camTarget().clone(); eye.y += 0.05;
+        camera.position.copy(eye.addScaledVector(cd, 0.35)); camera.lookAt(camera.position.clone().add(cd));
+        camera.fov = scopeFov; camera.updateProjectionMatrix();
+      }
     } else {
       cam.look(input.mouseDX, input.mouseDY);
       if (!hud.wheelOpen) cam.zoomBy(input.wheel);
@@ -1162,7 +1208,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, balls,
+    debug, needs, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

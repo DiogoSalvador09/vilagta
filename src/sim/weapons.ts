@@ -1,3 +1,4 @@
+import { FOOD_SLOTS, type FoodSlot } from '../game/inventory';
 // Weapons: the pistol (9mm model by TORI106, CC-BY 4.0), its effects and its sounds (Freesound, CC0 / CC-BY,
 // credited in the README and public/assets/sfx/credits.json).
 //  * the gun: loaded once, turned so +Z is the muzzle and +Y up, origin at the grip (where the palm holds it)
@@ -16,8 +17,10 @@ export const WEAPONS: { id: WeaponId; name: string; icon: string; wheelIcon?: st
   { id: 'pistol', name: 'Pistola', icon: 'assets/ui/icon_pistol.png', wheelIcon: 'assets/ui/wheel_pistol.png', wheelIconSup: 'assets/ui/wheel_pistol_sup.png', wheelAspect: [207 / 140, 360 / 140], slot: 0 },
 ];
 /** The wheel's items page: things used rather than held (never run out). */
-export type ItemId = 'cigar';
-export const ITEMS: { id: ItemId; name: string; slot: number }[] = [{ id: 'cigar', name: 'Charuto', slot: 0 }];
+export type ItemId = 'cigar' | 'binoculars' | FoodSlot;
+export const ITEMS: { id: ItemId; name: string; slot: number }[] = [
+  { id: 'cigar', name: 'Charuto', slot: 0 }, ...FOOD_SLOTS, { id: 'binoculars', name: 'Binóculos', slot: 7 },
+];
 /** Magazine, seconds between shots (semi-automatic: one per click). The reload and the suppressor moves are timed
  *  in player.ts (RL, CN, CO). */
 export const PISTOL = { clip: 12, interval: 0.16 };

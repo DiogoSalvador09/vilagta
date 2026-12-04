@@ -1408,6 +1408,7 @@ export class Player {
     const S = this.spr;
     const leanZ = spring(S.z, moving ? THREE.MathUtils.clamp(-this.turn * this.speed * 0.022, -0.2, 0.2) : 0, dt, 11.5, 0.76);
     const leanX = spring(S.x, moving ? THREE.MathUtils.clamp(this.accel * 0.02, -0.07, 0.09) : 0, dt, 10, 0.74);
+    if (this.scopeYaw !== null && this.held) this.facing += wrap(this.scopeYaw - this.facing) * Math.min(1, dt * 10);   // binoculars up: turn to the view
     this.mesh.rotation.set(leanX, this.facing, leanZ, 'YXZ');
     if (this.model) {
       this.mesh.updateMatrixWorld(true);
@@ -1459,6 +1460,7 @@ export class Player {
     this.vel.copy(this.mesh.position).sub(V.p0).divideScalar(Math.max(dt, 1e-4));
     this.updateWeapon(dt);
     this.updateCigar(dt);
+    this.updateHeld(dt);
     this.applyPoseBlend(dt);
     this.keepLegs();
     if (this.debugPose && this.model && this.aimClips[this.debugPose]) {
@@ -2632,6 +2634,7 @@ export class Player {
   private fists(ik: Arms) {
     for (const arm of [ik.R, ik.L]) {
       if (arm === this.puffArm) continue;   // holding the cigar
+      if (this.held && arm === ik.R) continue;   // holding food / the binoculars
       curlFingers(arm, 1, C_FIST);
       const hq = arm.hand.getWorldQuaternion(new THREE.Quaternion());
       const F = arm.f.clone().applyQuaternion(hq), U = arm.u.clone().applyQuaternion(hq);
@@ -2889,6 +2892,120 @@ export class Player {
     }
     m.position.y += P.lift - 0.9 * (1 - Math.cos(P.crouch));
   }
+  // ---- Held items (the wheel's items page): food or a drink in the right hand, eaten / drunk with the left click;
+  // the binoculars, raised to the eyes with both hands while the left button is held (the game zooms the view). ----
+  private held: { obj: THREE.Object3D; kind: 'eat' | 'drink' | 'binoc'; w: number; useT: number; offN: number; done: (() => void) | null } | null = null;
+  /** Set by the game: the binoculars up (left button held), and the view's yaw / direction to turn to and look along. */
+  scoping = false;
+  scopeYaw: number | null = null;
+  scopeDir = new THREE.Vector3(0, 0, 1);
+  /** How far the binoculars are up at the eyes (0..1): the game zooms when it reaches 1. */
+  scopeW = 0;
+  get holding() { return this.held?.kind ?? null; }
+  get using() { return !!this.held && this.held.useT >= 0; }
+  /** Put `obj` (a model standing on y = 0) in the right hand; null puts away what's held. */
+  holdItem(obj: THREE.Object3D | null, kind: 'eat' | 'drink' | 'binoc' = 'eat') {
+    if (this.held) this.mesh.remove(this.held.obj);
+    this.held = null; this.scopeW = 0;
+    if (!obj) return;
+    const piv = new THREE.Group();
+    const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    obj.position.sub(c); piv.add(obj);
+    piv.traverse((o) => { o.castShadow = true; });
+    this.mesh.add(piv);
+    this.held = { obj: piv, kind, w: 0, useT: -1, offN: THREE.MathUtils.clamp(Math.min(sz.x, sz.z) / 2 + 0.012, 0.03, 0.065), done: null };
+    this.endPuff();
+  }
+  /** Eat / drink what's held: `done` runs once it's gone (the game takes it out of the inventory). */
+  useHeld(done: () => void): boolean {
+    const h = this.held;
+    if (!h || h.kind === 'binoc' || h.useT >= 0 || !this.active || this.down || h.w < 0.9) return false;
+    h.useT = 0; h.done = done;
+    return true;
+  }
+  private updateHeld(dt: number) {
+    const h = this.held, ik = this.ik, head = this.bones.Bip01_Head;
+    if (!h) return;
+    const on = this.active && !this.down && !!ik && !!head && !!this.model && !this.inCarSeq;
+    h.obj.visible = on;
+    if (!on || !ik || !head) { h.w = 0; return; }
+    h.w = Math.min(1, h.w + dt * 4);
+    const w = THREE.MathUtils.smoothstep(h.w, 0, 1);
+    const up = new THREE.Vector3(0, 1, 0), mq = this.mesh.getWorldQuaternion(new THREE.Quaternion());
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(mq); fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const SR = ik.R.up.getWorldPosition(new THREE.Vector3());
+    const face = this.faceLocal.clone().applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion())); face.y *= 0.3; face.normalize();
+    const mouth = head.localToWorld(this.mouthLocal.clone());
+    const basis = (x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    // the carry: in front of the right side of the chest, forearm forward, fingers round it
+    let C = SR.clone().addScaledVector(right, -0.08).addScaledVector(up, -0.36).addScaledVector(fwd, 0.3);
+    let F = fwd.clone().multiplyScalar(0.85).addScaledVector(right, -0.5).normalize(), U = up.clone();
+    let O = basis(up.clone().cross(fwd), up, fwd);
+    let gone = false;
+    if (h.kind === 'binoc') {
+      this.scopeW = THREE.MathUtils.clamp(this.scopeW + (this.scoping ? dt : -dt) * 3.5, 0, 1);
+      const s = THREE.MathUtils.smoothstep(this.scopeW, 0, 1);
+      if (s > 0) {
+        const d = this.scopeDir.clone().normalize(), x = up.clone().cross(d).normalize(), y = d.clone().cross(x);
+        const eyes = mouth.clone().addScaledVector(up, 0.075).addScaledVector(face, 0.02);
+        C.lerp(eyes.addScaledVector(d, 0.08), s);
+        F.lerp(d.clone().addScaledVector(x, 0.35).normalize(), s).normalize(); U.lerp(y, s).normalize();
+        O = O.slerp(basis(x, y, d), s);
+        // the left hand on the other tube
+        const L = ik.L, FL = d.clone().addScaledVector(x, -0.35).normalize(), NL = y.clone().cross(FL).multiplyScalar(L.side);
+        const CL = C.clone().addScaledVector(x, 0.06);
+        const poleL = up.clone().negate().addScaledVector(right, -0.7);
+        reachArm(L, CL.addScaledVector(FL, -0.07).addScaledVector(NL, -0.035), poleL, handQuat(L, FL, y), s);
+        curlFingers(L, s, C_HOLD);
+        C.addScaledVector(x, -0.06);   // the right hand on the right tube
+        rotW(head, x, 0.04 * s);
+      }
+    } else if (h.useT >= 0) {
+      const t = (h.useT += dt), k = (a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+      if (h.kind === 'eat') {
+        // up to the mouth, two bites (it gets smaller), down again empty
+        const at = k(0.05, 0.55) * (1 - k(1.55, 2.0));
+        const bite = bump(t, 0.6, 0.72, 0.85) + bump(t, 1.05, 1.17, 1.3);
+        const M = mouth.clone().addScaledVector(face, h.offN - 0.005 - 0.03 * bite).addScaledVector(up, -0.01);
+        C.lerp(M, at);
+        // held from underneath at the mouth: palm up, fingers forward and across
+        const Fe = fwd.clone().multiplyScalar(0.6).addScaledVector(right, -0.8).normalize(), Ue = Fe.clone().cross(up).multiplyScalar(ik.R.side).normalize();
+        F.lerp(Fe, at).normalize(); U.lerp(Ue, at); U.addScaledVector(F, -U.dot(F)).normalize();
+        h.obj.scale.setScalar(1 - 0.25 * k(0.7, 0.75) - 0.3 * k(1.15, 1.2));
+        gone = t > 1.45;
+        if (t > 2.05) { const d = h.done; this.holdItem(null); d?.(); return; }
+      } else {
+        // to the lips, tipped up while he drinks (head back), down again
+        const at = k(0.05, 0.5) * (1 - k(1.85, 2.3)), tilt = k(0.45, 0.8) * 0.9 + k(0.9, 1.6) * 0.5;
+        const tq = new THREE.Quaternion().setFromAxisAngle(right, tilt * at);
+        const Ut = up.clone().applyQuaternion(tq);
+        const M = mouth.clone().addScaledVector(face, 0.03).addScaledVector(Ut, -0.075);
+        C.lerp(M, at);
+        F.applyQuaternion(new THREE.Quaternion().slerp(tq, 1)); U.copy(Ut);
+        O = tq.multiply(O);
+        rotW(head, right, -0.25 * k(0.5, 1.0) * (1 - k(1.6, 1.9)));
+        gone = t > 1.8;
+        if (t > 2.35) { const d = h.done; this.holdItem(null); d?.(); return; }
+      }
+    }
+    // the hand: palm against the item's side, fingers round it
+    const R = ik.R, N = U.clone().cross(F).multiplyScalar(R.side);
+    const Q = handQuat(R, F, U), W = C.clone().addScaledVector(F, -0.07).addScaledVector(N, -h.offN);
+    const pole = up.clone().negate().addScaledVector(right, 0.7).addScaledVector(fwd, -0.3);
+    reachArm(R, W, pole, Q, w);
+    curlFingers(R, w, C_HOLD);
+    // the item follows the hand where it actually got to
+    R.hand.updateMatrixWorld(true);
+    const Wa = R.hand.getWorldPosition(new THREE.Vector3()), Qa = R.hand.getWorldQuaternion(new THREE.Quaternion());
+    const dq = Qa.multiply(Q.invert());
+    const Cw = Wa.add(C.sub(W).applyQuaternion(dq)), Ow = dq.multiply(O);
+    h.obj.visible = !gone;
+    if (this.cigar && h.useT >= 0 && h.kind !== 'binoc') this.cigar.visible = false;
+    h.obj.position.copy(this.mesh.worldToLocal(Cw));
+    h.obj.quaternion.copy(mq.clone().invert().multiply(Ow));
+  }
+
   /** The items page's cigar: throw the one he's smoking away, or light a new one. False if he can't right now. */
   useCigar(): boolean {
     const ik = this.ik;
@@ -2896,7 +3013,7 @@ export class Player {
     this.endPuff();
     this.cigAct = { kind: this.smokingOn ? 'drop' : 'light', t: 0, prev: null, v: new THREE.Vector3() };
     this.cigInHand = null;
-    this.puffArm = this.weapon === 'pistol' ? ik.L : ik.R;
+    this.puffArm = this.weapon === 'pistol' || this.held ? ik.L : ik.R;
     return true;
   }
 
@@ -2915,7 +3032,7 @@ export class Player {
     if (this.puffT >= 0 && !free) this.endPuff();
     if (this.puffT < 0 && free && this.grounded && this.loco?.state === 'idle' && (this.puffWait -= dt) <= 0) {
       this.puffT = 0; this.cigInHand = null;
-      this.puffArm = this.weapon === 'pistol' ? ik.L : ik.R;
+      this.puffArm = this.weapon === 'pistol' || this.held ? ik.L : ik.R;
     }
     const glow = this.puffT >= 0 ? this.puff(dt, head, cig) : 0;
     if (this.ember) this.ember.emissiveIntensity = 2.5 + glow * (4.5 + Math.sin(this.puffT * 37) * 0.7);
