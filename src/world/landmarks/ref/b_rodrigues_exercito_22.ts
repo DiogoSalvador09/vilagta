@@ -3,7 +3,7 @@
 // V 10 / 1-A and the Cândido dos Reis prédio w376217308, from Diogo's photos (Street View 2026-05), on the align.json
 // fronts. Openings in the order the photos show them.
 //  - Arriaga 35 (376995191): west front (s from the north): the grocer's grilled window and open door under a white
-//    awning "NOVO Rodrigues", then white over marble with glazed doors; north front (s from the east): a grille door, a
+//    awning "Mini-Mercado NOVO Rodrigues", then white over marble with glazed doors; north front (s from the east): a grille door, a
 //    white door.
 //  - Arriaga 35-A (376995204), north front (s from the east): white over marble: a roller window, the grille door.
 //  - w376995284, east front (s from the south): pink with a yellow pilaster over a stone plinth: the arched iron door,
@@ -43,7 +43,7 @@ function build(cb: CB) {
     ],
   });
   cb.box(paintMat('#f4f2ee', 0.8, 0), w35.F, 2.4, 7.0, 0, 1.4, w35.g + 2.7, w35.g + 2.85);
-  cb.plane(textTex(192, 32, (x) => { x.fillStyle = '#f4f2ee'; x.fillRect(0, 0, 192, 32); x.fillStyle = '#3a3c3e'; x.font = 'bold 18px serif'; x.fillText('NOVO', 6, 23); x.fillText('Rodrigues', 92, 23); }), w35.F, 4.7, 1.42, w35.g + 2.55, 3.8, 0.45);
+  cb.plane(textTex(256, 32, (x) => { x.fillStyle = '#f4f2ee'; x.fillRect(0, 0, 256, 32); x.fillStyle = '#3a3c3e'; x.font = 'italic 13px serif'; x.fillText('Mini-Mercado', 4, 22); x.font = 'bold 18px serif'; x.fillText('NOVO', 96, 23); x.fillText('Rodrigues', 158, 23); }), w35.F, 4.7, 1.42, w35.g + 2.55, 4.4, 0.45);
   for (const [i, c] of ['#d84a2a', '#e8a030', '#5a9a3a', '#c83a2a'].entries()) cb.box(paintMat(c, 0.8, 0), w35.F, 3.2 + i * 0.6, 3.7 + i * 0.6, 0.2, 0.7, w35.g, w35.g + 0.6);
   const n35 = house(cb, {
     a: [-304.7, -67.4], b: [-313.7, -65.0], ring: r191, mass: false, eave: 11.6, wall: W, plinth: mar,
