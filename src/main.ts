@@ -910,6 +910,7 @@ async function boot() {
     rain.update(dt, camera.position);
     updateSkyLight(sky.sun, sky.sun.intensity > 0.4);
     // sun shafts: only the real sun (not the moon), by how bright it is
+    post.setDay(1 - sky.preset.night);
     post.sunRays(skyLightUniforms.uSLL.value, (1 - sky.preset.night) * THREE.MathUtils.smoothstep(sky.sun.intensity, 0.4, 2.0));
     rain.sound.update(dt, rain.intensity, !player.active && !riding, !player.active && !riding && cam.view === 2);
     // Road reflections only when they show: in the rain (the water reflects through its own mirror).

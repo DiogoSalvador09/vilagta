@@ -42,6 +42,7 @@ export const PRESETS: SkyPreset[] = [
   { id: 'dusk', label: 'Anoitecer', file: 'qwantani_dusk_2_puresky_1k', start: 20.3, azimuth: 290, exposure: 1.1, sun: 0.0, env: 0.14, skyGain: 0.07, fogDensity: 0.0005, night: 0.9, bloom: 0.75 },
   { id: 'night', label: 'Noite', file: 'vrsa/night', start: 21.3, azimuth: 140, exposure: 1.15, sun: 0.0, env: 0.06, skyGain: 0.016, fogDensity: 0.00045, night: 1, bloom: 1 },
 ];
+const WARM_SUN = new THREE.Color(1.0, 0.86, 0.68);
 /** Daytime exposure relative to the presets (night keeps its own). */
 const DAY_EXPOSURE = 0.8;
 /** How long (game hours) the crossfade into the next sky takes, ending at its start time. */
@@ -67,6 +68,8 @@ export class SkySystem {
   readonly moonDir = new THREE.Vector3(0, 1, 0);
   index = 2;
   hours = 15.5;
+  /** Daytime look (tuning): sky-fill multiplier, haze multiplier, how far the sun's colour goes to a warm white. */
+  look = { env: 0.62, haze: 2.5, warm: 0.3 };
   /** Overall exposure on top of the presets' (the look's tuning). */
   exposureMul = 1;
   onChange?: (p: SkyPreset) => void;
@@ -279,7 +282,7 @@ export class SkySystem {
     const sunE = LA && LB ? lerp(LA.sunE, LB.sunE, mix) : (LA?.sunE ?? 5);
     if (sunK > 0.002 && c.sun > 0.05) {
       this.lightDir.copy(sunDir.y < 0.06 ? sunDir.clone().setY(0.06).normalize() : sunDir);
-      this.sun.color.copy(sunColor);
+      this.sun.color.copy(sunColor).lerp(WARM_SUN, this.look.warm * (1 - c.night));
       this.sun.intensity = Math.max(c.sun * sunE * sunK, 0.05);
       this.sun.castShadow = true; this.sun.shadow.intensity = 1;
     } else {
@@ -314,11 +317,14 @@ export class SkySystem {
       if (this.envFile !== envP.file) { this.scene.environment = envL.env.texture; this.envFile = envP.file; }
       this.scene.environmentRotation.set(0, rot(envL, envP), 0);
     }
-    this.scene.environmentIntensity = c.env * (1 - this.overcast * 0.45);
+    // By day (only): less sky fill so sun and shade separate like a clear Algarve day (the shade was a flat grey),
+    // and a touch more aerial haze down the long streets and over the river.
+    const dayK = 1 - c.night;
+    this.scene.environmentIntensity = c.env * (1 - this.overcast * 0.45) * THREE.MathUtils.lerp(1, this.look.env, dayK);
     // Fog and haze matched to the horizon of the photographed skies.
     const fogC = (LA && LB ? LA.fog.clone().lerp(LB.fog, mix) : (LA?.fog.clone() ?? new THREE.Color(0.75, 0.8, 0.85))).multiplyScalar(Math.min(1, c.skyGain * 1.6));
     const fog = this.scene.fog as THREE.FogExp2;
-    fog.color.copy(fogC); fog.density = c.fogDensity;
+    fog.color.copy(fogC); fog.density = c.fogDensity * THREE.MathUtils.lerp(1, this.look.haze, dayK);
     u.uHaze.value.copy(fogC);
     // By day the presets' exposure blew the whitewash out to flat white (its weathering and plaster grain sat
     // in the top of the tone curve, invisible); a stop-quarter lower keeps the walls white but shows the wear.

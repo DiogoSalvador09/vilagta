@@ -20,10 +20,10 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
 /** HDR sanitize + grade, before tone mapping: kills NaN/Inf, then saturation/contrast/split-tone/vignette. */
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.16 }, uContrast: { value: 1.1 }, uVignette: { value: 0.42 } },
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.16 }, uContrast: { value: 1.1 }, uVignette: { value: 0.42 }, uSplit: { value: 1 } },
   vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uSat; uniform float uContrast; uniform float uVignette; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uSat; uniform float uContrast; uniform float uVignette; uniform float uSplit; varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       uvec3 b = floatBitsToUint(c);
@@ -34,7 +34,7 @@ const GradeShader = {
       c = max(mix(vec3(l), c, uSat), 0.0);
       c = pow(c / 0.18, vec3(uContrast)) * 0.18;
       float t = smoothstep(0.05, 0.6, l);
-      c *= mix(vec3(0.93, 0.99, 1.07), vec3(1.05, 1.0, 0.92), t);
+      c *= pow(mix(vec3(0.93, 0.99, 1.07), vec3(1.05, 1.0, 0.92), t), vec3(uSplit));
       vec2 d = vUv - 0.5;
       c *= 1.0 - uVignette * smoothstep(0.3, 0.85, length(d * vec2(1.25, 1.0)));
       gl_FragColor = vec4(c, 1.0);
@@ -112,6 +112,15 @@ class RaysPass extends Pass {
 }
 
 export class Post {
+  /** The HDR grade (saturation, contrast, split tone, vignette). */
+  readonly grade: ShaderPass;
+  /** Daytime grade targets (night keeps the base grade): saturation, contrast, split-tone strength. */
+  dayGrade = { sat: 1.32, contrast: 1.18, split: 1.9 };
+  /** Each frame: blend the grade between the day targets and the base by how much it is day (0..1). */
+  setDay(k: number) {
+    const u = this.grade.uniforms, L = THREE.MathUtils.lerp;
+    u.uSat.value = L(1.16, this.dayGrade.sat, k); u.uContrast.value = L(1.1, this.dayGrade.contrast, k); u.uSplit.value = L(1, this.dayGrade.split, k);
+  }
   /** Sun shafts (set from the sky each frame: Post.sunRays). */
   readonly rays: RaysPass;
   readonly composer: EffectComposer;
@@ -191,7 +200,8 @@ export class Post {
     this.rays = new RaysPass(size.x, size.y, () => (this.ao.enabled ? (this.ao as unknown as { beautyRenderTarget: THREE.WebGLRenderTarget }).beautyRenderTarget?.depthTexture ?? null : null));
     this.rays.enabled = false;
     this.composer.addPass(this.rays);
-    this.composer.addPass(new ShaderPass(GradeShader));
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
