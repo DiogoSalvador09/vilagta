@@ -11,6 +11,7 @@ import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
 import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, isBlockStyle, BALC_AUTO, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, GROUND_ARCADE, type WallSpec } from './facadeLayout';
 import { ArcadeBuilder, ARCADE_BUILDINGS, isArcadeFront } from './landmarks/arcade';
+import { facadePropsMeshes, facadePropsWall } from './facadeProps';
 const t0col = new THREE.Color();
 const WHITE_C = new THREE.Color('#f2f0ea');
 
@@ -163,6 +164,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
         arcade.wall(ax, az, bx, bz, nx, nz, ground, storeyGrid(height, st === S.Pombaline, true, ws[1]).gH);
       }
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
+      facadePropsWall(ax, az, bx, bz, ground, nx, nz, runs.u0[i], runs.len[i], height, seed, st, shop, ws);
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
       // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
       // a name the photos already gave this building isn't repeated
@@ -235,6 +237,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     balconies.length = 0;
   }
   meshes.push(...dormerMeshes());
+  meshes.push(...facadePropsMeshes());
   meshes.push(...signMeshesFromQueue());
   signed.clear();
   if (parapets.length) {
@@ -1267,18 +1270,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           col *= 1.0 - 0.45 * cl * (1.0 - frameMask);
         }
       }
-      // Odds and ends on apartment fronts: an AC unit under some windows (white box, dark grille).
-      if (blk && !modern && inRange && below && fl > 0.5 && !french) {
-        float acR = fract(sin(colI * 5.7 + fl * 3.1 + seed * 77.0) * 913.1);
-        if (acR < 0.14) {
-          vec2 ac0 = vec2(cxw - 0.4 + (acR - 0.07) * 4.0, sill - 0.78), ac1 = ac0 + vec2(0.8, 0.55);
-          float acM = aab(vec2(fu, fv), ac0, ac1, dF);
-          float gr = step(0.5, fract((fu - ac0.x) * 14.0)) * aab(vec2(fu, fv), ac0 + vec2(0.4, 0.08), ac1 - vec2(0.05, 0.08), dF);
-          col = mix(col, vec3(0.88, 0.88, 0.86) * (1.0 - 0.45 * gr), acM);
-          col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(ac0.x, ac0.y - 0.12), vec2(ac1.x, ac0.y), dF);   // its shadow
-          frameMask = max(frameMask, acM);
-        }
-      }
+      // (AC units, dishes, cables and balcony plants are real geometry now: facadeProps.ts)
       gWallNs = 1.0 - 0.5 * frameMask;                                         // dressed surrounds are smoother
       // Dirt washed down from the sills: streaks under upper-floor windows.
       if (inRange && below && !industrial && fl > 0.5) {
