@@ -2,6 +2,7 @@
 // fronts. Openings in the order the photos show them. The street fronts face south (s from the west).
 //  - Ayamonte 6 (OSM 287049137): pale peach, three storeys, grey stone frames and rusticated grey quoins, grey plinth:
 //    windows in a steady rhythm on every floor.
+//    Its east front on the side street is the guest house "Villa Marquez" (green door under the lettering, iron balconies).
 //  - Ayamonte 8 (287049136): orange-peach with a white panel round the ground floor: the window behind brown louvres,
 //    the brown door under a pointed white surround; a balcony with an iron rail and brown shutters above.
 //  - Ayamonte 10 (287049135): clad in speckled dark-brown tiles over a marble base under a hipped tiled roof: the white
@@ -16,7 +17,7 @@ import { type Fr, paintMat, rangeRoof, textTex } from './kit';
 import * as THREE from 'three';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 
 const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
@@ -27,12 +28,29 @@ function build(cb: CB) {
   for (const y0 of [1.0, 4.0, 7.0]) for (const s of [2.5, 5.7, 8.8, 10.5, 12.4]) ups.push({ kind: 'win', s, w: 0.8, y0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: { ...stone, sill: true } });
   const h6 = house(cb, {
     a: [-36.1, -213.5], b: [-22.8, -217.0], ring: [[-36.1, -213.5], [-22.8, -217.0], [-25.2, -225.5], [-36.0, -222.5], [-35.5, -220.4], [-37.8, -219.7]],
-    eave: 9.9, wall: mats.plaster('#f2dcc0'), plinth: { y: 0.6, c: gr },
+    mass: false, eave: 9.9, wall: mats.plaster('#f2dcc0'), plinth: { y: 0.6, c: gr },
     bands: [{ y0: 3.3, y1: 3.45, c: '#a9adb0', p: 0.04 }],
     openings: ups,
   });
   const quoin = (F: Fr, g: number, s0: number) => { for (let y = 0.6; y < 9.6; y += 0.6) cb.box(paintMat('#a9adb0', 0.8, 0), F, s0 + ((y * 10) % 12 < 6 ? 0 : 0.1), s0 + 0.5, -0.01, 0.06, g + y, g + y + 0.5); };
   quoin(h6.F, h6.g, 0); quoin(h6.F, h6.g, h6.L - 0.5);
+  // its east front on the side street (s from the south): the guest house "Villa Marquez": the green door under the
+  // lettering, a window; ornate iron balconies upstairs
+  const ring6: [number, number][] = [[-36.1, -213.5], [-22.8, -217.0], [-25.2, -225.5], [-36.0, -222.5], [-35.5, -220.4], [-37.8, -219.7]];
+  const e6 = house(cb, {
+    a: [-22.8, -217.0], b: [-25.2, -225.5], ring: ring6, mass: false, roof: false, eave: 9.9, wall: mats.plaster('#f2dcc0'), plinth: { y: 0.6, c: gr },
+    bands: [{ y0: 3.3, y1: 3.45, c: '#a9adb0', p: 0.04 }],
+    openings: [
+      { kind: 'win', s: 2.5, w: 0.8, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: { ...stone, sill: true } },
+      { kind: 'win', s: 4.8, w: 0.8, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: { ...stone, sill: true } },
+      { kind: 'door', s: 7.0, w: 0.9, y0: 0.05, h: 2.4, col: '#1f5a3e', fill: 'iron', frame: stone },
+      { kind: 'win', s: 8.2, w: 0.7, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: { ...stone, sill: true } },
+      ...[4.0, 7.0].flatMap((y0) => [2.5, 4.8, 7.0, 8.2].map((s): Opening => ({ kind: 'french', s, w: 0.8, y0, h: 2.1, col: '#efefea', cols: 2, rows: 3, frame: stone }))),
+    ],
+    balconies: [3.95, 6.95].flatMap((y) => [{ s0: 6.2, s1: 7.8, y, d: 0.45, rail: '#1d2a26', edge: '#d8d6cf' }, { s0: 7.8, s1: 8.6, y, d: 0.35, rail: '#1d2a26', edge: '#d8d6cf' }]),
+  });
+  cb.plane(textTex(512, 128, (x) => { x.clearRect(0, 0, 512, 128); x.fillStyle = '#1d1e20'; x.font = 'bold 50px sans-serif'; x.textAlign = 'center'; x.fillText('ALOJAMENTO LOCAL', 256, 54); x.fillText('VILLA MARQUEZ', 256, 112); }), e6.F, 7.0, 0.04, e6.g + 2.95, 2.4, 0.6, { transparent: true });
+  cb.mass(paintMat('#e3ded2', 0.9, 0), insetRing(ring6, 0.3), h6.g - 0.5, h6.g + 9.9);
   // ---- Ayamonte 8 ----
   const h8 = house(cb, {
     a: [-42.3, -211.8], b: [-36.1, -213.5], ring: [[-42.3, -211.8], [-36.1, -213.5], [-37.8, -219.7], [-38.6, -219.5], [-39.0, -221.3], [-39.8, -221.1], [-39.9, -221.4], [-40.6, -221.2], [-43.6, -220.4], [-43.1, -218.3], [-43.9, -218.1]],
