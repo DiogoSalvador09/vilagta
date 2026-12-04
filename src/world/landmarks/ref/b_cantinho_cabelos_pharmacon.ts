@@ -10,8 +10,8 @@
 //    sign.
 //  - Cândido 1 (289698531): cream and orange. West front (s from the north): two white sectional garage doors, a door;
 //    windows above. South front (s from the west): a garage door, an orange bay with a strip window.
-//  - Dom Pedro V 3 (289703548), east front (s from the south): cream over grey marble: aluminium glazed doors, a small
-//    window; a white-railed balcony above.
+//  - Dom Pedro V 3 (289703548), east front (s from the south): cream over grey marble: the aluminium glazed double door,
+//    a small window (the door "1A" beside it is Dom Pedro V 1-A's); a white-railed balcony above.
 //  - w376080732, west front (s from the north): white with an ochre lower band over a pale blue dado: a roller window,
 //    the dark iron double door.
 //  - w376217298, east front (s from the south): white single storey in dark green frames under a vented parapet: a
@@ -111,7 +111,6 @@ function build(cb: CB) {
     a: [-45.9, 307.4], b: [-47.4, 301.7], ring: [[-45.9, 307.4], [-47.4, 301.7], [-50.5, 302.5], [-51.2, 299.7], [-48.2, 298.9], [-48.5, 297.7], [-56.8, 299.7], [-58.1, 300.1], [-55.5, 310.0], [-54.3, 309.7]],
     eave: 11.6, wall: mats.plaster('#f2e8d0'), plinth: { y: 0.6, c: '#a9adb0', stone: true },
     openings: [
-      { kind: 'door', s: 1.0, w: 1.0, y0: 0.05, h: 2.5, col: '#d8dcde', fill: 'glass', cols: 1, rows: 2, frame: { c: '#c9ccce', w: 0.08 } },
       { kind: 'door2', s: 3.0, w: 1.4, y0: 0.05, h: 2.5, col: '#d8dcde', fill: 'glass', cols: 2, rows: 3, frame: { c: '#c9ccce', w: 0.08 } },
       { kind: 'win', s: 4.9, w: 0.6, y0: 1.2, h: 0.9, col: '#efefea', frame: wf },
       ...[1.4, 4.2].flatMap((s) => [3.8, 6.6, 9.4].map((y0): Opening => ({ kind: 'french', s, w: 1.1, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 }))),
