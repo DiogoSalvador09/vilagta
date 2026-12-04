@@ -72,6 +72,8 @@ import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
+import { bindSetting, onSetting, setting } from './game/settings';
+import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 
 const doorPrompt = new DoorPrompt();
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -90,9 +92,10 @@ async function boot() {
   // ?res=150 / ?res=200: supersampling (render at 1.5x / 2x the screen's resolution each way and scale down), the
   // cleanest edges there are, for a strong GPU. Default unchanged.
   const resQ = Number(new URLSearchParams(location.search).get('res')) || 0;
-  renderer.setPixelRatio(resQ > 0 ? Math.min(devicePixelRatio * THREE.MathUtils.clamp(resQ, 50, 250) / 100, 3) : Math.min(devicePixelRatio, 1.5));
+  // (without ?res, the DEFINIÇÕES > Resolução option scales the usual ratio; read at start)
+  renderer.setPixelRatio(resQ > 0 ? Math.min(devicePixelRatio * THREE.MathUtils.clamp(resQ, 50, 250) / 100, 3) : Math.min(devicePixelRatio, 1.5) * setting('res') / 100);
   renderer.setSize(innerWidth, innerHeight, false);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !!setting('shadows');
   renderer.shadowMap.type = THREE.PCFShadowMap;   // r187 removed PCFSoft and swaps it at the first shadow render, invalidating every precompiled shader
   renderer.toneMapping = THREE.AgXToneMapping;   // VRSA look: AgX keeps bright skies and whitewash from clipping
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -457,6 +460,16 @@ async function boot() {
     player.knockDown = (vel, hard, opts = {}) => { const r = knock(vel, hard, opts); if (r) needs.damage(opts.kind === 'car' ? 0.25 : 0.12); return r; };
   }
   const radio = new Radio();
+  // settings that live elsewhere or apply at once (DEFINIÇÕES on the pause screen)
+  bindSetting('radio', () => Math.round(radio.volume * 100), (v) => radio.setVolume(v / 100));
+  const applyScreen = () => {
+    document.body.classList.toggle('no-minimap', !setting('minimap'));
+    if (!setting('hints')) document.getElementById('help')?.classList.add('off');
+  };
+  applyScreen();
+  onSetting((id) => { if (id === 'master') radio.setVolume(radio.volume); applyScreen(); });
+  // travel from the map (T): the camera flight, and the input held off while it plays
+  const tele = new TeleportFlight();
   radio.onChange = (s) => hud.showStation(s);
 
   // Motorbikes (VRSA): a superbike and a dirt bike parked just behind where you start; F gets on and off.
@@ -699,7 +712,40 @@ async function boot() {
     const inVehicle = !player.active || !!riding;
     if (dealer?.open) { dealer.input(input); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
     if (burger?.open) { burger.input(input, dt); statsHud.update(dt, false); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
-    if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
+    if (tele.active) input.suspend();
+    const keyM = input.pressed('KeyM'), keyEsc = input.pressed('Escape');
+    if (keyEsc && hud.paused && hud.pauseTab === 'set') hud.showPauseTab('map');   // Esc in the settings: back to the map
+    else if (keyM || keyEsc) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
+    if (hud.paused) {
+      if (input.pressed('KeyO')) hud.showPauseTab(hud.pauseTab === 'map' ? 'set' : 'map');
+      if (hud.pauseTab === 'map') {   // (the settings page reads the keyboard itself: ui/settingsMenu.ts)
+        if (input.pressed('Space')) hud.centrePause();
+        if (input.pressed('KeyT')) {
+          // T on the map: travel to the street nearest the cursor, on foot or in the vehicle you are in
+          const c = hud.cursorWorld();
+          const mode: TpMode = riding ? 'bike' : player.active ? 'foot' : 'car';
+          const from = (riding ? riding.pos : player.active ? player.position() : car.position).clone();
+          if (!c) hud.pauseSay('Aponta o rato para um sítio do mapa');
+          else if (hud.wanted > 0) hud.pauseSay('Não podes viajar com a polícia atrás de ti');
+          else if (player.downed || player.inCarSeq || rider?.busy) hud.pauseSay('Agora não podes viajar');
+          else if (Math.hypot(c.x - from.x, c.z - from.z) < 25) hud.pauseSay('Já estás aqui');
+          else {
+            const spot = findSpot(world.roads, phys, terrain, c.x, c.z, Math.max(30, 36 * c.mpp), mode);
+            if (typeof spot === 'string') hud.pauseSay(spot);
+            else {
+              hud.togglePause(from.x, from.z);
+              document.body.classList.add('tp-fly');
+              tele.start(camera, from, spot, terrain.heightAt(from.x, from.z), spot.y, () => {
+                const p = new THREE.Vector3(spot.x, spot.y, spot.z);
+                if (mode === 'bike' && riding) riding.place(p, spot.heading);
+                else if (mode === 'car') car.teleport(p.setY(spot.y + 1), spot.heading);
+                else { player.spawnAt(p, spot.heading); footCam.behind(spot.heading, player.camTarget()); }
+              });
+            }
+          }
+        }
+      }
+    }
     radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
 
@@ -996,6 +1042,7 @@ async function boot() {
     sky.tick(dt);
     rain.weather();
     // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
+    post.bloom.enabled = !!setting('bloom');
     post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
     post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom) * (1 - 0.45 * rain.intensity);   // softer in the rain (headlights glared)
 
@@ -1100,6 +1147,12 @@ async function boot() {
       if (debug.cam) { camera.position.fromArray(debug.cam.pos); camera.lookAt(new THREE.Vector3().fromArray(debug.cam.look)); camera.fov = debug.cam.fov ?? 60; camera.updateProjectionMatrix(); }
       else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'), !player.active && !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     }
+    // DEFINIÇÕES > Campo de visão: a zoom on top of whatever lens the camera uses (62° = as designed); not in the binoculars
+    {
+      const zw = player.scopeW >= 0.99 && player.scoping ? 1 : Math.tan(THREE.MathUtils.degToRad(31)) / Math.tan(THREE.MathUtils.degToRad(setting('fov') / 2));
+      if (Math.abs(camera.zoom - zw) > 1e-4) { camera.zoom = zw; camera.updateProjectionMatrix(); }
+    }
+    if (tele.active) { tele.update(dt, camera); if (!tele.active) document.body.classList.remove('tp-fly'); }
     // the aim, from where the view looks now (after the camera moved): the gun stays put on the screen in a flick
     if (player.active) {
       camera.updateMatrixWorld();
@@ -1206,7 +1259,7 @@ async function boot() {
   // Left Ctrl crouches: Ctrl+W (crouch + walk) would close the tab and the game with it. Once playing, the browser asks
   // "Leave site?" first (it can't be blocked outright without fullscreen keyboard lock).
   addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; });   // fight / get-up clips, retargeted once the game is running
-  setTimeout(() => document.getElementById('help')?.classList.add('off'), 12000);
+  setTimeout(() => document.getElementById('help')?.classList.add('off'), setting('hints') ? 12000 : 0);
 
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight, false);

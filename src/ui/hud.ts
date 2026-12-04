@@ -5,6 +5,7 @@ import { WEAPONS, ITEMS, type WeaponId, type ItemId } from '../sim/weapons';
 import { loadUiFonts } from './moneyHud';
 import { loadingProgress, loadingReady } from './loading';
 import { nightUniforms } from '../world/lighting';
+import { SettingsMenu } from './settingsMenu';
 
 /** The items page's cigar card: a cigar side-on, tilted up, band near the head, ash and a glowing tip. */
 const CIGAR_SVG = `<svg class="cig" viewBox="0 0 120 40" aria-hidden="true">
@@ -121,6 +122,11 @@ export class Hud {
   wheelOpen = false;
   wheelPick = -1;
   paused = false;
+  /** Which page of the pause screen is up. */
+  pauseTab: 'map' | 'set' = 'map';
+  readonly settings: SettingsMenu;
+  private cursor: { x: number; y: number } | null = null;
+  private msgT = 0;
 
   /** Waypoint (metres) and the GPS route to it (flat x,z list), shared by the minimap and the pause map. */
   waypoint: { x: number; z: number } | null = null;
@@ -136,6 +142,8 @@ export class Hud {
   constructor(private map: GtaMap) {
     const dpr = Math.min(2, devicePixelRatio || 1);
     this.mini.width = Math.round(280 * dpr); this.mini.height = Math.round(180 * dpr);
+    this.settings = new SettingsMenu(this.pause);
+    this.pause.querySelectorAll<HTMLElement>('#pause-tabs span').forEach((b) => { b.onclick = () => this.showPauseTab(b.dataset.t as 'map' | 'set'); });
     this.bindPauseMap();
     this.buildWheel();
   }
@@ -486,8 +494,28 @@ export class Hud {
     this.pause.classList.toggle('on', this.paused);
     if (!this.paused) return;
     document.exitPointerLock?.();
+    this.showPauseTab('map');
     this.view = { cx: x, cz: z, ppm: 0.9 };
     this.drawPause();
+  }
+
+  showPauseTab(t: 'map' | 'set') {
+    this.pauseTab = t;
+    this.pause.classList.toggle('set', t === 'set');
+    this.pause.querySelectorAll<HTMLElement>('#pause-tabs span').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  }
+  /** The map spot under the mouse (metres), for "travel here". */
+  cursorWorld(): { x: number; z: number; mpp: number } | null {
+    if (!this.cursor) return null;
+    const r = this.pauseCanvas.getBoundingClientRect();
+    if (this.cursor.x < r.left || this.cursor.x > r.right || this.cursor.y < r.top || this.cursor.y > r.bottom) return null;
+    return { x: this.view.cx + (this.cursor.x - r.left - r.width / 2) / this.view.ppm, z: this.view.cz + (this.cursor.y - r.top - r.height / 2) / this.view.ppm, mpp: 1 / this.view.ppm };
+  }
+  centrePause() { this.view.cx = this.me.x; this.view.cz = this.me.z; this.drawPause(); }
+  /** A warning on the map (no street there, no room for the car...). */
+  pauseSay(text: string) {
+    const el = $('pause-msg'); el.textContent = text; el.classList.add('on');
+    clearTimeout(this.msgT); this.msgT = window.setTimeout(() => el.classList.remove('on'), 2600);
   }
 
   /** Full-screen map: drag to pan, wheel to zoom (around the cursor), click to set / clear a waypoint. */
@@ -497,7 +525,7 @@ export class Hud {
     const dpr = () => Math.min(2, devicePixelRatio || 1);
     cv.addEventListener('mousedown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; });
     addEventListener('mouseup', (e) => {
-      if (!drag || !this.paused) { drag = null; return; }
+      if (!drag || !this.paused || this.pauseTab !== 'map') { drag = null; return; }
       if (!drag.moved) {
         const r = cv.getBoundingClientRect();
         const wx = this.view.cx + (e.clientX - r.left - r.width / 2) / (this.view.ppm), wz = this.view.cz + (e.clientY - r.top - r.height / 2) / (this.view.ppm);
@@ -508,6 +536,7 @@ export class Hud {
       drag = null;
     });
     addEventListener('mousemove', (e) => {
+      this.cursor = { x: e.clientX, y: e.clientY };
       if (!drag || !this.paused) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;

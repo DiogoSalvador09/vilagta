@@ -5,6 +5,7 @@
 //   heard from inside (eRobb4)
 // On foot or on a bike: the street, open. In a car: some roof drumming and a duller street; from the bonnet view
 // mostly the roof, the street muffled through the glass. Volume follows the rain's intensity (fades with it).
+import { channelBus } from '../game/settings';
 
 type Layer = 'street' | 'near' | 'roof';
 const FILES: Record<Layer, string> = { street: 'rain_street', near: 'rain_near', roof: 'rain_car_roof' };
@@ -76,7 +77,7 @@ export class RainSound {
     if (this.out || bufs.every((b) => !b)) return;
     this.out = c.createGain(); this.out.gain.value = 0;
     this.glass = c.createBiquadFilter(); this.glass.type = 'lowpass'; this.glass.frequency.value = 18000; this.glass.Q.value = 0.4;
-    this.glass.connect(this.out); this.out.connect(c.destination);
+    this.glass.connect(this.out); this.out.connect(channelBus(c, 'ambient'));
     names.forEach((n, i) => {
       const b = bufs[i];
       if (!b) return;

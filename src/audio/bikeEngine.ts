@@ -10,6 +10,7 @@
 //   pops:  backfiring motorbike pass-by (mudflea2, CC0), the superbike's overrun crackle and quickshifter crack
 // Around it: throttle = equal-power crossfade on <-> off load; the shift cut; overrun pops; a start-up blip; wind and
 // tyre roar with speed; a panner at the bike so it is heard from where it is.
+import { channelBus } from '../game/settings';
 
 type Kind = 'sport' | 'dirt';
 const BANKS: Record<Kind, { on: string; off: string; idle: string; idleRpm: number; red: number; pops: boolean }> = {
@@ -178,7 +179,7 @@ export class BikeEngine {
     this.pan = c.createPanner(); this.pan.panningModel = 'equalpower'; this.pan.distanceModel = 'inverse'; this.pan.refDistance = 5; this.pan.rolloffFactor = 1.1;
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 9000; this.tone.Q.value = 0.4;
     this.bus = c.createGain(); this.bus.gain.value = 1;
-    this.bus.connect(this.tone).connect(this.out).connect(this.pan).connect(c.destination);
+    this.bus.connect(this.tone).connect(this.out).connect(this.pan).connect(channelBus(c, 'vehicles'));
     // wind (band-passed noise, ~v^2) and tyre roar (low rumble, ~v) on the same bus, after the engine's tone filter
     const nb = noise(c);
     const mk = (type: BiquadFilterType, f: number, q: number) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(this.out!); s.start(c.currentTime, Math.random() * 2); return { g, f: fl }; };

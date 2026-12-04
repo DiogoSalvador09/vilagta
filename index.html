@@ -226,6 +226,50 @@
     .keys { position: absolute; right: 40px; bottom: 22px; font-size: 13px; letter-spacing: .06em; opacity: .8; display: flex; gap: 22px; }
     kbd { font-family: var(--font); border: 1px solid rgba(244,242,236,.5); padding: 1px 6px; margin-right: 6px; border-radius: 3px; }
 
+    #pause-map { transition: filter .25s ease; }
+    #pause.set #pause-map { filter: blur(6px) brightness(.55); }
+    #pause h2 { transition: opacity .2s; } #pause.set h2 { opacity: 0; }
+    #pause-tabs { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 5px 8px; background: rgba(14,22,28,.82); border: 1px solid rgba(244,242,236,.16); border-radius: 8px; z-index: 2; }
+    #pause-tabs span { cursor: pointer; padding: 7px 16px 6px; font-weight: 700; font-size: 14px; letter-spacing: .14em; opacity: .62; border-bottom: 2px solid transparent; }
+    #pause-tabs span.on { opacity: 1; border-bottom-color: var(--barra); }
+    #pause-tabs kbd { margin: 0 2px 0 8px; font-size: 11px; }
+    #set-keys, #pause.set #map-keys { display: none; } #pause.set #set-keys { display: flex; }
+    #pause-msg { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 10px 22px; background: rgba(120,24,24,.92); border: 1px solid rgba(255,200,190,.35); border-radius: 6px; font-size: 15px; letter-spacing: .03em; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #pause-msg.on { opacity: 1; }
+    #settings { position: absolute; inset: 0; display: none; }
+    #pause.set #settings { display: block; }
+    #settings .st-head { position: absolute; left: 44px; top: 26px; }
+    #settings .st-head small { display: block; font-size: 11px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; opacity: .75; }
+    #settings .st-head h3 { margin: 4px 0 0; font: italic 600 40px Georgia, 'Times New Roman', serif; padding-bottom: 8px; border-bottom: 2px solid var(--barra); display: inline-block; }
+    #settings .st-tabs { position: absolute; left: 44px; top: 132px; display: flex; align-items: center; gap: 22px; }
+    #settings .st-tabrow { display: flex; gap: 30px; }
+    #settings .st-tabrow span { cursor: pointer; font-weight: 700; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; opacity: .6; padding-bottom: 5px; border-bottom: 2px solid transparent; }
+    #settings .st-tabrow span.on { opacity: 1; border-bottom-color: var(--barra); }
+    #settings .st-list { position: absolute; left: 44px; top: 180px; width: min(720px, 52vw); display: flex; flex-direction: column; gap: 6px; }
+    #settings .st-row { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px; background: rgba(30,42,56,.72); border: 2px solid transparent; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: default; }
+    #settings .st-row > span { flex: 1; }
+    #settings .st-row.sel { background: rgba(52,70,96,.9); border-color: var(--cal); box-shadow: 0 0 0 1px rgba(216,162,62,.5); }
+    #settings .st-arr { font-style: normal; opacity: 0; cursor: pointer; padding: 0 4px; font-size: 20px; } #settings .st-row.sel .st-arr { opacity: .85; }
+    #settings .st-bar { position: relative; width: 200px; height: 18px; cursor: pointer; }
+    #settings .st-bar::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: rgba(244,242,236,.28); }
+    #settings .st-fill { position: absolute; left: 0; top: 7px; height: 4px; border-radius: 2px; background: #e8cf7d; }
+    #settings .st-knob { position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--cal); box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+    #settings .st-def { position: absolute; top: 4px; width: 1px; height: 10px; background: rgba(244,242,236,.55); }
+    #settings .st-row em { font-style: normal; width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+    #settings .st-sw { display: flex; border: 1px solid rgba(244,242,236,.3); border-radius: 4px; overflow: hidden; cursor: pointer; }
+    #settings .st-sw b { padding: 3px 10px; font-size: 11px; letter-spacing: .1em; opacity: .45; }
+    #settings .st-sw b.on { opacity: 1; background: rgba(244,242,236,.88); color: var(--ink); }
+    #settings .st-key kbd { min-width: 54px; text-align: center; }
+    #settings .st-card { position: absolute; right: 44px; top: 180px; width: min(380px, 28vw); padding: 18px 22px; background: rgba(22,32,44,.88); border: 1px solid rgba(244,242,236,.2); border-radius: 8px; }
+    #settings .st-card small { font-size: 11px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase; opacity: .75; }
+    #settings .st-card h4 { margin: 8px 0; font: italic 600 26px Georgia, 'Times New Roman', serif; }
+    #settings .st-card p { margin: 0 0 14px; font-size: 15px; line-height: 1.45; opacity: .92; }
+    #settings .st-foot { padding-top: 10px; border-top: 1px solid rgba(244,242,236,.2); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+    #settings .st-restart { position: absolute; left: 44px; bottom: 70px; font-size: 13px; color: #e8cf7d; opacity: 0; transition: opacity .2s; }
+    #settings .st-restart.on { opacity: 1; }
+    body.tp-fly .hud:not(#pause) { opacity: 0 !important; transition: opacity .3s; }
+    body.no-minimap #minimap-wrap, body.no-minimap #nav { display: none !important; }
+
     #help { right: 34px; top: 17vh; font-size: 13px; line-height: 1.7; text-align: right; opacity: .85; transition: opacity 1s ease; }
     #help.off { opacity: 0; }
   </style>
@@ -270,7 +314,10 @@
   <div id="pause" class="hud">
     <h2>Vila Real de Santo António<span>Algarve</span></h2>
     <canvas id="pause-map"></canvas>
-    <div class="keys"><span>Clique · destino</span><span>Arrastar · mover</span><span>Roda · zoom</span><span><kbd>M</kbd>voltar</span></div>
+    <div id="pause-tabs"><span data-t="map" class="on">MAPA</span><span data-t="set">DEFINIÇÕES</span><kbd>O</kbd></div>
+    <div class="keys" id="map-keys"><span><kbd>Clique</kbd>destino</span><span><kbd>T</kbd>viajar para aqui</span><span><kbd>Espaço</kbd>centrar</span><span><kbd>O</kbd>definições</span><span><kbd>M</kbd>voltar</span></div>
+    <div class="keys" id="set-keys"><span><kbd>↑ ↓</kbd>selecionar</span><span><kbd>← →</kbd>alterar</span><span><kbd>R</kbd>repor predefinições</span><span><kbd>Esc</kbd>voltar ao mapa</span></div>
+    <div id="pause-msg"></div>
   </div>
 
   <script type="module" src="/src/main.ts"></script>

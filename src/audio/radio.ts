@@ -1,4 +1,5 @@
 // Live radio: real Portuguese stations, plus the Algarve and Huelva (Ayamonte is across the river).
+import { channelGain } from '../game/settings';
 export interface Station { id: string; name: string; url: string; region?: string }
 
 /** Station logo tile (public/assets/radio), or null where the station publishes none we can use (name tile). */
@@ -79,5 +80,5 @@ export class Radio {
     this.gain += (target - this.gain) * Math.min(1, dt * 6);
     this.apply();
   }
-  private apply() { this.audio.volume = Math.max(0, Math.min(1, this.volume * this.duck * this.gain)); }
+  private apply() { this.audio.volume = Math.max(0, Math.min(1, this.volume * this.duck * this.gain * channelGain('radio'))); }
 }

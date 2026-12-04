@@ -7,6 +7,7 @@ import { FOOD_SLOTS, type FoodSlot } from '../game/inventory';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { nightUniforms } from '../world/lighting';
+import { channelBus } from '../game/settings';
 
 export type WeaponId = 'fists' | 'pistol';
 /** The weapon wheel's slots (8 around the ring, 0 at the top, clockwise). */
@@ -507,7 +508,7 @@ export class Sfx {
     if (this.ctx) return;
     try {
       this.ctx = new AudioContext();
-      this.master = this.ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(this.ctx.destination);
+      this.master = this.ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(channelBus(this.ctx, 'effects'));
       for (const s of this.raw.keys()) this.decode(s);
     } catch { this.ctx = null; }
   }

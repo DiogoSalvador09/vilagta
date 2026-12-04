@@ -1,7 +1,10 @@
 // Keyboard + mouse state. Edge-triggered presses are consumed with `pressed()`.
+import { onSetting, setting } from '../game/settings';
 export class Input {
   private down = new Set<string>();
   private hits = new Set<string>();
+  private sens = 1;
+  private invY = 1;
   mouseDX = 0;
   mouseDY = 0;
   wheel = 0;
@@ -22,7 +25,10 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.fireHeld = false; this.aiming = false; });
-    addEventListener('mousemove', (e) => { this.mouseDX += e.movementX; this.mouseDY += e.movementY; });
+    // the look speed and the vertical flip from the settings
+    const look = () => { this.sens = setting('sens'); this.invY = setting('invertY') ? -1 : 1; };
+    look(); onSetting(look);
+    addEventListener('mousemove', (e) => { this.mouseDX += e.movementX * this.sens; this.mouseDY += e.movementY * this.sens * this.invY; });
     addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) { this.mouseDown = true; this.fireHeld = true; } if (e.button === 2) this.aiming = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.fireHeld = false; if (e.button === 2) this.aiming = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
@@ -38,6 +44,9 @@ export class Input {
   held(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }
   pressed(code: string): boolean { if (this.hits.has(code)) { this.hits.delete(code); return true; } return false; }
   axis(neg: string[], pos: string[]): number { return (this.held(...pos) ? 1 : 0) - (this.held(...neg) ? 1 : 0); }
+
+  /** Nothing held or pressed (the travel flight from the map plays on its own). */
+  suspend() { this.down.clear(); this.hits.clear(); this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; this.mouseDown = false; this.fireHeld = false; this.aiming = false; }
 
   /** Call once per frame after reading. */
   endFrame() { this.hits.clear(); this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; this.mouseDown = false; }
