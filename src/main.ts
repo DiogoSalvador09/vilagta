@@ -78,7 +78,7 @@ import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
 import { Pacer, PerfMeter } from './core/pacer';
 import { makeShadowCull, shadowCull } from './world/shadowCull';
-import { splitInstancedMaterials, syncSplitMaterials } from './world/materialSplit';
+import { splitInstancedMaterials, syncSplitMaterials, assignDepthMaterials } from './world/materialSplit';
 
 const doorPrompt = new DoorPrompt();
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -418,6 +418,7 @@ async function boot() {
     };
     walk(scene);
     splitInstancedMaterials(scene);   // and no material shared by instanced and plain meshes (world/materialSplit.ts)
+    assignDepthMaterials(scene);      // and one depth material per kind of shadow caster (same file)
   };
   const asReflected = limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
