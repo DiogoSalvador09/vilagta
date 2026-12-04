@@ -184,7 +184,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
         if (ecoAcc > 130) {
           const s = rnd() < 0.5 ? 1 : -1;
           let x = ax + tx * L * 0.5 + nx * (w / 2) * s, z = az + tz * L * 0.5 + nz * (w / 2) * s;
-          if (!ecos.near(x, z, 120) && c.inPlay(x, z) && !nearJunction(x, z, 6) && !stops.near(x, z, 15)) {
+          if (!handPlaced(x, z) && !ecos.near(x, z, 120) && c.inPlay(x, z) && !nearJunction(x, z, 6) && !stops.near(x, z, 15)) {
             const wide = w >= 8.4;
             [x, z] = c.toEdge(x, z, wide ? -0.7 : 0.8);
             const [gx, gz] = c.away(x, z);

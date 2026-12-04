@@ -25,8 +25,11 @@ export const ECONOMICA_CORNER = (() => {
   return { pts, width: 5.5 };
 })();
 
-/** Where the street furniture is placed by hand from photos: the generic bollard pass leaves these alone. */
-const HAND_ZONES: [number, number, number][] = [[-268, 56, 15]];
+/** Where the street is matched to photos: the generic bollard and invented-ecoponto passes leave these alone. */
+const HAND_ZONES: [number, number, number][] = [
+  [-268, 56, 15],     // the A Económica corner
+  [-298, 62, 12],     // in front of Teófilo Braga 57 / 59 / WSZ (no bins or posts in any photo)
+];
 export const handPlaced = (x: number, z: number) => HAND_ZONES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
 /** Offset a polyline sideways (+ = to the left of travel), for kerb-side placements. */
