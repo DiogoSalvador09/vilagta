@@ -1,6 +1,6 @@
 // The fenced lot at the corner of Rua 25 de Abril and Rua da Princesa (OSM 287860078 Nº 3, 287860079 Nº 1, 285879834
 // Princesa 14, 287860077 Princesa 16, 285870788 República 59), Rua Jornal do Algarve 23 (287860104, with the pieces in
-// its recesses 293322034 / 293322035),
+// its recesses 293322034 / 293322035 / 293322036),
 // Rua Dr. José Guimarães 32 (281803682), the Infante D. Henrique prédios w376083411 / w376083412 and Rua Almirante
 // Cândido dos Reis 26 (291739060), from Diogo's photos (Street View 2026-05 / 2024-09), on the align.json fronts.
 //  - The lot: the houses are gone; white corrugated metal hoarding on posts runs along both streets, trees inside.
@@ -106,5 +106,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: 'lot-princesa-jornal-23', ids: [287860078, 287860079, 285879834, 287860077, 285870788, 287860104, 293322034, 293322035, 281803682, 376083411, 376083412, 291739060], build };
+const mod: RefModule = { name: 'lot-princesa-jornal-23', ids: [287860078, 287860079, 285879834, 287860077, 285870788, 287860104, 293322034, 293322035, 293322036, 281803682, 376083411, 376083412, 291739060], build };
 export default mod;
