@@ -21,6 +21,7 @@ import type { Physics } from '../../sim/physics';
 import { Batch, beam, paintMat, plasterMat, prism, stoneMat, tileMat, trs } from './kit';
 import { glowMat } from './church';
 import { LAMP_GLSL, bindNight } from '../lighting';
+import { buildHallInterior, buildPresepio, presepioColliders } from './presepio';
 
 const V3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const I4 = new THREE.Matrix4();
@@ -159,6 +160,10 @@ const R1 = 3.0, R2 = 2.7, RD = 2.55;    // pavilion: lower register, drum, dome
 const PL = 0.72, IMP_L = 2.95, FRZ = 4.3, COR = 4.62, EAV = 4.98, LEAN = 6.25, CW0 = 6.45, CW1 = 7.45, HEAVE = 7.9, HRIDGE = 12.0;
 const DR0 = 4.98, DRB = 5.62, DW0 = 6.12, DW1 = 7.55, DTOP = 8.0, DOME = 8.42;
 const BOT = -1.2;
+/** The hall's floor (and the corridor's), above the building's base. */
+let FLOOR = 0.12;   // (set in buildMercado: over the highest ground inside, the street's at the door)
+/** Half-width of the corridor in from the north door. */
+const CW = 1.15;
 
 const CORR = (): THREE.CanvasTexture => {
   const t = canvasTex(256, 256, (g) => {
@@ -194,10 +199,16 @@ const inscription = () => canvasTex(512, 384, (g) => {
 
 export function buildMercado(terrain: Terrain, phys: Physics): THREE.Group {
   const b = new Batch();
+  const doorLeaves: THREE.Group[] = [], doorAt = new THREE.Vector3(), doorFrame = new THREE.Matrix4();
   const M = trs(O.x, 0, O.z, ROT);
   const toW = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyMatrix4(M);
   const gy = Math.min(...[[-HX, -HZ], [HX, -HZ], [HX, HZ], [-HX, HZ], [0, 0]].map(([x, z]) => { const p = toW(x, z); return terrain.heightAt(p.x, p.z); }));
   const L = trs(O.x, gy, O.z, ROT);                     // the building's frame at its base
+  {
+    let top = -Infinity;
+    for (let x = -IX; x <= IX; x += 1.5) for (let z = -HZ - 1; z <= IZ; z += 1.5) { const p = toW(x, z); top = Math.max(top, terrain.heightAt(p.x, p.z)); }
+    FLOOR = top - gy + 0.04;
+  }
   const frame = (x: number, z: number, rot: number) => new Wall(b, new THREE.Matrix4().multiplyMatrices(L, trs(x, 0, z, rot)));
   const add = (mat: THREE.Material, g: THREE.BufferGeometry, m?: THREE.Matrix4) => b.add(mat, g, m ? new THREE.Matrix4().multiplyMatrices(L, m) : L);
 
@@ -395,10 +406,29 @@ export function buildMercado(terrain: Terrain, phys: Physics): THREE.Group {
         for (const f of [-0.15, 0, 0.15]) F.box(paintMat('#d8d3c6', 0.8, 0), 0.05, 1.1, 0.03, px + f, top - 1.5, 0.155);
       }
       F.box(stone, w + 0.5, 0.35, 0.12, 0, dh, 0.06);
-      F.box(greenDark, w, dh, 0.04, 0, 0, -0.35);
-      for (let k = 0; k <= 10; k++) F.box(iron, 0.03, dh, 0.04, -w / 2 + (w * k) / 10, 0, -0.3);
-      for (const y of [0.15, 1.3, 2.6, dh - 0.1]) F.box(iron, w, 0.05, 0.05, 0, y, -0.29);
-      for (let k = 0; k < 3; k++) { const cx2 = -w / 2 + (w * (k + 0.5)) / 3; F.add(iron, new THREE.TorusGeometry(0.28, 0.02, 4, 4), trs(cx2, 1.95, -0.28, 0, 1, 1, 1, 0, Math.PI / 4)); }
+      if (sd.name === 'N') {
+        // the way in (the Presépio Gigante): the gate's two leaves, hinged on the jambs, swing in (see update)
+        for (const sg of [-1, 1]) {
+          const lb = new Batch(), lw = w / 2 - 0.02, X = (x: number) => -sg * x;   // leaf frame: hinge at 0, leaf toward the middle
+          lb.box(greenDark, lw, dh - 0.02, 0.04, X(lw / 2), 0.01, 0.02);
+          for (let k = 0; k <= 5; k++) lb.box(iron, 0.03, dh - 0.02, 0.04, X(0.04 + ((lw - 0.08) * k) / 5), 0.01, 0.07);
+          for (const y of [0.15, 1.3, 2.6, dh - 0.12]) lb.box(iron, lw, 0.05, 0.05, X(lw / 2), y, 0.07);
+          lb.add(iron, new THREE.TorusGeometry(0.28, 0.02, 4, 4), trs(X(lw / 2), 1.95, 0.08, 0, 1, 1, 1, 0, Math.PI / 4));
+          lb.box(iron, 0.04, 0.22, 0.05, X(lw - 0.12), 1.0, 0.1);   // handle
+          const g = lb.build('mercado-door');
+          const pv = new THREE.Group();
+          new THREE.Matrix4().multiplyMatrices(F.M, trs(sg * w / 2, 0, -0.38)).decompose(pv.position, pv.quaternion, pv.scale);
+          pv.add(g); pv.userData.side = sg;
+          doorLeaves.push(pv);
+        }
+        doorAt.copy(F.world(0, 0, 1.5));
+        doorFrame.copy(F.M);
+      } else {
+        F.box(greenDark, w, dh, 0.04, 0, 0, -0.35);
+        for (let k = 0; k <= 10; k++) F.box(iron, 0.03, dh, 0.04, -w / 2 + (w * k) / 10, 0, -0.3);
+        for (const y of [0.15, 1.3, 2.6, dh - 0.1]) F.box(iron, w, 0.05, 0.05, 0, y, -0.29);
+        for (let k = 0; k < 3; k++) { const cx2 = -w / 2 + (w * (k + 0.5)) / 3; F.add(iron, new THREE.TorusGeometry(0.28, 0.02, 4, 4), trs(cx2, 1.95, -0.28, 0, 1, 1, 1, 0, Math.PI / 4)); }
+      }
       // tympanum: ochre panel in a white frame (lettered on the north front), cornice and pediment
       if (sd.name === 'N') {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.3), new THREE.MeshStandardMaterial({ map: inscription(), roughness: 0.85 }));
@@ -464,9 +494,11 @@ export function buildMercado(terrain: Terrain, phys: Physics): THREE.Group {
       b.add(paintMat('#8e8c80', 0.5, 0.5), g.applyMatrix4(m));
     }
     // ceiling plate under the lean-tos (closes the ring between the hall and the shops' walls)
-    const ring: number[] = [];
-    for (const [x, z] of [[-HX, -HZ], [HX, -HZ], [HX, HZ], [-HX, HZ]]) { const p = toW(x, z); ring.push(p.x, p.z); }
-    b.add(white, prism(ring, gy + COR - 0.3, gy + COR - 0.2));
+    for (const r of [[-HX, -HZ, -IX, HZ], [IX, -HZ, HX, HZ], [-IX, -HZ, IX, -IZ], [-IX, IZ, IX, HZ]]) {
+      const ring: number[] = [];
+      for (const [x, z] of [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]) { const p = toW(x, z); ring.push(p.x, p.z); }
+      b.add(white, prism(ring, gy + COR - 0.3, gy + COR - 0.2));
+    }
   }
 
   // ====================================================================================================================
@@ -532,6 +564,7 @@ export function buildMercado(terrain: Terrain, phys: Physics): THREE.Group {
   }
 
   // ---------- colliders: the ring and the hall as closed trimeshes, the pavilions as cylinders ----------
+  let blocker: { setEnabled(on: boolean): void } | null = null;
   {
     const solid = (pts: [number, number][], y1: number) => {
       const ring: number[] = [];
@@ -540,18 +573,44 @@ export function buildMercado(terrain: Terrain, phys: Physics): THREE.Group {
       const pos = (geo.index ? geo.toNonIndexed() : geo).attributes.position.array as Float32Array;
       phys.addStaticMesh(new Float32Array(pos), new Uint32Array(pos.length / 3).map((_, i) => i));
     };
-    solid([[-HX, -HZ + 1.5], [HX, -HZ + 1.5], [HX, HZ - 1.5], [-HX, HZ - 1.5]], EAV);
-    solid([[-HX + 1.5, -HZ], [HX - 1.5, -HZ], [HX - 1.5, HZ], [-HX + 1.5, HZ]], EAV);
-    solid([[-IX, -IZ], [IX, -IZ], [IX, IZ], [-IX, IZ]], HEAVE + 1);
+    // the ring of shops round the hall (hollow inside: the Presépio Gigante), cut by the corridor from the north door
+    for (const [x0, z0, x1, z1] of [[-HX, -HZ + 1.5, -IX + 0.3, HZ - 1.5], [IX - 0.3, -HZ + 1.5, HX, HZ - 1.5], [-HX + 1.5, IZ - 0.3, HX - 1.5, HZ],
+      [-HX + 1.5, -HZ, -CW, -IZ + 0.3], [CW, -HZ, HX - 1.5, -IZ + 0.3]]) solid([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], EAV);
+    // the hall's roof (nothing walks up there), the corridor's ceiling, the floors, the door's blocker
+    const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
+      const c = toW((x0 + x1) / 2, (z0 + z1) / 2), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ROT);
+      return phys.world.createCollider(phys.R.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation(c.x, gy + (y0 + y1) / 2, c.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
+    };
+    box(-IX, IX, HEAVE - 0.3, HEAVE + 0.5, -IZ, IZ);
+    box(-CW, CW, 3.55, EAV, -HZ, -IZ);
+    box(-IX, IX, FLOOR - 0.6, FLOOR, -IZ, IZ); box(-CW, CW, FLOOR - 0.6, FLOOR, -HZ - 0.4, -IZ);
+    blocker = box(-CW, CW, 0, 3.55, -HZ - 0.1, -HZ + 0.3);
+    presepioColliders(box, FLOOR);
     for (const [sx, sz] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
       const p = toW(sx * TX, sz * TZ);
       phys.world.createCollider(phys.R.ColliderDesc.cylinder((DOME + BOT * -1) / 2, R1).setTranslation(p.x, gy + (DOME + BOT) / 2, p.z));
     }
   }
 
+  // the hall inside and the Presépio Gigante (landmarks/presepio.ts), in the building's frame at its base
+  const inner = buildHallInterior({ IX, IZ, HX, HZ, EAV, HEAVE, FLOOR, CW, bayZ: [-1, 1].flatMap((s) => Array.from({ length: 7 }, (_, k) => s * (2.8 + ((sides[0].half - 2.8) / 7) * (k + 0.5)))) });
+  const pres = buildPresepio(FLOOR);
   const g = b.build('mercado');
   for (const e of extras) { e.castShadow = false; e.receiveShadow = true; g.add(e); }
   extras.length = 0;
+  for (const o of [inner, pres]) { L.decompose(o.position, o.quaternion, o.scale); g.add(o); }
+  for (const l of doorLeaves) g.add(l);
+  // the north door opens for someone on foot coming up to it (or inside), as the church's; shut, it blocks the way
+  let open = 0;
+  g.userData.frame = L; g.userData.door = doorAt;   // (tests: the building's frame, the spot outside the door)
+  g.userData.update = (_t: number, _cam?: THREE.Camera, ctx?: { pos: THREE.Vector3; onFoot: boolean }) => {
+    const want = !!ctx && ctx.onFoot && ctx.pos.distanceTo(doorAt) < 7;
+    const dt = 1 / 60;
+    open = THREE.MathUtils.clamp(open + (want ? dt : -dt) * 1.2, 0, 1);
+    const e = open * open * (3 - 2 * open);
+    for (const l of doorLeaves) l.rotation.y = (l.userData.side as number) * e * 1.5;
+    blocker?.setEnabled(open < 0.55);
+  };
   return g;
 }
 

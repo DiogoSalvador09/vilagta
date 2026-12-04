@@ -34,7 +34,7 @@ export interface Landmarks { group: THREE.Group; update(time: number, ctx?: Chur
 export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material, gfx?: ChurchGfx): Landmarks {
   const group = new THREE.Group();
   group.name = 'landmarks';
-  const parts: { update(t: number, cam?: THREE.Camera): void }[] = [];
+  const parts: { update(t: number, cam?: THREE.Camera, ctx?: ChurchCtx): void }[] = [];
   const safe = <T>(name: string, f: () => T): T | null => {
     try { return f(); } catch (e) { console.error(`landmark ${name} failed`, e); return null; }
   };
@@ -66,7 +66,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (pl) group.add(pl);
   const rf = safe('riverfront', () => buildRiverfront(terrain, phys)); if (rf) group.add(rf);
   const me = safe('mercado', () => buildMercado(terrain, phys));
-  if (me) group.add(me);
+  if (me) { group.add(me); parts.push({ update: (t, cam, ctx) => me.userData.update?.(t, cam, ctx) }); }   // its north door opens (the Presépio Gigante inside)
   const cv = safe('civic', () => buildCivic(terrain, phys));
   if (cv) group.add(cv);
   const c3 = safe('civic3', () => buildCivic3(terrain, phys));   // schools, Centro de Saúde, Santa Casa (landmarks/civic3.ts)
@@ -119,6 +119,6 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   return {
     group,
     church: ch,
-    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time, ctx?.camera); ch?.update(time, ctx); cull(time, ctx?.camera); },
+    update(time: number, ctx?: ChurchCtx) { for (const p of parts) p.update(time, ctx?.camera, ctx); ch?.update(time, ctx); cull(time, ctx?.camera); },
   };
 }
