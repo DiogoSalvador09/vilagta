@@ -24,6 +24,7 @@ import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
 import { buildRefBuildings } from './landmarks/ref';
 import { refShells } from './buildings';
+import { mergeStatic } from './landmarks/mergeStatic';
 import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
@@ -39,21 +40,23 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   const safe = <T>(name: string, f: () => T): T | null => {
     try { return f(); } catch (e) { console.error(`landmark ${name} failed`, e); return null; }
   };
+  // static groups: merged into a few meshes at load, looking the same (landmarks/mergeStatic.ts; perf, 4 Dec)
+  const M = <T extends THREE.Object3D>(o: T | null): T | THREE.Group | null => (o ? safe(`merge ${o.name}`, () => mergeStatic(o)) ?? o : null);
   const ob = safe('obelisk', () => buildObelisk(terrain, phys));
   if (ob) group.add(ob);
   const ch = safe('church', () => buildChurch(terrain, phys, gfx));
   if (ch) group.add(ch.group);
-  const ho = safe('hotel', () => buildHotel(terrain, phys));
+  const ho = M(safe('hotel', () => buildHotel(terrain, phys)));
   if (ho) group.add(ho);
   const qu = safe('quay', () => buildQuay(terrain, phys, promenadeTop));
   if (qu) group.add(qu);
   const lh = safe('lighthouse', () => buildLighthouse(terrain, phys));
   if (lh) { group.add(lh.group); parts.push(lh); }
-  const lu = safe('lusitano', () => buildLusitano(terrain, phys));
+  const lu = M(safe('lusitano', () => buildLusitano(terrain, phys)));
   if (lu) group.add(lu);
-  const ga = safe('galp', () => buildGalp(terrain, phys));
+  const ga = M(safe('galp', () => buildGalp(terrain, phys)));
   if (ga) group.add(ga);
-  const pr = safe('praca', () => buildPraca(terrain, phys, new Map(_world.buildings.map((b) => [b.id, b.pts]))));
+  const pr = M(safe('praca', () => buildPraca(terrain, phys, new Map(_world.buildings.map((b) => [b.id, b.pts])))));
   if (pr) group.add(pr);
   const cd = safe('candelabra', () => buildCandelabra(terrain, phys));
   if (cd) group.add(cd);
@@ -63,22 +66,22 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (ma) { group.add(ma.group); parts.push(ma); }
   const na = safe('nautico', () => buildNautico(terrain, phys));
   if (na) { group.add(na.group); parts.push(na); }
-  const pl = safe('places', () => buildPlaces(_world, terrain, phys));
+  const pl = M(safe('places', () => buildPlaces(_world, terrain, phys)));
   if (pl) group.add(pl);
-  const rf = safe('riverfront', () => buildRiverfront(terrain, phys)); if (rf) group.add(rf);
-  const me = safe('mercado', () => buildMercado(terrain, phys));
+  const rf = M(safe('riverfront', () => buildRiverfront(terrain, phys))); if (rf) group.add(rf);
+  const me = M(safe('mercado', () => buildMercado(terrain, phys)));   // (its door leaves stay whole: userData.keep)
   if (me) { group.add(me); parts.push({ update: (t, cam, ctx) => me.userData.update?.(t, cam, ctx) }); }   // its north door opens (the Presépio Gigante inside)
-  const cv = safe('civic', () => buildCivic(terrain, phys));
+  const cv = M(safe('civic', () => buildCivic(terrain, phys)));
   if (cv) group.add(cv);
-  const c3 = safe('civic3', () => buildCivic3(terrain, phys));   // schools, Centro de Saúde, Santa Casa (landmarks/civic3.ts)
+  const c3 = M(safe('civic3', () => buildCivic3(terrain, phys)));   // schools, Centro de Saúde, Santa Casa (landmarks/civic3.ts)
   if (c3) group.add(c3);
-  const fd = safe('food', () => buildFood(_world, terrain, phys));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
-  const pf = safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
+  const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
+  const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
   const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
   if (re) { group.add(re); parts.push({ update: (t, cam) => re.userData.update?.(t, cam) }); }
   if (pf) group.add(pf);
-  const mm = safe('miramira', () => buildMiramira(_world, terrain, phys));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
+  const mm = M(safe('miramira', () => buildMiramira(_world, terrain, phys)));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
   if (mm) group.add(mm);
   const rb = safe('ref-builds', () => buildRefBuildings(terrain, phys, refShells));   // one by one from Diogo's photos (landmarks/refBuilds.ts)
   if (rb) group.add(rb);

@@ -94,8 +94,16 @@ export function buildLusitano(terrain: Terrain, phys: Physics): THREE.Group {
     b.box(white, GATE.w, PANEL1 - PANEL0, 0.5, p.x, yy + PANEL0, p.y, rot);   // white panel over the doors
     b.box(red, GATE.w + 2.2, 0.3, 0.9, p.x, yy + PANEL1, p.y, rot);           // cornice
     b.box(red, GATE.w + 0.1, 0.16, 0.6, p.x, yy + PANEL0 - 0.08, p.y, rot);   // impost band
-    b.box(redMetal, GATE.w - 0.1, PANEL0 - 0.1, 0.08, p.x, yy, p.y, rot);     // red metal doors
-    collide(p.x, yy + PANEL0 / 2, p.y, GATE.w / 2, PANEL0 / 2, 0.1, rot);
+    // the red metal doors, two leaves swung open into the ground (the user, 4 Dec: walk in through the portal)
+    const LW = (GATE.w - 0.1) / 2, OPEN = THREE.MathUtils.degToRad(96);
+    for (const s of [-1, 1]) {
+      const du = -s * Math.cos(OPEN), dv = -Math.sin(OPEN);              // from the hinge along the leaf, inward (-V)
+      const hu = GATE.u + s * LW, hv = 58 - 0.06;
+      const c = W(hu + du * LW / 2, hv + dv * LW / 2);
+      const dx = U.x * du + V.x * dv, dz = U.y * du + V.y * dv, r = Math.atan2(-dz, dx);
+      b.box(redMetal, LW, PANEL0 - 0.1, 0.08, c.x, yy, c.y, r);
+      collide(c.x, yy + PANEL0 / 2, c.y, LW / 2, PANEL0 / 2, 0.05, r);
+    }
     // the lettering and the arch (painted on the panel's street face, outward = +V)
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(GATE.w - 0.1, PANEL1 - PANEL0 - 0.04), new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 }));
     const out = W(GATE.u, 58.3);

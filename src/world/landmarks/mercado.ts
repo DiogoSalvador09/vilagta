@@ -599,7 +599,7 @@ export function buildMercado(terrain: Terrain, phys: Physics): THREE.Group {
   for (const e of extras) { e.castShadow = false; e.receiveShadow = true; g.add(e); }
   extras.length = 0;
   for (const o of [inner, pres]) { L.decompose(o.position, o.quaternion, o.scale); g.add(o); }
-  for (const l of doorLeaves) g.add(l);
+  for (const l of doorLeaves) { l.userData.keep = true; g.add(l); }   // (they swing: landmarks/mergeStatic.ts leaves them whole)
   // the north door opens for someone on foot coming up to it (or inside), as the church's; shut, it blocks the way
   let open = 0;
   g.userData.frame = L; g.userData.door = doorAt;   // (tests: the building's frame, the spot outside the door)
