@@ -11,7 +11,7 @@
 //  - w376995250, south front (s from the west): white over stone tiles: a dark-framed glazed window, a roller window, the
 //    dark entrance.
 //  - w376995256 / w376995258, east fronts (s from the south): the cream house with a brown ironwork double door and white
-//    casements in stone frames, then the house clad in red-brown tiles with a white-railed balcony.
+//    casements in stone frames, then the house in red-brown mosaic with ochre stripes and a white-railed balcony.
 //  - José Guimarães 53 (376217329), east front (s from the south): cream under a tiled roof over a stone dado: green
 //    casements in stone frames either side of the brown grilled door.
 //  - w376217331, west front (s from the north): white with yellow panels round the openings over grey marble: a roller
@@ -110,13 +110,13 @@ function build(cb: CB) {
   for (let s = 0.3; s < 3.5; s += 0.45) cb.geo(paintMat('#d8c8a8', 0.8, 0), new THREE.CircleGeometry(0.08, 10), h256.F, s, 0.81, h256.g + 3.38);
   house(cb, {
     a: [-338.0, -106.3], b: [-339.1, -110.7], ring: [[-338.0, -106.3], [-339.1, -110.7], [-347.9, -108.3], [-346.8, -103.9]],
-    eave: 6.4, wall: mats.tiles('#a8583a', 0.12), wallUV: 0.12, base: { y: 3.0, m: cr }, plinth: { y: 0.6, c: '#e8d4b0', stone: true },
+    eave: 6.4, wall: mats.tiles('#a0482e', 0.1), wallUV: 0.1, plinth: { y: 0.7, c: '#d8c8a8', stone: true },
+    bands: [{ y0: 0.7, y1: 6.4, c: '#d8a040', s0: 2.0, s1: 2.35 }, { y0: 2.15, y1: 2.85, c: '#d8a040', s0: 0.3, s1: 1.8 }, { y0: 5.5, y1: 6.2, c: '#d8a040', s0: 0.3, s1: 1.8 }],
     openings: [
-      { kind: 'win', s: 1.2, w: 1.1, y0: 0.9, h: 1.3, col: '#efefea', frame: wf, shutter: 0.8 },
-      { kind: 'door', s: 3.2, w: 0.9, y0: 0.05, h: 2.4, col: '#c9ccce', fill: 'panels', frame: wf },
-      ...[1.2, 3.2].map((s): Opening => ({ kind: 'french', s, w: 1.0, y0: 3.6, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 })),
+      ...[1.0, 3.3].map((s): Opening => ({ kind: 'win', s, w: 1.1, y0: 0.9, h: 1.2, col: '#efefea', frame: wf, shutter: 0.6 })),
+      ...[1.0, 3.3].map((s): Opening => ({ kind: 'french', s, w: 1.0, y0: 3.6, h: 1.9, col: '#efefea', frame: wf, shutter: 0.5 })),
     ],
-    balconies: [{ s0: 0.2, s1: 4.3, y: 3.3, d: 0.9, rail: '#f2f2ee', edge: '#ecebe6' }],
+    balconies: [{ s0: 0.2, s1: 4.5, y: 3.3, d: 0.8, rail: '#f2f2ee', edge: '#d8a040', front: '#d8a040', solid: 0.25 }],
   });
   // ---- José Guimarães 53 (east front, s from the south) ----
   const sf2 = { c: '#e2d8c4', w: 0.18, stone: true };
