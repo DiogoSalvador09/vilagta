@@ -1,5 +1,6 @@
 // The fenced lot at the corner of Rua 25 de Abril and Rua da Princesa (OSM 287860078 Nº 3, 287860079 Nº 1, 285879834
-// Princesa 14, 287860077 Princesa 16), Rua Jornal do Algarve 23 (287860104, with the piece in its recess 293322034),
+// Princesa 14, 287860077 Princesa 16, 285870788 República 59), Rua Jornal do Algarve 23 (287860104, with the pieces in
+// its recesses 293322034 / 293322035),
 // Rua Dr. José Guimarães 32 (281803682), the Infante D. Henrique prédios w376083411 / w376083412 and Rua Almirante
 // Cândido dos Reis 26 (291739060), from Diogo's photos (Street View 2026-05 / 2024-09), on the align.json fronts.
 //  - The lot: the houses are gone; white corrugated metal hoarding on posts runs along both streets, trees inside.
@@ -34,7 +35,7 @@ function build(cb: CB) {
       cb.solid(F, 0, L, -0.05, 0.05, g, g + 2.2);
     }
   };
-  hoarding([[150.4, 198.4], [136.2, 202.0], [131.8, 203.2], [133.5, 209.6], [134.6, 213.5], [137.0, 222.4]]);
+  hoarding([[159.2, 216.6], [154.1, 197.4], [150.4, 198.4], [136.2, 202.0], [131.8, 203.2], [133.5, 209.6], [134.6, 213.5], [137.0, 222.4]]);
   // ---- Jornal do Algarve 23 (east front, s from the south) ----
   const ups: Opening[] = [];
   for (const y0 of [3.8, 6.6, 9.4, 12.2]) for (let s = 1.6; s < 16; s += 3.0) ups.push({ kind: 'french', s, w: 1.2, y0, h: 2.1, col: '#efefea', frame: wf, arch: y0 === 12.2 ? 0.5 : undefined, shutter: y0 === 12.2 ? undefined : 0.5 });
@@ -105,5 +106,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: 'lot-princesa-jornal-23', ids: [287860078, 287860079, 285879834, 287860077, 287860104, 293322034, 281803682, 376083411, 376083412, 291739060], build };
+const mod: RefModule = { name: 'lot-princesa-jornal-23', ids: [287860078, 287860079, 285879834, 287860077, 285870788, 287860104, 293322034, 293322035, 281803682, 376083411, 376083412, 291739060], build };
 export default mod;
