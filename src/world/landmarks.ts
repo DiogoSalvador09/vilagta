@@ -21,6 +21,7 @@ import { buildCivic } from './landmarks/civic';
 import { buildCivic3 } from './landmarks/civic3';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
+import { buildMiramira } from './landmarks/miramira';
 import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
@@ -75,6 +76,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
   if (re) group.add(re);
   if (pf) group.add(pf);
+  const mm = safe('miramira', () => buildMiramira(_world, terrain, phys));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
+  if (mm) group.add(mm);
 
   // Screen-size culling: ~650 landmark meshes (each a draw call, twice with the river's mirror) were all drawn from
   // anywhere, even 2.5 km off on the Ponta's beach (40 fps there, 100 without them). A mesh is drawn while it is
