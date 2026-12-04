@@ -1,13 +1,15 @@
 // Merging a static landmark group into a few big meshes at load (perf, 4 Dec 2026: the photo-rebuilt houses alone
 // were ~8600 meshes, 3600 draw calls a frame with the shadow pass, half the frame rate). The look is unchanged:
-//  - plain opaque MeshStandardMaterials that differ only in colour become one material with vertex colours (the
-//    colour is copied into every vertex), so a whole street of paint colours is one draw;
+//  - plain opaque MeshStandardMaterials that differ only in colour, roughness and metalness become one material:
+//    the colour goes into every vertex, roughness and metalness into a float lookup texture the vertices index
+//    (uv1; the standard roughnessMap.g / metalnessMap.b path, so the values are exact and the rain and sky-light
+//    shader patches see them as before), so a whole street of paints is one draw;
 //  - merged per tile (TILE m) so the frustum still culls;
 //  - fine parts (meshes of many tiny triangles: rails, louvres, frames) go in smaller tiles drawn only within
 //    `detailDist` m (landmarks.ts cull reads userData.cullDist), where they are a few pixels;
 //  - each part keeps its own cast/receive shadow flags;
-//  - anything else (transparent, alpha-tested, custom shaders, indexed or multi-material geometry, lines, lights)
-//    stays as it is, and so does any subtree whose root has `userData.keep = true` (moving parts: doors).
+//  - anything else (transparent, alpha-tested, custom shaders, multi-material geometry, lines, lights) stays as it
+//    is, and so does any subtree whose root has `userData.keep = true` (moving parts: doors) or is hidden.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -20,19 +22,24 @@ export interface MergeOpts {
 const plain = (m: THREE.Material): m is THREE.MeshStandardMaterial => {
   const s = m as THREE.MeshStandardMaterial;
   return !!s.isMeshStandardMaterial && !(s as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial && !s.transparent && s.visible
-    && !s.vertexColors && s.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && s.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey && !s.alphaMap && !s.emissiveMap
-    && s.alphaTest === 0 && !s.lightMap && !s.displacementMap && Object.keys(s.defines ?? {}).every((k) => k === 'STANDARD');   // (three's own define)
+    && !s.vertexColors && s.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && s.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey
+    && !s.alphaMap && !s.emissiveMap && s.alphaTest === 0 && !s.lightMap && !s.displacementMap
+    && Object.keys(s.defines ?? {}).every((k) => k === 'STANDARD');   // (three's own define)
 };
 
 const IDENT = new THREE.Matrix4();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 
+interface Bucket { mat: THREE.MeshStandardMaterial; geos: THREE.BufferGeometry[]; lut: number[]; detail: boolean; cast: boolean; receive: boolean; order: number; layers: number }
+
 export function mergeStatic(src: THREE.Object3D, o: MergeOpts = {}): THREE.Group {
   const TILE = o.tile ?? 120, DTILE = o.detailTile ?? 40, DIST = o.detailDist ?? 150;
   const out = new THREE.Group(); out.name = src.name; out.userData = src.userData;
   src.updateMatrixWorld(true);
-  const groups = new Map<string, { mat: THREE.MeshStandardMaterial; geos: THREE.BufferGeometry[]; detail: boolean; cast: boolean; receive: boolean }>();
+  const buckets = new Map<string, Bucket>();
   const mats = new Map<string, THREE.MeshStandardMaterial>();
+  const lutMats: THREE.MeshStandardMaterial[] = [];
+  const lutIdx = new Map<string, number>(), lutVal: [number, number][] = [];
   const keep: THREE.Object3D[] = [];
   const meshes: THREE.Mesh[] = [];
   const walk = (n: THREE.Object3D) => {
@@ -47,42 +54,62 @@ export function mergeStatic(src: THREE.Object3D, o: MergeOpts = {}): THREE.Group
   walk(src);
   for (const m of meshes) {
     if (o.drop?.(m)) { m.geometry.dispose(); continue; }
-    const mat = m.material as THREE.Material, geo = m.geometry, pos = geo.attributes.position;
-    if (Array.isArray(m.material) || !plain(mat) || geo.index || !pos || !geo.attributes.normal || !geo.attributes.uv
-      || Object.keys(geo.attributes).length !== 3 || geo.groups.length > 1 || m.visible === false || m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) { keep.push(m); continue; }
-    const g = geo.clone();
+    const mat = m.material as THREE.Material, geo = m.geometry;
+    const at = geo.attributes, names = Object.keys(at);
+    if (Array.isArray(m.material) || !plain(mat) || !at.position || !at.normal || !at.uv || names.length !== 3 || geo.groups.length > 1
+      || geo.morphAttributes.position || m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) { keep.push(m); continue; }
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (!m.matrixWorld.equals(IDENT)) g.applyMatrix4(m.matrixWorld);
+    const pos = g.attributes.position, nv = pos.count;
     // a mesh of many small triangles is fine detail
-    const n = pos.count / 3, step = Math.max(1, Math.floor(n / 400));
+    const n = nv / 3, step = Math.max(1, Math.floor(n / 400));
     let area = 0, k = 0;
-    const P = g.attributes.position;
-    for (let i = 0; i < n; i += step, k++) { _a.fromBufferAttribute(P, i * 3); _b.fromBufferAttribute(P, i * 3 + 1).sub(_a); _c.fromBufferAttribute(P, i * 3 + 2).sub(_a); area += _b.cross(_c).length() / 2; }
+    for (let i = 0; i < n; i += step, k++) { _a.fromBufferAttribute(pos, i * 3); _b.fromBufferAttribute(pos, i * 3 + 1).sub(_a); _c.fromBufferAttribute(pos, i * 3 + 2).sub(_a); area += _b.cross(_c).length() / 2; }
     const detail = n > 60 && area / Math.max(1, k) < 0.03;
-    const col = mat.color, cols = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) { cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b; }
+    const col = mat.color, cols = new Float32Array(nv * 3);
+    for (let i = 0; i < nv; i++) { cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b; }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     g.computeBoundingSphere();
     const ctr = g.boundingSphere!.center;
-    const sig = [mat.map?.uuid, mat.bumpMap?.uuid, mat.bumpScale, mat.normalMap?.uuid, mat.normalScale.x, mat.normalScale.y, mat.roughnessMap?.uuid, mat.metalnessMap?.uuid, mat.aoMap?.uuid, mat.aoMapIntensity,
-      mat.envMap?.uuid, mat.roughness.toFixed(3), mat.metalness.toFixed(3), mat.side, mat.shadowSide, mat.emissive.getHexString(), mat.emissiveIntensity, mat.envMapIntensity, mat.flatShading,
+    // roughness / metalness through the lookup unless the material has its own maps for them
+    const lut = !mat.roughnessMap && !mat.metalnessMap;
+    let li = -1;
+    if (lut) {
+      const rk = `${mat.roughness}|${mat.metalness}`;
+      li = lutIdx.get(rk) ?? -1;
+      if (li < 0) { li = lutVal.length; lutVal.push([mat.roughness, mat.metalness]); lutIdx.set(rk, li); }
+    }
+    const sig = [lut ? 'L' : `${mat.roughnessMap?.uuid}|${mat.metalnessMap?.uuid}|${mat.roughness}|${mat.metalness}`, mat.map?.uuid, mat.bumpMap?.uuid, mat.bumpScale, mat.normalMap?.uuid, mat.normalScale.x, mat.normalScale.y,
+      mat.aoMap?.uuid, mat.aoMapIntensity, mat.envMap?.uuid, mat.side, mat.shadowSide, mat.emissive.getHexString(), mat.emissiveIntensity, mat.envMapIntensity, mat.flatShading,
       mat.polygonOffset, mat.polygonOffsetFactor, mat.polygonOffsetUnits, mat.depthWrite, mat.depthTest, mat.colorWrite, mat.fog, mat.toneMapped, mat.dithering, mat.wireframe].join('|');
     let um = mats.get(sig);
-    if (!um) { um = mat.clone(); um.color.set('#ffffff'); um.vertexColors = true; mats.set(sig, um); }
+    if (!um) { um = mat.clone(); um.color.set('#ffffff'); um.vertexColors = true; mats.set(sig, um); if (lut) lutMats.push(um); }
     const T = detail ? DTILE : TILE;
     const key = `${Math.floor(ctr.x / T)},${Math.floor(ctr.z / T)}|${detail ? 1 : 0}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${m.renderOrder}|${m.layers.mask}|${sig}`;
-    let e = groups.get(key);
-    if (!e) groups.set(key, (e = { mat: um, geos: [], detail, cast: m.castShadow, receive: m.receiveShadow }));
-    e.geos.push(g);
-    (e as { order?: number; layers?: number }).order = m.renderOrder; (e as { layers?: number }).layers = m.layers.mask;
+    let e = buckets.get(key);
+    if (!e) buckets.set(key, (e = { mat: um, geos: [], lut: [], detail, cast: m.castShadow, receive: m.receiveShadow, order: m.renderOrder, layers: m.layers.mask }));
+    e.geos.push(g); e.lut.push(li);
   }
-  for (const e of groups.values()) {
+  // the lookup: one texel per (roughness, metalness), G = roughness, B = metalness (as roughnessMap / metalnessMap read)
+  const W = Math.max(1, lutVal.length);
+  const data = new Float32Array(W * 4);
+  lutVal.forEach(([r, mt], i) => { data[i * 4 + 1] = r; data[i * 4 + 2] = mt; data[i * 4 + 3] = 1; });
+  const tex = new THREE.DataTexture(data, W, 1, THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.channel = 1; tex.needsUpdate = true;
+  for (const um of lutMats) { um.roughness = 1; um.metalness = 1; um.roughnessMap = tex; um.metalnessMap = tex; }
+  for (const e of buckets.values()) {
+    if (e.lut[0] >= 0) e.geos.forEach((g, i) => {
+      const u = (e.lut[i] + 0.5) / W, nv = g.attributes.position.count, uv1 = new Float32Array(nv * 2);
+      for (let j = 0; j < nv; j++) { uv1[j * 2] = u; uv1[j * 2 + 1] = 0.5; }
+      g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+    });
     const geo = mergeGeometries(e.geos, false);
     for (const g of e.geos) g.dispose();
     if (!geo) continue;
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, e.mat);
-    mesh.castShadow = e.cast; mesh.receiveShadow = e.receive;
-    mesh.renderOrder = (e as { order?: number }).order ?? 0; mesh.layers.mask = (e as { layers?: number }).layers ?? 1;
+    mesh.castShadow = e.cast; mesh.receiveShadow = e.receive;   // (the kits' fences and signs cast none)
+    mesh.renderOrder = e.order; mesh.layers.mask = e.layers;
     mesh.name = (src.name || 'merged') + (e.detail ? '-detail' : '-merged');
     if (e.detail) mesh.userData.cullDist = DIST;
     out.add(mesh);
