@@ -2,6 +2,9 @@
 // and gravity can be judged in seconds (Diogo 4 Dec: "a test server with nothing on it, just the two bikes and the
 // character; once I'm happy we can publish"). Everything here is the game's own code (Bike, Rider, Player, the
 // engine sound, skids): what feels right here is what the game gets. The panel tunes the jump settings live.
+// asset paths ('/assets/...') fixed for the Pages sub-path (/vilagta/) + download retries: must be first, as in main.ts
+// (without it the live test page loaded no character and the stand-in bikes)
+import './core/base';
 import * as THREE from 'three';
 import { Physics } from './sim/physics';
 import { Player, FootCam } from './sim/player';
@@ -11,6 +14,8 @@ import { Input } from './core/input';
 import { Skids } from './sim/skids';
 import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
+import { Pacer, PerfMeter } from './core/pacer';
+import { CamBlend } from './core/camBlend';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -48,7 +53,8 @@ function hump(phys: Physics, scene: THREE.Scene, mat: THREE.Material, x: number,
 async function boot() {
   const canvas = $('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // the game's default cap
+  renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
   const scene = new THREE.Scene();
@@ -90,12 +96,40 @@ async function boot() {
   const noCar = { ctrl: { wheelIsInContact: () => false, wheelSideImpulse: () => 0, wheelForwardImpulse: () => 0, wheelContactPoint: () => null }, speed: 0, brakeLights: false, position: new THREE.Vector3(), smokeLevel: 0, bonnetPoint: (v: THREE.Vector3) => v };
   let riding: Bike | null = null, rider: Rider | null = null;
   const say = (m: string) => { const el = $('toast'); el.textContent = m; el.classList.add('on'); clearTimeout((say as unknown as { t: number }).t); (say as unknown as { t: number }).t = window.setTimeout(() => el.classList.remove('on'), 2500); };
+  // Getting off and being thrown off exactly as in the game (main.ts leaveBike): a calm get-off when stopped (foot
+  // down, leg over, stand beside it on the side he got on); a crash throws him along the bike's path as a ragdoll.
+  let offBike: Bike | null = null, mountSide = 1;
   const leave = (b: Bike, thrown: boolean) => {
     if (riding !== b) return;
     riding = null; (b as unknown as { audio?: BikeEngine }).audio?.setRunning(false);
+    if (!thrown && rider && rider.mounted === b && !rider.busy && Math.abs(b.speed()) < 2) {
+      const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62 * mountSide));
+      p.y = phys.groundY(p.x, p.z, p.y + 3) ?? 0;
+      offBike = b;
+      rider.startDismount(b, p.y, (sp?: THREE.Vector3) => { offBike = null; rider?.dismount(); player.spawnAt(sp ?? p, b.h); footCam.behind(b.h, player.camTarget()); });
+      return;
+    }
+    offBike = null;
     rider?.dismount();
-    const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.5 : -1.1)); p.y = 0;
+    const B = b as unknown as { crashKind?: string; downSide?: number; vel: THREE.Vector2 };
+    const kind = B.crashKind ?? 'tumble', ds = B.downSide ?? 1, ox = Math.cos(b.h) * ds, oz = -Math.sin(b.h) * ds, v = B.vel;
+    const tv = kind === 'high' ? new THREE.Vector3(v.x * 0.75 - ox * 3.0, 3.0, v.y * 0.75 - oz * 3.0)
+      : kind === 'low' ? new THREE.Vector3(v.x * 0.92 + ox * 1.2, 0.8, v.y * 0.92 + oz * 1.2)
+      : new THREE.Vector3(v.x * 0.9 + ox * 2.4, 2.6, v.y * 0.9 + oz * 2.4);
+    if (thrown && player.knockDown(tv, true, { kind: 'car' } as never)) { footCam.behind(b.h, player.camTarget()); return; }
+    const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1)); p.y = 0;
     player.spawnAt(p, b.h); footCam.behind(b.h, player.camTarget());
+  };
+  // getting on: walk up to the bike's side (whichever side he's on), then the get-on animation (main.ts bikeSpot)
+  let bikeWalk: { b: Bike; spot: THREE.Vector3; t: number; best: number; stall: number } | null = null;
+  const bikeSpot = (b: Bike) => {
+    b.root.updateMatrixWorld(true);
+    const st = (b as unknown as { seat: THREE.Object3D }).seat.getWorldPosition(new THREE.Vector3());
+    const pp0 = player.position(), Lv = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h));
+    mountSide = (pp0.x - st.x) * Lv.x + (pp0.z - st.z) * Lv.z >= 0 ? 1 : -1;
+    st.addScaledVector(Lv, 0.72 * mountSide).addScaledVector(new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), -0.05);
+    st.y = phys.groundY(st.x, st.z, st.y + 2) ?? 0;
+    return st;
   };
   const game = { phys: phys.world, scene, toast: say, onBikeCrash: (b: Bike) => leave(b, true), skids };
   await Promise.all([Bike.preload(), player.ready]);
@@ -107,10 +141,13 @@ async function boot() {
   const mount = (b: Bike, animate: boolean) => {
     if (!player.rig) return;
     rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
+    (rider as unknown as { mountSide: number }).mountSide = mountSide;
     riding = b; player.ride(); rider.resetCam(); (b as unknown as { audio?: BikeEngine }).audio?.setRunning(true);
     rider.mountBike(b, animate);
   };
-  const putBack = (b: Bike) => { if (riding && riding !== b) leave(riding, false); b.place(new THREE.Vector3(b.kind === 'dirt' ? -2.5 : 2.5, 0, -4), 0); mount(b, false); };
+  // R / 1 / 2: straight onto that bike at the start, no get-off animation in between
+  const drop = () => { if (riding) (riding as unknown as { audio?: BikeEngine }).audio?.setRunning(false); riding = null; offBike = null; bikeWalk = null; rider?.dismount(); if (player.downed) player.spawnAt(player.position(), 0); };
+  const putBack = (b: Bike) => { drop(); b.place(new THREE.Vector3(b.kind === 'dirt' ? -2.5 : 2.5, 0, -4), 0); mount(b, false); };
   footCam.behind(0, player.camTarget());
 
   // ---- panel: jump tuning + last jump ----
@@ -134,23 +171,41 @@ async function boot() {
   const jumpEl = $('jump');
   let jump: { t: number; x: number; z: number; y0: number; top: number } | null = null;
 
+  // ---- even frames on high-refresh screens + the frame-time meter (core/pacer.ts) ----
+  const pacer = new Pacer(), meter = new PerfMeter();
+  const camBlend = new CamBlend();
+
   // ---- loop ----
-  let last = performance.now();
-  const frame = () => {
-    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let last = 0;
+  const frame = (now: number) => {
+    if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }
+    const t0 = performance.now();
+    // the frame's own time stamp (the display refresh it is for): even steps, unlike performance.now() mid-callback
+    const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
+    meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
       if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
-      else { const pp = player.position(); const near = bikes.filter((b) => !(b as unknown as { downed?: boolean }).downed || true).sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0]; if (near && near.pos.distanceTo(pp) < 3.5) mount(near, true); }
+      else if (!bikeWalk && !offBike && !player.downed) {
+        const pp = player.position(); const near = [...bikes].sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0];
+        if (near && near.pos.distanceTo(pp) < 3.5) { const spot = bikeSpot(near); if (Math.hypot(spot.x - pp.x, spot.z - pp.z) > 0.3) bikeWalk = { b: near, spot, t: 0, best: 1e9, stall: 0 }; else mount(near, true); }
+      }
     }
-    if (input.pressed('KeyR')) putBack(riding ?? bikes[0]);
-    if (input.pressed('Digit1')) putBack(bikes[0]);
-    if (input.pressed('Digit2')) putBack(bikes[1]);
+    // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
+    const back = input.pressed('KeyR') ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
+    if (back) { if (player.downed) say('Espera que ele se levante'); else putBack(back); }
     const busy = !!rider?.busy;
     const bikeIn = riding && !busy ? {
       thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
       back: input.held('ShiftLeft', 'ShiftRight') && !input.held('KeyS', 'ArrowDown'), frontLean: input.held('ShiftLeft', 'ShiftRight') && input.held('KeyS', 'ArrowDown'), hand: input.held('Space'),
     } : {};
     const walk = player.active ? { forward: (input.held('KeyW') ? 1 : 0) - (input.held('KeyS') ? 1 : 0), right: (input.held('KeyD') ? 1 : 0) - (input.held('KeyA') ? 1 : 0), sprint: input.held('ShiftLeft'), jump: input.held('Space'), walk: false, camYaw: footCam.lookYaw } : null;
+    if (bikeWalk) {   // walking up to the bike: S / A / D or a knock-down cancels; there (or stuck) -> get on
+      const bw = bikeWalk, me = player.position(), d = new THREE.Vector3(bw.spot.x - me.x, 0, bw.spot.z - me.z), dist = d.length();
+      bw.t += dt; if (dist < bw.best - 0.01) { bw.best = dist; bw.stall = 0; } else bw.stall += dt;
+      if (!player.active || player.downed || riding || (walk && (walk.forward < 0 || walk.right !== 0))) bikeWalk = null;
+      else if (dist < 0.22 || bw.stall > 0.35 || bw.t > 4) { bikeWalk = null; mount(bw.b, true); }
+      else if (walk) { walk.forward = 1; walk.right = 0; walk.sprint = false; walk.jump = false; walk.walk = dist < 1.2; walk.camYaw = Math.atan2(d.x, d.z); }
+    }
     const alpha = phys.step(dt, (h) => {
       if (walk) player.step(walk as never, h);
       for (const b of bikes) b.update(h, b === riding ? bikeIn : null);
@@ -162,6 +217,9 @@ async function boot() {
       riding.root.updateMatrixWorld(true); rider.animateRider(riding, dt, bikeIn);
       rider.look(input.mouseDX, input.mouseDY);
       rider.bikeCam(dt, riding, riding.speed(), input.held('KeyW'));
+    } else if (offBike && rider) {
+      offBike.root.updateMatrixWorld(true); rider.animateRider(offBike, dt, {});
+      footCam.look(input.mouseDX, input.mouseDY, 0); footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);
     } else { footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt); }
     skids.update(noCar as never, dt, camera);
     // sun + shadow box follow you
@@ -180,13 +238,23 @@ async function boot() {
         jump = null;
       }
     }
+    camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     renderer.render(scene, camera);
     input.endFrame();
+    pacer.done(performance.now() - t0);
     requestAnimationFrame(frame);
   };
   mount(bikes[0], false);
+  // warm-up behind the loading screen (as the game does): every material's shader compiled and a few frames drawn
+  // with the shadows on before you can ride (the meter showed a 259 ms freeze in the first seconds without it)
+  {
+    const hidden: THREE.Object3D[] = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    await renderer.compileAsync(scene, camera);
+    for (let i = 0; i < 4; i++) { renderer.render(scene, camera); await new Promise((r) => requestAnimationFrame(r)); }
+    for (const o of hidden) o.visible = false;
+  }
   $('loading').remove();
-  (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, Bike, putBack, camera, scene };
+  (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, V3: THREE.Vector3 };
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); $('loading').textContent = 'Erro: ' + (e instanceof Error ? e.message : String(e)); });

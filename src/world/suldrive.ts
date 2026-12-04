@@ -210,19 +210,6 @@ function glowTex() {
   return ctex(c, false);
 }
 
-/** Outdoor AC unit front: fan grille and side slats. */
-function acTex() {
-  const W = 256, H = 176, { c, g } = cvs(W, H);
-  g.fillStyle = '#efefeb'; g.fillRect(0, 0, W, H);
-  const cx = H * 0.55, cy = H / 2, R = H * 0.4;
-  g.fillStyle = '#3c4145'; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#d6d6d0'; g.lineWidth = 2;
-  for (let k = 1; k < 7; k++) { g.beginPath(); g.arc(cx, cy, (R * k) / 7, 0, Math.PI * 2); g.stroke(); }
-  g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
-  g.fillStyle = '#c8c8c2'; for (let y = 18; y < H - 18; y += 9) g.fillRect(W * 0.72, y, W * 0.22, 3);
-  return ctex(c, false);
-}
-
 
 
 // ---------------------------------------------------------------- the SULDRIVE logo (vector, drawn on canvas)
@@ -374,7 +361,6 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
   const ceil = std({ color: '#f2f2f0', roughness: 0.9, emissive: '#ffffff', emissiveMap: ceilMap, emissiveIntensity: 1 });
   const signMap = signTex(logoImg);
   const sign = std({ map: signMap, roughness: 0.5, emissive: '#ffffff', emissiveMap: signMap, emissiveIntensity: 0.3 });
-  const acFront = std({ map: acTex(), roughness: 0.6 });
   const glow = new THREE.MeshBasicMaterial({ map: glowTex(), color: '#fff0d6', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   // Shadow casters: the walls, cornices/balconies, railings and the fascia box. The piers sit nearly flush, and the
   // plinth, frames and small metal parts throw nothing visible, so they skip the shadow passes (fewer draw calls).
@@ -548,13 +534,7 @@ export async function buildSuldrive(world: World, terrain: Terrain, phys: Physic
       else if (bay.k === 'door' || bay.k === 'corner') glassDoor(p, oa, ob, 2);
       else if (bay.k === 'big') bigDoor(p, oa, ob);
       else entryDoor(p, oa, ob);
-      if (bay.ac) {                                                                              // the three AC units
-        const f = frameAt(p, (oa + ob) / 2);
-        for (const lu of [-1.32, -0.42, 0.48]) {
-          fbox(white, f, lu, lu + 0.82, GF_TOP + 0.1, GF_TOP + 0.64, 0, 0.29);
-          fquad(acFront, f, lu + 0.02, lu + 0.8, GF_TOP + 0.12, GF_TOP + 0.62, 0.292, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-        }
-      }
+      // (the real shop has three AC units over it; drawn as boxes they read as primitives, so they're left out)
     });
   };
   /** The navy logos along the fascia over a showroom stretch a..b: one per ~6.5 m, centred in its share. */

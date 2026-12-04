@@ -141,7 +141,8 @@ function awning(cb: CB, F: Fr, s0: number, s1: number, yT: number, yF: number, p
 }
 
 // ======================================================================= 1537677051 — the Nice block
-const NICE = { A: [-317.75, 80.5] as P, u: [0.2722, 0.9623] as P, L: 15.7, D: 11.5 };
+// L ends on the party wall with the SUSHICO/TINTAS block (its west front starts at z 94.8): 15.7 ran 0.8 m into it
+const NICE = { A: [-317.75, 80.5] as P, u: [0.2722, 0.9623] as P, L: 15.0, D: 11.5 };
 
 const dentalTex = lazy(() => textTex(512, 384, (x) => {
   x.fillStyle = '#b4cfcb'; x.fillRect(0, 0, 512, 384);
@@ -308,9 +309,9 @@ function buildNice(cb: CB) {
     upWin(cb, F, 10.1, y + 0.95, 1.05, 1.2, shutters[si++ % 12], surround);
     upWin(cb, F, 13.45, y + 0.02, 1.45, 2.15, shutters[si++ % 12], surround, 0.12, 2);
   }
-  slab(0.3, RS0, 1.0, yF(1)); slab(8.75, 15.4, 1.05, yF(1));
+  slab(0.3, RS0, 1.0, yF(1)); slab(8.75, 14.75, 1.05, yF(1));
   slab(3.0, RS0, 1.0, yF(2)); slab(8.75, 12.2, 1.0, yF(2));
-  slab(0.3, RS0, 1.0, yF(3)); slab(8.75, 15.4, 1.25, yF(3));
+  slab(0.3, RS0, 1.0, yF(3)); slab(8.75, 14.75, 1.25, yF(3));
   // a downpipe at the north corner, a small security lamp over the café, the corner of the eave
   cb.cyl(paintMat('#f1f1ed', 0.5, 0), F, 0.12, 0.1, 0.045, 0.045, g, g + EAVE - 0.3, 10);
 }

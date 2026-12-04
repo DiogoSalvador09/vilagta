@@ -29,12 +29,116 @@ export const ECONOMICA_CORNER = (() => {
 const HAND_ZONES: [number, number, number][] = [
   [-268, 56, 15],     // the A Económica corner
   [-298, 62, 12],     // in front of Teófilo Braga 57 / 59 / WSZ (no bins or posts in any photo)
+  [-259.5, 72, 8.5],  // Av. Ministro Duarte Pacheco's east kerb by MEO / Papelarte: parked cars there, no bollards
+  [-257.5, 88, 8.5],
+  [-22, 128, 10],      // Rua Dr. Sousa Martins' east pavement (c1 photo: cars parked along it, no bollards)
+  [-16, 152, 10],
+  [64.5, -158, 4],     // Av. da República in front of Casa Centenária's north half: parked cars, a loading bay (c2)
+  [43, -163, 11],      // Manuel d'Arriaga along Casa Centenária's north wall: parked cars, no bollards (c2)
+  [-215.8, 162.8, 4],     // Humberto Delgado along the arcade blocks: parked cars, no bollards (photos)
+  [-208.0, 160.7, 4],
+  [-200.3, 158.7, 4],
+  [-192.6, 156.7, 4],
+  [-184.8, 154.6, 4],
+  [-177.1, 152.6, 4],
+  [-169.3, 150.5, 4],
+  [-161.6, 148.5, 4],
+  [-182.0, 181.0, 4.5],   // João de Deus' west kerb by nº 59-63: cars parked along it, no bollards (photos 2026-05)
+  [-179.6, 190.0, 4.5],
+  [-177.2, 199.0, 4.5],
+  [-166.8, 224.0, 4.5],   // and its east kerb by nº 86-92: no bollards in the photos
+  [-164.8, 231.5, 4.5],
+  [-163.6, 241.0, 6.0],   // João de Deus between nº 41-51 and 80-84: cars parked along both kerbs, no bollards (2026-05)
+  [-162.0, 250.0, 6.0],
+  [-160.0, 258.5, 6.0],
+  [-158.6, 265.0, 5.0],
+  [-147.0, 271.5, 5.5],   // Rua 25 de Abril between João de Deus and Jacinto: cars parked, no bollards (2026-05)
+  [-138.0, 269.2, 5.5],
+  [-129.0, 266.8, 5.5],
+  [101.5, -7.5, 6.5],     // the river avenue in front of the Garrafeira / Casa da Alfândega: cars parked, no bollards
+  [99.0, -17.5, 6.0],
+  [25.0, -96.5, 5.5],     // Frederico Ramirez in front of Wells / nº 18: cars parked along it, no bollards
+]; 
+
+/** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
+ *  that kerb (x, z)]. The generic pass picks a random side otherwise (and lines the other with bollards). */
+const PARK_SIDES: [RegExp, P, P, P][] = [
+  [/C[aâ]ndido dos Reis/, [-140, -130], [-100, -50], [-0.967, 0.254]],   // the west side (nº 109-123), photos 2026-05
+  [/Jo[aã]o de Deus/, [-183, 172], [-166, 206], [0.964, -0.267]],         // the east side by nº 96-102: van and cars on it (2026-05)
+  [/Jo[aã]o de Deus/, [-180, 217], [-160, 242], [-0.964, 0.267]],         // the west side by nº 53-57: cars parked along it (2026-05)
 ];
+export function parkSideFromPhotos(name: string, x: number, z: number, nx: number, nz: number): number {
+  for (const [re, lo, hi, d] of PARK_SIDES) {
+    if (!re.test(name) || x < lo[0] || x > hi[0] || z < lo[1] || z > hi[1]) continue;
+    return nx * d[0] + nz * d[1] > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+/** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4], [121.0, 60.1], [67.4, -145.3], [59.1, -166.8], [73.6, -121.9]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
+export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
+
+/** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from
+ *  the final road geometry in applyRoadFixes (filled at load, read by landmarks/ref/b_photo_street.ts). */
+export const IRON_BOLLARD_RUNS: P[][] = [];
+
+/** Teófilo Braga's north kerb in front of 74 and 76 (photos 2018-2026): the drivable way's segment from the
+ *  Francisco Gomes junction (-327, 62.4) to (-292, 53), offset to its north edge, x -324.5 .. -297. */
+function teofiloKerbAt74(r: RawWorld): void {
+  for (const rd of r.roads) {
+    if (!rd.d || rd.n < 0 || !/Te[oó]filo Braga/.test(r.names[rd.n])) continue;
+    for (let k = 0; k + 3 < rd.p.length; k += 2) {
+      const a: P = [rd.p[k] / 10, rd.p[k + 1] / 10], b: P = [rd.p[k + 2] / 10, rd.p[k + 3] / 10];
+      const lo = a[0] < b[0] ? a : b, hi = a[0] < b[0] ? b : a;
+      if (Math.hypot(lo[0] + 327, lo[1] - 62.4) > 2.5 || Math.hypot(hi[0] + 292, hi[1] - 53) > 2.5) continue;
+      const L = Math.hypot(hi[0] - lo[0], hi[1] - lo[1]), tx = (hi[0] - lo[0]) / L, tz = (hi[1] - lo[1]) / L;
+      const nx = tz, nz = -tx, off = rd.w / 2 + 0.35;                     // left of an eastward run = north
+      const at = (x: number): P => { const t = (x - lo[0]) / tx; return [lo[0] + tx * t + nx * off, lo[1] + tz * t + nz * off]; };
+      IRON_BOLLARD_RUNS.push([at(-324.5), at(-297)]);
+      return;
+    }
+  }
+}
 export const handPlaced = (x: number, z: number) => HAND_ZONES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r);
 
+/** Street-name plates that snapped onto a map outline a rebuilt building no longer has: [baked x, z] -> placed
+ *  [x, z, facing yaw deg, height cm]. No. 74's corner (ref/b_teofilo_65_74_76_papoila.ts, corner B (-300.1, 49.95)):
+ *  each plate 0.5 m from the corner on its own street's face, below the moviSan box sign (2.96 m up). */
+export const PLATE_MOVES: [number, number, number, number, number, number][] = [
+  [-297.1, 51.1, -300.58, 50.09, 12.9, 245],    // RUA DR. TEÓFILO BRAGA, on the south front
+  [-296.7, 50.4, -300.07, 49.45, 93.0, 245],    // RUA EÇA DE QUEIRÓS, on the east front
+];
+
+/** Wall-bracket signs whose wall a rebuilt building no longer has, at a corner where the same sign stands on a pole
+ *  anyway: [baked x, z]. No. 74's corner: the bracket C1 hung over the moviSan box sign. */
+export const SIGN_DROPS: [number, number][] = [[-297.0, 51.4]];
+
+/** Wall lamps seen in the photos: [x, z, height above ground, outward x, outward z, 1 = light only (the fixture is
+ *  modelled by its building's ref module)]. Rua Dr. Sousa Martins' east
+ *  side (c1 builder): on nº 30's north pilaster, on the Combatentes corner's south face, by the Humberto Delgado corner. */
+export const PHOTO_WALL_LAMPS: ([number, number, number, number, number] | [number, number, number, number, number, 1])[] = [
+  [-18.8, 141.9, 3.2, -0.964, 0.265],
+  [-9.1, 167.0, 3.3, 0.251, 0.967],
+  [-25.8, 116.6, 3.8, -0.964, 0.265],
+  [95.7, 74.5, 3.0, 0.264, 0.965],      // Humberto Delgado nº 6's corner (c4)
+  [69.6, 81.3, 3.3, 0.264, 0.965],      // Casa Pisa, between its first two windows (c4)
+  [-136.9, -58.8, 3.2, -0.264, -0.965], // Frederico Ramirez 42's corner with José Guimarães (c3)
+  [-20.0, 169.0, 3.4, 0.964, -0.265],   // Sousa Martins nº 19, the Combatentes corner house (west side)
+  [87.6, 84.0, 3.2, -0.264, -0.965],    // Humberto Delgado nº 7, right of its door (south side)
+  [-153.9, 164.3, 2.9, 0.965, -0.263],   // the Junta de Freguesia's side door, Jacinto José de Andrade
+  [-141.9, 174.3, 5.4, -0.963, 0.27],   // the street lamp on top of Jacinto José de Andrade 86
+  // Av. da República 199-213 (fixtures modelled in ref/b_c2_avenida_2.ts: light only here): F(s) = (57.95, -149.99)
+  // + s (-0.2543, -0.9671), out (0.9671, -0.2543)
+  [57.95 - 0.2543 * 48.95, -149.99 - 0.9671 * 48.95, 3.5, 0.9671, -0.2543, 1],
+  [57.95 - 0.2543 * 60.6, -149.99 - 0.9671 * 60.6, 2.9, 0.9671, -0.2543, 1],
+  [57.95 - 0.2543 * 63.7, -149.99 - 0.9671 * 63.7, 2.9, 0.9671, -0.2543, 1],
+  [57.95 - 0.2543 * 32.6, -149.99 - 0.9671 * 32.6, 2.6, 0.9671, -0.2543, 1],
+];
+
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
- *  The white globe on a grey post on the east kerb in front of Pastelaria Nice (photos 2018-2026). */
-export const PHOTO_GLOBE_LAMPS: [number, number, number, number][] = [[-317.3, 90.4, -0.968, 0.249]];
+ *  The white globe on a grey post on the east kerb by Pastelaria Nice, just north of its awning (photos 2018-2026; it's clear of the awning, which spans s 8.8-12.45 m of the Nice front). */
+export const PHOTO_GLOBE_LAMPS: [number, number, number, number][] = [[-317.67, 89.21, -0.962, 0.272]];
 
 /** Offset a polyline sideways (+ = to the left of travel), for kerb-side placements. */
 export function offsetLine(pts: P[], d: number): P[] {
@@ -46,6 +150,7 @@ export function offsetLine(pts: P[], d: number): P[] {
 }
 
 export function applyRoadFixes(r: RawWorld): void {
+  pavementsFromWalls(r);   // first: the photo fixes below then work on the right widths
   // Teófilo Braga's drivable way that ends at the avenue: cut it where the curve starts, add the curve as its own way
   const near = (x: number, z: number, p: P, tol = 1.6) => Math.hypot(x / 10 - p[0], z / 10 - p[1]) < tol;
   const C = ECONOMICA_CORNER;
@@ -74,6 +179,16 @@ export function applyRoadFixes(r: RawWorld): void {
   colacoFernandesAtNice(r);
   franciscoGomesPavement(r);
   carParkAt1537677038(r);
+  teofiloKerbAt74(r);
+  sousaMartinsSetts(r);
+  combatentesSetts(r);
+  // streets the builders' photos show in granite setts (no markings), by name and a box round the stretch seen
+  settsWhere(r, /Cândido dos Reis|Candido dos Reis/, [-123, -124], [-108, -56]);
+  settsWhere(r, /Frederico Ramirez/, [-140, -62], [-108, -54]);
+  settsWhere(r, /Humberto Delgado/, [62, 62], [120, 98]);
+  settsWhere(r, /Jos[eé] Guimar[aã]es/, [-162, -114], [-128, -54]);
+  settsWhere(r, /Princesa/, [78, 82], [106, 128]);
+  arriagaPavement(r);
 }
 
 /** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m
@@ -124,4 +239,170 @@ function carParkAt1537677038(r: RawWorld): void {
   const L = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / L * -1, nz = (B[0] - A[0]) / L;   // east-pointing normal
   const o = 8, q = (p: P, k: number) => [Math.round((p[0] + nx * k) * 10), Math.round((p[1] + nz * k) * 10)];
   r.areas.push({ k: 'parking', p: [...q(A, 0.2), ...q(B, 0.2), ...q(B, o), ...q(A, o)], h: [] });
+}
+
+/** Split segment k (vertex k -> k+1) of a way off as its own way (same attributes; the rest stays as up to two ways). */
+function splitSegment(r: RawWorld, rd: RawWorld['roads'][number], k: number): RawWorld['roads'][number] {
+  const n = rd.p.length / 2, seg = { ...rd, p: rd.p.slice(k * 2, k * 2 + 4) };
+  const parts = [...(k >= 1 ? [{ ...rd, p: rd.p.slice(0, k * 2 + 2) }] : []), seg, ...(k + 2 < n ? [{ ...rd, p: rd.p.slice(k * 2 + 2) }] : [])];
+  r.roads.splice(r.roads.indexOf(rd), 1, ...parts);
+  return seg;
+}
+
+/** Split a way's last segment off as its own way (same attributes), returning it. */
+function splitLast(r: RawWorld, rd: RawWorld['roads'][number]): RawWorld['roads'][number] {
+  const n = rd.p.length / 2;
+  const last = { ...rd, p: rd.p.slice((n - 2) * 2) };
+  r.roads.splice(r.roads.indexOf(rd), 1, ...(n > 2 ? [{ ...rd, p: rd.p.slice(0, (n - 1) * 2) }] : []), last);
+  return last;
+}
+
+/** Rua Dr. Sousa Martins between Humberto Delgado and Combatentes (c1 builder, every photo): granite setts, no
+ *  markings, and a ~1.2 m calçada pavement along the east fronts, where the map's 5.5 m ribbon ran into the walls
+ *  (its centreline sat 2.7 m off them): the segment narrows to 5 m and moves 1 m west over z 120-166. */
+function sousaMartinsSetts(r: RawWorld): void {
+  const rd = r.roads.find((q) => q.d && q.n >= 0 && /Sousa Martins/.test(r.names[q.n]) && q.p.length >= 4
+    && Math.hypot(q.p[q.p.length - 2] / 10 + 28.9, q.p[q.p.length - 1] / 10 - 113.7) < 2
+    && Math.hypot(q.p[q.p.length - 4] / 10 + 13.5, q.p[q.p.length - 3] / 10 - 173.2) < 2);
+  if (!rd) return;
+  const seg = splitLast(r, rd);
+  seg.s = 'sett'; seg.w = 5.0; seg.l = 1;
+  const L = Math.hypot((seg.p[2] - seg.p[0]) / 10, (seg.p[3] - seg.p[1]) / 10);
+  const tAt = (z: number) => L * ((seg.p[1] / 10 - z) / ((seg.p[1] - seg.p[3]) / 10));
+  shiftStretch(seg, 0, tAt(166), tAt(120), 1.0, 4);         // runs north: west is to the left (+)
+}
+
+/** Rua dos Combatentes da Grande Guerra east of the Sousa Martins corner (c1 photo): granite setts, no markings, and
+ *  black iron pilaretes along the north kerb. */
+function combatentesSetts(r: RawWorld): void {
+  // the way runs on west through the corner: find the segment (16.2, 165.5) -> (-13.5, 173.2) inside it
+  const near = (q: number[], k: number, x: number, z: number) => Math.hypot(q[k * 2] / 10 - x, q[k * 2 + 1] / 10 - z) < 2;
+  let rd: RawWorld['roads'][number] | undefined, k = -1;
+  for (const q of r.roads) {
+    if (!q.d || q.n < 0 || !/Combatentes/.test(r.names[q.n])) continue;
+    for (let i = 0; i + 1 < q.p.length / 2; i++) if (near(q.p, i, 16.2, 165.5) && near(q.p, i + 1, -13.5, 173.2)) { rd = q; k = i; }
+  }
+  if (!rd) return;
+  const seg = splitSegment(r, rd, k);
+  seg.s = 'sett'; seg.l = 1;
+  const a: P = [seg.p[0] / 10, seg.p[1] / 10], b: P = [seg.p[2] / 10, seg.p[3] / 10];
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+  const nx = -tz, nz = tx, off = seg.w / 2 + 0.35;                 // runs west: north is to the right (-left)
+  const at = (t: number): P => [a[0] + tx * t + nx * off, a[1] + tz * t + nz * off];
+  IRON_BOLLARD_RUNS.push([at(2.5), at(L - 3.5)]);
+}
+
+/** Granite setts (and no markings) on the segments of a named street whose midpoints fall inside a box [lo, hi]
+ *  (x, z): ways that run on past the box are split at their vertices (same width, so no kerb step). */
+function settsWhere(r: RawWorld, name: RegExp, lo: P, hi: P): void {
+  const inBox = (x: number, z: number) => x >= lo[0] && x <= hi[0] && z >= lo[1] && z <= hi[1];
+  for (const rd of [...r.roads]) {
+    if (!rd.d || rd.n < 0 || !name.test(r.names[rd.n])) continue;
+    const n = rd.p.length / 2, inSeg: boolean[] = [];
+    for (let i = 0; i + 1 < n; i++) inSeg.push(inBox((rd.p[i * 2] + rd.p[i * 2 + 2]) / 20, (rd.p[i * 2 + 1] + rd.p[i * 2 + 3]) / 20));
+    if (!inSeg.some(Boolean)) continue;
+    const parts: RawWorld['roads'] = [];
+    let a = 0;
+    for (let i = 1; i <= inSeg.length; i++) {
+      if (i < inSeg.length && inSeg[i] === inSeg[a]) continue;
+      const piece = { ...rd, p: rd.p.slice(a * 2, i * 2 + 2) };
+      if (inSeg[a]) { piece.s = 'sett'; piece.l = 1; }
+      parts.push(piece); a = i;
+    }
+    r.roads.splice(r.roads.indexOf(rd), 1, ...parts);
+  }
+}
+
+/** Rua Dr. Manuel d'Arriaga along Casa Centenária's north wall (c2 photos): a ~1.3 m calçada pavement and kerb, where
+ *  the ribbon ran up to the wall: the stretch between x 33 and 54 moves 1.3 m north. */
+function arriagaPavement(r: RawWorld): void {
+  const near = (q: number[], k: number, x: number, z: number) => Math.hypot(q[k * 2] / 10 - x, q[k * 2 + 1] / 10 - z) < 2.5;
+  for (const q of r.roads) {
+    if (!q.d || q.n < 0 || !/Arriaga/.test(r.names[q.n])) continue;
+    for (let i = 0; i + 1 < q.p.length / 2; i++) {
+      if (!near(q.p, i, 28.8, -161.7) || !near(q.p, i + 1, 56.4, -169.1)) continue;
+      const L = Math.hypot((q.p[i * 2 + 2] - q.p[i * 2]) / 10, (q.p[i * 2 + 3] - q.p[i * 2 + 1]) / 10);
+      const tAt = (x: number) => L * ((x - q.p[i * 2] / 10) / ((q.p[i * 2 + 2] - q.p[i * 2]) / 10));
+      shiftStretch(q, i, tAt(33), tAt(53), 1.3, 3);           // runs east: north is to the left (+)
+      return;
+    }
+  }
+}
+
+/** Pavements as wide as the photos show (Diogo, 4 Dec: "the sidewalk needs to be wider, like in real life"): most
+ *  old-grid streets are ~7 m from wall to wall (LiDAR profile at Cândido dos Reis 113), but every street whose kerbs
+ *  the LiDAR couldn't read kept the 6.5 m default ribbon, leaving ~0.3 m of pavement. For each town street, per
+ *  segment: the distance from its centreline to the nearest wall on each side (map outlines, sampled every 3 m), and
+ *  the road narrows so the closer side keeps PAVE m of pavement (never wider than it was, never under MIN). Ways are
+ *  split only where the width changes by more than 0.4 m, at their vertices (the grid's junctions), so no kerb notches.
+ */
+function pavementsFromWalls(r: RawWorld): void {
+  const PAVE = 1.35, MIN = 3.2, CORE = 760;
+  const CLS = new Set(['residential', 'unclassified', 'living_street', 'tertiary']);
+  // building edges in a 10 m grid
+  const C = 10, grid = new Map<string, number[]>(), E: number[] = [];
+  for (const b of r.buildings) {
+    const p = b.p, n = p.length / 2;
+    if (n < 3) continue;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, ax = p[i * 2] / 10, az = p[i * 2 + 1] / 10, bx = p[j * 2] / 10, bz = p[j * 2 + 1] / 10;
+      if (Math.hypot(ax, az) > CORE + 50) continue;
+      const k = E.length; E.push(ax, az, bx, bz);
+      for (let gx = Math.floor(Math.min(ax, bx) / C); gx <= Math.floor(Math.max(ax, bx) / C); gx++)
+        for (let gz = Math.floor(Math.min(az, bz) / C); gz <= Math.floor(Math.max(az, bz) / C); gz++) {
+          const key = gx + ',' + gz; let l = grid.get(key); if (!l) grid.set(key, (l = [])); l.push(k);
+        }
+    }
+  }
+  // distance along a ray (ox, oz) + t (dx, dz) to the first building edge, up to 12 m
+  const ray = (ox: number, oz: number, dx: number, dz: number): number => {
+    let best = 12;
+    const seen = new Set<number>();
+    for (let t = 0; t <= 12; t += C / 2) {
+      const cx = ox + dx * t, cz = oz + dz * t;
+      for (let gx = Math.floor(cx / C) - 1; gx <= Math.floor(cx / C) + 1; gx++)
+        for (let gz = Math.floor(cz / C) - 1; gz <= Math.floor(cz / C) + 1; gz++)
+          for (const k of grid.get(gx + ',' + gz) ?? []) {
+            if (seen.has(k)) continue; seen.add(k);
+            const ax = E[k], az = E[k + 1], ex = E[k + 2] - ax, ez = E[k + 3] - az;
+            const den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+            const tt = ((ax - ox) * ez - (az - oz) * ex) / den, u = ((ax - ox) * dz - (az - oz) * dx) / den;
+            if (tt > 0.05 && u >= 0 && u <= 1 && tt < best) best = tt;
+          }
+    }
+    return best;
+  };
+  const out: RawWorld['roads'] = [];
+  for (const rd of r.roads) {
+    const name = rd.n >= 0 ? r.names[rd.n] : '';
+    const n = rd.p.length / 2;
+    if (!rd.d || !CLS.has(rd.c) || rd.ra || rd.br || /^Avenida/i.test(name) || n < 2) { out.push(rd); continue; }
+    const want: number[] = [];
+    for (let i = 0; i + 1 < n; i++) {
+      const ax = rd.p[i * 2] / 10, az = rd.p[i * 2 + 1] / 10, bx = rd.p[i * 2 + 2] / 10, bz = rd.p[i * 2 + 3] / 10;
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 4 || Math.hypot((ax + bx) / 2, (az + bz) / 2) > CORE) { want.push(rd.w); continue; }
+      const tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx;
+      const near: number[] = [];
+      for (let s = 2; s < L - 2; s += 3) {
+        const cx = ax + tx * s, cz = az + tz * s;
+        const dl = ray(cx, cz, nx, nz), dr = ray(cx, cz, -nx, -nz);
+        const m = Math.min(dl, dr);
+        if (m < 12) near.push(m);
+      }
+      if (near.length < 2) { want.push(rd.w); continue; }
+      near.sort((p, q) => p - q);
+      const m = near[Math.floor(near.length * 0.3)];          // a low quantile: the tight stretches decide
+      want.push(Math.min(rd.w, Math.max(MIN, 2 * (m - PAVE))));
+    }
+    // runs of equal width (within 0.4 m), each as its own way
+    let a = 0;
+    for (let i = 1; i <= want.length; i++) {
+      if (i < want.length && Math.abs(want[i] - want[a]) <= 0.4) continue;
+      const w = Math.round(Math.min(...want.slice(a, i)) * 10) / 10;
+      out.push({ ...rd, p: rd.p.slice(a * 2, i * 2 + 2), w });
+      a = i;
+    }
+  }
+  r.roads.splice(0, r.roads.length, ...out);
 }

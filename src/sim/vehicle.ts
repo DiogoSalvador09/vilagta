@@ -361,6 +361,10 @@ export class Car {
 
   /** The ground under the wheels in the car-root frame (y). */
   static readonly GROUND_Y = GROUND_Y;
+  /** Where a tail light is (world): side +1 left, -1 right (the lens on the shell's back, car/shape.ts TAIL). */
+  tailLight(side: 1 | -1, out = new THREE.Vector3()): THREE.Vector3 {
+    return this.root.localToWorld(out.set(side * 0.68, GROUND_Y + 0.97, -1.86));
+  }
   private doorBaseY: number | null = null;
   /** Swing the driver's door (front left, +x) open by `a` radians (0 = shut, back to how it hung). False when it's gone. */
   openDriverDoor(a: number): boolean {

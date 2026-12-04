@@ -109,6 +109,7 @@ export class Rider {
     b.model.attach(this.player);                 // rider becomes part of the bike
     { const pb = this.player.getObjectByName('Bip01_Pelvis'); if (pb) this._ridePelL = b.model.worldToLocal(pb.getWorldPosition(new THREE.Vector3())); }
     this.mounted = b; this.riderLocked = true;
+    this._standPose = standPose; this._standRoot = standRoot;   // kept for the get-off even when put on without the get-on (test ground R / 1 / 2)
     b.leanA = lean; b.pitch = pitch; b.steer = steer; b.sync();
     this.trans = animate ? { t: 0, dur: 2.0, out: false, standPose, standRoot, groundY, startPos, startQ, startFeet, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() } : null;
     if (this.trans) this.tickTrans(b, 0);
@@ -634,7 +635,7 @@ export class Rider {
   // dead centre, head top ~53% down the frame, rear tyre ~84%, horizon ~42.5% = a 56 deg lens 5.5 m behind and
   // 2.15 m up, looking 4.6 deg down. As an orbit: a pivot 1.2 m over the bike, the camera 5.56 m from it at 9.8 deg
   // elevation, the view tilted 5.2 deg up from the pivot. The wheel scales the distance (close / standard / far).
-  static CAM = { pivot: 1.2, L: 5.56, elev: 0.1705, tilt: 0.0909, fov: 56, thrFov: 3, spdFov: 7, views: [0.74, 1, 1.38] };
+  static CAM = { pivot: 1.2, L: 5.56, elev: 0.1705, tilt: 0.0909, fov: 56, thrFov: 3, spdFov: 5, views: [0.74, 1, 1.38] };   // spdFov 7 -> 5: the bike stays bigger in frame flat out (QA)
   /** thr: the throttle is held (W): the lens opens a little while it is, and more with speed. */
   bikeCam(dt, b, speed, thr = false) {
     const C = Rider.CAM, av = Math.abs(speed);
@@ -657,8 +658,22 @@ export class Rider {
     const el = C.elev + (this.camPitchOff || 0), L = C.L * this.bvZ;
     const dir = back.clone().multiplyScalar(Math.cos(el)); dir.y = Math.sin(el);
     const want = target.clone().addScaledVector(dir, L);
-    const hit = this.phys.castRay(new RAPIER.Ray(target, dir), L + 0.5, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-    if (hit && hit.timeOfImpact < L + 0.3) want.copy(target).addScaledVector(dir, Math.max(1.2, hit.timeOfImpact - 0.3));
+    // walls: five rays (centre + 0.35 m left / right / up / down), the nearest hit wins, so scraping along a wall
+    // can't slide the lens into it (one ray let it through, QA 4 Dec)
+    const side = new THREE.Vector3(-back.z, 0, back.x);
+    let near = L + 0.5;
+    for (const [sx, sy] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) {
+      const o = target.clone().addScaledVector(side, sx); o.y += sy;
+      const hit = this.phys.castRay(new RAPIER.Ray(o, dir), L + 0.5, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+      if (hit) near = Math.min(near, hit.timeOfImpact);
+    }
+    if (near < L + 0.3) want.copy(target).addScaledVector(dir, Math.max(1.2, near - 0.3));
+    // touchdown: the camera dips with the landing and springs back (~0.35 s), by how hard it was
+    if (b.landDbg && b.landDbg !== this._camLand) { if (this._camLand !== undefined) this._dipV = -Math.min(1.6, Math.abs(b.landDbg.vImp ?? 0) * 0.12); this._camLand = b.landDbg; }   // a new jump's landing (land() sets landDbg)
+    if (this._camLand === undefined) this._camLand = b.landDbg ?? null;
+    this._dipV = (this._dipV || 0) - (this._dip || 0) * 120 * dt - (this._dipV || 0) * 16 * dt;
+    this._dip = Math.max(-0.35, (this._dip || 0) + this._dipV * dt);
+    want.y += this._dip;
     // speed shake
     const sh = Math.min(0.006, Math.max(0, av - 35) * 0.00015);   /* faint high-speed buzz, never a shake */ this._t = (this._t || 0) + dt;
     want.x += Math.sin(this._t * 37) * sh; want.y += Math.sin(this._t * 53 + 1) * sh;
@@ -668,7 +683,7 @@ export class Rider {
     // look along the orbit toward the pivot, tilted up a touch (the bike sits low in the frame, road ahead above it)
     const lp = el - C.tilt, cl = Math.cos(lp);
     this.camera.lookAt(want.x + Math.sin(h) * cl, want.y - Math.sin(lp), want.z + Math.cos(h) * cl);
-    this.camera.rotateZ(b.leanA * 0.18);                      // a touch of roll with the lean
+    this.camera.rotateZ(b.leanA * 0.06);                      // a touch of roll with the lean (GTA keeps the horizon nearly level: 0.18 -> 0.06)
     // The sense of speed: the lens opens on the throttle and keeps opening with speed (+6 deg at 60 km/h, +10 flat
     // out), eased slowly enough to be felt rather than seen
     this.thrE = (this.thrE || 0) + ((thr ? 1 : 0) - (this.thrE || 0)) * (1 - Math.exp(-(thr ? 1.6 : 1.1) * dt));

@@ -140,6 +140,13 @@ Known issues / next:
   after the Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98).
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
+- Night sky (src/world/stars.ts, tools/bake-stars.mjs): the Milky Way from NASA/Goddard Space Flight Center
+  Scientific Visualization Studio, "Deep Star Maps 2020" (milkyway_2020_8k, https://svs.gsfc.nasa.gov/4851; public
+  domain), turned into public/assets/sky/milkyway_8k.jpg + milkyway_chroma.jpg; the stars from the Yale Bright Star
+  Catalogue, 5th revised ed. (Hoffleit & Warren 1991, http://tdc-www.harvard.edu/catalogs/bsc5.html) in stars.bin.
+  The Moon's face: NASA's Scientific Visualization Studio, "CGI Moon Kit" (LRO colour map lroc_color_2k,
+  https://svs.gsfc.nasa.gov/4720) as public/assets/sky/moon_2k.jpg; its place and phase that night from the
+  Astronomical Almanac's low-precision lunar series (stars.ts moonEq).
 - From the VRSA project (merged in, see MERGE_NOTES.md):
   - HDRI skies, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
   - Pedestrians: 10 Microsoft Rocketbox adult avatars (MIT): Female_Adult_01/03/11/13/15, Male_Adult_01/03/04/05/16
@@ -177,8 +184,18 @@ Known issues / next:
 - Money font: "Anton" by Vernon Adams and the Anton Project Authors (SIL Open Font License 1.1, `public/assets/fonts/Anton-OFL.txt`);
   the health / hunger / thirst icons are drawn in code
 - Rain sound (src/audio/rain.ts, Freesound, all CC0, links in `public/assets/sfx/credits.json`):
-  "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s) and "Hard Rain on
-  Car Roof" by eRobb4
+  "EXT_HardRainOnPatio-SMOOTH" by jongrubbs, "Rain on concrete sound" by DBlover (first 30 s), "Hard Rain on
+  Car Roof" by eRobb4 and "SuburbRain_OutdoorLoop" by PhilllChabbb (the lighter rain)
+- Town ambience (src/audio/ambience.ts, Freesound, trimmed to loops and re-encoded, links in credits.json):
+  "Ambience EXT day cafe street traffic radio people talking chatter portuguese (lisbon portugal)" by corkob (CC0),
+  "Silent Cais do Sodré's street at night in Lisbon, Portugal" by abomfim (CC0), "Crickets At Night - Clean sound"
+  by Defelozedd94 (CC0), "harbour, seagulls-48k" by Further_Roman (CC0), "Howling Wind Ambience" by DBlover (CC0),
+  "20200409.passing.swifts.13" by dobroide (CC BY 4.0, https://freesound.org/s/512467/)
+- Thunder (src/audio/thunder.ts, Freesound, all CC0): "Thunder, Close", "Thunderclap" and "Distant Thunder" 2-4 by
+  Fission9, "Closeup Thunder Strike 01" by loganzsound, "Thunder med crack roll" by TRP
+- Weather (src/world/weather.ts): clear, cloudy, drizzle, rain, heavy rain and thunderstorm, changing by themselves
+  on a schedule that is the same for every player at the same moment; Y steps through them. Lightning bolts are
+  grown per strike (src/world/lightning.ts).
 - Estádio Municipal: modelled from the DGT ortho and LiDAR, the user's photos and two Wikimedia Commons
   photos used as reference only (Anders Henrikson, CC BY 2.0; Lusitano FC 2016, CC BY-SA 4.0)
 - 818 Centro Náutico (src/world/landmarks/nautico.ts): modelled in code from the DGT ortho and LiDAR and the OSM

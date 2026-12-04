@@ -179,13 +179,8 @@ function build(cb: CB) {
   cb.solid(FW, 0, LW, -INSET, 0.05, g0 - 0.5, F0 + MT);
   cb.solid(FN, 0, LN, -INSET, 0.05, g0 - 0.5, F0 + MT);
 
-  // The yellow-trimmed neighbour to the south (374059538) is still drawn on its OSM outline, ~1.9 m east of and 1.9 m
-  // short of the real party wall, which opened a slot beside MEO that isn't there. Plain filler, 0.15 m behind the
-  // front line (a real rebuild of that house on the LiDAR line would cover it), up to that house's measured eave.
-  {
-    const fr: P[] = [FW.W(LW, -0.15), FW.W(LW + 1.96, -0.15), [-256.2, 71.2], [-247.9, 69.2], E3, SW];
-    cb.mass(white, ccw(fr), g0 - 0.5, g0 + 11.4);
-  }
+  // (the filler that closed the slot to the yellow-trimmed neighbour is gone: Papelarte, 374059538, is now rebuilt on
+  // the LiDAR line and meets this front: ref/b_teofilo_papelarte_51_53.ts)
 
   // two plant/stair housings on the roof where the LiDAR has them (2 m over the parapet)
   for (const [s0, s1, o0, o1] of [[3.5, 7.5, -11.3, -8.3], [9.4, 12.4, -7.2, -2.8]]) {

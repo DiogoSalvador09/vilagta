@@ -38,7 +38,15 @@ export class Input {
     addEventListener('beforeunload', (e) => { if (document.pointerLockElement) { e.preventDefault(); e.returnValue = ''; } });
     // No pointer lock under automation: headless Chromium on Windows clips the REAL cursor
     // to its 1280x720 viewport while the lock is held, trapping the user's mouse.
-    target.addEventListener('click', () => { target.focus(); if (!navigator.webdriver) target.requestPointerLock?.(); });
+    // Raw mouse (unadjustedMovement): the OS's pointer acceleration / smoothing off, so a camera turn follows the hand
+    // evenly (with it on, the deltas arrive bunched and the view stutters as you move the mouse: Diogo 4 Dec 'choppy
+    // when I move my mouse'). Browsers without it reject the option: then the plain lock.
+    target.addEventListener('click', () => {
+      target.focus(); if (navigator.webdriver) return;
+      const el = target as HTMLElement & { requestPointerLock(o?: { unadjustedMovement?: boolean }): Promise<void> | void };
+      try { const r = el.requestPointerLock({ unadjustedMovement: true }); if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => el.requestPointerLock()); }
+      catch { el.requestPointerLock(); }
+    });
   }
 
   held(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }

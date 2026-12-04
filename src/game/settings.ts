@@ -21,7 +21,7 @@ export const SETTINGS: Setting[] = [
   { id: 'master', tab: 'som', label: 'Volume geral', desc: 'Todo o som do jogo de uma vez: rádio, motores, cidade e efeitos.', kind: 'range', min: 0, max: 100, step: 5, def: 100, fmt: pct },
   { id: 'radio', tab: 'som', label: 'Rádio', desc: 'As estações de rádio dentro dos veículos. Também muda com - e + a conduzir.', kind: 'range', min: 0, max: 100, step: 5, def: 20, fmt: pct },
   { id: 'vehicles', tab: 'som', label: 'Veículos', desc: 'O motor dos carros e das motas: rotação, mudanças, escape.', kind: 'range', min: 0, max: 100, step: 5, def: 100, fmt: pct },
-  { id: 'ambient', tab: 'som', label: 'Ambiente', desc: 'O som à tua volta: a chuva no chão, nos vidros e nos telhados.', kind: 'range', min: 0, max: 100, step: 5, def: 100, fmt: pct },
+  { id: 'ambient', tab: 'som', label: 'Ambiente', desc: 'O som à tua volta: a cidade de dia e de noite, gaivotas, grilos, vento, chuva e trovoada.', kind: 'range', min: 0, max: 100, step: 5, def: 100, fmt: pct },
   { id: 'effects', tab: 'som', label: 'Efeitos', desc: 'Tiros, impactos e o resto dos efeitos sonoros.', kind: 'range', min: 0, max: 100, step: 5, def: 100, fmt: pct },
 
   { id: 'res', tab: 'graficos', label: 'Resolução', desc: 'A resolução a que o jogo é desenhado. Menos é mais rápido, mais é mais nítido (pede uma placa gráfica forte).', kind: 'range', min: 50, max: 150, step: 10, def: 100, fmt: pct, restart: true },

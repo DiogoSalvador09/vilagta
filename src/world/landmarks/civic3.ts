@@ -264,6 +264,13 @@ function grounds(cb: CB, s: Civic3Site, blocks: P[][]) {
   const wallM = plasterMat('#f2f0ea'), baseM = paintMat(s.kind === 'health' ? '#1d5ea8' : '#2457b5', 0.8, 0.02);
   const post = paintMat('#2f3a36', 0.5, 0.5), mesh = new THREE.MeshStandardMaterial({ color: '#2f3a36', roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
   const inBlock = (p: P) => blocks.some((b) => inPoly(p, b));
+  const lowWall = s.key === 'hotelaria';
+  const latticeM = lowWall ? new THREE.MeshStandardMaterial({ roughness: 0.9, map: textTex(256, 256, (x) => {
+    x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, 256, 256);
+    x.fillStyle = '#3b3a37';                                     // the openings: four diamonds round a cross
+    for (const [cx, cy] of [[64, 64], [192, 64], [64, 192], [192, 192]]) { x.beginPath(); x.moveTo(cx, cy - 46); x.lineTo(cx + 46, cy); x.lineTo(cx, cy + 46); x.lineTo(cx - 46, cy); x.closePath(); x.fill(); }
+    x.strokeStyle = '#e2dfd6'; x.lineWidth = 10; x.strokeRect(5, 5, 246, 246);
+  }) }) : null;
   for (let i = 0; i < G.length; i++) {
     const a = G[i], c = G[(i + 1) % G.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
     if (L < 0.5) continue;
@@ -276,6 +283,15 @@ function grounds(cb: CB, s: Civic3Site, blocks: P[][]) {
       if (inBlock(m)) continue;
       if (s1 > gs - gw / 2 && s0 < gs + gw / 2) continue;
       const y = Math.min(cb.ground(F.W(s0, 0)), cb.ground(F.W(s1, 0)));
+      if (lowWall) {
+        // Escola de Hotelaria (Diogo's photo at the plaza corner, 2026): a low white wall, thick coping, pierced
+        // lattice panels; no blue band, no fence on top
+        cb.box(wallM, F, s0, s1, -0.14, 0.14, y - 0.3, y + 1.08);
+        cb.box(plasterMat('#f4f2ec'), F, s0 - 0.02, s1 + 0.02, -0.19, 0.19, y + 1.08, y + 1.2);
+        if (pl > 1.6) for (const side of [1, -1]) cb.plane(latticeM!, F, (s0 + s1) / 2, side * 0.145, y + 0.62, 0.62, 0.62, { transparent: false, back: side < 0 });
+        cb.solid(F, s0, s1, -0.15, 0.15, y - 0.3, y + 1.2);
+        continue;
+      }
       cb.box(wallM, F, s0, s1, -0.12, 0.12, y - 0.3, y + 0.9);
       cb.box(baseM, F, s0, s1, -0.13, 0.13, y - 0.3, y + 0.25);
       cb.box(plasterMat('#e4e0d6'), F, s0 - 0.01, s1 + 0.01, -0.15, 0.15, y + 0.9, y + 0.97);

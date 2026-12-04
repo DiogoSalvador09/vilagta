@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from '../sim/physics';
 import type { BreakableSpot } from './streetlife';
+import { syncedCopy } from './materialSplit';
 
 interface CarLike { body: RAPIER.RigidBody }
 interface BikeLike { pos: THREE.Vector3; vel: THREE.Vector2 }
@@ -18,6 +19,7 @@ export class Breakables {
   private grid = new Map<number, number[]>();
   private broken: Uint8Array;
   private loose: Loose[] = [];
+  private looseMat = new Map<object, THREE.Material>();   // per batch (a material or, for an esplanada piece, an array of them): the loose pieces' own material
   private q = new THREE.Quaternion();
   /** A piece was knocked loose (kind, where, the vehicle's velocity): e.g. a café chair takes its customer with it. */
   onBreak?: (kind: string, x: number, z: number, vx: number, vz: number) => void;
@@ -33,11 +35,13 @@ export class Breakables {
     // different shader variant from the instanced batch, so the first chair/bin/bollard you hit compiled it mid-play
     // (279 ms hitch, hitch-hunt 4 Dec). Hidden objects are compiled by the boot warm-up (main.ts compileHidden) and
     // never drawn afterwards.
-    const seen = new Set<THREE.Material>();
+    // The loose pieces get their own copy of the batch's material: one material drawn both instanced and plain had
+    // its shader program re-derived on every switch between the two (perf 4 Dec; world/materialSplit.ts).
     for (const s of spots) {
-      if (seen.has(s.batch.material)) continue;
-      seen.add(s.batch.material);
-      const warm = new THREE.Mesh(s.batch.geometry, s.batch.material);
+      if (this.looseMat.has(s.batch)) continue;
+      const bm = s.batch.material as THREE.Material | THREE.Material[];
+      this.looseMat.set(s.batch, (Array.isArray(bm) ? bm.map((x) => syncedCopy(x)) : syncedCopy(bm)) as unknown as THREE.Material);
+      const warm = new THREE.Mesh(s.batch.geometry, this.looseMat.get(s.batch)!);
       warm.castShadow = true; warm.receiveShadow = true; warm.visible = false; warm.name = 'breakable-warm';
       this.group.add(warm);
     }
@@ -134,7 +138,7 @@ export class Breakables {
     body.setLinvel({ x: vx * 1.1, y: Math.max(vy, 0) + 1.2 + r() * 1.3, z: vz * 1.1 }, true);
     body.setAngvel({ x: (r() - 0.5) * 6, y: (r() - 0.5) * 4, z: (r() - 0.5) * 6 }, true);
     const obj = new THREE.Group();
-    const mesh = new THREE.Mesh(s.batch.geometry, s.batch.material);
+    const mesh = new THREE.Mesh(s.batch.geometry, this.looseMat.get(s.batch) ?? s.batch.material);
     mesh.position.y = -s.hy;   // batch geometry stands on its base; the body is centred
     mesh.castShadow = true; mesh.receiveShadow = true;
     obj.add(mesh);

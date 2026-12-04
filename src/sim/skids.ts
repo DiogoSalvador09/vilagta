@@ -45,7 +45,8 @@ export class Skids {
     this.group.add(this.marks, this.puffs, this.shards);
   }
 
-  update(car: Car, dt: number, camera: THREE.Camera) {
+  /** wet: 0 dry .. 1 soaked (spray.ts k): a tyre on a water film doesn't smoke (the spray takes over). */
+  update(car: Car, dt: number, camera: THREE.Camera, wet = 0) {
     const ctrl = car.ctrl;
     const speed = Math.abs(car.speed);
     for (let i = 0; i < 4; i++) {
@@ -59,7 +60,7 @@ export class Skids {
         const prev = this.last[i];
         if (prev && prev.distanceTo(cur) > 0.15 && prev.distanceTo(cur) < 3) this.addMark(prev, cur);
         if (!prev || prev.distanceTo(cur) > 0.15) this.last[i] = cur;
-        if (i >= 2 && Math.random() < Math.min(1, slip * 0.6)) this.addPuff(cur);
+        if (i >= 2 && Math.random() < Math.min(1, slip * 0.6) * (1 - wet)) this.addPuff(cur);
       } else this.last[i] = null;
     }
     this.updateShards(dt, car.position.y + 0.02);

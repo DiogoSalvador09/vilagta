@@ -14,6 +14,19 @@ export class Physics {
     this.R = R;
     this.world = new R.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = Physics.DT;
+    // Rapier runs mapNewSoftBodies() after EVERY world.step(): it walks every collider in the town through a JS
+    // callback and copies the whole collider map into a fresh array, only to notice colliders / bodies the Rust side
+    // added or dropped. Ours never appear that way (createCollider / createRigidBody map them at once), so each
+    // step made ~25 MB/s of garbage for nothing, and the GC paid it back as 200-380 ms freezes every few seconds
+    // (perf probe, 4 Dec). Now it runs only after something was removed (a removal can take colliders with it).
+    const w = this.world as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const sync = w.mapNewSoftBodies.bind(w);
+    let dirty = true;
+    w.mapNewSoftBodies = () => { if (dirty) { dirty = false; sync(); } };
+    for (const k of ['removeRigidBody', 'removeCollider', 'removeImpulseJoint', 'removeMultibodyJoint', 'removeCharacterController']) {
+      const f = w[k]; if (typeof f !== 'function') continue;
+      w[k] = (...a: unknown[]) => { dirty = true; return f.apply(w, a); };
+    }
   }
 
   static async create(): Promise<Physics> {

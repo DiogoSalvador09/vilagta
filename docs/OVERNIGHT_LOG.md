@@ -403,3 +403,20 @@ wound; people hit by a car at speed onto the bonnet (needs the car's shape, with
   C:\Users\diogo\projects\vila-sound-pending; uncommitted src/audio/bikeEngine.ts in the main checkout points sport at
   eng3 and turns the wind layer down. Key finding: every recording I had was labelled an octave too high (idle check:
   R6 + S1000R idle read 1,200-1,375 raw), and no CC0 superbike recording goes above ~7,000 rpm.
+
+## 2026-12-04 (morning): smoothness, goal "0 chops" (Diogo: choppy, worst when moving the mouse)
+- 2413cd0 + 66ab390: raw mouse (pointer lock unadjustedMovement); test ground warm-up, meter; the test ground drew a
+  450x225 canvas stretched over the window (setSize commented out by a comment on the same line): fixed.
+- c39f34b: Rapier's world.step() re-mapped every collider in a JS callback each step (~25 MB/s garbage -> 200-380 ms
+  GC freezes): now only after removals. core/pacer.ts: his monitor is 239 Hz; frames are paced to every n-th refresh
+  (240 Hz -> 120 / 80 / 60 fps, 144 -> 72, 60 -> 60), ?fps=N, ?nopace, ?perf = frame meter in the game.
+  materialSplit (instanced + plain users of one material re-derived their shader ~80x a frame), shadowCull,
+  matrices once a frame, per-phase timers (__vila.perfLast).
+- 7b32250: shadow depth-material pool (26 re-derivations a frame riding -> 0), loose props' own material copies,
+  copies keep onBeforeCompile (a 155 ms mid-ride compile), river mirror every 8th frame when 100+ m from water.
+- Tools: tools/smooth-probe.mjs (full game: foot + bike; per-frame interval, game JS, phases, GC, new shaders; leaves
+  out seconds when another session's headless browser runs; UNCAPPED=1 + ?nopace = true cost; ALLOC=1 / PROFILE=1),
+  tools/ab-probe.mjs (A/B a toggle in one page), tools/testbed-perf.mjs.
+- Now (uncapped, clean): riding p99 ~13 ms, on foot ~14-17 ms in the praca/riverfront; capped 60 Hz: riding 0 frames
+  over 25 ms, on foot 1 in 906. Remaining cost is draw calls (~690 main + ~370 shadow at the riverfront; materials
+  are nearly all unique, so merging by look saves little: tested, 42 meshes).

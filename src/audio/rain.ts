@@ -3,14 +3,17 @@
 //   street: hard rain on a paved patio (jongrubbs)   near: drops on concrete close by (DBlover), its share drifting
 //   slowly so the two loops (51 s and 30 s) never sound the same twice   roof: hard rain drumming on a car roof,
 //   heard from inside (eRobb4)
+//   light: light rain in a quiet suburb (PhilllChabbb): a drizzle and ordinary rain are mostly this, the
+//   downpour layers come in as it gets heavier
 // On foot or on a bike: the street, open. In a car: some roof drumming and a duller street; from the bonnet view
 // mostly the roof, the street muffled through the glass. Volume follows the rain's intensity (fades with it).
 import { channelBus } from '../game/settings';
 
-type Layer = 'street' | 'near' | 'roof';
-const FILES: Record<Layer, string> = { street: 'rain_street', near: 'rain_near', roof: 'rain_car_roof' };
-// Level trims so the layers sit together (the recordings' RMS: street -31 dB, near -37 dB, roof -34 dB).
-const TRIM: Record<Layer, number> = { street: 1, near: 1.9, roof: 1.35 };
+type Layer = 'street' | 'near' | 'roof' | 'light';
+const FILES: Record<Layer, string> = { street: 'rain_street', near: 'rain_near', roof: 'rain_car_roof', light: 'rain_light' };
+// Level trims so the layers sit together (the recordings' RMS: street -31 dB, near -37 dB, roof -34 dB, light ~-39 dB).
+const TRIM: Record<Layer, number> = { street: 1, near: 1.9, roof: 1.35, light: 1.6 };
+const ss = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 let ctx: AudioContext | null = null;
 // Browsers keep audio off until the player interacts: the context starts on the first key or click.
@@ -20,6 +23,8 @@ function startCtx() {
 }
 addEventListener('pointerdown', startCtx, { once: true });
 addEventListener('keydown', startCtx, { once: true });
+/** The game's audio context once the player has interacted (shared with the thunder, audio/thunder.ts). */
+export function audioCtx(): AudioContext | null { return ctx; }
 
 /** A buffer that loops without a seam: the last `fade` seconds are crossfaded (equal power) into the start. */
 function loopable(c: AudioContext, b: AudioBuffer, fade = 1.5): AudioBuffer {
@@ -50,14 +55,19 @@ export class RainSound {
     if (c.state === 'suspended' && intensity > 0.01) void c.resume();
     this.t += dt;
     const now = c.currentTime;
-    this.out.gain.setTargetAtTime(this.volume * Math.pow(intensity, 0.8), now, 0.25);
+    // full downpour (1) as before; lighter rain is the light layer, the downpour's layers fading in over it
+    const r = intensity;
+    this.out.gain.setTargetAtTime(this.volume * (0.35 + 0.65 * r) * ss(r, 0, 0.06), now, 0.25);
     const drift = 0.5 + 0.5 * Math.sin(this.t * 0.13) * Math.sin(this.t * 0.047 + 1.1);
-    const street = inside ? 0.55 : inCar ? 0.8 : 1;
-    const near = inCar ? 0 : 0.3 + 0.45 * drift;
-    const roof = inside ? 1 : inCar ? 0.35 : 0;
+    const heavy = ss(r, 0.3, 0.85);
+    const street = (inside ? 0.55 : inCar ? 0.8 : 1) * heavy;
+    const near = (inCar ? 0 : 0.3 + 0.45 * drift) * ss(r, 0.15, 0.6);
+    const roof = (inside ? 1 : inCar ? 0.35 : 0) * (0.25 + 0.75 * r);
+    const light = (inside ? 0.35 : inCar ? 0.6 : 1) * (1 - 0.75 * ss(r, 0.45, 0.95));
     this.g.street?.gain.setTargetAtTime(street * TRIM.street, now, 0.3);
     this.g.near?.gain.setTargetAtTime(near * TRIM.near, now, inCar ? 0.3 : 1.5);
     this.g.roof?.gain.setTargetAtTime(roof * TRIM.roof, now, 0.3);
+    this.g.light?.gain.setTargetAtTime(light * TRIM.light, now, 0.3);
     this.glass.frequency.setTargetAtTime(inside ? 1800 : inCar ? 7000 : 18000, now, 0.2);
   }
 

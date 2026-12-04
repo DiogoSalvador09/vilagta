@@ -14,7 +14,7 @@ const TIPS = [
   'O travão de mão é o <kbd>Espaço</kbd>. As rotundas agradecem.',
   'Cada prédio tem a altura real, medida por laser em 2024.',
   'A calçada da marginal é mesmo assim, ondas pretas e brancas.',
-  '<kbd>Y</kbd> liga a chuva. Raro no Algarve, mas existe.',
+  'O tempo muda sozinho, igual para toda a gente. <kbd>Y</kbd> escolhe: do chuvisco à tempestade.',
   'Pistola na mão: <kbd>R</kbd> recarrega, <kbd>X</kbd> tira ou põe o silenciador.',
   'Na mota: <kbd>Shift</kbd> + <kbd>W</kbd> levanta a frente. Alivia o acelerador antes que vire.',
 ];

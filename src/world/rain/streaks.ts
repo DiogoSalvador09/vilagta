@@ -43,15 +43,17 @@ void main() {
   vec2 h2 = rh22(s.zw * 191.3 + s.xy * 7.1);
   // Light rain is fewer drops, not fainter ones.
   bool gone = h.x > uRain;
+  // A downpour's drops fall at 7.5-11.5 m/s; smaller drops slower (a drizzle's ~3 m/s), uRainFall integrates it.
   float speed = 7.5 + 4.0 * s.w;
+  float slow = 0.3 + 0.7 * uRainDrop;
   float wk = 0.75 + 0.5 * h.y;
   vec3 size = vec3(2.0 * HALF, HEIGHT, 2.0 * HALF);
   vec3 origin = cameraPosition - vec3(HALF, BELOW, HALF);
-  vec3 q = vec3(s.x * size.x + uRainWindOff.x * wk, s.y * HEIGHT - speed * uRainTime, s.z * size.z + uRainWindOff.y * wk);
+  vec3 q = vec3(s.x * size.x + uRainWindOff.x * wk, s.y * HEIGHT - speed * uRainFall, s.z * size.z + uRainWindOff.y * wk);
   vec3 p = origin + mod(q - origin, size);
 
   // The streak is the drop's path over the exposure, as the (moving) eye sees it.
-  vec3 vel = vec3(uRainWind.x * wk, -speed, uRainWind.y * wk);
+  vec3 vel = vec3(uRainWind.x * wk, -speed * slow, uRainWind.y * wk);
   vec3 rel = vel - uRainCamVel;
   float rl = max(length(rel), 1e-3);
   vec3 axis = rel / rl;
@@ -71,7 +73,7 @@ void main() {
   side = sl > 1e-6 ? side / sl : vec3(1.0, 0.0, 0.0);
   // A drop is ~3-6 mm wide (wider when out of focus up close). Never drawn thinner than ~1.2 px: thinner than
   // that it gets fainter instead (less than its coverage would say, or the far rain would vanish).
-  float phys = 0.003 + 0.003 * h2.y + uLayer2.y * (1.0 - smoothstep(0.4, 3.0, dist));
+  float phys = (0.003 + 0.003 * h2.y) * uRainDrop + uLayer2.y * uRainDrop * (1.0 - smoothstep(0.4, 3.0, dist));
   float w = max(phys, dist / uRainPx * 1.2);
   float cover = phys / w;
   vec3 pos = mix(head, tail, position.y) + side * (position.x * 0.5 * w);

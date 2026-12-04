@@ -5,7 +5,7 @@
 //  - Avenues (primary/secondary/tertiary) elsewhere: tall modern LED poles on both sides.
 //  - Residential streets elsewhere: modern poles on one side.
 // Lamps outside the near box only get a halo (the far town / Ayamonte across the river at night).
-import { PHOTO_GLOBE_LAMPS } from '../roadFixes';
+import { PHOTO_GLOBE_LAMPS, PHOTO_WALL_LAMPS, noLampHere } from '../roadFixes';
 import { hash01, type World } from '../data';
 import type { Terrain } from '../ground';
 import { REINALDO_LAMPS, REINALDO_STREET } from '../landmarks/reinaldo';
@@ -158,7 +158,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
   };
 
   const pole = (kind: LampKind, x: number, z: number, tx: number, tz: number, scale: number, col: [number, number, number], power: number, minGap: number) => {
-    if (!free(x, z, minGap)) return false;
+    if (!free(x, z, minGap) || noLampHere(x, z)) return false;
     if (onRoad(x, z, 0.35)) return false;
     if (inNear(x, z) && (terrain.isWater(x, z) || insideBuilding(x, z, 0.5))) return false;
     // tx,tz: unit vector from the pole toward the road.
@@ -180,6 +180,11 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
   // Rua Reinaldo Manuel dos Santos: white globes on posts along the east pavement (the owner's street, landmarks/reinaldo.ts)
   for (const [x, z, tx, tz] of REINALDO_LAMPS()) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);
   for (const [x, z, tx, tz] of PHOTO_GLOBE_LAMPS) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);   // from Diogo's photos (roadFixes.ts)
+  for (const [x, z, h, ox, oz, lightOnly] of PHOTO_WALL_LAMPS) {   // wall lamps from the photos (roadFixes.ts)
+    const y = terrain.heightAt(x, z);
+    if (lightOnly) push({ kind: WALL, x, y: y + h, z, yaw: Math.atan2(-oz, ox), scale: 1, lx: x + ox * 0.25, ly: y + h, lz: z + oz * 0.25, noModel: true }, WARM, 0.7);
+    else push({ kind: WALL, x, y: y + h, z, yaw: Math.atan2(-oz, ox), scale: 1, lx: x + ox * 0.52, ly: y + h + 0.33, lz: z + oz * 0.52 }, WARM, 1.0);
+  }
 
   for (const { r, i: ri } of roads) {
     if (r.name === REINALDO_STREET) continue;
@@ -244,7 +249,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
           const mount = Math.min(MOUNT, b.height - 0.9);
           if (mount < 2.7) continue;
           const wx = cx + rx * (hit.t - 0.04), wz = cz + rz * (hit.t - 0.04);
-          if (!free(wx, wz, 8)) { placed = true; break; }
+          if (!free(wx, wz, 8) || noLampHere(wx, wz)) { placed = true; break; }
           const y = terrain.heightAt(wx, wz);
           // Outward = back toward the street, perpendicular to the facade.
           const ex = hit.e.bx - hit.e.ax, ez = hit.e.bz - hit.e.az, el = Math.hypot(ex, ez);
