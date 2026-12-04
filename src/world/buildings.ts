@@ -962,7 +962,7 @@ float fxSurface(inout vec3 col, float pd, vec2 pn, float pr, float stoneM, float
   float d = pd; vec2 n = pn; float r = pr;
   if (stoneM > 0.003) {
     Fx s = fxSample(wq / 1.25 + vec2(seed * 5.3, 0.77), 3.0, wgx / 1.25, wgy / 1.25);
-    d = mix(d, mix(1.0, s.d, 0.7), stoneM); n = mix(n, s.n, stoneM); r = mix(r, s.r, stoneM);
+    d = mix(d, mix(1.0, s.d, 0.45), stoneM); n = mix(n, s.n, stoneM); r = mix(r, s.r, stoneM);
   }
   float k = (1.0 - metalM) * (1.0 - azM);
   d = mix(1.0, d, k);
@@ -982,6 +982,14 @@ float bh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 
 float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(bh(i), bh(i+vec2(1,0)), f.x), mix(bh(i+vec2(0,1)), bh(i+vec2(1,1)), f.x), f.y); }
 float aab(vec2 p, vec2 lo, vec2 hi, vec2 w){ vec2 a = smoothstep(lo - w, lo + w, p) * (1.0 - smoothstep(hi - w, hi + w, p)); return a.x * a.y; }
+// A thin bar (half-width h) at distance d from its centre line, box-filtered over the pixel's footprint p: a bar
+// thinner than a pixel stays a 1-pixel line at its true weight instead of breaking into dashes; once the bars of a
+// grid sp apart close up on screen it settles on their average cover (no moire).
+vec2 barF(vec2 d, vec2 h, vec2 p, vec2 sp) {
+  p = max(p, vec2(1e-4));
+  vec2 c = clamp((min(d + 0.5 * p, h) - max(d - 0.5 * p, -h)) / p, 0.0, 1.0);
+  return mix(c, clamp(2.0 * h / sp, 0.0, 1.0), smoothstep(0.3, 0.65, p / sp));
+}
 float gGlass = 0.0; vec3 gEmit = vec3(0.0); float gHeight = 0.0; float gBump = 0.0; float gRough = -1.0;
 // Recessed openings: coverage, sun visibility through the opening, ambient occlusion, face hit (0 back,
 // 1 jamb, 2 head/sill) and its world normal.
@@ -1053,7 +1061,8 @@ vec2 gFx = dFdx(vF), gFy = dFdy(vF);   // (taken here, in uniform flow: the scan
     float wmN = bn(vec2(u, v) * 0.16 + seed * 23.0) * 0.65 + bn(vec2(u, v) * 0.55 + seed * 7.0) * 0.35;
     float wmK = smoothstep(0.36, 0.74, wmN) * age;
     if (wmK > 0.003) {
-      Fx fxW = fxSample(wq / 3.0 + vec2(seed * 3.17, seed * 9.1), 1.0, wgx / 3.0, wgy / 3.0);
+      // read a couple of mips softer: the stains and runs without the scan's fine speckle (which reads as stipple)
+      Fx fxW = fxSample(wq / 3.0 + vec2(seed * 3.17, seed * 9.1), 1.0, wgx * 0.9, wgy * 0.9);
       pd = mix(pd, mix(1.0, fxW.d, 0.6), wmK); pn = mix(pn, fxW.n * 0.8, wmK); pr = mix(pr, fxW.r, wmK);
     }
     gWallN = 1.0;
@@ -1431,26 +1440,21 @@ vec2 gFx = dFdx(vF), gFy = dFdy(vF);   // (taken here, in uniform flow: the scan
             vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
             vec2 cr = marq ? vec2(max(2.0, floor(sz.x / 0.75)), 1.0) : vec2(3.0, floor(sz.y / 0.6));
             vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
-            // antialiased by their size on screen, their average cover once thinner than a pixel (drawn with fixed
-            // edges, the cannery's iron panes broke up into noise blobs from any distance)
-            vec2 gw = dF, cov = clamp(vec2(0.055, 0.034) * cr / sz, 0.0, 1.0);
-            vec2 fade = smoothstep(vec2(0.01), vec2(0.035), gw);
-            float bx = mix(1.0 - smoothstep(0.0275 - gw.x, 0.0275 + gw.x, g2.x), cov.x, fade.x);
-            float by = mix(1.0 - smoothstep(0.017 - gw.y, 0.017 + gw.y, g2.y), cov.y, fade.y);
-            bars = bx + (cr.y > 1.5 ? by : 0.0);
-            if (marq) bars += mix(1.0 - smoothstep(0.0275 - gw.y, 0.0275 + gw.y, abs(q.y - (R.y + 0.45))), clamp(0.055 / sz.y, 0.0, 1.0), fade.y);
+            // box-filtered by their size on screen (drawn with fixed edges, the cannery's iron panes broke up into
+            // noise blobs from any distance)
+            vec2 b2 = barF(g2, vec2(0.0275, 0.017), dF, sz / cr);
+            bars = b2.x + (cr.y > 1.5 ? b2.y : 0.0);
+            if (marq) bars += barF(vec2(abs(q.y - (R.y + 0.45))), vec2(0.0275), dF.yy, sz.yy).x;
             // round head on the cannery windows: wall above the arch
             bars = clamp(bars, 0.0, 1.0);
           } else if (!shopFloor && !industrial) {
             vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
             vec2 cr = pomb ? vec2(4.0, french ? 5.0 : 4.0) : vec2(2.0, 1.0);
             vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
-            // glazing bars (~3 cm): antialiased by their on-screen size, their average cover once sub-pixel (they came
-            // out as broken dashes at a distance)
-            vec2 gw = dF, cov = clamp(0.032 * cr / sz, 0.0, 1.0);
-            vec2 gb = mix(1.0 - smoothstep(0.016 - gw, 0.016 + gw, g2), cov, smoothstep(0.008, 0.03, gw));
+            // glazing bars (~3 cm), box-filtered by their on-screen size (they came out as broken dashes at a distance)
+            vec2 gb = barF(g2, vec2(0.016), dF, sz / cr);
             bars = gb.x + (cr.y > 1.5 ? gb.y : 0.0);
-            if (!pomb) bars += mix(1.0 - smoothstep(0.02 - gw.y, 0.02 + gw.y, abs(q.y - (R.y + sz.y * 0.72))), clamp(0.04 / sz.y, 0.0, 1.0), smoothstep(0.008, 0.03, gw.y));
+            if (!pomb) bars += barF(vec2(abs(q.y - (R.y + sz.y * 0.72))), vec2(0.02), dF.yy, sz.yy).x;
             bars = clamp(bars, 0.0, 1.0);
           }
           vec3 sashCol = shopFloor ? vec3(0.22, 0.22, 0.23) : pomb ? mix(vec3(0.93, 0.92, 0.88), vec3(0.11, 0.19, 0.13), step(0.2, fract(seed * 5.1)))
@@ -1566,8 +1570,9 @@ if (gBump > 0.5) {
   float det = dot(dpx, r1);
   vec3 grad = sign(det) * (dFdx(gHeight) * r1 + dFdy(gHeight) * r2);
   // Eased off as the features shrink to a pixel or two: a bump taken from screen-space differences of something that
-  // small is a per-quad coin toss, the glittery stipple on far and grazing walls.
-  grad *= 1.0 - smoothstep(0.012, 0.05, max(dF.x, dF.y));
+  // small is a per-quad coin toss, the glittery stipple on far and grazing walls (and the dotted bright lines along
+  // the top of the door and window surrounds, whose 4 cm step the relief meshes model anyway): close range only.
+  grad *= 1.0 - smoothstep(0.004, 0.016, max(dF.x, dF.y));
   vec3 nn = abs(det) * normal - grad;
   if (dot(nn, nn) > 1e-12) normal = normalize(nn);
 }
