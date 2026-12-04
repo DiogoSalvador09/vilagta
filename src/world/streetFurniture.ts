@@ -6,6 +6,7 @@
 // - Benches, planters and bins along the avenues; extra ecoponto clusters where OSM has none nearby.
 // - A few scooters parked at the kerb in the gaps between cars.
 // Benches, bins, planters, ecopontos, bollards and scooters are knockable (breakables.ts); cars are static boxes.
+import { handPlaced } from './roadFixes';
 import { spawnPoint } from './spawn';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -147,7 +148,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
           for (let t = 2.5; t < L - 2.5; t += 2.1) {
             let x = ax + tx * t + nx * (w / 2) * s, z = az + tz * t + nz * (w / 2) * s;
             [x, z] = c.toEdge(x, z, 0.32);
-            if (nearJunction(x, z, 3.5) || idx.inside(x, z) || net.sdfOthers(x, z, ri) < 0.25 || trees.near(x, z, 0.6) || busy.near(x, z, 2.5)) continue;
+            if (handPlaced(x, z) || nearJunction(x, z, 3.5) || idx.inside(x, z) || net.sdfOthers(x, z, ri) < 0.25 || trees.near(x, z, 0.6) || busy.near(x, z, 2.5)) continue;
             // only where there is a real pavement behind (not a wall right at the kerb, not open ground)
             const [gx, gz] = c.away(x, z);
             if (idx.inside(x + gx * 0.9, z + gz * 0.9)) continue;

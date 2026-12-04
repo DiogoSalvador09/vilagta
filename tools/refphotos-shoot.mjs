@@ -3,7 +3,7 @@
 // it); the whole run should be started at low priority:  cmd /c "start /low /wait /b node tools/refphotos-shoot.mjs ..."
 //   --name=<tag>          unique per caller (build dir ../vila-shoot-<tag>, output prefix)
 //   --shots='<json>'      [[label, buildingId, photoIndex, vfov, tilt], ...]  (camera/heading/file from the index)
-//                          or [[label, null, null, vfov, tilt, x, z, heading]] for a free view (no photo)
+//                          or [[label, null, null, vfov, tilt, x, z, heading, eyeHeight?]] for a free view (no photo)
 //   --out=<dir>           where <label>.jpg pairs go (photo left, game right)
 //   --nobuild             reuse the last build of this tag
 // Refuses to render while a game is running (WoW, Fortnite, League, Valorant, Roblox, CS2): it waits up to 30 min.
@@ -70,10 +70,10 @@ try {
   await p.evaluate(() => window.__vila.setSky(1));
   for (const s of SHOTS) {
     const [label, bid, k, fov, tilt] = s;
-    let x, z, hd, file = null;
+    let x, z, hd, file = null; const eye = s[8] ?? 2.5;   // optional 9th value: camera height above ground
     if (bid != null) { const q = IDX[bid][k]; x = q.cx; z = q.cz; hd = q.heading; file = q.file; } else { [x, z, hd] = s.slice(5, 8); }
     const a = (hd * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a);
-    await p.evaluate(([x, z, dx, dz, f, t]) => { const V = window.__vila, g = V.terrain.heightAt(x, z); V.view([x, g + 2.5, z], [x + dx * 20, g + 2.5 + 20 * Math.tan(t), z + dz * 20], f); }, [x, z, dx, dz, fov, (tilt * Math.PI) / 180]);
+    await p.evaluate(([x, z, dx, dz, f, t, e]) => { const V = window.__vila, g = V.terrain.heightAt(x, z); V.view([x, g + e, z], [x + dx * 20, g + e + 20 * Math.tan(t), z + dz * 20], f); }, [x, z, dx, dz, fov, (tilt * Math.PI) / 180, eye]);
     await p.waitForTimeout(1800);
     const shot = await p.screenshot({ type: 'jpeg', quality: 85 });
     const left = file ? await sharp(SV + file).resize(800, 550, { fit: 'cover' }).toBuffer() : await sharp({ create: { width: 800, height: 550, channels: 3, background: '#222' } }).jpeg().toBuffer();
