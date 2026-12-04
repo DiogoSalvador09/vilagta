@@ -688,7 +688,9 @@ export class Bike {
       if (this.air) { S[h] = np.y; S[v] = this.vy; S[y] = np.y - this.P.droop; continue; }
       // touchdown: the chassis starts down at <= 3.2 m/s, so the landing shows as a squat over ~0.1 s and a bob back
       // up (the full fall speed bottomed the 14 cm travel in one frame: no visible landing at all, QA 4 Dec / GTA V)
-      if (S.wasAir) { S[v] = Math.max(S[v], -(2.4 + Math.min(3.6, Math.abs(this._landV || 0) * 0.3))); S.landT = 0.35; }   // deeper the harder it lands
+      // deeper the harder it lands: a kerb hop ~5 cm, a medium jump ~11, a big drop to the stop (every landing
+      // bottomed out, the dirt bike even on kerbs, QA round 7)
+      if (S.wasAir) { const li = Math.abs(this._landV || 0); S[v] = Math.max(S[v], -Math.min(6, 0.6 + li * 0.45)); S.landT = 0.35; S.landSoft = THREE.MathUtils.lerp(0.75, 0.35, THREE.MathUtils.smoothstep(li, 3, 8)); }
       if (gy > S[y]) S[y] = gy;   // a tyre can't sink into rising ground: it rides up onto it at once (the old 2.6 m/s
                                         // follow sank the front tyre into a ramp's deck at speed; the spring takes the jolt)
       else S[y] = Math.max(gy, S[y] - dt * 3.5);
@@ -697,7 +699,7 @@ export class Bike {
       const rest = S[y] + (w === 'F' ? load : -load) * (w === 'F' ? 1 : 0.7) - (this.ridden ? (this.P.sag || 0) : 0);
       // just after a touchdown the springs act softer (35 %) for ~0.35 s: the squat takes ~0.15 s and shows, instead of
       // a 3 Hz flick over in 0.13 s (QA: no visible landing at all)
-      const soft = (S.landT || 0) > 0 ? 1 : 0, kk = k * (soft ? 0.35 : 1), cc = c * (soft ? 0.6 : 1);
+      const soft = (S.landT || 0) > 0 ? 1 : 0, sk = S.landSoft ?? 0.35, kk = k * (soft ? sk : 1), cc = c * (soft ? Math.sqrt(sk) : 1);
       S[v] += (kk * (rest - S[h]) - cc * S[v]) * dt; S[h] += S[v] * dt;
       // travel limits: bottom out (wheel can only push up 0.11) / top out (droops 0.06)
       const bump = this.P.bump, droop = this.P.droop;
@@ -902,7 +904,7 @@ export class Bike {
     this.landDbg = { att: +(att * 57.3).toFixed(1), slope: +(slope * 57.3).toFixed(1), vImp: +vImp.toFixed(1), air: +air.toFixed(2) };
     this._landV = vImp;
     // a hard landing costs some speed (GTA: 5-10 %; from ~6.5 m/s down, up to 12 %) and the suspension takes more (below)
-    if (vImp < -6.5) { this.vel.multiplyScalar(1 - Math.min(0.12, (-vImp - 6.5) * 0.025)); this._landCut = 0.2; }   // and no drive for 0.2 s (the throttle won it back at once)
+    if (vImp < -7) { this.vel.multiplyScalar(1 - Math.min(0.06, (-vImp - 7) * 0.015)); this._landCut = 0.12; }   // and a moment without drive (GTA keeps most speed on a clean landing: <= 6 %)
     if (Math.abs(att - slope) > (Bike.landTol ?? 0.6) || vImp < -16 * Math.sqrt(Bike.G / 9.81)) {
       this.vy = Math.max(vImp, -2);   // the ground took the fall: the crash body doesn't start driving into it (a 10 m bounce, QA)
       this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');   // GTA-forgiving: drops up to ~13 m are ridden out

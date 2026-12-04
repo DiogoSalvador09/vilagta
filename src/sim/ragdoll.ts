@@ -72,6 +72,8 @@ export class Ragdoll {
   private seed = Math.random() * 10;
   private thrown = false;
   private landed = false;
+  private landedT = 0;
+  private allBones: THREE.Object3D[] = [];
 
   /** `hard`: the blow lands on the legs (a car) instead of the chest/head. */
   constructor(private phys: Physics, root: THREE.Object3D, vel: THREE.Vector3, hard: boolean, opts: HitOpts = {}) {
@@ -82,6 +84,7 @@ export class Ragdoll {
     this.tStag = kind === 'punch' ? 0.4 : kind === 'shot' ? (this.lethal ? 0.14 : 0.3) : vel.length() < 6 ? 0.35 : 0.1;
     const R = phys.R, W = phys.world;
     const bones = new Map<string, THREE.Bone>();
+    root.traverse((o) => { if ((o as THREE.Bone).isBone) this.allBones.push(o); });
     root.traverse((o) => {
       // Rocketbox (Biped) skeletons answer to the same part names (ALIAS)
       if ((o as THREE.Bone).isBone && !bones.has(o.name)) { bones.set(o.name, o as THREE.Bone); if (BIPED[o.name] && !bones.has(BIPED[o.name])) bones.set(BIPED[o.name], o as THREE.Bone); }
@@ -349,6 +352,8 @@ export class Ragdoll {
       // fired 13 m straight up by the depenetration, QA round 6)
       if (this.age < 0.25) for (const p of this.parts) { const v = p.body.linvel(); if (v.y > 4.5) p.body.setLinvel({ x: v.x, y: 4.5, z: v.z }, true); }
       // first touch of the ground: the somersault is spent (he cartwheeled on like a stiff plank and skated upright)
+      // after it: no bouncing back up off the ground (it rebounded 1-2 m and cartwheeled through the air, QA round 7)
+      if (this.landed && (this.landedT += dt) < 0.8) for (const p of this.parts) { const v = p.body.linvel(); if (v.y > 2.5) p.body.setLinvel({ x: v.x, y: 2.5, z: v.z }, true); }
       if (!this.landed && this.clear < 0.4 && this.age > 0.15) {
         this.landed = true;
         for (const p of this.parts) { const w = p.body.angvel(); p.body.setAngvel({ x: w.x * 0.3, y: w.y * 0.3, z: w.z * 0.3 }, true); }
@@ -376,6 +381,17 @@ export class Ragdoll {
         p.bone.position.copy(parent.worldToLocal(v));
       }
       p.bone.updateMatrixWorld(true);
+    }
+    // the skin never under the floor: falling or lying, if a bone (head, hand, foot) ends up below the ground under
+    // the pelvis (the capsules are slimmer than the mesh), the whole skeleton is lifted by the gap (QA: a head or an
+    // arm buried 15-37 cm in 25-50 % of the frames)
+    if ((this.mode === 'ground' || this.mode === 'fall') && this.clear < 1.5) {
+      const pb = this.parts[0].bone, pt = this.parts[0].body.translation(), g = pt.y - this.clear;
+      let low = Infinity; for (const b of this.allBones) low = Math.min(low, b.getWorldPosition(v).y);
+      if (low < g + 0.03) {
+        const parent = pb.parent!; pb.getWorldPosition(v); v.y += g + 0.03 - low;
+        pb.position.copy(parent.worldToLocal(v)); pb.updateMatrixWorld(true);
+      }
     }
     return true;
   }

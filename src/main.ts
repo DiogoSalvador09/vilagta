@@ -536,7 +536,7 @@ async function boot() {
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
-    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y = 1.2 + Math.min(1.5, into * 0.06); } }   // into a wall: little lift (he climbed it upright), the spin does the rest
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y = 1.2 + Math.min(1.5, into * 0.06); tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
     // the somersault from the bike's own travel (into a wall the throw above goes mostly up), and the rig lifted out of
     // the road first (after an upside-down landing his legs were 1.2 m under it: the ragdoll was fired 13 m up)
     const bv = (b as unknown as { vel: THREE.Vector2 }).vel, bsp = Math.hypot(bv.x, bv.y);
@@ -545,8 +545,14 @@ async function boot() {
       player.mesh.updateMatrixWorld(true);
       let low = Infinity; const wp = new THREE.Vector3();
       player.mesh.traverse((o) => { if ((o as THREE.Bone).isBone) low = Math.min(low, o.getWorldPosition(wp).y); });
-      const pm = player.mesh.position, gy = phys.groundY(pm.x, pm.z, pm.y + 3) ?? low;
-      if (low < gy + 0.08) { pm.y += gy + 0.08 - low; player.mesh.updateMatrixWorld(true); }
+      // the ROAD under him: static colliders only (the probe hit the bike under him at a wall and lifted him by
+      // its height: a 1.3 m teleport, QA round 7), and at most 1.4 m
+      const pm = player.mesh.position, Rr = phys.R;
+      const hitG = phys.world.castRay(new Rr.Ray({ x: pm.x, y: pm.y + 3, z: pm.z }, { x: 0, y: -1, z: 0 }), 10, true, undefined, undefined, undefined, undefined, ((c: { parent(): { isFixed(): boolean } | null }) => { const pp = c.parent(); return !pp || pp.isFixed(); }) as never);
+      const gy = hitG ? pm.y + 3 - hitG.timeOfImpact : low;
+      if (low < gy + 0.08) { pm.y += Math.min(1.4, gy + 0.08 - low); player.mesh.updateMatrixWorld(true); }
+      // a wall crash: the rig out of the wall first (he spawned overlapping its face and stuck to it: the dirt side swipe)
+      if (wh) { pm.x += wh.nx * 0.35; pm.z += wh.nz * 0.35; player.mesh.updateMatrixWorld(true); }
     }
     if (thrown && player.knockDown(tv, true, { kind: 'thrown', spin })) { footCam.behind(b.h, player.camTarget()); return; }
     // Step off to the left.
