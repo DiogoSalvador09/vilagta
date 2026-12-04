@@ -84,7 +84,8 @@ export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
   const g = cb.base(ring), y = (v: number) => g + v;
   if (h.wallUV) cb.b.setUV(h.wall, h.wallUV);
   // the volume behind the front wall
-  const rest = h.ring.filter((p) => p !== h.a && p !== h.b);
+  const same = (p: P, q: P) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;   // by value: specs often repeat the corners as new arrays
+  const rest = h.ring.filter((p) => !same(p, h.a) && !same(p, h.b));
   if (h.mass !== false) cb.mass(paintMat('#e3ded2', 0.9, 0), ccw([F.W(0, -T), F.W(L, -T), ...orderBack(h, rest)]), y(-0.5), y(h.eave));
   // the front wall with every opening cut through it
   const holes = h.openings.map((o) => (o.arch ? archTop(o.s - o.w / 2, o.s + o.w / 2, y(o.y0), y(o.y0 + o.h), o.arch) : rect(o.s - o.w / 2, o.s + o.w / 2, y(o.y0), y(o.y0 + o.h))));
@@ -110,16 +111,28 @@ export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
 /** The back points in ring order after b (so the polygon a, b, back... closes without crossing). */
 function orderBack(h: HouseSpec, rest: P[]): P[] {
   // walk the outline from b away from a (a and b are neighbours on it), so a, b, back... never crosses itself
-  const n = h.ring.length, ia = h.ring.indexOf(h.a), ib = h.ring.indexOf(h.b), out: P[] = [];
+  const same = (p: P, q: P) => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6;
+  const n = h.ring.length, ia = h.ring.findIndex((p) => same(p, h.a)), ib = h.ring.findIndex((p) => same(p, h.b)), out: P[] = [];
+  if (ia < 0 || ib < 0) return rest;
   const step = (ia + 1) % n === ib ? 1 : -1;
-  for (let k = 1; k < n; k++) { const p = h.ring[(ib + step * k + n * k) % n]; if (p !== h.a && p !== h.b) out.push(p); }
+  for (let k = 1; k < n; k++) { const p = h.ring[(ib + step * k + n * k) % n]; if (!same(p, h.a) && !same(p, h.b)) out.push(p); }
   return out.length === rest.length ? out : rest;
 }
 function slab(cb: CB, m: THREE.Material, F: Fr, pts: [number, number][], o: number, depth: number, holes: Hole[] = []) {
   const sh = new THREE.Shape(pts.map(([s, y]) => new THREE.Vector2(s, y)));
   for (const hh of holes) sh.holes.push(new THREE.Path(hh.map(([s, y]) => new THREE.Vector2(s, y))));
-  cb.geo(m, new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 12 }), F, 0, o, 0);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 12 });
+  if (DEBUG_HOLES && holes.length) {
+    const pos = geo.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let cap = 0;
+    for (let i = 0; i < pos.count; i += 3) { a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2); if (Math.abs(a.z - depth) < 1e-5 && Math.abs(b.z - depth) < 1e-5 && Math.abs(c.z - depth) < 1e-5) cap += b.clone().sub(a).cross(c.clone().sub(a)).length() / 2; }
+    const area = (p: [number, number][]) => Math.abs(p.reduce((s2, q, i) => { const r = p[(i + 1) % p.length]; return s2 + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+    const want = area(pts) - holes.reduce((s2, hh) => s2 + area(hh), 0);
+    if (Math.abs(cap - want) > 0.05) console.warn(`ref build facade holes failed: cap ${cap.toFixed(2)} want ${want.toFixed(2)} (${holes.length} holes) at ${F.W(0, 0).map((v) => v.toFixed(1)).join(',')}`);
+  }
+  cb.geo(m, geo, F, 0, o, 0);
 }
+const DEBUG_HOLES = false;
 /** Clip hole polygons to a y band (as rectangles: the openings are rectangles or near enough at the cut). */
 function clip(holes: Hole[], y0: number, y1: number): Hole[] {
   return holes.map((p) => {
