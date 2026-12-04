@@ -42,7 +42,8 @@ const DISMOUNT = {
 /** Called by Rider.tickTrans. T: the transition (out = getting off); returns true when finished. */
 export function tickMount(rider, b, T, dt) {
   const K = (T.k ||= setup(rider, b, T));
-  T.t += dt;
+  // the get-on plays 1.35x (real riders take ~2 s; GTA V's is quicker, ~1.5 s: Diogo 4 Dec, 'within 90% of GTA')
+  T.t += dt * (T.out ? 1 : 1.35);
   const clip = T.out ? DISMOUNT : MOUNT, u = Math.min(T.t, clip.dur);
   const P = rider.player, model = b.model;
   // 1. the standing idle pose (skeleton root back where the idle has it)

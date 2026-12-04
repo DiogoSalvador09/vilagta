@@ -109,6 +109,7 @@ export class Rider {
     b.model.attach(this.player);                 // rider becomes part of the bike
     { const pb = this.player.getObjectByName('Bip01_Pelvis'); if (pb) this._ridePelL = b.model.worldToLocal(pb.getWorldPosition(new THREE.Vector3())); }
     this.mounted = b; this.riderLocked = true;
+    this._standPose = standPose; this._standRoot = standRoot;   // kept for the get-off even when put on without the get-on (test ground R / 1 / 2)
     b.leanA = lean; b.pitch = pitch; b.steer = steer; b.sync();
     this.trans = animate ? { t: 0, dur: 2.0, out: false, standPose, standRoot, groundY, startPos, startQ, startFeet, ...this.standPlace(b, groundY), ridePos: this.player.position.clone(), rideQuat: this.player.quaternion.clone() } : null;
     if (this.trans) this.tickTrans(b, 0);

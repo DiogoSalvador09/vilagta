@@ -89,18 +89,21 @@ function buildDirt() {
  */
 export const PROFILES = {
   sport: {
-    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.3, leanCapDeg: null,
-    gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
+    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.85, leanCapDeg: null,
+    // GTA V scale (Diogo 4 Dec: 'within 90% of GTA 5'): the Bati 801 tops out at 217 km/h fully upgraded (Broughy1322,
+    // docs/GTA_BIKE_REFERENCE.md); the S1000RR's ratios kept, all 0.775x -> 235 km/h at the limiter
+    gearV: [31.0, 39.4, 47.6, 54.9, 60.5, 65.3], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00078,
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 14.8, dive: 0.075,
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 11.5, dive: 0.075,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
-    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [8, 25],   // dirt: the BIKE leans (8 deg slow -> 25 at 60+), the rider stays upright
-    gearV: [20.0, 25.5, 31.7, 36.4, 41.0], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
+    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [10, 36],   // dirt: the BIKE leans (10 deg slow -> 36 at 60+; GTA Sanchez banks to 40), the rider stays upright
+    // GTA V scale: the Sanchez tops 192 km/h (Broughy1322): the YZ450F's ratios 1.25x -> ~185 km/h
+    gearV: [25.0, 31.9, 39.6, 45.5, 51.3], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
     pm: 240, ag: 8.8, drag: 0.00145,
-    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 13.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
+    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 10.5, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
@@ -376,7 +379,10 @@ export class Bike {
     if (crashed || this.air) { this.w = (this.wA || 0) * Math.exp(-3 * dt); this.wA = this.w; this.rollV = 0; }
     else {
       // slow: the rider keeps the bike close to upright (counterweighting); shown lean ~40% of the physics one
-      let tgt = this.steer * steerMul * leanLock * THREE.MathUtils.lerp(1, P.leanShowSlow, slow);
+      // (the dirt bike is always bar-steered: its shown lean grows with speed instead, to the full lean by ~80 km/h:
+      // GTA's Sanchez banks to 40 deg at speed; it showed 21 at 100)
+      const show = P.barTo ? THREE.MathUtils.lerp(1, P.leanShowSlow, slow) : THREE.MathUtils.lerp(P.leanShowSlow, 1, THREE.MathUtils.smoothstep(kmh, 30, 80));
+      let tgt = this.steer * steerMul * leanLock * show;
       if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 10, 60)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
@@ -517,11 +523,21 @@ export class Bike {
     const mv = this.kcc.computedMovement(); mv.y = 0;
     const dH = Math.hypot(desired.x, desired.z), mH = Math.hypot(mv.x, mv.z);
     const ratio = dH > 1e-4 ? mH / dH : 1;
-    // only a real head-on wall hit at speed knocks you off (curbs and grazes don't)
-    if (ratio < 0.2 && Math.abs(vF) > 19 && !crashed) {
-      let headOn = false;
-      for (let i = 0; i < this.kcc.numComputedCollisions(); i++) { const c = this.kcc.computedCollision(i); if (c && Math.abs(c.normal1.y) < 0.3 && (Math.abs(c.normal1.x * f.x + c.normal1.z * f.y) > 0.8)) headOn = true; }
-      if (headOn) this.fall();
+    // A hit hard enough throws you off (GTA V: a head-on hit from ~25 km/h, a graze never): the speed INTO the surface,
+    // on the step where the obstacle blocks the move (the slide below then takes that speed away). The old test ran a
+    // step late, after the slide had zeroed it, so even 130 km/h into a wall never threw the rider (metrics 4 Dec).
+    // Kerbs and steps climbed by the autostep don't block the move, so they don't count.
+    if (!crashed && dH > 1e-4 && ratio < 0.98) {
+      let hit = 0;
+      for (let i = 0; i < this.kcc.numComputedCollisions(); i++) {
+        const c = this.kcc.computedCollision(i); if (!c) continue;
+        if (c.collider && (c.collider.collisionGroups() >>> 16) === 0x0008) continue;   // bodies (props, people) are pushed
+        const n = c.normal1; if (Math.abs(n.y) > 0.6) continue;
+        const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl;
+        hit = Math.max(hit, -(this.vel.x * nx + this.vel.y * nz));                     // speed into the surface
+      }
+      this.lastHit = hit;
+      if (hit > 7) this.fall(hit > 14 ? 'tumble' : 'low');
     }
     // slide along walls: remove only the velocity going INTO what we hit (curbs/steps are climbed by autostep)
     if (ratio < 0.98 && dH > 0.005) {
