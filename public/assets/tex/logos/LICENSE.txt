@@ -1,0 +1,4 @@
+lidl.jpg: "Lidl-Logo.svg", Wikimedia Commons, public domain (text logo). https://commons.wikimedia.org/wiki/File:Lidl-Logo.svg
+aldi.jpg: "Aldi Süd 2017 logo.svg", Wikimedia Commons, public domain (the "SÜD" line removed, as on the Portuguese stores).
+  https://commons.wikimedia.org/wiki/File:Aldi_S%C3%BCd_2017_logo.svg
+Both are trademarks of their owners; used here only as the real shop signs of the town.

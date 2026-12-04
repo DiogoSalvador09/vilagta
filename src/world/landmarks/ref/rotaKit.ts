@@ -79,3 +79,15 @@ export function block(cb: CB, k: Blk, st: Style) {
 
 /** ids of a block table, for a module's literal ids list check. */
 export const idsOf = (t: Blk[]) => t.map((k) => k.id);
+
+const logos = new Map<string, THREE.Texture>();
+/** A real shop logo from public/assets/tex/logos (see its LICENSE.txt). */
+export function logoTex(name: 'lidl' | 'aldi'): THREE.Texture {
+  let t = logos.get(name);
+  if (!t) {
+    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/tex/logos/${name}.jpg`);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    logos.set(name, t);
+  }
+  return t;
+}
