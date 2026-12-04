@@ -11,6 +11,7 @@ import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
 import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, isBlockStyle, BALC_AUTO, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, GROUND_ARCADE, type WallSpec } from './facadeLayout';
 import { ArcadeBuilder, ARCADE_BUILDINGS, isArcadeFront } from './landmarks/arcade';
+import { facadeTex, loadFacadeTextures, FACADE_TEX_GLSL } from './facadeTextures';
 const t0col = new THREE.Color();
 const WHITE_C = new THREE.Color('#f2f0ea');
 
@@ -44,6 +45,7 @@ async function json<T>(url: string): Promise<T | null> {
 }
 
 export async function buildBuildings(world: World, terrain: Terrain): Promise<Built> {
+  const scans = loadFacadeTextures();   // the photo-scanned wall materials, in parallel with the data
   const [roofs, heights] = await Promise.all([
     json<Record<string, RoofInfo>>('/world/roofs.json'),
     json<Record<string, [number, number]>>('/world/heights.json'),
@@ -264,6 +266,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   if (arc) meshes.push(arc);
   const rel = relief.finish();
   console.info('facade relief', rel.counts);
+  await scans;
   return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material, relief: rel };
 }
 
@@ -920,18 +923,14 @@ function loadTex(url: string, srgb: boolean): THREE.Texture {
 
 function facadeMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-  // VRSA lime plaster (Poly Haven, CC0, 2048^2): colour detail, normal relief and ARM (micro-AO, roughness).
-  const tPlaster = loadTex('/assets/tex/vrsa/plaster_diff.jpg', true);
-  const tPlasterN = loadTex('/assets/tex/vrsa/plaster_nor.jpg', false);
-  const tPlasterA = loadTex('/assets/tex/vrsa/plaster_arm.jpg', false);
+  // Walls: photo-scanned render, weathered whitewash, peeling paint and dressed stone (Poly Haven, CC0), all in one
+  // texture array (facadeTextures.ts): this shader is at the 16 texture-unit limit.
   // VRSA clay roof tiles (Poly Haven, CC0), tinted per building by the aerial-photo colour (roofs.json).
   const tRoof = loadTex('/assets/tex/vrsa/roof_diff.jpg', true);
   const tRoofN = loadTex('/assets/tex/vrsa/roof_nor.jpg', false);
   m.onBeforeCompile = (s) => {
     bindNight(s);
-    s.uniforms.tPlaster = { value: tPlaster };
-    s.uniforms.tPlasterN = { value: tPlasterN };
-    s.uniforms.tPlasterA = { value: tPlasterA };
+    s.uniforms.tFacade = facadeTex;
     s.uniforms.tRoof = { value: tRoof };
     s.uniforms.tRoofN = { value: tRoofN };
     s.vertexShader = s.vertexShader
@@ -943,7 +942,8 @@ varying vec3 vTrim; varying vec4 vFacRaw; varying vec2 vF; varying vec3 vWn; var
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 ${LAMP_GLSL}
-uniform sampler2D tPlaster; uniform sampler2D tPlasterN; uniform sampler2D tPlasterA; uniform sampler2D tRoof; uniform sampler2D tRoofN;
+uniform sampler2D tRoof; uniform sampler2D tRoofN;
+${FACADE_TEX_GLSL}
 varying vec3 vTrim; varying vec4 vFacRaw; varying vec2 vF; varying vec3 vWn; varying vec3 vBwp; varying vec4 vW2; varying vec4 vSpecRaw;
 // Per-wall constants arrive as interpolated varyings, a few float steps off and differently on every pixel: the
 // balcony bitmask (mod(floor(mask / 2^fl), 2)) and the seed hashes (x 43758) then flipped from pixel to pixel:
@@ -952,8 +952,24 @@ varying vec3 vTrim; varying vec4 vFacRaw; varying vec2 vF; varying vec3 vWn; var
 vec4 vFac; vec4 vSpec;
 ${LAYOUT_GLSL}
 float gRoofN = 0.0; vec2 gRoofUv = vec2(0.0);
-// Wall plaster relief: uv (metres / tile), strength (0 on glass), roughness from the ARM map.
-float gWallN = 0.0; vec2 gWallUv = vec2(0.0); float gWallNs = 1.0; float gWallR = -1.0;
+// Wall relief from the scans: normal xy in the wall's frame (x along the wall, y up), strength (0 on glass),
+// roughness.
+float gWallN = 0.0; vec2 gWallNrm = vec2(0.0); float gWallNs = 1.0; float gWallR = -1.0;
+// The scanned surface over everything painted or dressed: render (pd / pn / pr, already blended with the weathered,
+// patched and peeling scans), the stone scan where stoneM says the wall is cantaria, none on sheet metal or glazed
+// tile; then the broad weathering (wf) over all of it, paint bands included. Returns the detail it applied.
+float fxSurface(inout vec3 col, float pd, vec2 pn, float pr, float stoneM, float metalM, float azM, vec3 wf, vec2 wq, vec2 wgx, vec2 wgy, float seed) {
+  float d = pd; vec2 n = pn; float r = pr;
+  if (stoneM > 0.003) {
+    Fx s = fxSample(wq / 1.25 + vec2(seed * 5.3, 0.77), 3.0, wgx / 1.25, wgy / 1.25);
+    d = mix(d, mix(1.0, s.d, 0.7), stoneM); n = mix(n, s.n, stoneM); r = mix(r, s.r, stoneM);
+  }
+  float k = (1.0 - metalM) * (1.0 - azM);
+  d = mix(1.0, d, k);
+  col *= d * mix(wf, mix(vec3(1.0), wf, 0.3), azM);
+  gWallNrm = n * k; gWallR = mix(0.6, clamp(r, 0.74, 1.0), k);   // lime and old paint stay matte
+  return d;
+}
 // Tangent frame from screen-space derivatives (no tangent attribute needed).
 mat3 roofTBN(vec3 N, vec3 p, vec2 uv) {
   vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 du1 = dFdx(uv), du2 = dFdy(uv);
@@ -1000,6 +1016,7 @@ vec3 room(vec2 q, vec3 d, float hw, float rs) {
 #include <clipping_planes_fragment>`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 dF = fwidth(vF) * 0.75 + 0.0015;
+vec2 gFx = dFdx(vF), gFy = dFdy(vF);   // (taken here, in uniform flow: the scans are sampled with explicit gradients)
 {
   float style = vFac.w;
   bool isWall = abs(vWn.y) < 0.5 && style < 9.5;
@@ -1020,49 +1037,72 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     vec3 sg = storeyGrid(height, pomb, shop, vSpec.y);
     if (arcadeW && v < sg.x) discard;   // ground floor = the arcade (landmarks/arcade.ts), set back behind its arches
     vec3 wall = diffuseColor.rgb;
-    // Lime plaster: the photographed texture's light/shade around its mean (keeps each building's own
-    // colour), its micro-occlusion, and its relief (normal map, below). 2.4 m per tile, offset per building.
-    vec2 wuv = vec2(u, v) / 2.4 + vec2(seed * 7.31, seed * 3.7);
-    float pl = dot(texture2D(tPlaster, wuv).rgb, vec3(0.333));
-    float plM = dot(textureLod(tPlaster, vec2(0.5), 12.0).rgb, vec3(0.333));
-    vec3 parm = texture2D(tPlasterA, wuv).rgb;
-    wall *= mix(1.0, clamp(pl / max(plM, 1e-3), 0.4, 1.6), 0.55) * mix(1.0, parm.r, 0.6);
-    gWallN = 1.0; gWallUv = wuv; gWallR = mix(0.78, 1.0, parm.g);
-    // Weathering. Patches: repainted, sun-bleached or yellowed whitewash (two scales, per building).
+    // ---- the surface: photo-scanned render (Poly Haven), as light/shade around each building's own colour ----
+    // Wall metres -> scan tiles at the scan's real size, mirrored / offset / scaled a little per building, image up =
+    // wall up (drips run down). Explicit gradients: no sparkle where the wall turns away or recedes.
+    float fl0 = fract(seed * 5.77) < 0.5 ? -1.0 : 1.0;
+    float sc0 = 1.0 + 0.14 * (fract(seed * 3.1) - 0.5);
+    vec2 wq = vec2(u * fl0, -v) / sc0, wgx = vec2(gFx.x * fl0, -gFx.y) / sc0, wgy = vec2(gFy.x * fl0, -gFy.y) / sc0;
+    // lime render on the old houses and the Pombaline fronts (2 m scan); smoother cement render on the blocks
+    Fx fxA = fxSample(wq / 2.0 + vec2(seed * 7.31, seed * 3.7), blk ? 4.0 : 0.0, wgx / 2.0, wgy / 2.0);
+    float pd = mix(1.0, fxA.d, blk ? 1.6 : 1.5);
+    vec2 pn = fxA.n * (blk ? 1.0 : 1.6);
+    float pr = fxA.r;
+    // Old whitewash in slow patches (the weathered scan: mould, rust-yellow runs, cracks), more on the old fronts.
+    float age = modern ? 0.1 : blk ? 0.35 : industrial ? 0.9 : 0.5 + 0.5 * fract(seed * 11.3);
+    float wmN = bn(vec2(u, v) * 0.16 + seed * 23.0) * 0.65 + bn(vec2(u, v) * 0.55 + seed * 7.0) * 0.35;
+    float wmK = smoothstep(0.36, 0.74, wmN) * age;
+    if (wmK > 0.003) {
+      Fx fxW = fxSample(wq / 3.0 + vec2(seed * 3.17, seed * 9.1), 1.0, wgx / 3.0, wgy / 3.0);
+      pd = mix(pd, mix(1.0, fxW.d, 0.6), wmK); pn = mix(pn, fxW.n * 0.8, wmK); pr = mix(pr, fxW.r, wmK);
+    }
+    gWallN = 1.0;
+    // Weathering (all of it broad and soft: nothing here is fine enough to alias). Patches: repainted, sun-bleached
+    // or yellowed whitewash (two scales, per building). Applied over the paint bands too, further down.
     float mac = bn(vBwp.xz * 0.045 + v * 0.06 + seed * 13.0) * 0.6 + bn(vec2(u, v) * 0.32 + seed * 5.0) * 0.4;
-    wall *= 0.86 + 0.25 * mac;
-    wall *= mix(vec3(1.0), vec3(1.0, 0.965, 0.88), smoothstep(0.55, 0.85, mac) * 0.6);
+    vec3 wf = vec3(0.92 + 0.14 * mac) * mix(vec3(1.0), vec3(1.0, 0.97, 0.89), smoothstep(0.55, 0.85, mac) * 0.55);
     // Rising damp: a darker, slightly green-brown band at the foot of the wall with a ragged top edge.
     float dampTop = 0.45 + 0.6 * bn(vec2(u * 1.3 + seed * 40.0, 1.0)) + 0.2 * bn(vec2(u * 7.0, seed * 9.0));
     float damp = 1.0 - smoothstep(dampTop - 0.3, dampTop + 0.04, v);
-    wall *= mix(vec3(1.0), vec3(0.68, 0.67, 0.59), damp * 0.85);
-    wall *= 0.8 + 0.2 * smoothstep(0.0, 1.2, v);                         // splash grime right at the pavement
+    wf *= mix(vec3(1.0), vec3(0.7, 0.69, 0.62), damp * 0.75 * (0.5 + 0.5 * age));
+    wf *= 0.8 + 0.2 * smoothstep(0.0, 1.0, v);                           // splash grime right at the pavement
     float streak = bn(vec2(u * 2.3 + seed * 31.0, 0.5)) * smoothstep(height - 4.0, height - 0.5, v);
-    wall *= 1.0 - 0.24 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
-    // Up close: the plaster's fine grain (the same photo at a quarter of the scale), a few old repairs in a newer
-    // render a shade off the rest, and hairline cracks (only near: far off they'd shimmer).
-    float nearK = 1.0 - smoothstep(0.006, 0.03, max(dF.x, dF.y));
-    float fineP = dot(texture2D(tPlaster, wuv * 4.13 + vec2(0.37, 0.71)).rgb, vec3(0.333)) / max(plM, 1e-3);
-    wall *= mix(1.0, clamp(fineP, 0.65, 1.35), 0.2);
+    wf *= 1.0 - 0.2 * smoothstep(0.55, 0.9, streak);                     // rain streaks under the cornice
+    float nearK = 1.0 - smoothstep(0.006, 0.03, max(dF.x, dF.y));        // hairline cracks: only near (they'd shimmer)
     // Rain-washed streaks down the whole front on the older walls (darker where water runs, from the top down).
     if (style > 4.5 || style < 0.5) {
       float wash = smoothstep(0.58, 0.9, bn(vec2(u * 2.6 + seed * 17.0, v * 0.07 + seed))) * (0.35 + 0.65 * smoothstep(0.0, height, v));
-      wall *= 1.0 - 0.17 * wash;
+      wf *= 1.0 - 0.15 * wash;
     }
-    float gPlH = 0.0;
+    // Old repairs: a patch of newer render a shade off, its own piece of the scan (the texture breaks at its edge
+    // like a real patch) and a hair proud of the wall.
+    float gPlH = 0.0, rpM = 0.0, rpK = 0.0;
     for (int k = 0; k < 3; k++) {
       float fk = float(k);
       if (bh(vec2(seed * 13.0, fk + 0.5)) < 0.4) continue;
       vec2 c0 = vec2(bh(vec2(seed * 31.0, fk)) * len, 0.4 + bh(vec2(fk, seed * 17.0)) * max(height - 1.2, 0.5));
       vec2 hs = vec2(0.25 + 0.8 * bh(vec2(seed * 7.0 + fk, 3.0)), 0.18 + 0.5 * bh(vec2(fk * 5.0, seed * 3.0)));
       vec2 pq = abs(vec2(u, v) - c0) - hs;
-      float pm = 1.0 - smoothstep(-0.015, 0.015, max(pq.x, pq.y) + (bn(vec2(u, v) * 2.7 + fk * 7.0) - 0.5) * 0.16);
-      wall *= mix(1.0, bh(vec2(seed * 3.3, fk * 9.1)) < 0.5 ? 1.045 : 0.94, pm);
+      float ew = max(0.015, max(dF.x, dF.y));
+      float pm = 1.0 - smoothstep(-ew, ew, max(pq.x, pq.y) + (bn(vec2(u, v) * 2.7 + fk * 7.0) - 0.5) * 0.16);
+      wf *= mix(1.0, bh(vec2(seed * 3.3, fk * 9.1)) < 0.5 ? 1.04 : 0.95, pm);
+      if (pm > rpM) { rpM = pm; rpK = fk; }
       gPlH += pm * 0.0025;
     }
-    // Flaking paint at the foot: the grey cement render showing through in ragged patches (applied over the barra).
-    float flN = bn(vec2(u, v) * vec2(2.2, 3.1) + seed * 21.0) * 0.65 + bn(vec2(u, v) * 9.0 + seed * 5.0) * 0.35;
-    float flake = smoothstep(0.64, 0.69, flN) * (1.0 - smoothstep(0.35, 1.5, v));
+    if (rpM > 0.003) {
+      Fx fxR = fxSample(wq / 2.0 + vec2(0.37 + rpK * 0.29, 0.61 + seed), blk ? 4.0 : 0.0, wgx / 2.0, wgy / 2.0);
+      pd = mix(pd, mix(1.0, fxR.d, 0.7), rpM); pn = mix(pn, fxR.n * 0.8, rpM);
+    }
+    // Paint flaking off at the foot (the peeling scan): the grey render shows through where the paint has gone,
+    // in ragged stretches along the older walls. Its mask comes from the (mip-filtered) scan: nothing to alias.
+    float flW = (1.0 - smoothstep(0.2, 0.75 + 0.8 * bn(vec2(u * 0.9 + seed * 9.0, 2.0)), v)) * smoothstep(0.4, 0.72, bn(vec2(u * 0.4 + seed * 31.0, 0.5))) * smoothstep(0.3, 0.7, age);
+    float flake = 0.0, flD = 1.0;
+    if (flW > 0.003) {
+      Fx fxP = fxSample(wq / 1.1 + vec2(seed * 1.7, 0.31), 2.0, wgx / 1.1, wgy / 1.1);
+      flake = flW * (1.0 - smoothstep(0.5, 0.95, fxP.d));
+      flD = fxP.d;
+      pn = mix(pn, fxP.n * 1.2, flW); pr = mix(pr, fxP.r, flW);
+    }
     // Glazed tile cladding (azulejos) where the street photos show it: 14 cm tiles, pale grout, a glossy face.
     float azM = 0.0, azR = 0.2;
     if (azK > 0.5) {
@@ -1093,7 +1133,10 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       flake = 0.0;
     }
     vec3 col = wall;
-    vec3 stone = vec3(0.79, 0.76, 0.69) * (0.9 + 0.1 * bn(vec2(u, v) * 4.0));
+    // dressed stone (cantaria): its own scan, applied with the render's further down; stoneM = how much is stone
+    vec3 stone = vec3(0.79, 0.76, 0.69);
+    float stoneM = 0.0, metalM = 0.0;
+    float surfD = 1.0; bool surfDone = false;
     float frameMask = 0.0;
     if (canopy) {
       col *= 0.9 + 0.1 * bn(vec2(u, v) * 0.6 + seed * 9.0);
@@ -1106,17 +1149,23 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       col *= 1.0 - 0.25 * aab(vec2(0.5, v), vec2(0.0, height - 0.2), vec2(1.0, height - 0.12), dF);
     } else if (shed) {
       // Sheet-metal shed: corrugated fibre-cement / steel panels over a block plinth, one roller door per front.
+      // The 20 cm ribs (and the door's 14 cm slats) fade to their average once a few pixels wide: drawn sharp they
+      // were a moire / stipple over the whole wall from any distance.
       float rib = abs(fract(u * 5.0) - 0.5);
+      float ribK = 1.0 - smoothstep(0.012, 0.04, dF.x);
       vec3 sheet = mix(diffuseColor.rgb, vec3(0.74, 0.76, 0.76), 0.55) * (0.9 + 0.1 * bn(vec2(u * 0.3, v * 0.2) + seed * 7.0));
-      sheet *= 0.86 + 0.14 * smoothstep(0.1, 0.3, rib);
+      sheet *= mix(0.94, 0.86 + 0.14 * smoothstep(0.1, 0.3, rib), ribK);
       sheet *= 1.0 - 0.18 * smoothstep(0.6, 0.95, bn(vec2(u * 0.7 + seed * 3.0, v * 0.08)));   // rust / dirt runs
-      col = mix(sheet, col * 0.85, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.1), dF));
-      gHeight = step(1.1, v) * rib * 0.02;
+      float plinth = aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.1), dF);
+      col = mix(sheet, col * 0.85, plinth);
+      metalM = 1.0 - plinth;
+      gHeight = step(1.1, v) * rib * 0.02 * ribK;
       gWallNs = 0.25;
       if (len > 7.0) {
         float dw = min(4.0, len * 0.3) * 0.5, dh = min(4.2, height - 0.9);
         float door = aab(vec2(u, v), vec2(len * 0.5 - dw, 0.0), vec2(len * 0.5 + dw, dh), dF);
-        vec3 dc = vec3(0.58, 0.6, 0.6) * (0.88 + 0.12 * step(0.5, fract(v * 7.0)));
+        vec3 dc = vec3(0.58, 0.6, 0.6) * mix(0.94, 0.88 + 0.12 * step(0.5, fract(v * 7.0)), 1.0 - smoothstep(0.01, 0.03, dF.y));
+        metalM = max(metalM, door);
         col = mix(col, dc, door);
         col *= 1.0 - 0.4 * aab(vec2(u, v), vec2(len * 0.5 - dw - 0.08, 0.0), vec2(len * 0.5 + dw + 0.08, dh + 0.1), dF) * (1.0 - door);
       }
@@ -1124,14 +1173,17 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       // ---- bands: plinth, corners, string courses, cornice/coping ----
       float top = height;
       if (pomb) {
-        if (sg.z > 0.5) col = mix(col, stone, aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.0), dF));   // stone plinth (soco)
+        float soco = 0.0;
+        if (sg.z > 0.5) { soco = aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 1.0), dF); col = mix(col, stone, soco); }   // stone plinth (soco)
         else col = mix(col, vec3(0.4, 0.41, 0.4), aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, 0.85), dF));   // single-storey: grey barra RAL 7005
         float pil = 1.0 - smoothstep(0.55 - dF.x, 0.55 + dF.x, min(u, len - u));
         col = mix(col, stone, pil);                                                                // pilasters at the ends
         float sc = 0.0;
         for (int k = 1; k < 16; k++) { if (float(k) > sg.z + 0.5) break; float y = sg.x + float(k - 1) * sg.y - 0.08; if (y < top - 0.6) sc = max(sc, aab(vec2(0.5, v), vec2(0.0, y), vec2(1.0, y + 0.18), dF)); }
         col = mix(col, stone, sc);                                                                 // string courses
-        col = mix(col, stone * 1.03, aab(vec2(0.5, v), vec2(0.0, top - 0.5), vec2(1.0, top + 1.0), dF));   // cornice
+        float cor = aab(vec2(0.5, v), vec2(0.0, top - 0.5), vec2(1.0, top + 1.0), dF);
+        col = mix(col, stone * 1.03, cor);                                                         // cornice
+        stoneM = max(max(soco, pil), max(sc, cor));
         col *= 1.0 - 0.35 * aab(vec2(0.5, v), vec2(0.0, top - 0.62), vec2(1.0, top - 0.5), dF);         // its shadow line
       } else if (blk) {
         // Apartment block: a clad ground floor (stone, granite, glazed tile or a darker render), the concrete
@@ -1139,11 +1191,17 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         if (sg.z > 0.5) {
           float clad = aab(vec2(0.5, v), vec2(0.0, -1.0), vec2(1.0, sg.x - 0.05), dF);
           float kind = fract(seed * 5.3);
-          vec2 tq = vec2(u, v) / (kind < 0.4 ? vec2(0.3, 0.15) : vec2(0.6, 0.4));
+          vec2 tsz = kind < 0.4 ? vec2(0.3, 0.15) : vec2(0.6, 0.4);
+          vec2 tq = vec2(u, v) / tsz;
           vec2 tg = abs(fract(tq) - 0.5);
-          float grout = kind < 0.75 ? 1.0 - 0.14 * smoothstep(0.44, 0.49, max(tg.x, tg.y)) : 1.0;
-          vec3 cl = vTrim * grout * (0.94 + 0.08 * bh(floor(tq) + seed * 17.0));
+          // joints and the slab-to-slab shade, antialiased and faded to their average once the slabs get small
+          vec2 jw = dF / tsz;
+          float far = smoothstep(0.04, 0.12, max(jw.x, jw.y));
+          float joint = max(smoothstep(0.475 - jw.x, 0.49 + jw.x, tg.x), smoothstep(0.475 - jw.y, 0.49 + jw.y, tg.y));
+          float grout = kind < 0.75 ? 1.0 - 0.14 * mix(joint, 0.06, far) : 1.0;
+          vec3 cl = vTrim * grout * (0.94 + 0.08 * mix(bh(floor(tq) + seed * 17.0), 0.5, far));
           col = mix(col, cl, clad);
+          stoneM = clad * 0.8;
           col = mix(col, vec3(0.93, 0.92, 0.88), aab(vec2(0.5, v), vec2(0.0, sg.x - 0.05), vec2(1.0, sg.x + 0.22), dF));
           if (modern || fract(seed * 6.1) < 0.45) {
             float kS = clamp(floor((v - sg.x + 0.1) / sg.y + 0.5), 1.0, sg.z);
@@ -1168,7 +1226,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         else col = mix(col, vTrim, aab(vec2(0.5, v), vec2(0.0, top - 0.05), vec2(1.0, top + 0.12), dF)); // platibanda band
       }
       if (!eave) col = mix(col, vec3(0.9, 0.89, 0.85), aab(vec2(0.5, v), vec2(0.0, top + 0.48), vec2(1.0, top + 1.0), dF)); // parapet coping
-      col = mix(col, vec3(0.5, 0.49, 0.46) * (0.85 + 0.3 * bn(vec2(u, v) * 13.0)), flake * 0.85);
+      // where the paint has flaked off: the grey render underneath, with the peeling scan's own light and shade
+      col = mix(col, vec3(0.55, 0.53, 0.5) * clamp(0.55 + 0.6 * flD, 0.55, 1.15), flake * 0.85 * (1.0 - stoneM));
       gPlH -= flake * 0.0025;
 
       // ---- window grid along the run ----
@@ -1252,10 +1311,16 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       }
       float opM = opK > 0.5 ? aab(vec2(fu, fv), opR.xy, opR.zw, dF) : 0.0;
       if (drR.z > drR.x) opM = max(opM, aab(vec2(fu, fv), drR.xy, drR.zw, dF));
-      if (industrial && opK > 0.5) { vec2 ac = vec2(cxw, opR.w - hw); float outA = step(ac.y, fv) * smoothstep(hw - 0.02, hw + 0.02, length(vec2(fu, fv) - ac)); opM *= 1.0 - outA; frame *= 1.0 - step(ac.y, fv) * smoothstep(hw + 0.12, hw + 0.16, length(vec2(fu, fv) - ac)); }
+      if (industrial && opK > 0.5) {
+        // the round head, antialiased by its size on screen (a fixed 2 cm edge broke up into noise from afar)
+        vec2 ac = vec2(cxw, opR.w - hw); float aw = max(0.02, max(dF.x, dF.y)), ra = length(vec2(fu, fv) - ac), up = smoothstep(ac.y - dF.y, ac.y + dF.y, fv);
+        opM *= 1.0 - up * smoothstep(hw - aw, hw + aw, ra);
+        frame *= 1.0 - up * smoothstep(hw + 0.14 - aw, hw + 0.14 + aw, ra);
+      }
       frameMask = clamp(frame - opM, 0.0, 1.0);
       vec3 frameCol = pomb ? stone : industrial ? vec3(0.93, 0.91, 0.86) : blk ? vec3(0.9, 0.89, 0.85) : mix(vec3(0.95, 0.94, 0.9), vTrim, step(0.5, fract(seed * 4.3)));
       col = mix(col, frameCol, frameMask);
+      if (pomb) stoneM = max(stoneM * (1.0 - opM), frameMask);
       // Hairline cracks running off a corner of some openings' heads into the plaster (seen only near).
       if (inRange && below && opK > 0.5 && nearK > 0.0 && azM < 0.5) {
         float cr = fract(sin(colI * 7.7 + fl * 3.3 + seed * 63.0) * 4271.3);
@@ -1280,6 +1345,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
         col *= mix(vec3(1.0), vec3(0.66, 0.64, 0.6), under * st * (1.0 - frameMask));
       }
       col = mix(col, stone * 0.85, slab);
+      stoneM = max(stoneM, slab);
       if (french) col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.45), vec2(cxw + hw + 0.35, -0.05), dF); // slab shadow
       col = mix(col, vec3(0.12, 0.13, 0.14), clamp(sign, 0.0, 1.0) * 0.9);
       gWallNs *= 1.0 - 0.75 * clamp(sign, 0.0, 1.0);
@@ -1287,10 +1353,14 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       if (sign > 0.01) {
         float hue = fract(seed * 7.31 + colI * 0.13);
         vec3 signCol = hue < 0.25 ? vec3(1.0, 0.25, 0.3) : hue < 0.5 ? vec3(0.2, 0.75, 1.0) : hue < 0.75 ? vec3(1.0, 0.78, 0.35) : vec3(0.45, 1.0, 0.55);
-        float letters = step(0.35, fract(fu * 2.7 + seed * 5.0)) * step(abs(fv - 3.22), 0.15);
+        float lw = dF.x * 2.7;
+        float letters = mix(smoothstep(0.35 - lw, 0.35 + lw, fract(fu * 2.7 + seed * 5.0)), 0.65, smoothstep(0.1, 0.3, lw)) * (1.0 - smoothstep(0.15 - dF.y, 0.15 + dF.y, abs(fv - 3.22)));
         gEmit += signCol * clamp(sign, 0.0, 1.0) * (0.25 + 2.6 * letters) * uNight;
         col = mix(col, signCol * 0.5, clamp(sign, 0.0, 1.0) * letters * 0.6);
       }
+
+      surfD = fxSurface(col, pd, pn, pr, stoneM, metalM, azM, wf, wq, wgx, wgy, seed);
+      surfDone = true;
 
       // ---- the opening: a real recess in the thick wall, seen in parallax ----
       // March the view ray from the wall plane into the box behind the opening: it lands on the back (glass,
@@ -1329,6 +1399,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           // reveals: dressed stone on Pombaline fronts and round doors, plaster otherwise; sills are stone
           rc = (pomb || K > 1.5) ? stone * 0.95 : wall * 0.98;
           if (face > 1.5 && d.y < 0.0) rc = K > 2.5 ? vec3(0.55) : stone * 1.02;
+          rc *= surfD * wf;
         } else if (K > 1.5 && K < 2.5) {
           // door leaf: framed panels in painted wood; a shop's door is glass in a dark metal frame
           vec2 q = H.xy - R.xy, sz = R.zw - R.xy;
@@ -1339,7 +1410,8 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           float lx = fract(q.x / sz.x * leafs);
           float pnl = aab(vec2(lx, q.y), vec2(0.18, 0.22), vec2(0.82, sz.y * 0.48), vec2(0.01)) + aab(vec2(lx, q.y), vec2(0.18, sz.y * 0.56), vec2(0.82, sz.y - 0.25), vec2(0.01));
           float split = 1.0 - (1.0 - smoothstep(0.004, 0.012, abs(q.x - sz.x * 0.5))) * step(1.5, leafs) * 0.7;
-          rc = doorCol * (0.86 + 0.16 * pnl) * split * (0.92 + 0.08 * bn(q * vec2(2.0, 30.0) + seed));
+          // (the wood grain fades to its average before it is fine enough to stipple)
+          rc = doorCol * (0.86 + 0.16 * pnl) * split * (0.92 + 0.08 * mix(bn(q * vec2(2.0, 30.0) + seed), 0.5, smoothstep(0.004, 0.015, dF.y)));
           if (shop) {
             float gl = aab(q, vec2(0.08), sz - vec2(0.08, 0.1), vec2(0.004));
             rc = mix(vec3(0.18, 0.18, 0.19), vec3(0.02), gl);
@@ -1359,8 +1431,14 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             vec2 sz = R.zw - R.xy, rq = (q - R.xy) / sz;
             vec2 cr = marq ? vec2(max(2.0, floor(sz.x / 0.75)), 1.0) : vec2(3.0, floor(sz.y / 0.6));
             vec2 g2 = abs(fract(rq * cr + 0.5) - 0.5) * sz / cr;
-            bars = (1.0 - smoothstep(0.02, 0.035, g2.x)) + (cr.y > 1.5 ? 1.0 - smoothstep(0.012, 0.022, g2.y) : 0.0);
-            if (marq) bars += 1.0 - smoothstep(0.02, 0.035, abs(q.y - (R.y + 0.45)));
+            // antialiased by their size on screen, their average cover once thinner than a pixel (drawn with fixed
+            // edges, the cannery's iron panes broke up into noise blobs from any distance)
+            vec2 gw = dF, cov = clamp(vec2(0.055, 0.034) * cr / sz, 0.0, 1.0);
+            vec2 fade = smoothstep(vec2(0.01), vec2(0.035), gw);
+            float bx = mix(1.0 - smoothstep(0.0275 - gw.x, 0.0275 + gw.x, g2.x), cov.x, fade.x);
+            float by = mix(1.0 - smoothstep(0.017 - gw.y, 0.017 + gw.y, g2.y), cov.y, fade.y);
+            bars = bx + (cr.y > 1.5 ? by : 0.0);
+            if (marq) bars += mix(1.0 - smoothstep(0.0275 - gw.y, 0.0275 + gw.y, abs(q.y - (R.y + 0.45))), clamp(0.055 / sz.y, 0.0, 1.0), fade.y);
             // round head on the cannery windows: wall above the arch
             bars = clamp(bars, 0.0, 1.0);
           } else if (!shopFloor && !industrial) {
@@ -1372,7 +1450,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
             vec2 gw = dF, cov = clamp(0.032 * cr / sz, 0.0, 1.0);
             vec2 gb = mix(1.0 - smoothstep(0.016 - gw, 0.016 + gw, g2), cov, smoothstep(0.008, 0.03, gw));
             bars = gb.x + (cr.y > 1.5 ? gb.y : 0.0);
-            if (!pomb) bars += 1.0 - smoothstep(0.015, 0.025, abs(q.y - (R.y + sz.y * 0.72)));
+            if (!pomb) bars += mix(1.0 - smoothstep(0.02 - gw.y, 0.02 + gw.y, abs(q.y - (R.y + sz.y * 0.72))), clamp(0.04 / sz.y, 0.0, 1.0), smoothstep(0.008, 0.03, gw.y));
             bars = clamp(bars, 0.0, 1.0);
           }
           vec3 sashCol = shopFloor ? vec3(0.22, 0.22, 0.23) : pomb ? mix(vec3(0.93, 0.92, 0.88), vec3(0.11, 0.19, 0.13), step(0.2, fract(seed * 5.1)))
@@ -1392,7 +1470,10 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
           float g = gl * (1.0 - bars) * (1.0 - blind);
           gEmit += inside * (0.32 * uDay * mix(0.6, 1.0, vis) + lit * (shopFloor ? 2.6 : 1.7) * lamp) * g * opM;
           rc = mix(sashCol, vec3(0.015), g);
-          rc = mix(rc, blindCol * (0.86 + 0.14 * step(0.5, fract(q.y * 22.0))), blind * gl);
+          // 4.5 cm slats: antialiased, then their average (they made a moire across the blocks' windows)
+          float slw = dF.y * 22.0, sl = fract(q.y * 22.0);
+          float slat = mix(smoothstep(0.5 - slw, 0.5 + slw, sl) * (1.0 - smoothstep(1.0 - slw, 1.0, sl)), 0.5, smoothstep(0.15, 0.4, slw));
+          rc = mix(rc, blindCol * (0.86 + 0.14 * slat), blind * gl);
           gGlass = g * opM;
         }
         col = mix(col, rc, opM);
@@ -1430,6 +1511,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       if (azM > 0.5) { gRough = mix(azR, 0.85, max(frameMask, opM)); gWallR = -1.0; gWallNs = 0.0; }
       gHeight = frameMask * 0.04 + rail * 0.02 + gPlH * (1.0 - opM) * (1.0 - frameMask) + pipeH;
     }
+    if (!surfDone) surfD = fxSurface(col, pd, pn, pr, stoneM, metalM, azM, wf, wq, wgx, wgy, seed);
     diffuseColor.rgb = col;
     gBump = 1.0;
   } else if (style > 9.5 && style < 19.5) {
@@ -1438,7 +1520,12 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     float n = bn(vF * 0.35 + vFac.z * 30.0);
     diffuseColor.rgb *= 0.86 + 0.22 * n;
     diffuseColor.rgb *= 1.0 - 0.15 * uneven * step(0.7, bn(vF * 0.12 + 5.0));
-    if (style > 11.5) { float rib = abs(fract(vBwp.x * 4.0) - 0.5); diffuseColor.rgb *= 0.9 + 0.1 * step(0.25, rib); gHeight = rib * 0.02; gBump = 1.0; }
+    if (style > 11.5) {
+      // 25 cm ribs: antialiased, and their average once they get to a few pixels (sharp, they made a moire from the air)
+      float rib = abs(fract(vBwp.x * 4.0) - 0.5), rw = max(dF.x, dF.y) * 4.0, ribK = 1.0 - smoothstep(0.08, 0.25, rw);
+      diffuseColor.rgb *= mix(0.95, 0.9 + 0.1 * smoothstep(0.25 - rw, 0.25 + rw, rib), ribK);
+      gHeight = rib * 0.02 * ribK; gBump = 1.0;
+    }
   } else if (style > 19.5 && style < 21.5) {
     // VRSA clay tiles (ported): the photographed tile texture (channels across the eave, courses up the slope),
     // keeping each roof's own colour from the aerial photo: photo colour x the texture's detail around its mean.
@@ -1460,11 +1547,10 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (gWallN > 0.5) {
-  // Plaster relief in the wall's own frame: u runs along the wall (vW2.xy), v straight up.
-  vec3 pn = texture2D(tPlasterN, gWallUv).xyz * 2.0 - 1.0;
-  float ks = 1.2 * gWallNs * (1.0 - gGlass);
-  vec3 Nw = normalize(vWn), Tw = normalize(vec3(vW2.x, 0.0, vW2.y));
-  vec3 nw = normalize(Tw * (pn.x * ks) + vec3(0.0, pn.y * ks, 0.0) + Nw * max(pn.z, 0.2));
+  // Scanned relief in the wall's own frame: x along the wall (vW2.xy, mirrored per building like the scan), y up.
+  float ks = gWallNs * (1.0 - gGlass);
+  vec3 Nw = normalize(vWn), Tw = normalize(vec3(vW2.x, 0.0, vW2.y)) * (fract(vFac.z * 5.77) < 0.5 ? -1.0 : 1.0);
+  vec3 nw = normalize(Tw * (gWallNrm.x * ks) + vec3(0.0, gWallNrm.y * ks, 0.0) + Nw);
   normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
 }
 if (gRoofN > 0.5) {
@@ -1479,6 +1565,9 @@ if (gBump > 0.5) {
   vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
   float det = dot(dpx, r1);
   vec3 grad = sign(det) * (dFdx(gHeight) * r1 + dFdy(gHeight) * r2);
+  // Eased off as the features shrink to a pixel or two: a bump taken from screen-space differences of something that
+  // small is a per-quad coin toss, the glittery stipple on far and grazing walls.
+  grad *= 1.0 - smoothstep(0.012, 0.05, max(dF.x, dF.y));
   vec3 nn = abs(det) * normal - grad;
   if (dot(nn, nn) > 1e-12) normal = normalize(nn);
 }

@@ -11,6 +11,7 @@
 // shader still paints all of it.
 import * as THREE from 'three';
 import { LAMP_GLSL, bindNight } from './lighting';
+import { facadeTex, FACADE_TEX_GLSL } from './facadeTextures';
 import { storeyGrid, bayGrid, hasBalcony, isShop, isBlockStyle, winHalf, NO_SPEC, GROUND_ARCADE, type WallSpec } from './facadeLayout';
 
 const S = { House: 0, Block: 1, Industrial: 3, Canopy: 4, Pombaline: 5, Party: 6 } as const;
@@ -145,6 +146,7 @@ function trimMaterial(sliced: boolean): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (s) => {
     bindNight(s);
     s.uniforms.uPx = reliefUniforms.uPx;
+    s.uniforms.tFacade = facadeTex;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vRw; uniform float uPx; attribute float aD;${sliced ? '\nattribute vec4 aS; attribute vec3 aSz;' : ''}`)
@@ -170,21 +172,42 @@ if (objectNormal.z < 0.5) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 ${LAMP_GLSL}
+${FACADE_TEX_GLSL}
 varying vec3 vRw;
 float th(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float tn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(th(i), th(i + vec3(1,0,0)), f.x), mix(th(i + vec3(0,1,0)), th(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(th(i + vec3(0,0,1)), th(i + vec3(1,0,1)), f.x), mix(th(i + vec3(0,1,1)), th(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+             mix(mix(th(i + vec3(0,0,1)), th(i + vec3(1,0,1)), f.x), mix(th(i + vec3(0,1,1)), th(i + vec3(1,1,1)), f.x), f.y), f.z); }
+Fx gTrim; vec3 gTrimT = vec3(1.0, 0.0, 0.0), gTrimB = vec3(0.0, 1.0, 0.0);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  // dressed limestone / old paint: soft mottling, pores, grime settling on the top faces
-  float n = tn(vRw * 2.3) * 0.55 + tn(vRw * 9.0) * 0.3 + tn(vRw * 37.0) * 0.15;
-  diffuseColor.rgb *= 0.88 + 0.2 * n;
+  // Painted stone: the photo scans (Poly Haven, the facades' texture array) projected on the face's own plane at
+  // their real size: the painted render's light / shade and relief over the dressed stone's grain (paint fills most
+  // of it), soft mottling, grime settling on the top faces. (It used to be value noise up to 37 cycles a metre: a
+  // stipple from a few metres off.)
   vec3 wn = normalize(cross(dFdx(vRw), dFdy(vRw)));
-  diffuseColor.rgb *= 1.0 - 0.14 * smoothstep(0.6, 0.95, abs(wn.y)) * tn(vRw * 5.0);
+  vec3 an = abs(wn);
+  bool top = an.y > max(an.x, an.z), side = !top && an.x > an.z;
+  vec2 tp = top ? vRw.xz : side ? vRw.zy : vRw.xy;
+  tp.y = top ? tp.y : -tp.y;   // image up = up
+  gTrimT = top || !side ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0); gTrimB = top ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+  vec2 tq = tp / 2.0 + 0.37, ts = tp / 1.25 + 0.71;
+  Fx fp = fxSample(tq, 0.0, dFdx(tq), dFdy(tq));
+  Fx fs = fxSample(ts, 3.0, dFdx(ts), dFdy(ts));
+  gTrim.d = mix(1.0, fp.d, 0.9) * mix(1.0, fs.d, 0.3);
+  gTrim.n = fp.n * 0.7 + fs.n * 0.18;
+  gTrim.r = mix(fp.r, fs.r, 0.3);
+  diffuseColor.rgb *= gTrim.d * (0.95 + 0.08 * tn(vRw * 0.9));
+  diffuseColor.rgb *= 1.0 - 0.12 * smoothstep(0.6, 0.95, an.y) * tn(vRw * 1.7);
   diffuseColor.rgb *= 1.0 - 0.3 * uWet;
 }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.35, uWet);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec3 nW = inverseTransformDirection(normal, viewMatrix);
+  vec3 pw = normalize(nW + gTrimT * gTrim.n.x + gTrimB * gTrim.n.y);
+  normal = normalize((viewMatrix * vec4(pw, 0.0)).xyz);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(gTrim.r, 0.6, 1.0), 0.35, uWet);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(vRw) * diffuseColor.rgb;');
   };
   return m;

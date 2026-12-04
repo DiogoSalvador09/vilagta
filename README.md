@@ -57,6 +57,7 @@ src/
     roads.ts         asphalt ribbons, markings, zebra crossings
     buildings.ts     extruded footprints, LiDAR heights, roof kind/colour from the aerial photo,
                      tile roofs with eaves, Pombaline facades, interior-mapped windows
+    facadeTextures.ts photo-scanned wall/stone materials, packed in one texture array
     trees.ts + trees/     ~34k real trees (positions from the photo, heights from LiDAR), wind, LOD
     lamps.ts + lamps/     ~3.5k street lamps, halos, night lamp map (lighting.ts contract)
     signs.ts         street signs (Portuguese RST, drawn in code) + slate street-name plates, 3 draw calls
@@ -140,7 +141,7 @@ Known issues / next:
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
 - From the VRSA project (merged in, see MERGE_NOTES.md):
-  - HDRI skies, lime plaster, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
+  - HDRI skies, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
   - Pedestrians: 10 Microsoft Rocketbox adult avatars (MIT): Female_Adult_01/03/11/13/15, Male_Adult_01/03/04/05/16
     (tools/fetch-rocketbox.py), with Rocketbox mocap and Quaternius UAL clips (CC0) retargeted.
   - Player character and its mocap clips: Microsoft Rocketbox avatars and animations (MIT), the hero being Male_Adult_02 reshaped and repainted in Blender (tools/hero/); jumps, punches
@@ -148,6 +149,10 @@ Known issues / next:
     Animation Library (CC0)
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
   - Water normal map: three.js examples (MIT)
+- Facade walls and stone trims: photo-scanned textures from Poly Haven (CC0): "Painted Plaster Wall"
+  (painted_plaster_wall), "Concrete Wall 003" (concrete_wall_003), "White Rough Plaster" (white_rough_plaster),
+  "Rough Concrete" (rough_concrete) and "White Stucco" (white_stucco), baked to grey detail + normal/roughness by
+  `tools/bake-facade-textures.mjs` (public/assets/textures/facade/)
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
   understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas

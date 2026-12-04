@@ -8,7 +8,7 @@ p.on('console', (m) => { if (m.text().startsWith('[load]')) log.push(m.text()); 
 await p.route('**/*', (route) => {
   const u = route.request().url(); const n = (seen.get(u) || 0) + 1; seen.set(u, n);
   if (n === 1 && /world\.json$/.test(u)) return route.fulfill({ status: 503, body: 'busy' });
-  if (n === 1 && /roof_nor\.jpg$|plaster_diff\.jpg$/.test(u)) return route.abort('timedout');
+  if (n === 1 && /roof_nor\.jpg$|plaster_d\.jpg$/.test(u)) return route.abort('timedout');
   if (n === 1 && /midday\.hdr$/.test(u)) return;          // never answers: the deadline has to catch it
   return route.continue();
 });
