@@ -1,4 +1,4 @@
-// Rua 25 de Abril 47, Rua General Humberto Delgado 61, Rua Almirante Cândido dos Reis 143 / 20, Avenida da República 221,
+// Rua 25 de Abril 47, Rua Almirante Cândido dos Reis 143 / 20, Avenida da República 221,
 // Rua Dr. José Guimarães 36, Rua António Capa 64 / 55 and prédios on Manuel d'Arriaga, Exército and José Guimarães (OSM),
 // from Diogo's photos (Street View 2026-05 / 2024-09), on the align.json fronts. Openings in the order the photos show.
 //  - 25 de Abril 47 (289703554), a derelict single storey under a moulded cornice, peeling to the brick. North front
@@ -6,7 +6,6 @@
 //    a lattice window, then the plum plank door (an anarchy sign sprayed beside it) and a boarded window.
 //  - w376236584, west front (s from the north): white: the brown plank door, a brown louvred window; a solid balcony
 //    with plants above.
-//  - Humberto Delgado 61 (377482069), north front: a narrow entrance faced in beige tiles: the glazed door "61".
 //  - Cândido 143 (281803695), east front (s from the south): white brick tiles: the grey garage double door, a door, a
 //    roller window; a balcony slab above.
 //  - w287038464, east front (s from the south): an ochre single storey, peeling: a bricked-up door and window in stone
@@ -67,18 +66,6 @@ function build(cb: CB) {
     ],
     balconies: [{ s0: 0.4, s1: 5.0, y: 3.2, d: 1.0, rail: '#f2f2ee', edge: '#ecebe6', front: '#f2f2ee', solid: 0.9 }],
   });
-  // ---- Humberto Delgado 61 (north front, s from the east) ----
-  const beigeT = mats.tiles('#e2d2b8', 0.5);
-  house(cb, {
-    a: [-205.1, 165.5], b: [-207.3, 166.0], ring: [[-205.1, 165.5], [-207.3, 166.0], [-206.5, 169.2], [-204.3, 168.7]],
-    eave: 9.4, wall: W, base: { y: 3.0, m: beigeT, uv: 0.5 }, plinth: { y: 0.05, c: '#b8a488' },
-    openings: [
-      { kind: 'door', s: 1.15, w: 0.9, y0: 0.05, h: 2.6, col: '#d8dcde', fill: 'glass', cols: 1, rows: 1, frame: { c: '#2c2e30', w: 0.06 } },
-      ...[3.6, 6.4].map((y0): Opening => ({ kind: 'french', s: 1.15, w: 1.0, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 })),
-    ],
-    balconies: [3.5, 6.3].map((y) => ({ s0: 0.1, s1: 2.2, y, d: 0.8, rail: '#2c2f31', edge: '#ecebe6' })),
-  });
-  cb.b.setUV(beigeT, 0.5);
   // ---- Cândido 143 (east front, s from the south) ----
   const brickW = new THREE.MeshStandardMaterial({ roughness: 0.4, map: rep(textTex(32, 16, (x) => { x.fillStyle = '#f0eee8'; x.fillRect(0, 0, 32, 16); x.strokeStyle = '#cfccc4'; x.strokeRect(0.5, 0.5, 31, 7); x.strokeRect(-15.5, 8.5, 31, 7); x.strokeRect(16.5, 8.5, 31, 7); })) });
   cb.b.setUV(brickW, 0.4);
@@ -208,5 +195,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: '25abril-47-guimaraes-36', ids: [289703554, 376236584, 377482069, 281803695, 287038464, 287073111, 294804076, 374262496, 376080707, 281803688, 287073105, 291739056, 376092914], build };
+const mod: RefModule = { name: '25abril-47-guimaraes-36', ids: [289703554, 376236584, 281803695, 287038464, 287073111, 294804076, 374262496, 376080707, 281803688, 287073105, 291739056, 376092914], build };
 export default mod;
