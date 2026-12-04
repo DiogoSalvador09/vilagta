@@ -34,7 +34,7 @@ const HAND_ZONES: [number, number, number][] = [
 ];
 
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
-const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5]];   // MEO's south end on the avenue; in front of Teófilo Braga 53-A
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0]];   // MEO south end; in front of 53-A; the hotel school wall corner
 export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
 
 /** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from
