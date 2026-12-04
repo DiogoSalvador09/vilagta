@@ -51,7 +51,10 @@ this data. Improve the *look* of everything; keep the *where* and *how big* from
 - Exception (Diogo's decision, 2 Dec 2026): the loading screen's "GTA Vila" logo and its three artworks
   (public/assets/loading/) are his own and stay. Don't remove or rename them.
 - Assets (Diogo's decision, 4 Dec 2026): any licence is OK, including Sketchfab models that aren't CC0 / CC-BY.
-  Check Sketchfab (`tools/fetch-sketchfab.mjs`) before modelling a prop or vehicle from scratch. Credit every
+  Before modelling a prop, vehicle, texture or sound from scratch, look in the libraries we already pull from:
+  Poly Haven (models, textures, HDRIs; `tools/fetch-polyhaven.mjs`), Sketchfab (`tools/fetch-sketchfab.mjs`),
+  Quaternius (`tools/fetch-quaternius.mjs`), Kenney, Microsoft Rocketbox (`tools/fetch-rocketbox.py`) and
+  Freesound for sounds (`tools/fetch-freesound.mjs`); any other good library is fine too. Credit every
   asset in README with author, link and licence, and tell Diogo when one is NonCommercial (it would block ever
   selling the game) or NoDerivatives (can't be modified). Still no GTA names/art and no assets ripped from other
   games (including gtalisbon / Sete Colinas).
