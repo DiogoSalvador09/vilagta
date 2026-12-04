@@ -26,6 +26,8 @@ export interface SkyPreset {
   fogDensity: number;
   night: number; // 0 day .. 1 night: window lights, lamps
   bloom: number; // 0 day bloom .. 1 night bloom (lamps, windows, moon glow)
+  /** Golden-hour sunlight: how far the sun's colour goes to a low-sun gold (0..1; default 0). */
+  gold?: number;
 }
 
 export const PRESETS: SkyPreset[] = [
@@ -37,12 +39,15 @@ export const PRESETS: SkyPreset[] = [
   { id: 'morning', label: 'Manhã', file: 'vrsa/golden', start: 6.5, azimuth: 100, exposure: 0.9, sun: 1.35, env: 0.9, skyGain: 1.0, fogDensity: 0.00035, night: 0, bloom: 0 },
   { id: 'midday', label: 'Meio-dia', file: 'vrsa/midday', start: 10, azimuth: 175, exposure: 0.85, sun: 1.3, env: 0.9, skyGain: 1.0, fogDensity: 0.00026, night: 0, bloom: 0 },
   { id: 'afternoon', label: 'Tarde', file: 'vrsa/midday', start: 14, azimuth: 232, exposure: 0.88, sun: 1.3, env: 0.9, skyGain: 1.0, fogDensity: 0.0003, night: 0, bloom: 0 },
-  { id: 'golden', label: 'Fim de tarde', file: 'vrsa/golden', start: 17.5, azimuth: 255, exposure: 0.92, sun: 1.4, env: 0.85, skyGain: 0.95, fogDensity: 0.00035, night: 0.08, bloom: 0.05 },
+  // Fim de tarde: golden hour. The warm-horizon sky (the sunset photo, deeper), gold low sunlight on the fronts, less
+  // sky fill so the shade goes cool and the shadows long (was the white midday-like 'golden' photo: a milky veil).
+  { id: 'golden', label: 'Fim de tarde', file: 'vrsa/sunset', start: 17.5, azimuth: 255, exposure: 1.0, sun: 1.6, env: 0.55, skyGain: 0.6, fogDensity: 0.00035, night: 0.08, bloom: 0.05, gold: 0.75 },
   { id: 'sunset', label: 'Pôr do sol', file: 'vrsa/sunset', start: 19.3, azimuth: 285, exposure: 1.0, sun: 1.25, env: 0.5, skyGain: 0.42, fogDensity: 0.00042, night: 0.5, bloom: 0.2 },
   { id: 'dusk', label: 'Anoitecer', file: 'qwantani_dusk_2_puresky_1k', start: 20.3, azimuth: 290, exposure: 1.1, sun: 0.0, env: 0.14, skyGain: 0.07, fogDensity: 0.0005, night: 0.9, bloom: 0.75 },
   { id: 'night', label: 'Noite', file: 'vrsa/night', start: 21.3, azimuth: 140, exposure: 1.15, sun: 0.0, env: 0.06, skyGain: 0.016, fogDensity: 0.00045, night: 1, bloom: 1 },
 ];
 const WARM_SUN = new THREE.Color(1.0, 0.86, 0.68);
+const GOLD_SUN = new THREE.Color(1.0, 0.64, 0.36);
 /** Daytime exposure relative to the presets (night keeps its own). */
 const DAY_EXPOSURE = 0.8;
 /** How long (game hours) the crossfade into the next sky takes, ending at its start time. */
@@ -270,7 +275,7 @@ export class SkySystem {
     const c = this.cur;
     Object.assign(c, mix < 0.5 ? { id: A.id, label: A.label, file: A.file, start: A.start, azimuth: A.azimuth } : { id: B.id, label: B.label, file: B.file, start: B.start, azimuth: B.azimuth });
     c.exposure = k(A.exposure, B.exposure); c.sun = k(A.sun, B.sun); c.env = k(A.env, B.env); c.skyGain = k(A.skyGain, B.skyGain);
-    c.fogDensity = k(A.fogDensity, B.fogDensity); c.night = k(A.night, B.night); c.bloom = k(A.bloom, B.bloom);
+    c.fogDensity = k(A.fogDensity, B.fogDensity); c.night = k(A.night, B.night); c.bloom = k(A.bloom, B.bloom); c.gold = k(A.gold ?? 0, B.gold ?? 0);
 
     // Sun and moon.
     const { dir: sunDir, elev } = SkySystem.sunAt(h);
@@ -284,7 +289,7 @@ export class SkySystem {
     const sunE = LA && LB ? lerp(LA.sunE, LB.sunE, mix) : (LA?.sunE ?? 5);
     if (sunK > 0.002 && c.sun > 0.05) {
       this.lightDir.copy(sunDir.y < 0.06 ? sunDir.clone().setY(0.06).normalize() : sunDir);
-      this.sun.color.copy(sunColor).lerp(WARM_SUN, this.look.warm * THREE.MathUtils.clamp(1 - c.night / 0.3, 0, 1));
+      this.sun.color.copy(sunColor).lerp(WARM_SUN, this.look.warm * THREE.MathUtils.clamp(1 - c.night / 0.3, 0, 1)).lerp(GOLD_SUN, c.gold ?? 0);
       this.sun.intensity = Math.max(c.sun * sunE * sunK, 0.05);
       this.sun.castShadow = true; this.sun.shadow.intensity = 1;
     } else {
