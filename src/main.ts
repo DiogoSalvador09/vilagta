@@ -492,6 +492,8 @@ async function boot() {
       bikes.push(b);
     });
   }).catch((e) => console.warn('bikes failed', e));
+  // TAA: what moves on its own gets its own motion vectors (core/taa.ts), so it doesn't smear
+  post.taa.movers = () => [player.mesh, car.root, traffic.group, peds.group, police.group, balls.group, ...bikes.map((b) => (b as unknown as { root: THREE.Object3D }).root)];
 
   const carSeq: CarSeqHost = {
     root: car.root, groundY: Car.GROUND_Y, heading: () => car.heading,

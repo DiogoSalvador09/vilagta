@@ -2,9 +2,11 @@
 // N8AO ambient occlusion (ported from VRSA: built from the depth of the one beauty render, half resolution,
 // so the city is drawn once per frame, not twice as with GTAO's normal pass), Unreal bloom on true
 // highlights, a warm-highlight / cool-shadow grade with extra saturation and contrast, AgX tone mapping
-// (OutputPass), vignette, SMAA.
+// (OutputPass), vignette. Anti-aliasing: TAA (taa.ts) on the lit HDR frame, before grade and bloom; SMAA only
+// when TAA is off (post.taa.enabled = false, or AO off: TAA needs N8AO's depth).
 // Safety: if the composer ever presents black frames, fall back to direct rendering.
 import * as THREE from 'three';
+import { TAAPass } from './taa';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { N8AOPass } from 'n8ao';
@@ -123,6 +125,9 @@ export class Post {
   }
   /** Sun shafts (set from the sky each frame: Post.sunRays). */
   readonly rays: RaysPass;
+  /** Temporal anti-aliasing (A/B: post.taa.enabled). */
+  readonly taa: TAAPass;
+  private smaa: SMAAPass;
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
   private ao: N8AOPass;
@@ -197,15 +202,21 @@ export class Post {
       overMat.uniforms.tDiffuse.value = this.ssrLayer.texture; overMat.blending = THREE.NormalBlending; over.render(r);
     };
     this.composer.addPass(this.ssr);
-    this.rays = new RaysPass(size.x, size.y, () => (this.ao.enabled ? (this.ao as unknown as { beautyRenderTarget: THREE.WebGLRenderTarget }).beautyRenderTarget?.depthTexture ?? null : null));
+    const depth = () => (this.ao.enabled ? (this.ao as unknown as { beautyRenderTarget: THREE.WebGLRenderTarget }).beautyRenderTarget?.depthTexture ?? null : null);
+    this.rays = new RaysPass(size.x, size.y, depth);
     this.rays.enabled = false;
     this.composer.addPass(this.rays);
+    this.taa = new TAAPass(size.x, size.y, depth);
+    this.taa.enabled = new URLSearchParams(location.search).get('taa') !== '0';   // ?taa=0: back to SMAA
+    this.taa.movers = () => this.skipInAO;   // crowds and traffic; main.ts adds the player, the car, the bikes
+    this.composer.addPass(this.taa);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    this.composer.addPass(new SMAAPass());
+    this.smaa = new SMAAPass();
+    this.composer.addPass(this.smaa);
     this.directRender = false;
   }
 
@@ -255,7 +266,12 @@ export class Post {
 
   render(_dt: number) {
     if (this._direct) { this.renderer.render(this.scene, this.camera); return; }
-    this.composer.render();
+    // TAA: the camera is jittered only for the composer's renders (begin/end); without the AO's depth it can't
+    // reproject, so SMAA stands in.
+    const taa = this.taa, want = taa.enabled, on = want && this.ao.enabled;
+    taa.enabled = on; this.smaa.enabled = !on;
+    if (on) taa.begin(this.camera); else taa.reset();
+    try { this.composer.render(); } finally { taa.end(this.camera); taa.enabled = want; }
   }
 
   /**
