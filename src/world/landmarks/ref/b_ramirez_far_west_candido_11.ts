@@ -11,8 +11,8 @@
 //    parapet: the brown double door.
 //  - w376222527, east front (s from the south): cream with ochre panels and brown-and-white diamond tiles: the grille
 //    door "27", roller windows; a long white-railed balcony over an orange band.
-//  - w377497695, east front (s from the south): white under a parapet: the white door under a glass-block light, a white
-//    casement window.
+//  - w377497695, east front (s from the south): white under a parapet: a white casement window (the door under the glass-block
+//    light next to it is w377497696's).
 //  - António Passos 18 (289693848), south front (s from the west): white under a hipped tiled roof, wide grey frames,
 //    roller windows.
 //  - Cândido 11 (289698514), east front (s from the south): sage green single storey: the brown double door, the window
@@ -88,17 +88,13 @@ function build(cb: CB) {
   cb.box(diam, h527.F, 3.3, 3.75, -0.01, 0.02, h527.g + 0.8, h527.g + 2.4);
   cb.box(paintMat('#e8903a', 0.7, 0), h527.F, 0, h527.L, -0.01, 0.04, h527.g + 2.95, h527.g + 3.25);
   // ---- w377497695 (east front, s from the south) ----
-  const h695 = house(cb, {
+  house(cb, {
     a: [-99.1, 233.6], b: [-100.5, 228.6], ring: [[-99.1, 233.6], [-100.5, 228.6], [-106.2, 230.0], [-112.3, 231.6], [-114.5, 232.2], [-114.1, 233.6], [-116.3, 234.2], [-114.2, 242.1], [-105.4, 239.9], [-106.6, 235.6]],
     eave: 3.6, parapet: 4.4, wall: W, plinth: { y: 0.2, c: '#d6d3cb' }, cornice: '#ecebe6',
     openings: [
-      { kind: 'door', s: 1.0, w: 0.8, y0: 0.05, h: 2.2, col: '#f3f3ef', fill: 'panels', frame: wf },
       { kind: 'win', s: 3.8, w: 0.75, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 2, frame: wf },
     ],
   });
-  const gb = new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.2, map: rep(textTex(32, 32, (x) => { x.fillStyle = '#c9d8e0'; x.fillRect(0, 0, 32, 32); x.strokeStyle = '#eef2f4'; x.lineWidth = 2; x.strokeRect(1, 1, 14, 14); x.strokeRect(17, 1, 14, 14); x.strokeRect(1, 17, 14, 14); x.strokeRect(17, 17, 14, 14); })) });
-  cb.b.setUV(gb, 0.4);
-  cb.box(gb, h695.F, 0.6, 1.4, -0.01, 0.02, h695.g + 2.4, h695.g + 3.0);
   // ---- António Passos 18 (south front, s from the west) ----
   const h18 = house(cb, {
     a: [-85.1, 251.8], b: [-78.5, 250.0], ring: [[-85.1, 251.8], [-78.5, 250.0], [-80.0, 244.5], [-86.7, 246.3]],
