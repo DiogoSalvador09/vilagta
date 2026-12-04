@@ -69,10 +69,11 @@ export class GetUp {
       if (s.root) s.b.position.lerpVectors(s.p, s.b.position, w);
     }
     // never through the floor: at the hand-over from the ragdoll the body sank out of sight for ~0.3 s before
-    // the feet caught up (QA round 2); the pelvis stays at least lying height above the ground
+    // the feet caught up (QA round 2)
     this.holder.updateMatrixWorld(true);
-    const pw = this.pb.getWorldPosition(this.tv).y;
-    if (pw < this.ground + 0.12) { this.holder.position.y += this.ground + 0.12 - pw; this.holder.updateMatrixWorld(true); }
+    let low = this.pb.getWorldPosition(this.tv).y - 0.12;   // the pelvis: at least lying height
+    for (const sn of this.snap) low = Math.min(low, sn.b.getWorldPosition(this.tv).y - 0.03);   // and no bone (shins, feet, hands) through the floor (QA round 3)
+    if (low < this.ground) { this.holder.position.y += this.ground - low; this.holder.updateMatrixWorld(true); }
     return this.t > this.dur * OVERLAP + STAND;
   }
 

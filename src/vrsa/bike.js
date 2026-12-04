@@ -380,15 +380,20 @@ export class Bike {
     else if (this.air) {
       // in the air A/D turn the bike a little and roll it (GTA V fInAirSteerMult: some air steering; it held dead
       // straight here, so a sideways landing couldn't even be made, QA round 2): ~57 deg/s, ~25 deg of roll
-      this.w = (this.wA || 0) + (this.steer * 1.0 * dir - (this.wA || 0)) * Math.min(1, dt * 3); this.wA = this.w;
-      this.roll += (this.steer * 0.45 - this.roll) * Math.min(1, dt * 3); this.rollV = 0;
+      // (~18 deg/s of yaw: it turns the bike, not where it flies, below; GTA's -2.5 in-air steer: a small rotation.
+      // 57 deg/s bent the flight 26 m sideways, QA round 3)
+      this.w = (this.wA || 0) + (this.steer * 0.32 * dir - (this.wA || 0)) * Math.min(1, dt * 3); this.wA = this.w;
+      this.roll += (this.steer * 0.35 - this.roll) * Math.min(1, dt * 3); this.rollV = 0;
     }
     else {
       // slow: the rider keeps the bike close to upright (counterweighting); shown lean ~40% of the physics one
       // (the dirt bike is always bar-steered: its shown lean grows with speed instead, to the full lean by ~80 km/h:
       // GTA's Sanchez banks to 40 deg at speed; it showed 21 at 100)
       const show = P.barTo ? THREE.MathUtils.lerp(1, P.leanShowSlow, slow) : THREE.MathUtils.lerp(P.leanShowSlow, 1, THREE.MathUtils.smoothstep(kmh, 30, 80));
-      let tgt = this.steer * steerMul * leanLock * show;
+      // shown lean at town speeds: toward what the bar-steered turn physically needs, up to ~32 deg from ~25 km/h
+      // (it showed 17 deg on a 7 m circle at 29 km/h, where the turn needs ~44: QA round 3); the turn is unchanged
+      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / (GRIP * g)), (32 / 57.3) * THREE.MathUtils.smoothstep(kmh, 6, 25)) * slow);
+      let tgt = this.steer * steerMul * leanShow * show;
       if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 10, 60)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
@@ -430,7 +435,8 @@ export class Bike {
     this.h += this.w * dt;
     this.targetLean = this.roll;
     const f2 = this.fwd(), r2 = new THREE.Vector2(f2.y, -f2.x);
-    this.vel.set(f2.x * vF + r2.x * vS, f2.y * vF + r2.y * vS);
+    if (this.air && !crashed && this._airDir) this.vel.set(this._airDir.x * vF, this._airDir.y * vF);   // in the air it flies on where it took off toward
+    else this.vel.set(f2.x * vF + r2.x * vS, f2.y * vF + r2.y * vS);
     if (this.air && !crashed) {
       // Shift spins the bike up to ~126 deg/s within ~0.25 s; let go and it keeps turning, easing off (it has
       // momentum); it only levels itself within ~45 deg of upright, at <= 60 deg/s (QA round 2: any flip past 180
@@ -439,9 +445,9 @@ export class Bike {
       this.airPV = this.airPV || 0;
       if (inp) this.airPV += (inp * 2.2 * Bike.airTurn - this.airPV) * Math.min(1, dt * 4);
       else {
-        this.airPV *= Math.exp(-1.5 * dt);
+        this.airPV *= Math.exp(-0.33 * dt);   // a released flip keeps turning (it stalled upside down at 0.65 s, QA round 3)
         const up = Math.round((this.airPitch || 0) / (Math.PI * 2)) * Math.PI * 2, err = (this.airPitch || 0) - up;
-        if (Math.abs(err) < 0.8) this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.05, 1.05) - this.airPV) * Math.min(1, dt * 3);
+        if (Math.abs(err) < 0.52) this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.05, 1.05) - this.airPV) * Math.min(1, dt * 3);
       }
       this.airPitch = (this.airPitch || 0) + this.airPV * dt;
       this.airT = (this.airT || 0) + dt;
@@ -600,6 +606,7 @@ export class Bike {
         const vSlope = Math.abs(vF) * Math.sin(this.slopeS || 0) * Bike.launch;
         this.vy = Math.min(this.vyG || 0, Math.max(0, vSlope) + 0.6);
         this.air = true; this.airT = 0; this.airAtt = this.slopeS || 0; this.airTop = t.y;
+        { const fa = this.fwd(); this._airDir = new THREE.Vector2(fa.x, fa.y); }
         np.y = t.y + this.vy * dt - 0.5 * G * dt * dt;
       }
     } else {
@@ -710,7 +717,7 @@ export class Bike {
     // 1st) while the front brake holds the bike; A/D swing the tail round the front wheel; let go of S = launch.
     const holding = brk && thr && (av < 3 || this.burnout);
     if (!holding) { this.burnout = false; this._revT = 0; }
-    else { this._revT = (this._revT || 0) + dt; if (!this.burnout && av < 0.6 && this._revT > 0.15 && this.rpm > RED * 0.5) { this.burnout = true; this.burnT = 0; } }
+    else { this._revT = (this._revT || 0) + dt; if (!this.burnout && av < 0.6 && this._revT > 0.15 && this.rpm > RED * 0.35) { this.burnout = true; this.burnT = 0; } }
     const standRev = (holding && (this.burnout || av < 0.6)) || (this.air && !this.burnout);   // in the air the rear wheel spins free: revs like the clutch were in
     const UP = this.P.revUp ?? 15000, DN = this.P.revDn ?? 8000, LAUNCH = this.P.launch ?? RED * 0.45;
     this.limCut = false;
@@ -780,7 +787,8 @@ export class Bike {
       else if (vF > 0.5) a -= (frontLean ? this.P.brake + 1.5 : this.P.brake) * bm; else if (vF > 0.05) a -= this.P.brake * 0.6 * bm; }
     // Space = rear brake. Front in the air: the rear tyre carries everything, a hard rear stop ~0.7 g (Cossalter
     // ch. 4: rear-only braking 0.5-0.8 g on a dry road). It pitches the nose down about the rear contact.
-    if (hand) a -= this.pitch > 0.03 && vF > 0.5 ? 6.9 * this.gripMul : Math.sign(vF) * (16 + 12 * Math.abs(this.beta || 0));
+    // Space = the rear brake: a locked rear slides at ~0.55 g (it was 1.6-1.8 g, stronger than both brakes, QA round 3)
+    if (hand) a -= this.pitch > 0.03 && vF > 0.5 ? 5.4 * this.gripMul : Math.sign(vF) * (5.4 + 2 * Math.abs(this.beta || 0));
     if (!thr && vF > 1) a -= 0.5 + 2.6 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking: ~0.2-0.35 g in 1st/2nd at mid-high revs (big four / 450 single on a shut throttle), ~0.1-0.2 g in top
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
     if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
@@ -915,6 +923,14 @@ export class Bike {
     const aw = f3.clone().multiplyScalar(rollW * sd).addScaledVector(right3, pitchW - (this._crashPV || 0)).add(new THREE.Vector3(0, rnd() * 1.2, 0));
     this._crashBig = kmh > 80;
     B.setAngvel({ x: aw.x, y: aw.y, z: aw.z }, true);
+    // never start inside the ground (landing on its back / tail it began half under the road: it stopped dead, or
+    // fell through it, QA round 3): lift it by how far its lowest part is below the ground there
+    {
+      const gyc = this.groundAt(t.x, y + 2, t.z) ?? y, m4 = new THREE.Matrix4().compose(new THREE.Vector3(t.x, y + 0.02, t.z), q, new THREE.Vector3(1, 1, 1));
+      let low = Infinity; const pts = [[0, 0, L / 2], [0, 0, -L / 2], [0, 2 * RW, L / 2], [0, 2 * RW, -L / 2], [0, 1.0 * ys, 0.4], [0, 1.0 * ys, -0.4], [0.36, 0.98 * ys, 0.42], [-0.36, 0.98 * ys, 0.42]];
+      for (const [x, yy, z] of pts) low = Math.min(low, new THREE.Vector3(x, yy, z).applyMatrix4(m4).y);
+      if (low < gyc + 0.03) { const tr = B.translation(); B.setTranslation({ x: tr.x, y: tr.y + gyc + 0.03 - low, z: tr.z }, true); }
+    }
     this.crashBody = B; this.cbT = 0; this.cbCalm = 0;
     this._cbCur = { p: new THREE.Vector3(t.x, y + 0.02, t.z), q: q.clone() }; this._cbPrev = null;
   }
@@ -922,6 +938,8 @@ export class Bike {
     const B = this.crashBody, t = B.translation(), r = B.rotation(), av = B.angvel();
     let lv = B.linvel();
     // no fling: in its first 1.5 s a contact pushing out of the ground can't send it up faster than a hop
+    // fell through the ground anyway: back on top of it
+    { const gyr = this.groundAt(t.x, t.y + 3, t.z); if (gyr !== null && t.y < gyr - 1.2) { B.setTranslation({ x: t.x, y: gyr + 0.5, z: t.z }, true); B.setLinvel({ x: lv.x * 0.5, y: 0, z: lv.z * 0.5 }, true); } }
     const capY = this._crashBig ? 4 : 2.5;   // a big crash may cartwheel a little (0.5-1.5 m), not 4-11 m (QA)
     if ((this.cbT || 0) < 1.5 && lv.y > capY) { B.setLinvel({ x: lv.x, y: capY, z: lv.z }, true); lv = B.linvel(); }
     this._cbPrev = this._cbCur; this._cbCur = { p: new THREE.Vector3(t.x, t.y, t.z), q: new THREE.Quaternion(r.x, r.y, r.z, r.w) };

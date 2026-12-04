@@ -530,7 +530,7 @@ async function boot() {
     const kind = b.crashKind ?? 'tumble', ds = b.downSide ?? 1;
     const ox = Math.cos(b.h) * ds, oz = -Math.sin(b.h) * ds;
     const tv = kind === 'high' ? new THREE.Vector3(b.vel.x * 0.75 - ox * 3.0, 3.0, b.vel.y * 0.75 - oz * 3.0)
-      : kind === 'low' ? new THREE.Vector3(b.vel.x * 0.92 + ox * 1.2, 0.8, b.vel.y * 0.92 + oz * 1.2)
+      : kind === 'low' ? new THREE.Vector3(b.vel.x * 0.92 + ox * 2.2, 0.8, b.vel.y * 0.92 + oz * 2.2)
       : new THREE.Vector3(b.vel.x * 0.9 + ox * 2.4, 2.6, b.vel.y * 0.9 + oz * 2.4);
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
@@ -1181,7 +1181,7 @@ async function boot() {
       rider.bikeCam(dt, riding, riding.speed(), !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     } else if (offBike && rider && !debug.cam) {
       footCam.look(input.mouseDX, input.mouseDY, 0);
-      footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);
+      footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 1.45) : player.camTarget(), dt);
     } else if ((player.active || player.inCarSeq) && !debug.cam) {
       if (hud.weaponWheelOpen) footCam.look(0, 0, 0);
       else if (player.scopeW >= 0.99) { const k = scopeFov / 56; footCam.look(input.mouseDX * k, input.mouseDY * k, 0); scopeFov = THREE.MathUtils.clamp(scopeFov * (1 + input.wheel * 0.15), 4, 40); }

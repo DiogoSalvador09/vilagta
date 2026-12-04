@@ -51,6 +51,7 @@ export class CrashCam {
     flat.setLength(4.5);
     const want = new THREE.Vector3(flat.x, 2.0, flat.z);
     this.off.lerp(want, 1 - Math.exp(-3 * dt));
+    if (this.off.y < 1.0) this.off.y = 1.0;   // never down at the road (it dipped to 0.1-0.45 m at landing crashes, QA round 3)
     camera.position.copy(body).add(this.off);
     camera.lookAt(body.x, body.y + 0.3, body.z);
     camera.updateMatrixWorld();
