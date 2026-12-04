@@ -267,7 +267,10 @@ async function boot() {
   const TRAFFIC_CARS = 0;
   const traffic = new Traffic(world, terrain, phys, [gltf.scene, taxiG.scene, suvG.scene, hatchG.scene], TRAFFIC_CARS);
   scene.add(traffic.group);
-  const peds = new Peds(world, terrain, 40, life.seats);
+  // NPCs paused (Diogo, 4 Dec: 'no npcs until someone reactivates'): set NPCS_PAUSED = false to bring the
+  // pedestrians and the café sitters back (40 walkers + the seats)
+  const NPCS_PAUSED = true;
+  const peds = new Peds(world, terrain, NPCS_PAUSED ? 0 : 40, NPCS_PAUSED ? [] : life.seats);
   peds.camera = camera;
   peds.phys = phys;
   peds.furniture = breakables;   // runners steer round the café chairs and tables
