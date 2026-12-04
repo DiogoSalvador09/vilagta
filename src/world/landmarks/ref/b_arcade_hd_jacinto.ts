@@ -171,7 +171,7 @@ function terraceSet(cb: CB, F: Fr, s: number, o: number, g: number) {
 const mod: RefModule = {
   name: 'arcade-hd-jacinto',
   ids: [290039667, 290039666, 290039668, 290498737, 290498736, 290498733, 290498743, 290498740, 290498747, 290498745,
-    290039665, 290039664, 290498718, 290498721, 290498723, 290498726],
+    290039665, 290039664, 290498718, 290498721, 290498723, 290498726, 290498731, 290498728],   // (the last two: pier slivers in the gallery)
   build,
 };
 export default mod;
