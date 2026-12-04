@@ -8,7 +8,7 @@ import { MERCADO_BUILDINGS } from './landmarks/mercado';
 import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
 import { REINALDO_BUILDINGS, reinaldoStreetFront } from './landmarks/reinaldo';
-import { PHOTO_FRONT_BUILDINGS } from './landmarks/photoFronts';
+import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 
 export interface Road {
@@ -131,7 +131,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       }));
       // drop machine-detected footprints lying mostly inside a hand-built landmark's walls (or on the courts)
       const owned = (x: number, z: number) => insideLusitano(x, z) || insideGalpSite(x, z) || insideComplexo(x, z);
-      extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id); });
+      extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id) && !PHOTO_DROPPED_EXTRAS.includes(b.id); });
       // and footprints on a roundabout's island (the detector reads a pale paved island as a flat roof): the
       // roundabout's carriageway surrounds the footprint's centre on (nearly) every side within 35 m
       const ring: number[] = [];

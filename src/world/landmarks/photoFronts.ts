@@ -11,13 +11,22 @@
 //      into the side street; stone-clad glazed ground floor under a navy fascia.
 //    * the east neighbour (376967480, 9 m = 3 storeys): blue-and-white checked tiles at the base, a dark wooden door
 //      under a grille, two balconies with cobalt-blue slab edges and white railings, a blue band at the top.
+//  - Continente Bom Dia, Av. Ministro Duarte Pacheco (OSM 686624617, eave 8.1 m; Diogo's Street View May 2026 and
+//    photos 2018-25): light-grey box; the east front onto the car park: glass shopfront under a deep white canopy on
+//    grey columns, a band of horizontal wood slats over it with the red "CONTINENTE" letters and the orange script
+//    "bom dia", a red-paved walkway with white bollards; the café at the north end (wood-slat box with the red C,
+//    terrace behind grey laser-cut screens and white hedge planters); grey side walls with a dark band and vents;
+//    a row of grey fabric shade umbrellas over the car park.
 import * as THREE from 'three';
 import type { World } from '../data';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { CB, Fr, type P, glassMat, paintMat, plasterMat, stoneMat, textTex } from './civicKit';
 
-export const PHOTO_FRONT_BUILDINGS = new Set([376967481, 376967482, 376967480]);
+export const PHOTO_FRONT_BUILDINGS = new Set([376967481, 376967482, 376967480, 686624617]);
+/** Machine-detected footprints replaced here: -267 = the flat 'carport' slab over the Continente car park (the real
+ *  thing is a row of fabric shade umbrellas, drawn in continente()). */
+export const PHOTO_DROPPED_EXTRAS = [-267];
 const PARAPET = 0.6;   // buildings.ts PARAPET
 
 const inPoly = ([x, y]: P, poly: P[]) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
@@ -42,8 +51,8 @@ function bld(c: Ctx, id: number, h: number): Bld | null {
 
 /** The volume, a parapet with its coping, a flat roof; the open walls that aren't the photographed front get plain
  *  windows per floor (party walls stay bare). */
-function shell(c: Ctx, B: Bld, fronts: number[], floorH: number[], flat: boolean) {
-  const { cb } = c, wall = plasterMat('#f3f2ee'), coping = plasterMat('#e8e6e0');
+function shell(c: Ctx, B: Bld, fronts: number[], floorH: number[], flat: boolean, wallC = '#f3f2ee') {
+  const { cb } = c, wall = plasterMat(wallC), coping = plasterMat('#e8e6e0');
   const top = B.g + B.h + (flat ? PARAPET : 0);   // flat roofs: buildings.ts lays the roof at the eave, the parapet is ours
   cb.mass(wall, B.pts, B.g - 0.6, top);
   const glass = glassMat(), frame = paintMat('#d9dbdc', 0.4, 0.3), shutter = paintMat('#6a4a35', 0.7, 0.05);
@@ -125,7 +134,7 @@ export function buildPhotoFronts(world: World, terrain: Terrain, phys: Physics):
   const cb = new CB(terrain, phys);
   const others = world.buildings.map((b) => { const p: P[] = []; for (let i = 0; i < b.pts.length; i += 2) p.push([b.pts[i], b.pts[i + 1]]); return p; });
   const c: Ctx = { cb, world, others };
-  for (const [name, f] of [['credito-agricola', creditoAgricola], ['livraria-lusiadas', livraria], ['teofilo-113', teofilo113]] as [string, (c: Ctx) => void][]) {
+  for (const [name, f] of [['credito-agricola', creditoAgricola], ['livraria-lusiadas', livraria], ['teofilo-113', teofilo113], ['continente', continente]] as [string, (c: Ctx) => void][]) {
     try { f(c); } catch (e) { console.error(`photo front ${name} failed`, e); }
   }
   g.add(cb.build('photo-fronts'));
@@ -214,4 +223,122 @@ function teofilo113(c: Ctx) {
     cb.win(F, L * 0.78, Y + 0.9, 0.9, 1.25, { frame: white, glass: glassMat(), cols: 2, rows: 1, ft: 0.05 });
   }
   cb.box(blue, F, -0.03, L + 0.03, 0, 0.1, g + 8.55, g + 8.95);   // the blue band at the top
+}
+
+// ================================================================ Continente Bom Dia (Av. Ministro Duarte Pacheco)
+function continente(c: Ctx) {
+  const B = bld(c, 686624617, 8.1); if (!B) return;
+  const FRONT = 0;   // the east face onto the car park
+  shell(c, B, [FRONT], [], true, '#e4e5e3');
+  const cb = c.cb, g = B.g, { F, L } = B.edge(FRONT);
+  // which end of the front is north (the café end)
+  const north = F.W(0, 0)[1] < F.W(L, 0)[1] ? 0 : 1;
+  const sAt = (fromNorth: number) => (north === 0 ? fromNorth : L - fromNorth);
+  const span = (n0: number, n1: number): [number, number] => { const a = sAt(n0), b = sAt(n1); return [Math.min(a, b), Math.max(a, b)]; };
+  const white = paintMat('#f4f4f2', 0.6, 0.02), grey = paintMat('#8e9294', 0.6, 0.1), dark = paintMat('#4a4e52', 0.6, 0.1);
+  const slat = paintMat('#a9784c', 0.7, 0), slatDark = paintMat('#6f4a2c', 0.8, 0);
+  const red = paintMat('#b8372f', 0.85, 0), bollard = paintMat('#f2f2f0', 0.5, 0.05);
+  // the shopfront panes: glass printed with a bright store inside (shelves, lights), black frames
+  const inside = textTex(1024, 256, (x) => {
+    x.fillStyle = '#e9ebea'; x.fillRect(0, 0, 1024, 256);
+    x.fillStyle = '#fbfbf6'; for (let i = 0; i < 8; i++) x.fillRect(i * 128 + 20, 22, 90, 8);
+    const cols = ['#d84a3a', '#f2b632', '#3f8e4d', '#3a6fb0', '#e9e4d6', '#c0392b', '#8a5a3c'];
+    for (let i = 0; i < 9; i++) {
+      const X = i * 116 + 10; x.fillStyle = '#c9ccce'; x.fillRect(X, 70, 96, 150);
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 8; k++) { x.fillStyle = cols[(i * 3 + r * 5 + k) % cols.length]; x.fillRect(X + 4 + k * 11.5, 76 + r * 29, 9, 22); }
+    }
+    x.fillStyle = '#b8bcbd'; x.fillRect(0, 222, 1024, 34);
+    x.fillStyle = 'rgba(30,45,55,0.28)'; x.fillRect(0, 0, 1024, 256);
+  });
+  inside.wrapS = THREE.RepeatWrapping;
+  const glassIn = new THREE.MeshStandardMaterial({ map: inside, roughness: 0.12, metalness: 0.25, emissive: '#ffffff', emissiveMap: inside, emissiveIntensity: 0.12 });
+  const frame = paintMat('#2d3033', 0.4, 0.5);
+  const [c0, c1] = span(10, L - 0.6);           // main shopfront (south of the café)
+  { const m = cb.plane(glassIn, F, (c0 + c1) / 2, 0.03, g + 1.75, c1 - c0, 3.5); (m.material as THREE.MeshStandardMaterial).map!.repeat.set((c1 - c0) / 9, 1); }
+  for (let s = c0; s <= c1 + 0.01; s += (c1 - c0) / Math.round((c1 - c0) / 2.2)) cb.box(frame, F, s - 0.04, s + 0.04, 0, 0.08, g, g + 3.5);
+  cb.box(frame, F, c0, c1, 0, 0.08, g + 2.55, g + 2.63);
+  // canopy on grey columns, its white fascia and grey underside; the slatted band over it with the letters
+  cb.box(white, F, -0.3, L + 0.3, 0, 2.7, g + 3.75, g + 4.1);
+  cb.box(grey, F, -0.3, L + 0.3, 0.02, 2.68, g + 3.72, g + 3.75);
+  for (let s = 3.2; s < L - 1; s += 6.4) { cb.box(grey, F, s - 0.22, s + 0.22, 2.2, 2.64, g, g + 3.72); cb.solid(F, s - 0.22, s + 0.22, 2.2, 2.64, g, g + 3.72); }
+  cb.box(dark, F, -0.05, L + 0.05, 0, 0.12, g + 3.6, g + 4.2);
+  for (let y = 4.25; y < 7.45; y += 0.2) cb.box(slat, F, -0.1, L + 0.1, 0.12, 0.3, g + y, g + y + 0.13);
+  cb.box(slatDark, F, -0.1, L + 0.1, 0.0, 0.12, g + 4.2, g + 7.5);
+  cb.box(white, F, -0.15, L + 0.15, 0, 0.34, g + 7.5, g + 7.7);
+  for (const s of [-0.15, L + 0.05]) cb.box(slat, F, s, s + 0.1, 0, 0.3, g + 4.2, g + 7.5);   // the band's end returns
+  // the letters: stacked cut-outs standing off the slats
+  const word = (text: string, font: string, colour: string, w: number, h: number, s: number, y: number) => {
+    const tex = textTex(2048, 256, (x) => { x.clearRect(0, 0, 2048, 256); x.fillStyle = colour; x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 1024, 134); });
+    const face = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, emissive: colour, emissiveMap: tex, emissiveIntensity: 0.25, roughness: 0.4 });
+    const side = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, color: '#7a1f2a', roughness: 0.5 });
+    for (let k = 0; k < 6; k++) cb.plane(k === 0 ? face : side, F, s, 0.42 - k * 0.018, y, w, h);
+  };
+  const sc = sAt(L * 0.47);
+  word('CONTINENTE', '900 200px "Arial Black", Arial, sans-serif', '#d9304a', 13, 1.6, sc, g + 6.55);
+  word('bom dia', 'italic 700 190px "Segoe Script", "Brush Script MT", Georgia, serif', '#ee8a3a', 8, 1.0, sc + (north === 0 ? 2.6 : -2.6), g + 5.0);
+  // red walkway along the front, white bollards at its kerb
+  cb.box(red, F, -1, L + 1, 0, 4.6, g - 0.3, g + 0.04);
+  for (let s = 0.6; s < L; s += 2.1) cb.cyl(bollard, F, s, 4.35, 0.09, 0.09, g, g + 0.85, 10);
+
+  // ---- the café at the north end: wood-slat box with the red C, glass, its terrace behind screens and hedges ----
+  {
+    const [k0, k1] = span(0.2, 9.5);
+    const cafeH = 6.4, dep = 3.2;
+    cb.box(white, F, k0, k1, 0, dep, g + 3.6, g + 4.15);
+    for (let y = 4.25; y < cafeH - 0.1; y += 0.2) cb.box(slat, F, k0 - 0.05, k1 + 0.05, dep - 0.2, dep, g + y, g + y + 0.13);
+    cb.box(slatDark, F, k0, k1, 0, dep - 0.2, g + 4.15, g + cafeH);
+    cb.box(white, F, k0 - 0.1, k1 + 0.1, 0, dep + 0.1, g + cafeH, g + cafeH + 0.18);
+    // its side to the north street: slats too
+    const nEnd = north === 0 ? k0 : k1, side = north === 0 ? -1 : 1;
+    for (let y = 4.25; y < cafeH - 0.1; y += 0.2) cb.box(slat, F, nEnd + side * 0.02 - 0.05, nEnd + side * 0.02 + 0.05, 0, dep, g + y, g + y + 0.13);
+    const logo = textTex(256, 256, (x) => {
+      x.clearRect(0, 0, 256, 256); x.strokeStyle = '#d32b32'; x.lineWidth = 16; x.beginPath(); x.arc(128, 128, 116, 0, 7); x.stroke();
+      x.lineWidth = 30; x.beginPath(); x.arc(128, 128, 62, 0.75, Math.PI * 2 - 0.75); x.stroke();
+      x.fillStyle = '#d32b32'; x.beginPath(); x.arc(128, 128, 20, 0, 7); x.fill();
+    });
+    const lm = new THREE.MeshStandardMaterial({ map: logo, transparent: true, alphaTest: 0.4, roughness: 0.5 });
+    cb.plane(lm, F, (k0 + k1) / 2, dep + 0.02, g + 5.3, 1.7, 1.7);
+    cb.plane(lm, F.sub(nEnd + side * 0.1, dep / 2, side > 0 ? 3 : 1), 0, 0, g + 5.3, 1.7, 1.7);
+    // glass under it, the terrace in front: grey laser-cut screens and white planters with clipped hedges
+    cb.plane(glassIn, F, (k0 + k1) / 2, 0.03, g + 1.75, k1 - k0, 3.5);
+    const screen = textTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); x.strokeStyle = '#7d8286'; x.lineWidth = 7; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.beginPath(); x.arc(16 + i * 32, 16 + j * 32, 12, 0, 7); x.stroke(); } x.strokeRect(2, 2, 124, 124); });
+    screen.wrapS = THREE.RepeatWrapping;
+    const pot = paintMat('#f3f3f1', 0.5, 0.05), hedge = new THREE.MeshStandardMaterial({ color: '#3f6a2c', roughness: 1 });
+    for (let s = k0 + 0.6; s < k1 - 0.5; s += 1.6) {
+      cb.box(pot, F, s - 0.45, s + 0.45, 3.4, 3.9, g, g + 0.7); cb.box(hedge, F, s - 0.42, s + 0.42, 3.42, 3.88, g + 0.7, g + 1.45);
+      cb.solid(F, s - 0.45, s + 0.45, 3.4, 3.9, g, g + 1.45);
+      const sm = new THREE.MeshStandardMaterial({ map: screen.clone(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide });
+      sm.map!.repeat.set(1, 1); sm.map!.needsUpdate = true;
+      if (s + 1.2 < k1) cb.plane(sm, F, s + 0.8, 3.65, g + 0.6, 0.7, 1.2);
+    }
+    // two terrace tables
+    for (const s of [k0 + 2.6, k0 + 6.2]) { cb.cyl(dark, F, s, 1.8, 0.03, 0.03, g, g + 0.74, 8); cb.box(paintMat('#e8e6e0', 0.4, 0.05), F, s - 0.4, s + 0.4, 1.4, 2.2, g + 0.74, g + 0.78); }
+  }
+
+  // ---- the side and back walls: a dark band at the canopy line, louvred vents, a service door ----
+  for (let i = 0; i < B.pts.length; i++) {
+    if (i === FRONT) continue;
+    const e = B.edge(i); if (e.L < 3) continue;
+    cb.box(dark, e.F, -0.05, e.L + 0.05, 0, 0.06, g + 3.6, g + 4.2);
+    for (let s = 6; s < e.L - 4; s += 9) { cb.box(grey, e.F, s - 0.9, s + 0.9, 0, 0.05, g + 2.2, g + 2.7); for (let y = 2.25; y < 2.7; y += 0.1) cb.box(dark, e.F, s - 0.85, s + 0.85, 0.05, 0.07, g + y, g + y + 0.03); }
+  }
+
+  // ---- the car park: a row of grey fabric shade umbrellas on steel posts, on the ML footprint -267's strip ----
+  {
+    const fabric = new THREE.MeshStandardMaterial({ color: '#cfcfca', roughness: 0.9, side: THREE.DoubleSide });
+    const post = paintMat('#9ea3a6', 0.4, 0.6);
+    const strip: P[] = [[-155.7, 554.5], [-143.6, 606.3], [-152.9, 608.4], [-164.9, 556.6]];
+    const fo = (p: P) => { const dx = p[0] - F.ox, dz = p[1] - F.oz; return [dx * F.tx + dz * F.tz, dx * F.nx + dz * F.nz]; };
+    const q = strip.map(fo), s0 = Math.min(...q.map((v) => v[0])), s1 = Math.max(...q.map((v) => v[0]));
+    const o = q.reduce((t, v) => t + v[1], 0) / 4, dep = 9.4;
+    const n = Math.round((s1 - s0) / 7.4), w = (s1 - s0) / n;
+    const cone = new THREE.ConeGeometry(1, 1.1, 4, 1, true).rotateY(Math.PI / 4);
+    for (let k = 0; k < n; k++) {
+      const s = s0 + w * (k + 0.5), [x, z] = F.W(s, o), gy = cb.terrain.heightAt(x, z);
+      cb.cyl(post, F, s, o, 0.11, 0.11, gy, gy + 4.45, 10);
+      cb.solid(F, s - 0.11, s + 0.11, o - 0.11, o + 0.11, gy, gy + 4.45);
+      cb.geo(fabric, cone, F, s, o, gy + 3.85, 0, (w / 2 - 0.15) / 0.7071, 1, (dep / 2) / 0.7071);
+      for (const so of [-1, 1]) cb.box(post, F, s - 0.05, s + 0.05, o + so * 2.2 - 0.05, o + so * 2.2 + 0.05, gy + 3.9, gy + 4.0);
+    }
+  }
 }
