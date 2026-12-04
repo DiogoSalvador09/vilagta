@@ -654,8 +654,10 @@ export class Rider {
     this.bvZ = this.bvZ === undefined ? zv : this.bvZ + (zv - this.bvZ) * (1 - Math.exp(-6 * dt));
     const target = b.root.position.clone(); target.y += C.pivot;
     // in the air the aim leads the fall a little, so the bike stays in the middle of the frame coming down (QA)
-    if (b.air) target.y += THREE.MathUtils.clamp((b.vy || 0) * 0.3, -2.5, 1);
-    this.camTY = this.camTY === undefined ? target.y : this.camTY + (target.y - this.camTY) * (1 - Math.exp(-10 * dt));
+    // in the air the camera's height lags the bike (it rises in the frame: the jump reads as a jump, not a flat
+    // glide, QA round 6), and leads only a fast fall so the bike doesn't drop out of the bottom
+    if (b.air && (b.vy || 0) < -3) target.y += THREE.MathUtils.clamp(((b.vy || 0) + 3) * 0.3, -2.5, 0);
+    this.camTY = this.camTY === undefined ? target.y : this.camTY + (target.y - this.camTY) * (1 - Math.exp(-(b.air ? 3 : 10) * dt));
     target.y = this.camTY;
     const el = C.elev + (this.camPitchOff || 0), L = C.L * this.bvZ;
     const dir = back.clone().multiplyScalar(Math.cos(el)); dir.y = Math.sin(el);

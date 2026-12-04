@@ -536,8 +536,19 @@ async function boot() {
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
-    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y += Math.min(4, into * 0.18); } }
-    if (thrown && player.knockDown(tv, true, { kind: 'thrown' })) { footCam.behind(b.h, player.camTarget()); return; }
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y = 1.2 + Math.min(1.5, into * 0.06); } }   // into a wall: little lift (he climbed it upright), the spin does the rest
+    // the somersault from the bike's own travel (into a wall the throw above goes mostly up), and the rig lifted out of
+    // the road first (after an upside-down landing his legs were 1.2 m under it: the ragdoll was fired 13 m up)
+    const bv = (b as unknown as { vel: THREE.Vector2 }).vel, bsp = Math.hypot(bv.x, bv.y);
+    const spin = bsp > 0.5 ? new THREE.Vector3(bv.y / bsp, 0, -bv.x / bsp).multiplyScalar((wh ? 9 : 6) * Math.min(1, bsp / 10)) : undefined;   // harder into a wall: head down against it
+    if (thrown) {
+      player.mesh.updateMatrixWorld(true);
+      let low = Infinity; const wp = new THREE.Vector3();
+      player.mesh.traverse((o) => { if ((o as THREE.Bone).isBone) low = Math.min(low, o.getWorldPosition(wp).y); });
+      const pm = player.mesh.position, gy = phys.groundY(pm.x, pm.z, pm.y + 3) ?? low;
+      if (low < gy + 0.08) { pm.y += gy + 0.08 - low; player.mesh.updateMatrixWorld(true); }
+    }
+    if (thrown && player.knockDown(tv, true, { kind: 'thrown', spin })) { footCam.behind(b.h, player.camTarget()); return; }
     // Step off to the left.
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
     p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);

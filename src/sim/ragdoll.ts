@@ -42,7 +42,7 @@ interface Part {
 }
 
 /** What hit them, where, and whether it was fatal (fatal: the muscles let go; otherwise they fight it and get up). */
-export interface HitOpts { at?: THREE.Vector3; lethal?: boolean; kind?: 'car' | 'shot' | 'punch' | 'thrown' }
+export interface HitOpts { at?: THREE.Vector3; lethal?: boolean; kind?: 'car' | 'shot' | 'punch' | 'thrown'; spin?: THREE.Vector3 }
 
 /** Peak joint torques (N m), from adult isometric strength data (knee extension ~200, hip ~150-250, trunk ~200,
  *  shoulder ~50-60, elbow ~40-60, neck ~20-30), a little under the maxima: people reacting, not lifting. */
@@ -70,10 +70,13 @@ export class Ragdoll {
   private buckle: 'l' | 'r' | null = null;
   private hitPart = '';
   private seed = Math.random() * 10;
+  private thrown = false;
+  private landed = false;
 
   /** `hard`: the blow lands on the legs (a car) instead of the chest/head. */
   constructor(private phys: Physics, root: THREE.Object3D, vel: THREE.Vector3, hard: boolean, opts: HitOpts = {}) {
     const kind = opts.kind ?? (hard ? 'car' : 'punch');
+    this.thrown = kind === 'thrown';
     this.lethal = !!opts.lethal;
     // a slow car shoves (they stagger, fighting for balance); a fast one takes the legs at once
     this.tStag = kind === 'punch' ? 0.4 : kind === 'shot' ? (this.lethal ? 0.14 : 0.3) : vel.length() < 6 ? 0.35 : 0.1;
@@ -186,8 +189,10 @@ export class Ragdoll {
         p.body.setLinvel({ x: vel.x * k, y: vel.y + up, z: vel.z * k }, true);
         // and the whole body pitches forward over the bars: a somersault spin about the axis across the direction of
         // travel (~290 deg/s at speed; he flew upright with arms raised for 0.5-0.8 s, QA round 5)
+        // (the caller may give it from the bike's own travel: into a wall most of the throw goes up, not forward)
         const sp = Math.hypot(vel.x, vel.z);
-        if (sp > 0.5) { const w = 5 * Math.min(1, sp / 10); p.body.setAngvel({ x: (vel.z / sp) * w, y: 0, z: (-vel.x / sp) * w }, true); }
+        if (opts.spin) p.body.setAngvel({ x: opts.spin.x, y: opts.spin.y, z: opts.spin.z }, true);
+        else if (sp > 0.5) { const w = 5 * Math.min(1, sp / 10); p.body.setAngvel({ x: (vel.z / sp) * w, y: 0, z: (-vel.x / sp) * w }, true); }
       } else if (hard) {
         // A vehicle: the bumper sweeps the legs (full speed, scooped up a little) while the trunk and head lag behind:
         // the body folds over the front and the car's own body carries it onto the bonnet / windscreen (the "wrap" of
@@ -339,6 +344,16 @@ export class Ragdoll {
   update(dt: number): boolean {
     if (!this.alive) return false;
     this.age += dt;
+    if (this.thrown) {
+      // the first 0.25 s: nothing flies up faster than a hop off the bike (a rig started partly under the road was
+      // fired 13 m straight up by the depenetration, QA round 6)
+      if (this.age < 0.25) for (const p of this.parts) { const v = p.body.linvel(); if (v.y > 4.5) p.body.setLinvel({ x: v.x, y: 4.5, z: v.z }, true); }
+      // first touch of the ground: the somersault is spent (he cartwheeled on like a stiff plank and skated upright)
+      if (!this.landed && this.clear < 0.4 && this.age > 0.15) {
+        this.landed = true;
+        for (const p of this.parts) { const w = p.body.angvel(); p.body.setAngvel({ x: w.x * 0.3, y: w.y * 0.3, z: w.z * 0.3 }, true); }
+      }
+    }
     {
       const pb = this.parts[0].body, t = pb.translation(), v = pb.linvel();
       const W = this.phys.world, R = this.phys.R;

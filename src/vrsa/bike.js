@@ -99,7 +99,7 @@ export const PROFILES = {
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
-    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [10, 36],   // dirt: the BIKE leans (10 deg slow -> 36 at 60+; GTA Sanchez banks to 40), the rider stays upright
+    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [16, 38],   // dirt: the BIKE leans (10 deg slow -> 36 at 60+; GTA Sanchez banks to 40), the rider stays upright
     // GTA V scale: the Sanchez tops 192 km/h (Broughy1322): the YZ450F's ratios 1.25x -> ~185 km/h
     gearV: [25.0, 31.9, 39.6, 45.5, 51.3], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
     pm: 240, ag: 8.8, drag: 0.00145,
@@ -317,6 +317,7 @@ export class Bike {
     let vF = this.air && this._airDir ? this.vel.x * this._airDir.x + this.vel.y * this._airDir.y : this.vel.x * f.x + this.vel.y * f.y;
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
     if (this._bumpT) this._bumpT = Math.max(0, this._bumpT - dt);
+    if (this._landCut) this._landCut = Math.max(0, this._landCut - dt);
     // a crash is simulated as a real rigid body (crashStep) until it comes to rest; getting on ends it
     if (this.crashBody) { if (input) this.endCrashBody(); else { this.crashStep(dt); return 0; } }
     // A crashed bike stays on its side until someone gets on: then it is lifted upright (~1 s) before it rides.
@@ -333,7 +334,7 @@ export class Bike {
     }
     else {
       const v0 = vF;
-      vF = this.drivetrain(dt, vF, thr, brk, hand, frontLean, back);
+      vF = this.drivetrain(dt, vF, thr && !(this._landCut > 0), brk, hand, frontLean, back);
       if (this.air) vF = v0 - Math.sign(v0) * this.P.drag * v0 * v0 * dt;   // airborne: the wheels push on nothing, only the air slows it
       // measured forward acceleration (smoothed ~0.1 s): the only thing that can hold a front wheel up
       this.aLong = (this.aLong || 0) + ((vF - v0) / Math.max(dt, 1e-3) - (this.aLong || 0)) * Math.min(1, dt * 25);   // ~0.04 s: the pitch reacts to a throttle chop at once
@@ -448,9 +449,11 @@ export class Bike {
       this.airPV = this.airPV || 0;
       if (inp) this.airPV += (inp * 2.2 * Bike.airTurn - this.airPV) * Math.min(1, dt * 4);
       else {
-        this.airPV *= Math.exp(-4 * dt);   // a released flip carries on ~25 deg, then the self-levelling takes it (QA rounds 3-5)
+        // let go: the spin eases (~0.25 s) into GTA's self-levelling toward the nearest upright, ~80 deg/s within 70 deg
+        // and ~48 deg/s beyond (13 deg/s beyond 70 couldn't save a half-done flip, QA round 6)
         const up = Math.round((this.airPitch || 0) / (Math.PI * 2)) * Math.PI * 2, err = (this.airPitch || 0) - up;
-        this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.4, 1.4) * (Math.abs(err) < 1.22 ? 1 : 0.35) - this.airPV) * Math.min(1, dt * 3);   // GTA keeps self-levelling on: quick within ~70 deg, slow beyond
+        const lvl = THREE.MathUtils.clamp(-err * 2.5, -1.4, 1.4) * (Math.abs(err) < 1.22 ? 1 : 0.6);
+        this.airPV += (lvl - this.airPV) * (1 - Math.exp(-4 * dt));
       }
       this.airPitch = (this.airPitch || 0) + this.airPV * dt;
       this.airT = (this.airT || 0) + dt;
@@ -685,20 +688,23 @@ export class Bike {
       if (this.air) { S[h] = np.y; S[v] = this.vy; S[y] = np.y - this.P.droop; continue; }
       // touchdown: the chassis starts down at <= 3.2 m/s, so the landing shows as a squat over ~0.1 s and a bob back
       // up (the full fall speed bottomed the 14 cm travel in one frame: no visible landing at all, QA 4 Dec / GTA V)
-      if (S.wasAir) S[v] = Math.max(S[v], -(2.4 + Math.min(3.6, Math.abs(this._landV || 0) * 0.3)));   // deeper the harder it lands
+      if (S.wasAir) { S[v] = Math.max(S[v], -(2.4 + Math.min(3.6, Math.abs(this._landV || 0) * 0.3))); S.landT = 0.35; }   // deeper the harder it lands
       if (gy > S[y]) S[y] = gy;   // a tyre can't sink into rising ground: it rides up onto it at once (the old 2.6 m/s
                                         // follow sank the front tyre into a ramp's deck at speed; the spring takes the jolt)
       else S[y] = Math.max(gy, S[y] - dt * 3.5);
       // chassis corner on its spring
       // rider sag: a long-travel dirt bike settles ~8 cm under a seated rider (real MX race sag ~100 mm)
       const rest = S[y] + (w === 'F' ? load : -load) * (w === 'F' ? 1 : 0.7) - (this.ridden ? (this.P.sag || 0) : 0);
-      S[v] += (k * (rest - S[h]) - c * S[v]) * dt; S[h] += S[v] * dt;
+      // just after a touchdown the springs act softer (35 %) for ~0.35 s: the squat takes ~0.15 s and shows, instead of
+      // a 3 Hz flick over in 0.13 s (QA: no visible landing at all)
+      const soft = (S.landT || 0) > 0 ? 1 : 0, kk = k * (soft ? 0.35 : 1), cc = c * (soft ? 0.6 : 1);
+      S[v] += (kk * (rest - S[h]) - cc * S[v]) * dt; S[h] += S[v] * dt;
       // travel limits: bottom out (wheel can only push up 0.11) / top out (droops 0.06)
       const bump = this.P.bump, droop = this.P.droop;
       if (S[h] < S[y] - bump) { S[h] = S[y] - bump; if (S[v] < 0) S[v] *= -0.2; }
       if (S[h] > S[y] + droop) { S[h] = S[y] + droop; if (S[v] > 0) S[v] = 0; }
     }
-    S.wasAir = !!this.air;
+    S.wasAir = !!this.air; if (S.landT) S.landT = Math.max(0, S.landT - dt);
     this.compF = THREE.MathUtils.clamp(S.yF - S.hF, -this.P.droop, this.P.bump);
     this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -this.P.droop, this.P.bump);
     this.terrainPitch = this.air ? (this.airAtt || 0) : Math.atan2(S.hF - S.hR, L);   // in the air: the bike's own attitude
@@ -710,7 +716,7 @@ export class Bike {
   /** Gravity for jumps / flight (m/s^2) and landing tolerance (rad off the ground): the test ground's panel tunes
    *  them live (test.html); the game uses these defaults. */
   static G = 9.81;
-  static landTol = 0.6;
+  static landTol = 0.75;   // ~43 deg off the ground still rides away at speed (GTA-forgiving; 34 crashed a late-released flip)
   static launch = 1;
   static airTurn = 1;
   static GEARV = [40.3, 48.6, 56.9, 65.3, 73.6, 83.0];      // m/s at the limiter: real Panigale V4 S gearing, 145 / 175 / 205 / 235 / 265 / 299 km/h
@@ -896,7 +902,7 @@ export class Bike {
     this.landDbg = { att: +(att * 57.3).toFixed(1), slope: +(slope * 57.3).toFixed(1), vImp: +vImp.toFixed(1), air: +air.toFixed(2) };
     this._landV = vImp;
     // a hard landing costs some speed (GTA: 5-10 %; from ~6.5 m/s down, up to 12 %) and the suspension takes more (below)
-    if (vImp < -6.5) this.vel.multiplyScalar(1 - Math.min(0.12, (-vImp - 6.5) * 0.025));
+    if (vImp < -6.5) { this.vel.multiplyScalar(1 - Math.min(0.12, (-vImp - 6.5) * 0.025)); this._landCut = 0.2; }   // and no drive for 0.2 s (the throttle won it back at once)
     if (Math.abs(att - slope) > (Bike.landTol ?? 0.6) || vImp < -16 * Math.sqrt(Bike.G / 9.81)) {
       this.vy = Math.max(vImp, -2);   // the ground took the fall: the crash body doesn't start driving into it (a 10 m bounce, QA)
       this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');   // GTA-forgiving: drops up to ~13 m are ridden out
@@ -942,6 +948,9 @@ export class Bike {
       for (const [x, yy, z] of pts) low = Math.min(low, new THREE.Vector3(x, yy, z).applyMatrix4(m4).y);
       if (low < gyc + 0.03) { const tr = B.translation(); B.setTranslation({ x: tr.x, y: tr.y + gyc + 0.03 - low, z: tr.z }, true); }
     }
+    // a wall crash: the crash body (bigger than the riding capsule) starts clear of the wall, or the push out of it
+    // climbed the riderless bike up the wall face (QA rounds 5-6)
+    if (this.wallHit) { const tr = B.translation(); B.setTranslation({ x: tr.x + this.wallHit.nx * 0.5, y: tr.y, z: tr.z + this.wallHit.nz * 0.5 }, true); }
     this.crashBody = B; this.cbT = 0; this.cbCalm = 0;
     this._cbCur = { p: new THREE.Vector3(t.x, y + 0.02, t.z), q: q.clone() }; this._cbPrev = null;
   }
