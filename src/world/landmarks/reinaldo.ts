@@ -293,12 +293,12 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     [7.65 - 0.7 / KS, 7.65 + 0.7 / KS, g - 0.6, g + 2.6],   // nº 15 (true size in the wider shell)
     [9.75, 11.2, g + 1.0, g + 2.25], [13.05, 14.55, g + 1.0, g + 2.25],
     [10.3, 11.3, FL[1] + 0.9, FL[1] + 2.15], [12.9, 14.2, FL[1] + 0.05, FL[1] + 2.15],   // 1st floor, open balcony
-    [9.6, 12.0, FL[2] + 0.02, FL[2] + 2.25], [13.0, 14.6, FL[2] + 0.02, FL[2] + 2.25],   // 2º Esq.: sala and quarto 3 doors to the varanda
+    [6.75, 8.6, FL[2] + 0.02, FL[2] + 2.25], [9.6, 11.2, FL[2] + 0.02, FL[2] + 2.25], [12.2, 14.6, FL[2] + 0.02, FL[2] + 2.25],   // 2º Esq.: sala (2) and quarto 3 doors to the varanda
   ];
   wallS(yellow, -WT, 0, 0, W, G - 0.5, ROOF - 0.25, frontHoles);
   const backCols: [number, number][] = [[1.0, 2.1], [2.9, 4.0], [4.7, 5.8], [9.5, 10.6], [11.3, 12.5], [13.3, 14.6]];
   const backHoles: Hole[] = [];
-  const backCols2: [number, number][] = [[1.0, 2.1], [2.9, 4.0], [4.7, 5.8], [9.4, 10.6], [11.6, 12.6], [13.4, 14.6]];   // 2nd floor: the 2º Esq.'s cozinha, quarto 1, quarto 2
+  const backCols2: [number, number][] = [[1.0, 2.1], [2.9, 4.0], [4.7, 5.8], [8.0, 9.4], [10.6, 11.7], [12.9, 14.4]];   // 2nd floor: the 2º Esq.'s cozinha, quarto 1, quarto 2
   for (let k = 0; k <= 3; k++) for (const [a, b] of (k === 2 ? backCols2 : backCols)) backHoles.push([a, b, FL[k] + 0.95, FL[k] + 2.15]);
   // back and sides are white (the owner, Dec 2026); only the street front is yellow
   wallS(white, -D, -D + WT, 0, W, G - 0.5, ROOF - 0.25, backHoles);
@@ -306,7 +306,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   wallO(white, W - WT, W, -WT, -D + WT, G - 0.5, ROOF - 0.25);
   // back windows: dark, the 2º Esq.'s clear
   for (let k = 0; k <= 3; k++) for (const [a, b] of (k === 2 ? backCols2 : backCols)) {
-    const mine = k === 2 && a > 9;
+    const mine = k === 2 && a > 7.5;
     flatWin(Fback, sb((a + b) / 2), FL[k] + 0.95, b - a, 1.2, mine ? clear : dark, mine ? 0.3 : 0.25 + ((a * 7 + k * 3) % 5) * 0.12);
   }
 
@@ -390,7 +390,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     // marquise: the whole front on the 2nd and 3rd floors, the south part only on the 1st
     const yTop = FL[k + 1] !== undefined ? FL[k + 1] - 0.25 : ROOF - 0.25;
     const glazedTo = k === 1 ? 10.1 : W;
-    const parts: [number, number, THREE.Material][] = k === 2 ? [[0, C1 + 0.15, dark], [C1 + 0.15, W, clear]] : [[0, glazedTo, dark]];
+    const parts: [number, number, THREE.Material][] = k === 2 ? [[0, C0, dark], [C0, W, clear]] : [[0, glazedTo, dark]];
     for (const [a, b, gm] of parts) {
       const l = line(a, b);
       for (let i = 0; i < l.length - 1; i++) {
@@ -406,7 +406,8 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     sideAt(0.06, dark);
     if (k === 1) sideAt(glazedTo, dark); else sideAt(W - 0.06, k === 2 ? clear : dark);
     // partition between the two flats' balconies
-    box(yellow, 9.0, 9.1, -0.02, oAt(9.05) - 0.12, top, yTop, true);
+    const pt = k === 2 ? C0 - 0.05 : 9.05;
+    box(yellow, pt - 0.05, pt + 0.05, -0.02, oAt(pt) - 0.12, top, yTop, true);
   }
   // 1st floor, open part: grey band on the back wall, two windows, the LG unit, trellis and pots
   wallS(band, 0, 0.015, 10.1, W, FL[1] + 2.15, FL[2] - 0.22, [], false);
@@ -448,7 +449,9 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     holes.push([doorO[0], doorO[1], F0, F0 + 2.05]);
     wallO(sideMat, s0, s1, LOB0, HL1, F0, ROOF - 0.25, holes);
     // in front of the landing: the corridor below, the flats' front rooms above
-    wallO(yellow, s0, s1, -WT, LOB0, FL[1] - 0.22, ROOF - 0.25);
+    // (on the 2nd floor the north one is gone: that space is the 2º Esq.'s sala)
+    if (s0 === C1) { wallO(yellow, s0, s1, -WT, LOB0, FL[1] - 0.22, FL[2]); wallO(yellow, s0, s1, -WT, LOB0, FL[3] - 0.25, ROOF - 0.25); }
+    else wallO(yellow, s0, s1, -WT, LOB0, FL[1] - 0.22, ROOF - 0.25);
   }
   wallS(stairWall, HL1 - CW, HL1, C0 - CW, C1 + CW, F0, ROOF - 0.25);          // back of the stair
   wallS(stairWall, LOB0 + CW, LOB0, C0, C1, FL[1] - 0.22, ROOF - 0.25);        // front of the landings above the corridor
@@ -547,25 +550,28 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   const y2 = FL[2], c2 = FL[3] - 0.22, S1 = ms(W - WT), O0 = mo(-WT), O1 = mo(-D + WT);
   const PW = 0.12, DH = y2 + 2.2;
   const CS1 = ms(C1 + CW), CO1 = mo(HL1 - CW), D0 = mo(doorO[0]), D1 = mo(doorO[1]);
-  box(floorWood, CS1, S1, O0, O1, y2, y2 + 0.015); box(ceiling, CS1, S1, O0, O1, c2 - 0.01, c2);
+  // the sala and the cozinha also take the room in front of / behind the stair (south to the core's far wall)
+  const SS0 = ms(C0), LF = mo(LOB0 + CW);
+  for (const [a, b, p, q] of [[CS1, S1, O0, O1], [SS0, CS1, O0, LF], [SS0, CS1, CO1, O1]]) { box(floorWood, a, b, p, q, y2, y2 + 0.015); box(ceiling, a, b, p, q, c2 - 0.01, c2); }
   // white lining on the outer walls; the flat's south wall (the stair, then the empty space behind it)
-  const FH: [number, number][] = [[ms(9.6), ms(12.0)], [ms(13.0), ms(14.6)]];   // the glass doors to the varanda
-  wallS(flatWall, O0 - 0.012, O0, CS1, S1, y2, c2, FH.map(([a, b]) => [a, b, y2, y2 + 2.25] as Hole), false);
-  wallS(flatWall, O1, O1 + 0.012, CS1, S1, y2, c2, backCols2.filter(([a]) => a > 9).map(([a, b]) => [ms(a), ms(b), y2 + 0.95, y2 + 2.15] as Hole), false);
+  const FH: [number, number][] = [[ms(6.75), ms(8.6)], [ms(9.6), ms(11.2)], [ms(12.2), ms(14.6)]];   // the glass doors to the varanda
+  wallS(flatWall, O0 - 0.012, O0, SS0, S1, y2, c2, FH.map(([a, b]) => [a, b, y2, y2 + 2.25] as Hole), false);
+  wallS(flatWall, O1, O1 + 0.012, SS0, S1, y2, c2, backCols2.filter(([a]) => a > 7.5).map(([a, b]) => [ms(a), ms(b), y2 + 0.95, y2 + 2.15] as Hole), false);
   wallO(flatWall, S1 - 0.012, S1, O0, O1, y2, c2, [], false);
-  wallO(flatWall, CS1, CS1 + 0.012, O0, CO1, y2, c2, [[D0, D1, y2, y2 + 2.05]], false);
-  wallO(flatWall, CS1 - 0.14, CS1 + 0.012, CO1, O1, y2, c2);
+  wallO(flatWall, CS1, CS1 + 0.012, mo(LOB0), CO1, y2, c2, [[D0, D1, y2, y2 + 2.05]], false);
+  wallO(flatWall, SS0, SS0 + 0.012, O0, LF, y2, c2, [], false); wallS(flatWall, LF, LF + 0.012, SS0, ms(C1), y2, c2, [], false);   // sala: south wall, the landing's front
+  wallO(flatWall, SS0 - 0.14, SS0 + 0.012, CO1, O1, y2, c2); wallS(flatWall, CO1 - 0.012, CO1, SS0, CS1, y2, c2, [], false);   // cozinha: south wall, the stair's back
   const pwS = (o: number, s0: number, s1: number, holes: [number, number][] = []) => wallS(flatWall, o - PW / 2, o + PW / 2, s0, s1, y2, c2, holes.map(([a, b]) => [a, b, y2, DH] as Hole));
   const pwO = (s: number, o0: number, o1: number, holes: [number, number][] = []) => wallO(flatWall, s - PW / 2, s + PW / 2, o0, o1, y2, c2, holes.map(([a, b]) => [a, b, y2, DH] as Hole));
   // hall o HF..HB; right (front): sala | quarto 3 (+ bathroom); left (back): cozinha | quarto 1 (+ bathroom) | quarto 2; bathroom at the end
-  const HF = -8.55, HB = -11.25, SQ = 20.0, KQ = 17.35, QQ = 21.05, BW_ = 22.2, BB_ = -12.95, E3S = 22.75, E3B = -5.7, E1N = 18.8, E1B = -13.6;
-  pwS(HF, CS1, BW_, [[15.2, 16.4], [20.4, 21.6]]);        // sala's door by the entrance, quarto 3's further on
+  const HF = -8.55, HB = -11.25, SQ = 18.4, KQ = 15.9, QQ = 19.6, BW_ = 22.2, BB_ = -12.95, E3S = 22.75, E3B = -5.7, E1N = KQ + 1.45, E1B = -13.6;
+  pwS(HF, CS1, S1, [[15.2, 16.4], [19.4, 20.6]]);         // sala's door by the entrance, quarto 3's further on (and the two bathrooms apart)
   pwO(SQ, O0, HF);                                       // sala | quarto 3
   pwO(E3S, E3B, HF, [[-6.1, -7.3]]); pwS(E3B, E3S, S1);  // quarto 3's bathroom
-  pwS(HB, CS1, BW_, [[15.95, 17.15], [19.3, 20.5], [QQ + 0.06, BW_ - 0.06]]);   // cozinha and quarto 1 doors, the way to quarto 2
+  pwS(HB, CS1, BW_, [[14.56, 15.84], [17.6, 18.8], [QQ + 0.06, BW_ - 0.06]]);   // cozinha and quarto 1 doors, the way to quarto 2
   pwO(KQ, HB, O1);                                       // cozinha | quarto 1
   pwO(QQ, BB_, O1);                                      // quarto 1 | quarto 2
-  pwS(BB_, QQ, S1, [[21.2, 22.15]]);                      // quarto 2's door off the hall's end (and the bathroom's back)
+  pwS(BB_, QQ, S1, [[QQ + 0.25, QQ + 1.45]]);                      // quarto 2's door off the hall's end (and the bathroom's back)
   pwO(QQ, HB, BB_);                                       // the hall's end beside quarto 2's door
   pwO(BW_, HF, BB_, [[-9.15, -10.65]]);                   // the bathroom ahead
   pwO(E1N, HB, E1B, [[-11.75, -12.95]]); pwS(E1B, KQ, E1N + PW / 2);   // quarto 1's bathroom, on the hall
@@ -573,11 +579,11 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   cb.cyl(flatWall, Fi, CS1 + 0.26, HF, 0.26, 0.26, y2, c2, 20); cb.solid(Fi, CS1 + 0.02, CS1 + 0.5, HF - 0.22, HF + 0.22, y2, c2);
   // tiles: cozinha and the three bathrooms
   const tileF = (a: number, b: number, p: number, q: number) => box(tileFloor, a, b, p, q, y2 + 0.015, y2 + 0.02);
-  tileF(CS1, KQ - 0.06, HB - 0.06, O1); tileF(BW_ + 0.06, S1, HF - 0.06, BB_ + 0.06); tileF(E3S + 0.06, S1, E3B - 0.06, HF + 0.06); tileF(KQ + 0.06, E1N - 0.06, HB - 0.06, E1B + 0.06);
+  tileF(CS1, KQ - 0.06, HB - 0.06, O1); tileF(SS0, CS1, CO1, O1); tileF(BW_ + 0.06, S1, HF - 0.06, BB_ + 0.06); tileF(E3S + 0.06, S1, E3B - 0.06, HF + 0.06); tileF(KQ + 0.06, E1N - 0.06, HB - 0.06, E1B + 0.06);
   box(tileW, S1 - 0.02, S1 - 0.012, HF - 0.06, BB_ + 0.06, y2, y2 + 2.0); box(tileW, S1 - 0.02, S1 - 0.012, E3B - 0.06, HF + 0.06, y2, y2 + 2.0); box(tileW, KQ + 0.06, KQ + 0.068, HB - 0.06, E1B + 0.06, y2, y2 + 2.0);
   // glass doors to the varanda; its floor
   for (const [a, b] of FH) cb.win(Fi, (a + b) / 2, y2 + 0.02, b - a, 2.23, { frame: alu, glass: clear, cols: 2, ft: 0.06 });
-  box(tileFloor, ms(C1 + 0.15), ms(W) - 0.15, 0, mo(0.9), y2 + 0.02, y2 + 0.03);
+  box(tileFloor, ms(C0 + 0.05), ms(W) - 0.15, 0, mo(0.9), y2 + 0.02, y2 + 0.03);
   // the white door: hinge on the front jamb, swings 90° into the hall (E opens / shuts it)
   const DW = D1 - D0;
   door(Fi.W(CS1, D0), y2 + 0.005, [
@@ -623,36 +629,37 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
 
   // hall: the long brown sideboard on the left with the wall light over it, white shoe cabinet on the right, the
   // picture on the end wall, coats and the shoe rack by the cozinha
-  fur(walnut, 17.6, 19.15, HB + 0.06, HB + 0.5, 0, 0.82, true); fur(oak, 17.58, 19.17, HB + 0.06, HB + 0.52, 0.82, 0.86);
-  box(lamp, 18.3, 18.46, HB + 0.06, HB + 0.11, y2 + 1.75, y2 + 1.95); box(lamp, 21.3, 21.46, HF - 0.06, HF - 0.11, y2 + 1.75, y2 + 1.95);
-  fur(whiteF, 18.2, 19.2, HF - 0.06, HF - 0.4, 0, 1.0, true);
+  fur(walnut, 16.6, 18.1, HF - 0.06, HF - 0.5, 0, 0.82, true); fur(oak, 16.58, 18.12, HF - 0.06, HF - 0.52, 0.82, 0.86);
+  box(lamp, 17.27, 17.43, HF - 0.06, HF - 0.11, y2 + 1.75, y2 + 1.95); box(lamp, 21.3, 21.46, HF - 0.06, HF - 0.11, y2 + 1.75, y2 + 1.95);
+  fur(whiteF, 18.25, 19.25, HF - 0.06, HF - 0.4, 0, 1.0, true);
   box(walnut, BW_ - 0.07, BW_ - 0.06, -10.75, -11.15, y2 + 1.35, y2 + 1.95); box(paintMat('#c79f86', 0.8, 0), BW_ - 0.075, BW_ - 0.07, -10.79, -11.11, y2 + 1.39, y2 + 1.91);
-  fur(black, CS1 + 0.55, CS1 + 1.2, HB + 0.06, HB + 0.38, 0, 0.9, true);   // shoe rack
-  cb.cyl(walnut, Fi, 14.75 + 0.3, HB + 0.35, 0.03, 0.03, y2, y2 + 1.75, 6);   // coat stand
+  fur(black, 16.0, 16.65, HB + 0.06, HB + 0.38, 0, 0.9, true);   // shoe rack
+  cb.cyl(walnut, Fi, 17.2, HB + 0.35, 0.03, 0.03, y2, y2 + 1.75, 6);   // coat stand
   for (const [s_, o] of [[15.6, -9.9], [18.0, -9.9], [20.6, -9.9]] as const) lampAt(s_, o);
   // sala (by the entrance, out to the varanda): the long TV unit with shelves on the south wall, dining table for six,
   // black leather sofa by the glass doors, AC over them, the Christmas tree
-  fur(oak, CS1 + 0.01, CS1 + 0.48, -1.8, -5.6, 0, 0.55, true); fur(walnut, CS1 + 0.01, CS1 + 0.49, -2.0, -2.6, 0.08, 0.5);
-  fur(screen, CS1 + 0.02, CS1 + 0.07, -2.8, -4.6, 1.0, 2.0);
-  for (const h of [1.25, 1.7]) fur(black, CS1 + 0.01, CS1 + 0.26, -5.0, -7.2, h, h + 0.04);
-  fur(oak, 16.5, 18.1, -3.6, -5.8, 0.72, 0.77, true); fur(walnut, 16.9, 17.7, -4.2, -5.2, 0, 0.72);
-  for (const o of [-4.0, -4.7, -5.4]) { chairS(16.25, o, -1); chairS(18.35, o, 1); }
-  fur(leather, 19.05, SQ - 0.07, -1.0, -3.8, 0, 0.42, true); fur(leather, SQ - 0.31, SQ - 0.07, -1.0, -3.8, 0.42, 0.85);
-  fur(leather, 17.3, SQ - 0.07, -1.0, -1.8, 0, 0.42, true); fur(leather, 19.05, SQ - 0.31, -3.6, -3.8, 0.42, 0.62);
-  fur(paintMat('#a33a2a', 0.9, 0), SQ - 0.55, SQ - 0.31, -2.2, -2.65, 0.42, 0.8); fur(paintMat('#e9e6df', 0.9, 0), SQ - 0.55, SQ - 0.31, -2.8, -3.25, 0.42, 0.8);
-  box(whiteF, 16.3, 17.3, O0 - 0.012, O0 - 0.25, y2 + 2.35, y2 + 2.62);   // AC unit
-  cb.cyl(paintMat('#2f5d3a', 0.9, 0), Fi, CS1 + 0.55, -6.2, 0.42, 0.02, y2 + 0.25, y2 + 1.75, 10); cb.cyl(paintMat('#6b3a1f', 0.8, 0), Fi, CS1 + 0.55, -6.2, 0.05, 0.05, y2, y2 + 0.25, 6);
-  for (const [s_, o] of [[17.2, -2.4], [17.2, -5.0], [17.2, -7.4]] as const) lampAt(s_, o);
+  fur(oak, SS0 + 0.01, SS0 + 0.48, -1.8, -5.6, 0, 0.55, true); fur(walnut, SS0 + 0.01, SS0 + 0.49, -2.0, -2.6, 0.08, 0.5);
+  fur(screen, SS0 + 0.02, SS0 + 0.07, -2.8, -4.6, 1.0, 2.0);
+  for (const h of [1.25, 1.7]) fur(black, SS0 + 0.01, SS0 + 0.26, -5.0, -7.2, h, h + 0.04);
+  fur(leather, 13.6, 14.4, -1.4, -4.8, 0, 0.42, true); fur(leather, 14.16, 14.4, -1.4, -4.8, 0.42, 0.85);   // sofa facing the TV
+  fur(leather, 12.3, 13.6, -1.4, -2.2, 0, 0.42, true); fur(leather, 12.3, 14.4, -1.4, -1.64, 0.42, 0.62);
+  fur(paintMat('#a33a2a', 0.9, 0), 13.92, 14.16, -2.6, -3.05, 0.42, 0.8); fur(paintMat('#e9e6df', 0.9, 0), 13.92, 14.16, -3.3, -3.75, 0.42, 0.8);
+  fur(walnut, 12.0, 12.9, -2.9, -4.1, 0, 0.4, true);   // coffee table
+  fur(oak, 15.6, 17.2, -3.6, -5.8, 0.72, 0.77, true); fur(walnut, 16.0, 16.8, -4.2, -5.2, 0, 0.72);
+  for (const o of [-4.0, -4.7, -5.4]) { chairS(15.35, o, -1); chairS(17.45, o, 1); }
+  box(whiteF, 16.0, 17.0, O0 - 0.012, O0 - 0.25, y2 + 2.35, y2 + 2.62);   // AC unit
+  cb.cyl(paintMat('#2f5d3a', 0.9, 0), Fi, SS0 + 0.6, -7.8, 0.42, 0.02, y2 + 0.25, y2 + 1.75, 10); cb.cyl(paintMat('#6b3a1f', 0.8, 0), Fi, SS0 + 0.6, -7.8, 0.05, 0.05, y2, y2 + 0.25, 6);
+  for (const [s_, o] of [[12.3, -4.3], [16.4, -4.3], [14.3, -7.0]] as const) lampAt(s_, o);
   // varanda (enclosed, sala to quarto 3): clothes lines and washing, the washing machine at the north end
-  for (const o of [0.4, 0.8]) cb.b.add(paintMat('#e9d36a', 0.6, 0), beam(W3(ms(C1) + 0.3, o, y2 + 2.1), W3(ms(W) - 0.3, o, y2 + 2.1), 0.006));
-  for (let s_ = 16.0; s_ < 19.0; s_ += 0.5) fur(clothes[Math.floor(s_ * 3) % clothes.length], s_, s_ + 0.32, 0.75, 0.85, 1.45, 2.08);
+  for (const o of [0.4, 0.8]) cb.b.add(paintMat('#e9d36a', 0.6, 0), beam(W3(ms(C0) + 0.3, o, y2 + 2.1), W3(ms(W) - 0.3, o, y2 + 2.1), 0.006));
+  for (let s_ = 11.0; s_ < 14.0; s_ += 0.5) fur(clothes[Math.floor(s_ * 3) % clothes.length], s_, s_ + 0.32, 0.75, 0.85, 1.45, 2.08);
   fur(whiteF, ms(W) - 0.9, ms(W) - 0.3, 0.2, 0.8, 0.02, 0.87, true);
   // quarto 3 (front, north, onto the varanda) with its bathroom in the corner by the hall
   bed(S1, S1 - 2.05, -2.2, -3.8, true, blanket2);
   fur(whiteF, SQ + 0.07, SQ + 0.67, -3.0, -5.6, 0, 2.2, true);
   wc(S1 - 0.25, -6.3, 1, 0); shower(S1 - 0.95, S1, -7.3, HF + 0.07);
   fur(whiteF, E3S + 0.07, E3S + 0.5, E3B - 0.1, E3B - 0.7, 0.6, 0.85);
-  lampAt(21.6, -3.0); lampAt(23.4, -7.0);
+  lampAt(21.2, -3.0); lampAt(23.4, -7.0);
   // bathroom at the end of the hall: shower along the back, toilet, basin with mirror
   shower(BW_ + 0.07, S1, -11.9, BB_ + 0.07);
   wc(S1 - 0.25, -9.2, 1, 0);
@@ -662,22 +669,22 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   // cozinha (left of the entrance, long, the window at the back): the dispensa on the left as you go in, a white
   // table, white base units under oak uppers and the gold splashback on the left, the american fridge and the oven
   // column on the right, the washing machine under the counter
-  fur(whiteF, CS1 + 0.02, CS1 + 1.25, HB - 0.06, HB - 1.4, 0, 2.2, true); fur(steel, CS1 + 1.25, CS1 + 1.27, HB - 0.7, HB - 0.74, 0.95, 1.15);   // dispensa
-  fur(whiteF, 14.9, 15.85, -13.3, -14.3, 0.72, 0.76, true); for (const [a, b] of [[14.95, -13.35], [15.8, -13.35], [14.95, -14.25], [15.8, -14.25]] as const) fur(steel, a - 0.02, a + 0.02, b - 0.02, b + 0.02, 0, 0.72);
-  fur(whiteF, CS1 + 0.02, CS1 + 0.64, -15.0, -20.8, 0, 0.88, true); fur(paintMat('#f4f4f2', 0.25, 0.05), CS1 + 0.02, CS1 + 0.66, -15.0, -20.8, 0.88, 0.92);
-  fur(black, CS1 + 0.1, CS1 + 0.55, -16.2, -16.8, 0.92, 0.93); fur(steel, CS1 + 0.12, CS1 + 0.52, -18.6, -19.2, 0.92, 0.93);
-  fur(oak, CS1 + 0.02, CS1 + 0.37, -15.0, -20.8, 1.5, 2.2); fur(paintMat('#8a7a4e', 0.3, 0.5), CS1 + 0.02, CS1 + 0.04, -15.0, -20.8, 0.92, 1.5);
-  fur(paintMat('#3a3c40', 0.3, 0.3), CS1 + 0.64, CS1 + 0.66, -17.4, -17.95, 0.05, 0.85);
-  fur(steel, KQ - 0.8, KQ - 0.06, -15.2, -16.2, 0, 1.85, true);
-  fur(whiteF, KQ - 0.68, KQ - 0.06, -16.25, -17.6, 0, 2.2, true); fur(screen, KQ - 0.69, KQ - 0.68, -16.4, -17.0, 0.9, 1.45);
-  for (const [s_, o] of [[15.9, -13.5], [15.9, -17.5], [15.9, -20.4]] as const) lampAt(s_, o);
+  fur(whiteF, 12.7, 13.95, CO1 - 0.06, CO1 - 0.9, 0, 2.2, true); fur(steel, 13.95, 13.97, CO1 - 0.5, CO1 - 0.54, 0.95, 1.15);   // dispensa
+  fur(whiteF, 12.6, 13.8, -18.0, -19.0, 0.72, 0.76, true); for (const [a, b] of [[12.65, -18.05], [13.75, -18.05], [12.65, -18.95], [13.75, -18.95]] as const) fur(steel, a - 0.02, a + 0.02, b - 0.02, b + 0.02, 0, 0.72);
+  fur(whiteF, SS0 + 0.02, SS0 + 0.64, -16.0, -21.8, 0, 0.88, true); fur(paintMat('#f4f4f2', 0.25, 0.05), SS0 + 0.02, SS0 + 0.66, -16.0, -21.8, 0.88, 0.92);
+  fur(black, SS0 + 0.1, SS0 + 0.55, -16.6, -17.2, 0.92, 0.93); fur(steel, SS0 + 0.12, SS0 + 0.52, -19.0, -19.6, 0.92, 0.93);
+  fur(oak, SS0 + 0.02, SS0 + 0.37, -16.0, -21.8, 1.5, 2.2); fur(paintMat('#8a7a4e', 0.3, 0.5), SS0 + 0.02, SS0 + 0.04, -16.0, -21.8, 0.92, 1.5);
+  fur(paintMat('#3a3c40', 0.3, 0.3), SS0 + 0.64, SS0 + 0.66, -17.8, -18.35, 0.05, 0.85);
+  fur(steel, KQ - 0.8, KQ - 0.06, -17.6, -18.6, 0, 1.85, true);
+  fur(whiteF, KQ - 0.68, KQ - 0.06, -18.65, -20.0, 0, 2.2, true); fur(screen, KQ - 0.69, KQ - 0.68, -18.8, -19.4, 0.9, 1.45);
+  for (const [s_, o] of [[13.0, -17.2], [13.0, -20.2], [15.2, -13.5]] as const) lampAt(s_, o);
   // quarto 1 (his): bathroom just left inside the door (toilet on the left, shower in the right corner); bed on the
   // left facing right, a bedside table each side; sliding wardrobe by the bed on the bathroom wall (one door half
   // open, clothes hanging, drawers shut); chest of drawers facing the bed with the big TV on the wall, PS5 and pad;
   // beside it the gaming desk: PC, two monitors, LED keyboard, mouse on a big mat, headset on its stand, two speakers
   wc(KQ + 0.3, -11.7, -1, 0); shower(KQ + 0.07, E1N - 0.07, -12.7, E1B + 0.07);
   fur(whiteF, E1N - 0.5, E1N - 0.07, -12.0, -12.6, 0.6, 0.85);
-  lampAt(18.1, -12.4);
+  lampAt((KQ + E1N) / 2, -12.4);
   const WS0 = KQ + 0.07, WS1 = E1N, WO0 = E1B - 0.07, WO1 = E1B - 0.67;   // wardrobe against the bathroom's back wall, doors facing the room
   fur(walnut, WS0, WS1, WO0, WO1, 0, 0.04, true); fur(walnut, WS0, WS1, WO0, WO1, 2.2, 2.25);
   fur(walnut, WS0, WS0 + 0.03, WO0, WO1, 0, 2.25, true); fur(walnut, WS1 - 0.03, WS1, WO0, WO1, 0, 2.25, true);
@@ -706,13 +713,17 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   fur(black, GE - 0.36, GE - 0.29, GD1 + 0.15, GD1 + 0.23, 0.76, 1.1); fur(paintMat('#26272b', 0.7, 0.1), GE - 0.41, GE - 0.24, GD1 + 0.11, GD1 + 0.27, 1.02, 1.12);
   fur(black, GE - 0.58, GE - 0.12, GD0 - 0.1, GD0 - 0.35, 0.0, 0.5, true); fur(rgb2, GE - 0.59, GE - 0.57, GD0 - 0.12, GD0 - 0.33, 0.05, 0.45);
   fur(black, GE - 1.4, GE - 0.9, -18.0, -18.55, 0.0, 0.5); fur(black, GE - 1.4, GE - 1.32, -18.0, -18.55, 0.5, 1.3); fur(paintMat('#b0121c', 0.6, 0), GE - 1.35, GE - 0.95, -18.05, -18.5, 0.5, 0.52);
-  fur(paintMat('#4a4f57', 0.95, 0), 18.0, 20.3, -14.6, -17.0, 0, 0.01);   // rug
-  for (const [s_, o] of [[19.2, -15.8], [19.2, -18.4], [19.2, -20.8]] as const) lampAt(s_, o);
-  // quarto 2 (left, at the end): bed under the window, wardrobe, desk
-  bed(21.9, 23.5, O1, O1 + 2.05, false, blanket2);
-  fur(whiteF, S1 - 0.6, S1, -13.6, -16.0, 0, 2.2, true);
-  fur(oak, QQ + 0.06, QQ + 0.7, -16.5, -17.9, 0.72, 0.76, true);
-  lampAt(22.6, -15.0); lampAt(22.6, -19.0);
+  fur(paintMat('#4a4f57', 0.95, 0), KQ + 1.2, QQ - 0.55, -14.6, -17.0, 0, 0.01);   // rug
+  for (const o of [-15.8, -18.4, -20.8]) lampAt((KQ + QQ) / 2, o);
+  // quarto 2 (left, at the end), as he drew it: window on the back wall; bed with its head on the north wall, a
+  // bedside table each side, a chest of drawers beside it; wardrobe on the hall wall; on the south wall the chest with
+  // the TV and another chest; the door at the south end of the hall wall
+  bed(S1, S1 - 2.05, -18.2, -19.8, true, blanket2);
+  fur(walnut, S1 - 0.48, S1 - 0.02, -14.5, -16.5, 0, 0.85, true); for (const h of [0.3, 0.6]) fur(steel, S1 - 0.49, S1 - 0.48, -15.2, -15.8, h, h + 0.02);
+  fur(whiteF, S1 - 1.9, S1 - 0.02, BB_ - 0.08, BB_ - 0.68, 0, 2.2, true); fur(steel, S1 - 0.97, S1 - 0.95, BB_ - 0.69, BB_ - 0.7, 0.9, 1.3);
+  fur(walnut, QQ + 0.08, QQ + 0.52, -17.6, -19.9, 0, 0.7, true); fur(screen, QQ + 0.26, QQ + 0.31, -18.1, -19.4, 0.78, 1.5); fur(black, QQ + 0.24, QQ + 0.33, -18.6, -18.9, 0.7, 0.78);
+  fur(walnut, QQ + 0.08, QQ + 0.52, -14.3, -15.8, 0, 0.85, true); for (const h of [0.3, 0.6]) fur(steel, QQ + 0.52, QQ + 0.53, -14.8, -15.3, h, h + 0.02);
+  lampAt((QQ + S1) / 2, -15.5); lampAt((QQ + S1) / 2, -19.0);
 
   grp.add(cb.build('reinaldo15'));
 
