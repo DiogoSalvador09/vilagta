@@ -74,6 +74,7 @@ export class Ragdoll {
   private landed = false;
   private landedT = 0;
   private allBones: THREE.Object3D[] = [];
+  private lift = 0;
 
   /** `hard`: the blow lands on the legs (a car) instead of the chest/head. */
   constructor(private phys: Physics, root: THREE.Object3D, vel: THREE.Vector3, hard: boolean, opts: HitOpts = {}) {
@@ -354,6 +355,9 @@ export class Ragdoll {
       // first touch of the ground: the somersault is spent (he cartwheeled on like a stiff plank and skated upright)
       // after it: no bouncing back up off the ground (it rebounded 1-2 m and cartwheeled through the air, QA round 7)
       if (this.landed && (this.landedT += dt) < 0.8) for (const p of this.parts) { const v = p.body.linvel(); if (v.y > 2.5) p.body.setLinvel({ x: v.x, y: 2.5, z: v.z }, true); }
+      // standing on its head near the ground (legs straight up): a shove at the hips topples it (QA: headstand plants)
+      { const hd = this.partPos('head'), pl = this.partPos('pelvis');
+        if (hd.y < pl.y - 0.5 && hd.y < (pl.y - this.clear) + 0.5 && this.age > 0.2) { const pv = this.parts[0].body.linvel(); const hs = Math.hypot(pv.x, pv.z); if (hs < 2) this.parts[0].body.applyImpulse({ x: (pv.x / (hs || 1)) * 15 + 5, y: 0, z: (pv.z / (hs || 1)) * 15 }, true); } }
       if (!this.landed && this.clear < 0.4 && this.age > 0.15) {
         this.landed = true;
         for (const p of this.parts) { const w = p.body.angvel(); p.body.setAngvel({ x: w.x * 0.3, y: w.y * 0.3, z: w.z * 0.3 }, true); }
@@ -385,13 +389,14 @@ export class Ragdoll {
     // the skin never under the floor: falling or lying, if a bone (head, hand, foot) ends up below the ground under
     // the pelvis (the capsules are slimmer than the mesh), the whole skeleton is lifted by the gap (QA: a head or an
     // arm buried 15-37 cm in 25-50 % of the frames)
-    if ((this.mode === 'ground' || this.mode === 'fall') && this.clear < 1.5) {
+    // (eased: it rises at most ~3 cm a frame and lets go slowly, so it never pops; in the air near the ground too,
+    // where a head-first plant buried the head 0.38 m, QA round 9)
+    if (this.clear < 1.5) {
       const pb = this.parts[0].bone, pt = this.parts[0].body.translation(), g = pt.y - this.clear;
       let low = Infinity; for (const b of this.allBones) low = Math.min(low, b.getWorldPosition(v).y);
-      if (low < g + 0.03) {
-        const parent = pb.parent!; pb.getWorldPosition(v); v.y += g + 0.03 - low;
-        pb.position.copy(parent.worldToLocal(v)); pb.updateMatrixWorld(true);
-      }
+      const need = Math.max(0, g + 0.03 - (low - this.lift));
+      this.lift = need > this.lift ? Math.min(need, this.lift + 2 * dt) : Math.max(need, this.lift - 0.5 * dt);
+      if (this.lift > 0.001) { const parent = pb.parent!; pb.getWorldPosition(v); v.y += this.lift; pb.position.copy(parent.worldToLocal(v)); pb.updateMatrixWorld(true); }
     }
     return true;
   }

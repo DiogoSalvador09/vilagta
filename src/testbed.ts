@@ -106,7 +106,7 @@ async function boot() {
       const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62 * mountSide));
       p.y = phys.groundY(p.x, p.z, p.y + 3) ?? 0;
       offBike = b;
-      rider.startDismount(b, p.y, (sp?: THREE.Vector3) => { offBike = null; rider?.dismount(); player.spawnAt(sp ?? p, b.h); footCam.behind(b.h, player.camTarget()); });
+      rider.startDismount(b, p.y, (sp?: THREE.Vector3) => { offBike = null; rider?.dismount(); player.spawnAt(sp ?? p, b.h); player.sync(1); footCam.behind(b.h, player.camTarget()); });   // posed the same frame (a one-frame T-pose, QA)
       return;
     }
     offBike = null;
@@ -119,7 +119,7 @@ async function boot() {
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
-    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y = 1.2 + Math.min(1.5, into * 0.06); tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * (into + 2.5); tv.z += wh.nz * (into + 2.5); tv.y = 1.5; tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
     // the somersault from the bike's own travel (into a wall the throw above goes mostly up), and the rig lifted out of
     // the road first (after an upside-down landing his legs were 1.2 m under it: the ragdoll was fired 13 m up)
     const bv = (b as unknown as { vel: THREE.Vector2 }).vel, bsp = Math.hypot(bv.x, bv.y);
@@ -249,7 +249,7 @@ async function boot() {
     sun.position.set(focus.x + 30, focus.y + 60, focus.z + 20); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
     // HUD: speed, gear + revs, last jump
     const B = riding as unknown as { gear?: number; rpm?: number; P?: { red: number }; air?: boolean; downed?: boolean } | null;
-    $('speed').textContent = riding ? `${Math.round((B?.air ? Math.hypot((riding as unknown as { vel: THREE.Vector2 }).vel.x, (riding as unknown as { vel: THREE.Vector2 }).vel.y) : Math.abs(riding.speed())) * 3.6)} km/h · ${riding.speed() < -0.3 ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm` : 'a pé · F perto de uma mota';
+    $('speed').textContent = riding ? `${Math.round((B?.air ? Math.hypot((riding as unknown as { vel: THREE.Vector2 }).vel.x, (riding as unknown as { vel: THREE.Vector2 }).vel.y) : Math.abs(riding.speed())) * 3.6)} km/h · ${riding.speed() < -0.3 && !(riding as unknown as { _bumpT?: number })._bumpT ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm` : 'a pé · F perto de uma mota';
     if (riding && B) {
       const p = riding.root.position;
       if (B.air && !jump) jump = { t: now, x: p.x, z: p.z, y0: p.y, top: p.y };

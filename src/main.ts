@@ -513,7 +513,7 @@ async function boot() {
       rider.startDismount(b, p.y, (s) => {
         offBike = null;
         rider?.dismount();
-        player.spawnAt(s, b.h);
+        player.spawnAt(s, b.h); player.sync(1);   // posed the same frame (a one-frame T-pose, QA)
         footCam.behind(b.h, player.camTarget());
       });
       return;
@@ -536,7 +536,7 @@ async function boot() {
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
-    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y = 1.2 + Math.min(1.5, into * 0.06); tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * (into + 2.5); tv.z += wh.nz * (into + 2.5); tv.y = 1.5; tv.x -= ox * 1.8; tv.z -= oz * 1.8; } }   // into a wall: little lift (he climbed it upright), the spin does the rest
     // the somersault from the bike's own travel (into a wall the throw above goes mostly up), and the rig lifted out of
     // the road first (after an upside-down landing his legs were 1.2 m under it: the ragdoll was fired 13 m up)
     const bv = (b as unknown as { vel: THREE.Vector2 }).vel, bsp = Math.hypot(bv.x, bv.y);
@@ -1290,7 +1290,7 @@ async function boot() {
     const street = streets.nearest(activePos.x, activePos.z);
     const camDir = camera.getWorldDirection(new THREE.Vector3());
     // gear + revs for the speedometer (bike: its own drivetrain; car: its gearbox, ~7,000 rpm red)
-    const tachO = riding ? { gear: riding.speed() < -0.3 ? 'R' : String(riding.gear || 1), rpm: riding.rpm || 0, red: (riding as unknown as { P?: { red?: number } }).P?.red ?? 11000 }
+    const tachO = riding ? { gear: riding.speed() < -0.3 && !(riding as unknown as { _bumpT?: number })._bumpT ? 'R' : String(riding.gear || 1), rpm: riding.rpm || 0, red: (riding as unknown as { P?: { red?: number } }).P?.red ?? 11000 }
       : !player.active ? { gear: car.speed < -0.5 ? 'R' : String(car.gear || 1), rpm: car.rpm || 0, red: 7000 } : {};
     hud.update(dt, activePos.x, activePos.z, activeHeading, activeKmh, street?.name ?? null, { view: Math.atan2(camDir.x, camDir.z), vehicle: !!riding || !player.active, ...tachO });
 
