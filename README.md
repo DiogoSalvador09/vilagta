@@ -140,6 +140,10 @@ Known issues / next:
   after the Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98).
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
+- Night sky (src/world/stars.ts, tools/bake-stars.mjs): the Milky Way from NASA/Goddard Space Flight Center
+  Scientific Visualization Studio, "Deep Star Maps 2020" (milkyway_2020_8k, https://svs.gsfc.nasa.gov/4851; public
+  domain), turned into public/assets/sky/milkyway_8k.jpg + milkyway_chroma.jpg; the stars from the Yale Bright Star
+  Catalogue, 5th revised ed. (Hoffleit & Warren 1991, http://tdc-www.harvard.edu/catalogs/bsc5.html) in stars.bin.
 - From the VRSA project (merged in, see MERGE_NOTES.md):
   - HDRI skies, clay roof tiles and calçada textures, café chairs and tables: Poly Haven (CC0)
   - Pedestrians: 10 Microsoft Rocketbox adult avatars (MIT): Female_Adult_01/03/11/13/15, Male_Adult_01/03/04/05/16

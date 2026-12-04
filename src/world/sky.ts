@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { nightUniforms } from './lighting';
 import { RAIN_LID } from './rain/shared';
+import { StarField, eqToWorld, MW_DEC_MIN } from './stars';
 
 export interface SkyPreset {
   id: string;
@@ -59,7 +60,12 @@ const FADE = 0.35;
  * the shadow-casting sun instead. Otherwise the photographed sun lights everything a second time with no
  * shadows, and the town looks overcast.
  */
-interface Loaded { tex: THREE.DataTexture; env: THREE.WebGLRenderTarget; sunTex: THREE.Vector3; sunColor: THREE.Color; fog: THREE.Color; sunE: number }
+interface Loaded { tex: THREE.DataTexture; env: THREE.WebGLRenderTarget; sunTex: THREE.Vector3; sunColor: THREE.Color; fog: THREE.Color; sunE: number; soft?: THREE.DataTexture }
+/** Night photos whose own (2k, soft) stars and Milky Way are replaced on screen by the real sky (stars.ts): only
+ *  their light-pollution glow is kept, from a heavily blurred copy. */
+const STARRY = new Set(['vrsa/night']);
+/** The Milky Way's brightness on the night dome (its map's 0..1). */
+const MW_GAIN = 0.03;
 
 const lerp = THREE.MathUtils.lerp;
 
@@ -93,6 +99,9 @@ export class SkySystem {
   /** 0 clear .. 1 rain lid (read by the cloud shadows). */
   overcast = 0;
   private envFile = '';
+  /** The catalogue stars and the Milky Way (night only). */
+  readonly stars: StarField;
+  private eq = new THREE.Matrix3();
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
     scene.add(this.sun, this.sun.target, this.bounce);
@@ -112,6 +121,7 @@ export class SkySystem {
         uMix: { value: 0 }, uGain: { value: 1 }, uHaze: { value: new THREE.Color() }, uOver: { value: 0 },
         uMoonDir: { value: this.moonDir }, uMoon: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uGlow: { value: new THREE.Vector3() },
+        tMW: { value: null }, tMWc: { value: null }, uEq: { value: new THREE.Matrix3() }, uStars: { value: 0 },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -124,6 +134,7 @@ export class SkySystem {
         uniform sampler2D tSkyA; uniform sampler2D tSkyB; uniform mat3 uRotA; uniform mat3 uRotB; uniform float uMix;
         uniform float uGain; uniform vec3 uHaze; uniform float uOver; uniform vec3 uGlow;
         uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
+        uniform sampler2D tMW; uniform sampler2D tMWc; uniform mat3 uEq; uniform float uStars;
         varying vec3 vDir;
         #include <common>
         vec3 sky(sampler2D t, mat3 r, vec3 dir) {
@@ -140,6 +151,18 @@ export class SkySystem {
           vec3 c = sky(tSkyA, uRotA, dir);
           if (uMix > 0.001) c = mix(c, sky(tSkyB, uRotB, dir), uMix);
           c = min(c, vec3(60.0)) * uGain;
+          // The Milky Way (stars.ts): NASA's map, turned with the sidereal time; the air and the town's glow take it
+          // out toward the horizon. Gradients taken across the RA seam so it shows no mip line there.
+          if (uStars > 0.001) {
+            vec3 e = uEq * dir;
+            float dec = asin(clamp(e.z, -1.0, 1.0));
+            vec2 uvm = vec2(0.5 - atan(e.y, e.x) * RECIPROCAL_PI2, (1.5707963 - dec) / ${((90 - MW_DEC_MIN) * Math.PI / 180).toFixed(6)});
+            vec2 gx = dFdx(uvm), gy = dFdy(uvm);
+            gx.x -= floor(gx.x + 0.5); gy.x -= floor(gy.x + 0.5);
+            float l = textureGrad(tMW, uvm, gx, gy).r; l *= l;
+            vec3 mw = l * mix(vec3(1.0), textureGrad(tMWc, uvm, gx, gy).rgb * 2.0, 0.6);   // its colours, a little muted
+            c += mw * ${MW_GAIN} * uStars * smoothstep(0.02, 0.5, dir.y);
+          }
           // Moon: a lit sphere ~1 deg across with maria and a cool glow (only when it's up and the sky is dark).
           if (uMoon > 0.001) {
             float cm = dot(dir, uMoonDir);
@@ -177,6 +200,7 @@ export class SkySystem {
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1000;
     scene.add(this.dome);
+    this.stars = new StarField(scene, renderer);
   }
 
   get preset(): SkyPreset { return this.cur; }
@@ -201,7 +225,9 @@ export class SkySystem {
       skyOnly.dispose();
       // upload the sky dome's own image now too (first display otherwise uploads ~16 MB mid-game: a T hitch)
       this.renderer.initTexture(tex);
-      const L: Loaded = { tex, env, sunTex: a.sunTex, sunColor: a.sunColor, fog: a.fog, sunE };
+      const soft = STARRY.has(file) ? softSky(tex) : undefined;
+      if (soft) this.renderer.initTexture(soft);
+      const L: Loaded = { tex, env, sunTex: a.sunTex, sunColor: a.sunColor, fog: a.fog, sunE, soft };
       this.ready.set(file, L);
       return L;
     })();
@@ -213,7 +239,10 @@ export class SkySystem {
   prefetch(i: number) { void this.load(PRESETS[(i + PRESETS.length) % PRESETS.length].file); }
   /** Load + prefilter every sky one at a time, with gaps, so the first T press on any of them is instant. */
   async prefetchAll(gapMs = 400) {
+    // the Milky Way (3 MB, decoded off the main thread) alongside; the boot waits for it at most a few seconds
+    const mw = this.stars.loadMilkyWay().catch(() => {});
     for (const p of PRESETS) { await this.load(p.file).catch(() => {}); await new Promise((r) => setTimeout(r, gapMs)); }
+    await Promise.race([mw, new Promise((r) => setTimeout(r, 4000))]);
   }
 
   /** Jump to a sky (tests and the T key): the clock moves into its span and everything snaps. */
@@ -317,8 +346,17 @@ export class SkySystem {
     // their own orientation: the Milky Way doesn't need to follow anything).
     const u = this.domeMat.uniforms;
     const rot = (L: Loaded, p: SkyPreset) => p.night >= 0.9 ? 0 : this.rotFor(L, elev > -2 ? sunDir : SkySystem.sunAt(p.start + 0.5).dir);
-    if (LA) { u.tSkyA.value = LA.tex; u.uRotA.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LA, A))); }
-    if (LB) { u.tSkyB.value = LB.tex; u.uRotB.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LB, B))); }
+    if (LA) { u.tSkyA.value = LA.soft ?? LA.tex; u.uRotA.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LA, A))); }
+    if (LB) { u.tSkyB.value = LB.soft ?? LB.tex; u.uRotB.value.setFromMatrix4(new THREE.Matrix4().makeRotationY(-rot(LB, B))); }
+    // The real stars and Milky Way: out from the end of astronomical-ish twilight (sun 5..15 deg down), under the
+    // rain lid gone, a little washed out by the moon.
+    const dark = 1 - THREE.MathUtils.smoothstep(elev, -15, -5);
+    const starK = dark * THREE.MathUtils.smoothstep(c.night, 0.5, 1) * (1 - this.overcast) * (1 - 0.25 * u.uMoon.value);
+    eqToWorld(h, this.eq);
+    this.stars.update(starK, this.eq);
+    u.uEq.value.copy(this.eq).transpose();
+    u.uStars.value = this.stars.mwLuma ? starK : 0;
+    u.tMW.value = this.stars.mwLuma; u.tMWc.value = this.stars.mwChroma;
     u.uMix.value = mix;
     // By day the photographed sky is dimmed a little (look.sky): a deeper blue behind the white town, as at sunset.
     // Day only: 0 from the sunset on (pôr do sol, anoitecer and noite keep their own look untouched).
@@ -415,6 +453,40 @@ function scratch(name: string, n: number): Uint16Array {
   let b = scratchBufs[name];
   if (!b || b.length < n) b = scratchBufs[name] = new Uint16Array(n);
   return b.length === n ? b : b.subarray(0, n);
+}
+
+/** A night photo with its stars and Milky Way blurred away: 128 x 64, a wide Gaussian (wrapping round in azimuth),
+ *  so only its sky glow and the town's light on the horizon are left (the real sky is drawn over it). */
+function softSky(tex: THREE.DataTexture): THREE.DataTexture {
+  const { width: w, height: h, data } = tex.image as unknown as { width: number; height: number; data: Uint16Array };
+  const f = THREE.DataUtils.fromHalfFloat, toH = THREE.DataUtils.toHalfFloat;
+  const W = 128, H = 64, bx = w / W, by = h / H;
+  const a = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let v = 0; v < by; v += 2) for (let u = 0; u < bx; u += 2) {
+      const i = ((y * by + v) * w + x * bx + u) * 4;
+      r += Math.min(f(data[i]), 50); g += Math.min(f(data[i + 1]), 50); b += Math.min(f(data[i + 2]), 50); n++;
+    }
+    const o = (y * W + x) * 3; a[o] = r / n; a[o + 1] = g / n; a[o + 2] = b / n;
+  }
+  const R = 3, k: number[] = [];
+  for (let i = -3 * R; i <= 3 * R; i++) k.push(Math.exp(-(i * i) / (2 * R * R)));
+  const ks = k.reduce((s, v) => s + v, 0), n = 3 * R;
+  const t = new Float32Array(a.length), o = new Float32Array(a.length);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+    let s = 0; for (let i = -n; i <= n; i++) s += a[(y * W + ((x + i + W) % W)) * 3 + c] * k[i + n]; t[(y * W + x) * 3 + c] = s / ks;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++) {
+    let s = 0; for (let i = -n; i <= n; i++) s += t[(Math.min(H - 1, Math.max(0, y + i)) * W + x) * 3 + c] * k[i + n]; o[(y * W + x) * 3 + c] = s / ks;
+  }
+  const out = new Uint16Array(W * H * 4);
+  for (let i = 0; i < W * H; i++) { out[i * 4] = toH(o[i * 3]); out[i * 4 + 1] = toH(o[i * 3 + 1]); out[i * 4 + 2] = toH(o[i * 3 + 2]); out[i * 4 + 3] = toH(1); }
+  const s = new THREE.DataTexture(out, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  s.mapping = tex.mapping; s.colorSpace = tex.colorSpace; s.flipY = tex.flipY;
+  s.wrapS = THREE.RepeatWrapping; s.minFilter = THREE.LinearFilter; s.magFilter = THREE.LinearFilter; s.generateMipmaps = false;
+  s.needsUpdate = true;
+  return s;
 }
 
 /** Nearest-neighbour upscale of a half-float equirect to width `W` (integer factor); same texture if already >= W. */
