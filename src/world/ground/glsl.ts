@@ -117,7 +117,16 @@ void calcada(vec2 p, float fp, float decor, float ped, out vec3 alb, out vec2 nr
   float stain = smoothstep(0.55, 0.85, fbm3(p * 0.09 + 11.0));
   vec3 white = vec3(0.60, 0.585, 0.545) * (0.42 + 0.58 * k);
   vec3 basalt = vec3(0.060, 0.058, 0.060) * (0.55 + 0.6 * k);
-  alb = mix(white, basalt, black) * (0.9 + 0.18 * grime) * (1.0 - 0.15 * stain);
+  // Old calçada: grey-brown dirt packed in the joints (more where the stone is older), and blackened chewing gum,
+  // thick where people walk (a few per square metre; gone once smaller than a pixel).
+  float old = smoothstep(0.3, 0.75, fbm3(p * 0.05 + 3.0));
+  float jt = 1.0 - smoothstep(0.25, 0.7, k);
+  white = mix(white, vec3(0.13, 0.115, 0.095), jt * (0.35 + 0.35 * old));
+  alb = mix(white, basalt, black) * (0.9 + 0.18 * grime) * (1.0 - 0.22 * stain);
+  vec2 gq = p * 3.0, gcell = floor(gq), go = 0.2 + 0.6 * h22(gcell + 5.3);
+  float gumR = (0.18 + 0.27 * h12(gcell + 2.7)) * 0.033 * 3.0;
+  float gum = step(ped < 3.0 ? 0.6 : 0.82, h12(gcell + 7.1)) * (1.0 - smoothstep(gumR - fp * 3.0, gumR + fp * 3.0, length(fract(gq) - go)));
+  alb = mix(alb, vec3(0.16, 0.155, 0.15) * (0.7 + 0.5 * h12(gcell)), gum * (1.0 - smoothstep(0.008, 0.02, fp)) * 0.85);
   vec3 tn = texture2D(tCalcN, uv).xyz * 2.0 - 1.0;
   vec2 nGrid = tn.xy / max(tn.z, 0.35) * 0.9;
   float cs = cos(GA), sn = sin(GA);
@@ -394,6 +403,23 @@ void surface() {
     float sandLot = 1.0 - smoothstep(0.012, 0.04, distance(cls, uLotC));
     a *= mix(vec3(1.0), uLotC * 0.88 / vec3(0.225, 0.168, 0.105), sandLot);
     alb += a * wR; nrm += n * wR; rough += r * wR;
+  }
+  // Lived-in paving (calçada, asphalt, plain paved classes): it was evenly clean everywhere. Big soft areas of
+  // older, greyer stone (~20 m), metre-scale mottling, and dirt gathered at the foot of walls, kerbs and street
+  // furniture (from the town's height map: within ~1.5 m of anything standing, with a ragged edge).
+  float paved = wC + wA + wR;
+  if (paved > 0.01) {
+    float age = smoothstep(0.3, 0.75, fbm3(p * 0.05 + 3.0));
+    float wf = mix(1.0, 0.82, age) * (0.92 + 0.16 * fbm3(p * 0.7 + 5.0));
+    vec3 tint = mix(vec3(1.0), vec3(1.0, 0.97, 0.91), age);
+    float foot = 0.0;
+#ifdef SKYLIGHT
+    foot = smoothstep(0.35, 2.5, slH(p) - vWp.y) * (0.55 + 0.45 * vn(p * 1.9 + 3.0));
+    tint = mix(tint, vec3(0.93, 0.9, 0.82), foot);
+    wf *= 1.0 - 0.32 * foot;
+#endif
+    alb *= mix(vec3(1.0), tint * wf, paved);
+    rough = mix(rough, min(rough + 0.1 * foot, 1.0), paved);
   }
   gAlb = alb;
   gN = perturb(Ng, nrm);

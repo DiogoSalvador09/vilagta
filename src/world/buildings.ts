@@ -1,4 +1,4 @@
-﻿// Buildings: real OSM footprints, real roof colour and kind from the 2023 aerial photo (roofs.json),
+// Buildings: real OSM footprints, real roof colour and kind from the 2023 aerial photo (roofs.json),
 // optional LiDAR heights (heights.json), facades laid out per straight street front ("run"), party walls
 // left blank, Algarve houses (whitewash + painted barra) and Pombaline blocks (stone surrounds with
 // "ears", string courses, plinth, cornice), windows with an interior-mapped room behind the glass,
@@ -1026,15 +1026,15 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     gWallN = 1.0; gWallUv = wuv; gWallR = mix(0.78, 1.0, parm.g);
     // Weathering. Patches: repainted, sun-bleached or yellowed whitewash (two scales, per building).
     float mac = bn(vBwp.xz * 0.045 + v * 0.06 + seed * 13.0) * 0.6 + bn(vec2(u, v) * 0.32 + seed * 5.0) * 0.4;
-    wall *= 0.9 + 0.17 * mac;
+    wall *= 0.86 + 0.25 * mac;
     wall *= mix(vec3(1.0), vec3(1.0, 0.965, 0.88), smoothstep(0.55, 0.85, mac) * 0.6);
     // Rising damp: a darker, slightly green-brown band at the foot of the wall with a ragged top edge.
     float dampTop = 0.45 + 0.6 * bn(vec2(u * 1.3 + seed * 40.0, 1.0)) + 0.2 * bn(vec2(u * 7.0, seed * 9.0));
     float damp = 1.0 - smoothstep(dampTop - 0.3, dampTop + 0.04, v);
-    wall *= mix(vec3(1.0), vec3(0.72, 0.71, 0.64), damp * 0.7);
-    wall *= 0.86 + 0.14 * smoothstep(0.0, 1.2, v);                         // splash grime right at the pavement
+    wall *= mix(vec3(1.0), vec3(0.68, 0.67, 0.59), damp * 0.85);
+    wall *= 0.8 + 0.2 * smoothstep(0.0, 1.2, v);                         // splash grime right at the pavement
     float streak = bn(vec2(u * 2.3 + seed * 31.0, 0.5)) * smoothstep(height - 4.0, height - 0.5, v);
-    wall *= 1.0 - 0.14 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
+    wall *= 1.0 - 0.24 * smoothstep(0.55, 0.9, streak);                       // rain streaks under the cornice
     // Up close: the plaster's fine grain (the same photo at a quarter of the scale), a few old repairs in a newer
     // render a shade off the rest, and hairline cracks (only near: far off they'd shimmer).
     float nearK = 1.0 - smoothstep(0.006, 0.03, max(dF.x, dF.y));
@@ -1043,7 +1043,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
     // Rain-washed streaks down the whole front on the older walls (darker where water runs, from the top down).
     if (style > 4.5 || style < 0.5) {
       float wash = smoothstep(0.58, 0.9, bn(vec2(u * 2.6 + seed * 17.0, v * 0.07 + seed))) * (0.35 + 0.65 * smoothstep(0.0, height, v));
-      wall *= 1.0 - 0.1 * wash;
+      wall *= 1.0 - 0.17 * wash;
     }
     float gPlH = 0.0;
     for (int k = 0; k < 3; k++) {
@@ -1284,7 +1284,7 @@ vec2 dF = fwidth(vF) * 0.75 + 0.0015;
       if (inRange && below && !industrial && fl > 0.5) {
         float under = (1.0 - smoothstep(hw + 0.02, hw + 0.24, abs(fu - cxw))) * step(fv, sill - 0.1) * (1.0 - smoothstep(0.0, 1.7, sill - 0.1 - fv));
         float st = smoothstep(0.35, 0.85, bn(vec2(fu * 11.0 + colI * 3.1 + seed * 17.0, fv * 0.15)));
-        col *= 1.0 - 0.22 * under * st * (1.0 - frameMask);
+        col *= mix(vec3(1.0), vec3(0.66, 0.64, 0.6), under * st * (1.0 - frameMask));
       }
       col = mix(col, stone * 0.85, slab);
       if (french) col *= 1.0 - 0.3 * aab(vec2(fu, fv), vec2(cxw - hw - 0.35, -0.45), vec2(cxw + hw + 0.35, -0.05), dF); // slab shadow

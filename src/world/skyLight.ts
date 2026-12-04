@@ -1,5 +1,5 @@
 // Sky light that knows the town. The environment (the photographed sky) and the hemisphere bounce used to light
-// the bottom of a 9 m Pombaline street as brightly as the open praça: flat, "everything lit the same" ambient.
+// the bottom of a 9 m Pombaline street as brightly as the open praÃ§a: flat, "everything lit the same" ambient.
 // Here the real buildings decide it: a top-down height render of the static town (the same proxies-of-the-real-
 // meshes trick as the rain's map), then, once at load, for every 2 m cell and every height slice, how much open
 // sky that point sees (the horizon's elevation over its surroundings in 12 directions, cosine-weighted), stored
@@ -18,22 +18,92 @@ export const skyLightUniforms = {
   /** minx, minz, size x, size z (m). */
   uSLBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   /** The first slice's height, the spacing, the slice count. */
-  uSLY: { value: new THREE.Vector3(0, DY, LEVELS) },
+  uSLY: { value: new THREE.Vector3(0, DY, LEVELS + 1) },
   /** How much of the sky light the occlusion takes away (0 off .. 1 all). */
   uSLK: { value: 1 },
   /** Irradiance thrown back by sunlit walls into a fully enclosed spot (set from the sun each frame). */
   uSLBounce: { value: new THREE.Color(0, 0, 0) },
   /** Debug: show the sky visibility itself (grey = open sky). */
   uSLDbg: { value: 0 },
+  /** The town's heights (top-down, for what glossy things reflect) ride in the volume's last slice: lowest, range (m). */
+  uSLHr: { value: new THREE.Vector2(0, 1) },
+  /** The sun's (or moon's) irradiance and the direction to it, for the reflected street. */
+  uSLSun: { value: new THREE.Color(0, 0, 0) },
+  uSLL: { value: new THREE.Vector3(0, 1, 0) },
+  /** How much glass and paint reflect the street instead of the open sky (0 off .. 1). */
+  uSLRefl: { value: 1 },
 };
 
 const GLSL = /* glsl */ `
+#define SKYLIGHT 1
 uniform highp sampler3D tSLVis; uniform vec4 uSLBox; uniform vec3 uSLY; uniform float uSLK; uniform vec3 uSLBounce; uniform float uSLDbg;
 float slVis(vec3 p) {
   vec3 q = vec3((p.x - uSLBox.x) / uSLBox.z, 1.0 - (p.z - uSLBox.y) / uSLBox.w, ((p.y - uSLY.x) / uSLY.y + 0.5) / uSLY.z);
   if (q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0) return 1.0;
-  return texture(tSLVis, vec3(q.xy, clamp(q.z, 0.0, 1.0))).r;
+  return texture(tSLVis, vec3(q.xy, clamp(q.z, 0.5 / uSLY.z, (uSLY.z - 1.5) / uSLY.z))).r;
 }
+uniform vec2 uSLHr; uniform vec3 uSLSun; uniform vec3 uSLL; uniform float uSLRefl;
+float slH(vec2 xz) {
+  vec2 uv = vec2((xz.x - uSLBox.x) / uSLBox.z, 1.0 - (xz.y - uSLBox.y) / uSLBox.w);
+  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return -1e4;
+  return uSLHr.x + uSLHr.y * textureLod(tSLVis, vec3(uv, (uSLY.z - 0.5) / uSLY.z), 0.0).r;
+}
+float slHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+`;
+
+// What window glass and car paint see. The photographed sky made every pane a flat blue card, even at the bottom of
+// a street where a real one shows the houses opposite. The reflected ray is marched over the town's height map:
+// where it meets a wall, the pane reflects that wall (whitewash, a few ochre fronts, rows of dark windows) lit by the
+// sky it sees and by the sun if the map lets the sun reach it; where it meets the ground, the paving; else the sky.
+// (needs getIBLIrradiance: goes after the light functions, just before main)
+const STREET = /* glsl */ `
+#if defined( STANDARD ) && defined( USE_ENVMAP )
+vec4 slStreet(vec3 P, vec3 R) {
+  if (slH(P.xz) > P.y + 0.5) return vec4(0.0);   // indoors (under a roof): not the street
+  float t = 0.6, tp = 0.0, dp = 0.6;
+  vec3 qp = P;
+  for (int i = 0; i < 12; i++) {
+    vec3 q = P + R * t;
+    float hq = slH(q.xz), d = q.y - hq;
+    if (d < 0.0) {
+      vec3 h = P + R * mix(tp, t, dp / max(dp - d, 1e-4));
+      bool wall = hq - slH(qp.xz) > 0.8;
+      vec3 n = wall ? normalize(vec3(-R.x, 0.0, -R.z) + vec3(1e-5, 0.0, 0.0)) : vec3(0.0, 1.0, 0.0);
+      vec3 alb = vec3(0.4, 0.38, 0.35);
+      if (wall) {
+        float c = slHash(floor(h.xz / 7.0));
+        alb = mix(vec3(0.74, 0.72, 0.68), vec3(0.8, 0.64, 0.42), step(0.82, c) * 0.75);
+        vec2 al = normalize(vec2(-R.z, R.x) + vec2(1e-5, 0.0));
+        float win = step(0.6, fract(dot(h.xz, al) / 2.8 + c * 3.0)) * step(0.42, fract(h.y / 3.1 + 0.2));
+        alb *= 1.0 - 0.8 * win;
+      }
+      float nl = max(dot(n, uSLL), 0.0), sh = 1.0;
+      if (nl > 0.0) for (int s = 1; s <= 4; s++) {
+        vec3 p2 = h + n * 0.4 + uSLL * (float(s * s) * 2.5);
+        if (p2.y < slH(p2.xz) - 0.3) { sh = 0.0; break; }
+      }
+      vec3 irr = getIBLIrradiance(normalize((viewMatrix * vec4(n, 0.0)).xyz)) * slVis(h + n * 1.1) + uSLSun * nl * sh;
+      return vec4(alb * irr * RECIPROCAL_PI, 1.0);
+    }
+    tp = t; qp = q; dp = d;
+    t = t * 1.3 + 0.5;
+  }
+  return vec4(0.0);
+}
+#endif
+`;
+const STREET_APPLY = /* glsl */ `
+#if defined( STANDARD ) && defined( USE_ENVMAP )
+if (uSLRefl > 0.001 && material.roughness < 0.4) {
+  vec3 slNw = inverseTransformDirection(geometryNormal, viewMatrix);
+  if (abs(slNw.y) < 0.85) {
+    vec3 slRw = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+    vec3 slPw = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+    vec4 slS = slStreet(slPw + slNw * 0.25, slRw);
+    radiance = mix(radiance, slS.rgb, slS.a * uSLRefl * smoothstep(0.4, 0.15, material.roughness));
+  }
+}
+#endif
 `;
 
 const APPLY = /* glsl */ `
@@ -47,7 +117,7 @@ if (uSLK > 0.001) {
 }
 `;
 
-const TAG = '|skylight1';
+const TAG = '|skylight2';
 const baseKey = THREE.Material.prototype.customProgramCacheKey;
 const AO = '#include <aomap_fragment>';
 
@@ -65,7 +135,10 @@ function patch(m: THREE.Material) {
     const f = s.fragmentShader;
     if (!f.includes(AO) || !f.includes('vViewPosition') || !f.includes('#include <lights_fragment_end>')) return;
     Object.assign(s.uniforms, skyLightUniforms);
-    s.fragmentShader = f.replace('#include <common>', `#include <common>\n${GLSL}`).replace(AO, `${AO}\n${APPLY}`);
+    let g = f.replace('#include <common>', `#include <common>\n${GLSL}`).replace(AO, `${AO}\n${APPLY}`);
+    const main = g.lastIndexOf('void main()');
+    if (main > 0) g = g.slice(0, main) + STREET + g.slice(main);
+    s.fragmentShader = g.replace('#include <lights_fragment_end>', `${STREET_APPLY}\n#include <lights_fragment_end>`);
   };
 }
 
@@ -164,7 +237,7 @@ export function buildSkyLight(renderer: THREE.WebGLRenderer, roots: THREE.Object
   renderer.render(scene, cam);
 
   // the volume: one pass per height slice
-  const vol = new THREE.WebGL3DRenderTarget(nx, nz, LEVELS, { depthBuffer: false });
+  const vol = new THREE.WebGL3DRenderTarget(nx, nz, LEVELS + 1, { depthBuffer: false });
   const vt = vol.texture;
   vt.format = THREE.RedFormat; vt.type = THREE.UnsignedByteType;
   vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.generateMipmaps = false;
@@ -182,21 +255,37 @@ export function buildSkyLight(renderer: THREE.WebGLRenderer, roots: THREE.Object
     renderer.setRenderTarget(vol, l);
     renderer.render(qs, cam);
   }
+  // and the heights themselves in the last slice (8 bits over the town's range: ~0.3 m), for the reflections
+  // (a texture of their own would be one too many for the facade shader's 16 units)
+  const h0 = box.min.y - 2, hr = box.max.y + 5 - h0;
+  const hq = new THREE.ShaderMaterial({
+    uniforms: { tH: { value: hrt.depthTexture }, uTop: { value: top }, uFar: { value: far }, uH: { value: new THREE.Vector2(h0, hr) } },
+    vertexShader: COMPUTE_VS, depthTest: false, depthWrite: false,
+    fragmentShader: `precision highp float; uniform highp sampler2D tH; uniform float uTop; uniform float uFar; uniform vec2 uH; varying vec2 vUv;
+      void main() { gl_FragColor = vec4(clamp((uTop - textureLod(tH, vUv, 0.0).r * uFar - uH.x) / uH.y, 0.0, 1.0), 0.0, 0.0, 1.0); }`,
+  });
+  quad.material = hq;
+  renderer.setRenderTarget(vol, LEVELS);
+  renderer.render(qs, cam);
   renderer.setRenderTarget(prevTarget);
   renderer.autoClear = prevAuto;
-  hrt.dispose(); cm.dispose(); quad.geometry.dispose(); mat.dispose();
+  hrt.dispose(); cm.dispose(); hq.dispose(); quad.geometry.dispose(); mat.dispose();
 
   const u = skyLightUniforms;
+  u.uSLHr.value.set(h0, hr);
   u.tSLVis.value = vt;
   u.uSLBox.value.set(box.min.x, box.min.z, sx, sz);
-  u.uSLY.value.set(y0, DY, LEVELS);
+  u.uSLY.value.set(y0, DY, LEVELS + 1);
   console.info(`sky light: ${nx}x${nz}x${LEVELS} cells (${(sx / nx).toFixed(2)} m) in ${Math.round(performance.now() - t0)} ms`);
   return { box, nx, nz };
 }
 
 /** Each frame: the bounce follows the sun (its colour and strength on the walls); nothing at night. */
 export function updateSkyLight(sun: THREE.DirectionalLight, sunUp: boolean) {
-  const b = skyLightUniforms.uSLBounce.value;
+  const u = skyLightUniforms;
+  u.uSLSun.value.copy(sun.color).multiplyScalar(sun.intensity);
+  u.uSLL.value.subVectors(sun.position, sun.target.position).normalize();
+  const b = u.uSLBounce.value;
   if (!sunUp) { b.setRGB(0, 0, 0); return; }
   // ~0.6 albedo whitewash, about half the walls in view sunlit at a ~0.4 cosine: ~0.12 of the sun's irradiance
   b.copy(sun.color).multiplyScalar(sun.intensity * 0.07);

@@ -42,6 +42,8 @@ export const PRESETS: SkyPreset[] = [
   { id: 'dusk', label: 'Anoitecer', file: 'qwantani_dusk_2_puresky_1k', start: 20.3, azimuth: 290, exposure: 1.1, sun: 0.0, env: 0.14, skyGain: 0.07, fogDensity: 0.0005, night: 0.9, bloom: 0.75 },
   { id: 'night', label: 'Noite', file: 'vrsa/night', start: 21.3, azimuth: 140, exposure: 1.15, sun: 0.0, env: 0.06, skyGain: 0.016, fogDensity: 0.00045, night: 1, bloom: 1 },
 ];
+/** Daytime exposure relative to the presets (night keeps its own). */
+const DAY_EXPOSURE = 0.8;
 /** How long (game hours) the crossfade into the next sky takes, ending at its start time. */
 const FADE = 0.35;
 
@@ -65,6 +67,8 @@ export class SkySystem {
   readonly moonDir = new THREE.Vector3(0, 1, 0);
   index = 2;
   hours = 15.5;
+  /** Overall exposure on top of the presets' (the look's tuning). */
+  exposureMul = 1;
   onChange?: (p: SkyPreset) => void;
   /** The blended current state (what `preset` returns): label of the sky in charge, blended numbers. */
   private cur: SkyPreset = { ...PRESETS[2] };
@@ -316,7 +320,9 @@ export class SkySystem {
     const fog = this.scene.fog as THREE.FogExp2;
     fog.color.copy(fogC); fog.density = c.fogDensity;
     u.uHaze.value.copy(fogC);
-    this.renderer.toneMappingExposure = c.exposure;
+    // By day the presets' exposure blew the whitewash out to flat white (its weathering and plaster grain sat
+    // in the top of the tone curve, invisible); a stop-quarter lower keeps the walls white but shows the wear.
+    this.renderer.toneMappingExposure = c.exposure * this.exposureMul * THREE.MathUtils.lerp(DAY_EXPOSURE, 1, c.night);
     nightUniforms.uNight.value = c.night; nightUniforms.uDay.value = 1 - c.night * 0.95;
     // Keep the next sky warm.
     if (toB < 1.0) this.prefetch(j);
