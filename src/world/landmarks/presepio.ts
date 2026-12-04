@@ -179,7 +179,7 @@ export function buildHallInterior(d: HallDims): THREE.Group {
   // the roof seen from below: dark slate with the steel trusses' lattice
   const truss = tex(512, 512, (gg) => {
     gg.fillStyle = '#1a2250'; gg.fillRect(0, 0, 512, 512);
-    gg.strokeStyle = '#3a4478'; gg.lineWidth = 5;
+    gg.strokeStyle = '#5a64a0'; gg.lineWidth = 6;
     for (let i = -512; i < 1024; i += 128) { gg.beginPath(); gg.moveTo(i, 0); gg.lineTo(i + 512, 512); gg.stroke(); gg.beginPath(); gg.moveTo(i + 512, 0); gg.lineTo(i, 512); gg.stroke(); }
     gg.lineWidth = 12; gg.strokeStyle = '#4a548a'; gg.beginPath(); gg.moveTo(0, 0); gg.lineTo(512, 0); gg.stroke();
   }, true);
@@ -238,7 +238,7 @@ const DESERT = -10.2;   // z where the desert meets the villages
 const noise = (x: number, z: number) => Math.sin(x * 3.1 + Math.sin(z * 1.7)) * 0.5 + Math.sin(z * 2.3 + x * 0.7) * 0.5;
 /** Rocky banks across the villages (z of each), and the desert's ridge (a segment). */
 const BANKS = [-8.6, -6.2, -3.8, -1.6];
-const RIDGE: [number, number, number, number] = [1.5, -18.0, 3.4, -11.2];
+const RIDGE: [number, number, number, number] = [1.5, -17.6, 3.2, -9.4];
 function ridgeD(x: number, z: number) {
   const [ax, az, cx, cz] = RIDGE, dx = cx - ax, dz = cz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
@@ -294,7 +294,8 @@ export function buildPresepio(FLOOR: number): THREE.Group {
     const x = P.x0 + i * dx, z = P.z0 + j * dx, [h, rk] = groundR(x, z);
     pos.push(x, FLOOR + h, z); uvs.push(x / 0.9, z / 0.9); rw.push(Math.min(1, rk * 1.4));
     c.copy(sand).lerp(sand2, 0.5 + 0.5 * noise(x * 5, z * 5));
-    if (z > DESERT) { const g = 0.5 + 0.5 * noise(x * 1.1 + 4, z * 1.3); if (g > 0.55) c.lerp(green, 0.6 * sstep(0.55, 0.75, g)); }
+    if (z > DESERT) { const g = 0.5 + 0.5 * noise(x * 1.1 + 4, z * 1.3); if (g > 0.42) c.lerp(green, 0.75 * sstep(0.42, 0.68, g)); }
+    else { const od = Math.hypot((x + 3.5) / 1.6, (z + 18.4) / 1.9); if (od < 1) c.lerp(new THREE.Color('#4a5228'), 0.75 * sstep(1, 0.55, od + 0.15 * noise(x * 6, z * 6))); }
     col.push(c.r, c.g, c.b);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, bb = a + 1, cc = a + nx + 1, d = cc + 1; idx.push(a, cc, bb, bb, cc, d); }
@@ -583,7 +584,9 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   {
     const cx = 4.0, cz = -1.6, y = Y(cx, cz), wd = selfLit('#7a6a5a', 0.3);
     b.add(wd, new THREE.TorusGeometry(0.22, 0.025, 6, 20), trs(cx, y + 0.3, cz, Math.PI / 2));
-    for (let k = 0; k < 8; k++) b.box(wd, 0.015, 0.44, 0.015, cx, y + 0.08, cz, 0); 
+    for (let k = 0; k < 8; k++) b.add(wd, new THREE.BoxGeometry(0.012, 0.42, 0.012), trs(cx, y + 0.3, cz, Math.PI / 2, 1, 1, 1, (k / 8) * Math.PI, 0));
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; b.box(stoneB, 0.03, 0.03, 0.03, cx, y + 0.3 + Math.sin(a) * 0.23, cz + Math.cos(a) * 0.23); }
+    b.box(wd, 0.03, 0.32, 0.03, cx, y, cz + 0.06); b.box(wd, 0.03, 0.32, 0.03, cx, y, cz - 0.06); 
     b.add(stoneB, new THREE.CylinderGeometry(0.3, 0.3, 0.12, 16), trs(cx - 0.35, y + 0.06, cz));
     taken.push([cx, cz, 0.45]);
   }
@@ -591,7 +594,7 @@ export function buildPresepio(FLOOR: number): THREE.Group {
   // clusters of beige cube houses between the banks, olive groves and cypresses in the gaps
   const vill: [number, number, number, number][] = [[-1.6, -9.4, 1.6, 0.6], [2.4, -9.2, 1.6, 0.6], [-1.4, -7.4, 1.6, 0.7], [1.8, -7.2, 1.8, 0.7], [-3.2, -5.0, 1.4, 0.7], [0.6, -5.0, 2.0, 0.7], [-1.0, -2.8, 2.2, 0.7], [3.0, -2.8, 1.2, 0.7], [1.4, -0.4, 1.6, 0.5], [-4.2, -0.4, 1.0, 0.5]];
   for (const [cx, cz, rx, rz] of vill) town(cx, cz, rx, rz, Math.round(rx * rz * 14), () => (rnd() < 0.6 ? beige : cream), 0.08);
-  for (let k = 0; k < 600; k++) {
+  for (let k = 0; k < 1100; k++) {
     const x = P.x0 + 0.15 + rnd() * (P.x1 - P.x0 - 0.3), z = DESERT + rnd() * (P.z1 - DESERT - 0.15);
     if (!okSpot(x, z, 0.05)) continue;
     const r = rnd();
