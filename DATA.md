@@ -31,6 +31,23 @@ Convert: `x = (lon + 7.41563) * 88708.0`, `z = -(lat - 37.19463) * 110985.0` (~0
   pois:[{name,k,x_dm,z_dm}], shops:[{name,k,x_dm,z_dm}], props:[[kind,x_dm,z_dm]] }
 ```
 
+### `align.json` (OSM registered to the LiDAR, `tools/bake-align.mjs`; applied at load by `src/world/align.ts`)
+OSM outlines are slid ~1 m (median) off the 2024 survey and most streets carry their class's default width on an
+off-centre line, so pavements came out too narrow on one side. This file corrects both, without touching world.json:
+```
+{ b:     { "<buildingId>": [x_dm, z_dm, ...] }   corrected ring: same vertices, same order (edge indices stay valid)
+  g:     { "<buildingId>": blockId }             touching buildings share a block and move together
+  nodes: { "<x_dm>,<z_dm>": [dx_dm, dz_dm] }     road nodes moved onto the measured kerb midline (shared nodes once)
+  w:     { "<x0>,<z0>,<x1>,<z1>": width_m | [width_m per segment] }  kerb-to-kerb; a list = the way is split
+                                                 where its width changes (key = the way's end nodes in dm) }
+```
+Buildings: each block slid (±3 m) to best overlap the LiDAR building mask (surface − bare earth > 2.5 m), then edges
+still sticking out > 0.4 m past it pulled in to that line − 0.3 m. Roads: the kerb step (6–35 cm) in the bare earth,
+averaged over 3 m along the road. The game leaves hand-built landmarks (and their blocks), Rua Reinaldo, the
+riverfront fronts and roads within 6 m of a landmark as they were, and puts back any block that would stand on a road.
+Heights of the moved buildings are re-measured on their corrected rings (bake-align writes them into heights.json;
+bake-lidar.mjs also reads align.json). Re-run after a new OSM bake: `node tools/bake-align.mjs [lidarDir]`.
+
 ### `heights.json` (LiDAR, `tools/bake-lidar.mjs`): **use these instead of OSM heights**
 `{ "<buildingId>": [wallHeight_m, ridgeHeight_m] }` above the building's ground. 3,043 buildings.
 Tile roofs: wall = eave line (18th percentile of the roof surface), ridge = 96th percentile, so

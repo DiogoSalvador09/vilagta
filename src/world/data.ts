@@ -10,6 +10,7 @@ import { PRACA_BUILDINGS } from './landmarks/praca';
 import { REINALDO_BUILDINGS, reinaldoAcross } from './landmarks/reinaldo';
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
+import { applyAlign } from './align';
 
 export interface Road {
   name: string | null;
@@ -92,7 +93,7 @@ export interface World {
   props: Prop[];
 }
 
-interface RawWorld {
+export interface RawWorld {
   origin: { lat: number; lon: number };
   attribution: string;
   play: number[];
@@ -118,6 +119,8 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
   if (!res.ok) throw new Error(`world.json: ${res.status}`);
   onProgress?.(0.5);
   const r: RawWorld = await res.json();
+  // OSM registered to the 2024 LiDAR: buildings slid onto the survey, roads onto their measured kerbs (src/world/align.ts)
+  await applyAlign(r, (id, p) => LANDMARK_BUILDINGS.has(id) || REINALDO_BUILDINGS.includes(id) || id === 264634672 || avenidaFront(id, p) !== p);
   const name = (i: number) => (i >= 0 ? r.names[i] : null);
   // Buildings OpenStreetMap doesn't have yet (tools/bake-extra-buildings.mjs). Optional.
   let extra: Building[] = [];

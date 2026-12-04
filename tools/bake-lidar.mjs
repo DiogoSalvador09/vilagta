@@ -11,6 +11,8 @@ proj4.defs('EPSG:3763', '+proj=tmerc +lat_0=39.66825833333333 +lon_0=-8.13310833
 const toTM = proj4('EPSG:4326', 'EPSG:3763');
 
 const world = JSON.parse(readFileSync('public/world/world.json', 'utf8'));
+// footprints registered to this LiDAR (tools/bake-align.mjs) when that file exists
+try { const al = JSON.parse(readFileSync('public/world/align.json', 'utf8')); for (const b of world.buildings) if (al.b?.[b.id]?.length === b.p.length) b.p = al.b[b.id]; } catch { /* not baked yet */ }
 const roofs = JSON.parse(readFileSync('public/world/roofs.json', 'utf8'));
 const O = world.origin;
 const phi = (O.lat * Math.PI) / 180;
