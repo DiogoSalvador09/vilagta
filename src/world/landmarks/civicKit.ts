@@ -27,7 +27,8 @@ export type P = [number, number];
 
 export class Fr {
   readonly ox: number; readonly oz: number; readonly tx: number; readonly tz: number;
-  constructor(ox: number, oz: number, tx: number, tz: number) {
+  /** ks, ko: metres per frame unit along t and n (1 = true size; a landmark drawn larger than its footprint). */
+  constructor(ox: number, oz: number, tx: number, tz: number, readonly ks = 1, readonly ko = 1) {
     const l = Math.hypot(tx, tz);
     this.ox = ox; this.oz = oz; this.tx = tx / l; this.tz = tz / l;
   }
@@ -45,13 +46,14 @@ export class Fr {
   get rot() { return Math.atan2(-this.tz, this.tx); }
   /** Plane rotation facing +n. */
   get face() { return Math.atan2(this.nx, this.nz); }
-  W(s: number, o: number): P { return [this.ox + this.tx * s + this.nx * o, this.oz + this.tz * s + this.nz * o]; }
+  W(s: number, o: number): P { s *= this.ks; o *= this.ko; return [this.ox + this.tx * s + this.nx * o, this.oz + this.tz * s + this.nz * o]; }
   /** Sub-frame at (s, o) of this one, turned by `turn` quarter turns (1 = t' along n, n' along -t). */
   sub(s: number, o: number, turn = 0): Fr {
     const [x, z] = this.W(s, o);
     let tx = this.tx, tz = this.tz;
-    for (let i = 0; i < ((turn % 4) + 4) % 4; i++) { const ntx = -tz, ntz = tx; tx = ntx; tz = ntz; }
-    return new Fr(x, z, tx, tz);
+    const q = ((turn % 4) + 4) % 4;
+    for (let i = 0; i < q; i++) { const ntx = -tz, ntz = tx; tx = ntx; tz = ntz; }
+    return q % 2 ? new Fr(x, z, tx, tz, this.ko, this.ks) : new Fr(x, z, tx, tz, this.ks, this.ko);
   }
   len(b: P): number { return Math.hypot(b[0] - this.ox, b[1] - this.oz); }
 }
@@ -103,7 +105,7 @@ export class CB {
   /** A vertical see-through panel (mesh fence) along s0..s1 of the frame, batched without shadows. */
   panel(mat: THREE.Material, F: Fr, s0: number, s1: number, y0: number, y1: number): this {
     const [x, z] = F.W((s0 + s1) / 2, 0);
-    this.nb.add(mat, new THREE.PlaneGeometry(Math.abs(s1 - s0), y1 - y0), trs(x, (y0 + y1) / 2, z, F.rot));
+    this.nb.add(mat, new THREE.PlaneGeometry(Math.abs(s1 - s0) * F.ks, y1 - y0), trs(x, (y0 + y1) / 2, z, F.rot));
     return this;
   }
 
@@ -113,7 +115,7 @@ export class CB {
 
   box(mat: THREE.Material, F: Fr, s0: number, s1: number, o0: number, o1: number, y0: number, y1: number): this {
     const [x, z] = F.W((s0 + s1) / 2, (o0 + o1) / 2);
-    this.b.box(mat, Math.abs(s1 - s0), y1 - y0, Math.abs(o1 - o0), x, y0, z, F.rot);
+    this.b.box(mat, Math.abs(s1 - s0) * F.ks, y1 - y0, Math.abs(o1 - o0) * F.ko, x, y0, z, F.rot);
     return this;
   }
   cyl(mat: THREE.Material, F: Fr, s: number, o: number, r0: number, r1: number, y0: number, y1: number, seg = 12): this {
@@ -124,13 +126,13 @@ export class CB {
   /** A geometry modelled in the frame's local axes (x along s, z along o), placed at (s, o, y). */
   geo(mat: THREE.Material, g: THREE.BufferGeometry, F: Fr, s: number, o: number, y: number, extraRot = 0, sx = 1, sy = 1, sz = 1): this {
     const [x, z] = F.W(s, o);
-    this.b.add(mat, g, trs(x, y, z, F.rot + extraRot, sx, sy, sz));
+    this.b.add(mat, g, trs(x, y, z, F.rot + extraRot, sx * F.ks, sy, sz * F.ko));
     return this;
   }
   /** A flat sign/lettering plane on the wall, facing out (+n), centred at (s, y). */
   plane(map: THREE.Texture | THREE.Material, F: Fr, s: number, o: number, y: number, w: number, h: number, opts: { transparent?: boolean; back?: boolean } = {}): THREE.Mesh {
     const mat = map instanceof THREE.Material ? map : new THREE.MeshStandardMaterial({ map, transparent: !!opts.transparent, alphaTest: opts.transparent ? 0.35 : 0, roughness: 0.6, metalness: 0.05 });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w * F.ks, h), mat);
     const [x, z] = F.W(s, o);
     m.position.set(x, y, z); m.rotation.y = F.face + (opts.back ? Math.PI : 0);
     this.extras.push(m);
@@ -141,7 +143,7 @@ export class CB {
     if (!this.phys) return;
     const R = this.phys.R, [x, z] = F.W((s0 + s1) / 2, (o0 + o1) / 2);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, F.rot, 0));
-    this.phys.world.createCollider(R.ColliderDesc.cuboid(Math.abs(s1 - s0) / 2, (y1 - y0) / 2, Math.abs(o1 - o0) / 2)
+    this.phys.world.createCollider(R.ColliderDesc.cuboid(Math.abs(s1 - s0) * F.ks / 2, (y1 - y0) / 2, Math.abs(o1 - o0) * F.ko / 2)
       .setTranslation(x, (y0 + y1) / 2, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
   }
   /** Extruded footprint (world x/z ring) between y0 and y1, drawn and (optionally) collided as a trimesh. */
