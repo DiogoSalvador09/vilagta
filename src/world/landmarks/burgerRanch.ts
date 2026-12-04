@@ -26,6 +26,10 @@ import { nightUniforms } from '../lighting';
 type P = [number, number];
 export const BURGER: P[] = [[-485.8, 152.7], [-472.3, 149.3], [-469.8, 159.1], [-483.4, 162.4]];
 
+/** The counter (game/burgerRanch/shop.ts): where the customer stands, the worker behind the till, the tray. */
+export interface BurgerSite { order: THREE.Vector3; worker: THREE.Vector3; workerYaw: number; tray: THREE.Vector3; trayYaw: number }
+export let BURGER_SITE: BurgerSite | null = null;
+
 function textTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat = false): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d')!);
@@ -169,13 +173,69 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
     const p = W3(a, l, G - 0.305); b.add(down, new THREE.CircleGeometry(0.09, 14).rotateX(Math.PI / 2), trs(p.x, p.y, p.z));
   }
 
+  // ---- the open kitchen behind the counter (as in the real one: fryers and the grill under a steel hood, seen over
+  // the heated pass under the menu screens). Kitchen: a in [-D, KP], l in [-1.0, hv]; a doorway at its south end.
+  function buildKitchen() {
+    const ss = paintMat('#b9bdc1', 0.32, 0.75), ssDark = paintMat('#6e7277', 0.4, 0.7), blackTop = paintMat('#1c1d1f', 0.35, 0.6);
+    const oil = new THREE.MeshStandardMaterial({ color: '#c9902a', roughness: 0.15, metalness: 0.1 });
+    const heat = new THREE.MeshStandardMaterial({ color: '#ffb46b', emissive: '#ff8a2a', emissiveIntensity: 1.4 });
+    const pt = (a: number, l: number, y: number) => W3(a, l, y);
+    // partition: a post at the north end, the low pass wall, the header that carries the menu screens; open above
+    // the pass and fully open (a doorway) at the south end
+    const PS = 3.4;                                                                       // pass from l=-0.7 to PS
+    solid(KP - 0.12, KP, -1.0, -0.7, 0, G - 0.3, inner);
+    solid(KP - 0.5, KP, -0.7, PS, 0, 0.95, ssDark); fb(KP - 0.52, KP + 0.02, -0.7, PS, 0.95, 0.99, ss);
+    solid(KP - 0.12, KP, -0.7, hv - 0.12, 1.95, G - 0.3, inner);
+    fb(KP - 0.13, KP + 0.01, -0.7, hv - 0.12, 1.93, 1.95, black);
+    // the kitchen's north wall (behind the azulejo wall)
+    solid(-D + 0.12, KP - 0.12, -1.04, -1.0, 0, G - 0.3, inner);
+    // heat-lamp gantry over the pass, wrapped burgers in the chute
+    fb(KP - 0.34, KP - 0.18, -0.55, PS - 0.15, 1.55, 1.6, ss);
+    for (const l of [-0.6, PS - 0.2]) fb(KP - 0.3, KP - 0.22, l - 0.03, l + 0.03, 0.99, 1.55, ss);
+    for (let l = -0.2; l < PS - 0.3; l += 0.7) { const p = pt(KP - 0.26, l, 1.52); b.add(heat, new THREE.CylinderGeometry(0.06, 0.09, 0.06, 14, 1, true), trs(p.x, p.y, p.z)); b.add(heat, new THREE.CircleGeometry(0.06, 14).rotateX(Math.PI / 2), trs(p.x, p.y - 0.01, p.z)); }
+    const wrapM = [paintMat('#f2b01e', 0.7, 0), paintMat('#c8102e', 0.7, 0), paintMat('#f1ece0', 0.7, 0)];
+    for (let i = 0; i < 9; i++) { const p = pt(KP - 0.25 + (i % 2) * 0.08, 0.3 + i * 0.17, 0.99); b.box(wrapM[i % 3], 0.11, 0.05, 0.11, p.x, p.y, p.z, ROT + i * 0.3); }
+    // soft-serve machine at the north end of the pass, the drinks fountain at the south end
+    fb(KP - 0.48, KP - 0.05, -0.68, -0.3, 0.99, 1.75, ss);
+    for (const l of [-0.6, -0.38]) fb(KP - 0.02, KP + 0.04, l - 0.02, l + 0.02, 1.25, 1.42, black);
+    fb(KP - 0.48, KP - 0.04, PS - 0.75, PS - 0.05, 0.99, 1.85, paintMat('#1d4fa3', 0.4, 0.2));
+    fb(KP - 0.04, KP - 0.02, PS - 0.7, PS - 0.1, 1.5, 1.8, new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#4a8ad6', emissiveIntensity: 0.6 }));
+    for (let k = 0; k < 4; k++) { const l = PS - 0.65 + k * 0.15; fb(KP - 0.03, KP + 0.03, l - 0.02, l + 0.02, 1.3, 1.4, black); }
+    fb(KP - 0.04, KP + 0.06, PS - 0.72, PS - 0.08, 1.08, 1.1, ssDark);                     // drip tray
+    // along the west wall: fridge, prep table, griddle, two fryers, fries station, sink; a steel splashback
+    const WA = -D + 0.14, EA = -D + 0.9;
+    fb(WA, WA + 0.02, -0.98, hv - 0.14, 0.9, 2.05, ss);
+    solid(WA, EA, -0.98, -0.15, 0, 2.0, ss); fb(EA, EA + 0.01, -0.95, -0.18, 0.1, 1.95, ssDark);
+    fb(EA + 0.01, EA + 0.04, -0.3, -0.25, 0.8, 1.6, black);                               // fridge handle
+    solid(WA, EA, -0.15, hv - 0.14, 0, 0.86, ssDark);                                      // the run of steel cabinets
+    fb(WA, EA + 0.02, -0.15, 1.0, 0.86, 0.9, ss);                                          // prep table top
+    for (let i = 0; i < 4; i++) { const p = pt(WA + 0.45, 0.05 + i * 0.25, 0.9); b.add(paintMat('#c98a3e', 0.6, 0), new THREE.SphereGeometry(0.055, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.6, 1), trs(p.x, p.y, p.z)); }
+    fb(WA, EA + 0.02, 1.0, 2.0, 0.86, 0.9, blackTop);                                      // the griddle
+    for (let i = 0; i < 6; i++) { const p = pt(WA + 0.3 + (i % 2) * 0.25, 1.15 + Math.floor(i / 2) * 0.3, 0.9); b.cyl(paintMat('#5a3018', 0.85, 0), 0.055, 0.055, 0.014, p.x, p.y, p.z, 14); }
+    for (const l0 of [2.0, 2.5]) {                                                         // fryers: oil wells and baskets
+      fb(WA, EA + 0.02, l0, l0 + 0.5, 0.86, 0.94, ss);
+      fb(WA + 0.25, EA - 0.1, l0 + 0.06, l0 + 0.44, 0.9, 0.941, oil);
+      fb(WA + 0.3, EA - 0.15, l0 + 0.1, l0 + 0.4, 0.95, 1.08, paintMat('#9aa0a6', 0.5, 0.8));
+      fb(EA - 0.12, EA + 0.1, l0 + 0.23, l0 + 0.27, 1.06, 1.08, black);
+    }
+    fb(WA, EA + 0.02, 3.0, 3.8, 0.86, 0.9, ss);                                            // fries station
+    for (let i = 0; i < 20; i++) { const p = pt(WA + 0.3 + (i % 5) * 0.08, 3.15 + Math.floor(i / 5) * 0.14, 0.9); b.box(paintMat('#f2c14a', 0.7, 0), 0.012, 0.03 + (i % 3) * 0.01, 0.1, p.x, p.y, p.z, ROT + i); }
+    fb(WA, EA + 0.02, 3.8, hv - 0.14, 0.86, 0.9, ss);                                      // sink
+    fb(WA + 0.2, EA - 0.1, 4.0, hv - 0.4, 0.75, 0.901, ssDark);
+    fb(WA + 0.05, WA + 0.1, 4.3, 4.34, 0.9, 1.2, ss); fb(WA + 0.05, WA + 0.3, 4.3, 4.34, 1.16, 1.2, ss);
+    // the hood over the griddle and fryers, its duct up into the ceiling
+    fb(WA, EA + 0.15, 0.9, 3.1, 2.05, 2.55, ss); fb(WA, EA + 0.15, 0.9, 3.1, 2.04, 2.05, paintMat('#d9dcdf', 0.6, 0.3));
+    fb(WA, WA + 0.5, 1.7, 2.3, 2.55, G - 0.3, ss);
+    for (let l = 1.1; l < 3.0; l += 0.6) fb(WA + 0.2, WA + 0.5, l, l + 0.3, 2.035, 2.04, down);
+    // shelves on the wall above the prep table: boxes, cups
+    fb(WA, WA + 0.3, -0.1, 0.95, 1.6, 1.63, ss);
+    for (let i = 0; i < 4; i++) fb(WA + 0.03, WA + 0.27, -0.05 + i * 0.25, 0.15 + i * 0.25, 1.63, 1.83, wrapM[i % 3]);
+  }
+
   // ---- the counter across the back: kitchen partition, back counter, menu screens, wood-slat bulkhead ----
   const KP = -D + 2.6;                                                                  // kitchen partition (its east face)
-  solid(KP - 0.12, KP, -1.0, hv - 0.12, 0, G - 0.3, inner);
-  fb(KP - 0.62, KP, -0.8, hv - 0.5, 0, 0.92, paintMat('#3a3d41', 0.5, 0.4));            // back counter
-  fb(KP - 0.64, KP, -0.8, hv - 0.5, 0.92, 0.96, steel);
-  for (const l of [0.0, 1.4, 2.6]) fb(KP - 0.55, KP - 0.1, l, l + 0.55, 0.96, 1.55, paintMat(l > 1 ? '#c8cbce' : '#26282b', 0.3, 0.7));   // machines
   const CA = KP + 0.9;                                                                  // front counter, its back edge
+  buildKitchen();
   {
     const l0 = -0.7, l1 = hv - 1.1;
     const stripe = new THREE.MeshStandardMaterial({
@@ -187,6 +247,10 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
     fb(CA + 0.74, CA + 0.78, l0, l1, 0.0, 0.12, black);                                 // kick
     fb(CA + 0.76, CA + 0.77, l0, l1, 1.0, 1.01, led);
     for (const l of [0.4, 1.9]) { fb(CA + 0.1, CA + 0.4, l, l + 0.35, 1.06, 1.42, black); fb(CA + 0.38, CA + 0.4, l + 0.03, l + 0.32, 1.12, 1.38, new THREE.MeshStandardMaterial({ color: '#1e2c3a', emissive: '#4a7fb0', emissiveIntensity: 0.6 })); }   // tills
+    BURGER_SITE = {
+      order: W3(CA + 1.3, 1.2, 0), worker: W3(KP + 0.45, 1.2, 0), workerYaw: FACE.E,
+      tray: W3(CA + 0.52, 1.35, 1.06), trayYaw: ROT + Math.PI / 2,
+    };
     // the white "Ranch Café" end, with its round logo
     solid(CA, CA + 0.75, -1.65, l0, 0, 1.1, inner);
     const cafe = textTex(256, 256, (x) => {
@@ -250,11 +314,12 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
     let i = 0;
     for (const s of [-1, 1]) for (const dl of [-d / 4, d / 4]) {
       const q = W3(a + s * (w / 2 + 0.28), l + dl, y);
-      chair(chairs[i++ % chairs.length], legs, q, ROT + (s > 0 ? -Math.PI / 2 : Math.PI / 2));
+      chair(chairs[i++ % chairs.length], legs, q, ROT + (s > 0 ? Math.PI / 2 : -Math.PI / 2));   // the shell's back away from the table
     }
   };
-  for (const [a, l] of [[-7.6, -2.2], [-7.6, 0.3], [-5.0, -1.2], [-5.0, 1.3], [-7.0, 3.4]] as P[]) table(wood, a, l, 0, [whiteP, blackP, whiteP, whiteP], woodDark);
-  { const t = W3(KP + 1.2, -hv + 2.2, 0); b.box(wood, 0.7, 0.04, 0.7, t.x, t.y + 0.74, t.z, ROT); b.add(black, new THREE.CylinderGeometry(0.035, 0.035, 0.74, 8), trs(t.x, t.y + 0.37, t.z)); chair(whiteP, woodDark, W3(KP + 1.75, -hv + 2.2, 0), ROT - Math.PI / 2); }
+  // along the north and south walls: the aisle from the door to the counter stays clear
+  for (const [a, l] of [[-5.0, -2.5], [-7.5, -2.5], [-5.2, 3.3], [-7.6, 3.3]] as P[]) table(wood, a, l, 0, [whiteP, blackP, whiteP, whiteP], woodDark);
+  { const t = W3(KP + 1.2, -hv + 2.2, 0); b.box(wood, 0.7, 0.04, 0.7, t.x, t.y + 0.74, t.z, ROT); b.add(black, new THREE.CylinderGeometry(0.035, 0.035, 0.74, 8), trs(t.x, t.y + 0.37, t.z)); chair(whiteP, woodDark, W3(KP + 1.75, -hv + 2.2, 0), ROT + Math.PI / 2); }
 
   // ---- two yellow EXPRESS self-order kiosks by the door ----
   const kiosk = textTex(256, 512, (x) => {
@@ -319,12 +384,10 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
   // west wall, south wall to the terrace (wood panelled, the lit logo, a glass door), east wall (glass)
   solid(-D, -D + 0.15, -hv, RL, F2, H, char); fb(-D + 0.15, -D + 0.17, -hv + 0.15, RL - 0.15, F2, H - 0.3, azul);
   {
-    const d0 = -9.2, d1 = -8.1;                                                         // the door out to the terrace
+    const d0 = -12.6, d1 = -6.6;                                                        // wide open onto the terrace (no door)
     solid(-D, d0, RL - 0.15, RL, F2, H - 0.3, inner);
     solid(d1, RA, RL - 0.15, RL, F2, H - 0.3, inner);
-    col(d0, d1, RL - 0.15, RL, F2 + 2.3, H);
-    fb(d0, d1, RL - 0.15, RL, F2 + 2.3, H - 0.3, char);
-    fb(d0 - 0.06, d0, RL - 0.16, RL + 0.01, F2, F2 + 2.3, black); fb(d1, d1 + 0.06, RL - 0.16, RL + 0.01, F2, F2 + 2.3, black);
+    solid(d0, d1, RL - 0.15, RL, F2 + 2.6, H - 0.3, inner);                              // header over the opening
     // terrace side: wood panels with dark joints, the backlit logo, two little speakers
     const p0 = -6.6, p1 = RA;
     fb(p0, p1, RL, RL + 0.06, F2, H - 0.3, wood);
@@ -335,7 +398,7 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
     const halo = new THREE.MeshBasicMaterial({ color: '#ffcc55', transparent: true, opacity: 0.35, depthWrite: false });
     { const hm = plane(halo, (p0 + p1) / 2, RL + 0.08, F2 + 1.45, 1.85, 1.85, 'S'); hm.geometry.dispose(); (hm as THREE.Mesh<THREE.BufferGeometry>).geometry = new THREE.CircleGeometry(0.92, 40); }
     for (const a of [p0 + 0.4, p1 - 0.4]) fb(a - 0.1, a + 0.1, RL + 0.06, RL + 0.2, H - 0.75, H - 0.5, inner);
-    fb(-D, p0, RL, RL + 0.02, F2, H - 0.3, inner);
+    fb(-D, d0, RL, RL + 0.02, F2, H - 0.3, inner); fb(d0, p0, RL, RL + 0.02, F2 + 2.6, H - 0.3, inner);
   }
   fb(RA - 0.04, RA, -hv + 0.12, RL - 0.15, F2, H - 0.35, glass, gb); col(RA - 0.05, RA, -hv, RL, F2, H);
   for (let l = -hv; l <= RL + 0.01; l += (RL + hv) / 3) fb(RA - 0.06, RA + 0.02, l - 0.04, l + 0.04, F2, H - 0.3, black);
@@ -348,7 +411,7 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
   fb(-D, RA + 0.06, -hv - 0.1, -hv - 0.04, H - 0.45, H + 0.02, lightBand);
   for (let a = -D + 1.5; a < RA - 0.5; a += 2.2) for (const l of [-hv + 1.0, RL - 1.0]) { const p = W3(a, l, H - 0.305); b.add(down, new THREE.CircleGeometry(0.09, 14).rotateX(Math.PI / 2), trs(p.x, p.y, p.z)); }
   // inside: a few tables, a round clock on the east end of the azulejo wall
-  for (const [a, l] of [[-12.0, -3.2], [-10.0, -3.2], [-5.5, -2.3]] as P[]) table(tableW, a, l, F2, [yellow, whiteP], black);
+  for (const [a, l] of [[-12.6, -3.3], [-10.3, -3.3], [-4.6, -2.4], [-2.1, -2.7]] as P[]) table(tableW, a, l, F2, [yellow, whiteP], black);
   {
     const clock = textTex(256, 256, (x) => {
       x.fillStyle = '#fbfbf8'; x.beginPath(); x.arc(128, 128, 124, 0, 7); x.fill(); x.strokeStyle = '#222'; x.lineWidth = 6; x.stroke();
@@ -433,7 +496,8 @@ export function buildBurgerRanch(b: Batch, extras: THREE.Object3D[], terrain: Te
     for (let k = 0; k <= 4; k++) { const p = W3((-D + RA) / 2 - 0.4, -hv - 0.03 - (4 - k) * 0.012, F2 + 0.55); b.add(k === 0 ? face : sideM, geo, trs(p.x, p.y, p.z, FACE.N)); }
   }
   // terrace furniture: white tables (pairs pushed together), yellow shell chairs, white planters with palms
-  for (const a of [-1.7, -4.2, -7.6, -10.4]) for (const l of [RL + 1.4, hv - 1.5]) table(tableW, a, l, F2, [yellow, yellow, whiteP, yellow], yellow);
+  // two rows with an aisle between; the north row leaves the way out of the room's opening clear
+  for (const [a, l] of [[-1.9, RL + 1.8], [-4.5, RL + 1.8], [-11.4, RL + 1.8], [-1.9, hv - 1.3], [-4.5, hv - 1.3], [-7.4, hv - 1.3], [-10.3, hv - 1.3]] as P[]) table(tableW, a, l, F2, [yellow, yellow, whiteP, yellow], yellow);
   const pot = paintMat('#f3f2ee', 0.5, 0.05);
   const frond = new THREE.MeshStandardMaterial({ color: '#4a7a2e', roughness: 0.85, side: THREE.DoubleSide });
   const trunkM = new THREE.MeshStandardMaterial({ color: '#7a5f43', roughness: 0.95 });
