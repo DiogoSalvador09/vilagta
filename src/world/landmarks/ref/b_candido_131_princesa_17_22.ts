@@ -5,8 +5,8 @@
 //  - Cândido 156 (281794259), west front (s from the north): white over a slate plinth under a scalloped eave: a window,
 //    the wooden glazed door "156" in a wide grey frame.
 //  - José Guimarães 20 (281331094), west front: the green door over a grey plinth, a stone cornice.
-//  - José Guimarães 15 (281278060), south front (s from the west): sand-coloured render over a grey plinth: two windows
-//    with roller shutters in grey frames.
+//  - José Guimarães 15 (281278060), sand-coloured render over a grey plinth: two windows with roller shutters in grey
+//    frames on the south front; the grille double door "21" and a roller window on the east front (seen from Nº 17).
 //  - Princesa 17 (285240710), east front (s from the south): pale blue under a white balustrade, a blue-grey plinth: a
 //    window with its roller shutter, the grille door, a window with its roller shutter.
 //  - Princesa 22 (285240716), west front (s from the north): white over a slate plinth: the aluminium glass double door
@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { type Fr, paintMat, rangeRoof, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats } from './facade';
+import { house, insetRing, mats } from './facade';
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), gr = '#8f9496', grey = { c: gr, w: 0.24 }, wf = { c: '#ecebe6', w: 0.08 }, stone = { c: '#d8d6cf', w: 0.16, stone: true };
@@ -58,12 +58,23 @@ function build(cb: CB) {
     eave: 4.0, wall: W, plinth: { y: 0.6, c: gr }, cornice: '#d8d6cf',
     openings: [{ kind: 'door', s: 1.6, w: 0.75, y0: 0.05, h: 2.35, col: '#1f5a3e', fill: 'panels', frame: { c: '#ecebe6', w: 0.08 } }],
   });
-  // ---- José Guimarães 15 (south front, s from the west) ----
-  house(cb, {
-    a: [-175.0, -112.6], b: [-161.2, -116.5], ring: [[-175.0, -112.6], [-161.2, -116.5], [-163.5, -125.1], [-170.8, -123.2], [-177.3, -121.4], [-177.3, -121.2]],
-    eave: 3.6, parapet: 4.2, wall: mats.plaster('#e8cfa0'), plinth: { y: 0.6, c: '#b9b2a2' }, cornice: '#efe2c4',
+  // ---- José Guimarães 15 (south front, s from the west; east front, s from the south) ----
+  const ring15: [number, number][] = [[-175.0, -112.6], [-161.2, -116.5], [-163.5, -125.1], [-170.8, -123.2], [-177.3, -121.4], [-177.3, -121.2]];
+  const sand = mats.plaster('#e8cfa0');
+  const s15 = house(cb, {
+    a: ring15[0], b: ring15[1], ring: ring15, mass: false, roof: false,
+    eave: 3.6, parapet: 4.2, wall: sand, plinth: { y: 0.6, c: '#b9b2a2' }, cornice: '#efe2c4',
     openings: [9.6, 12.2].map((s) => ({ kind: 'win' as const, s, w: 0.8, y0: 1.0, h: 1.15, col: '#efefea', frame: grey, shutter: 0.95 })),
   });
+  house(cb, {
+    a: [-161.2, -116.5], b: [-163.5, -125.1], ring: ring15, mass: false, roof: false,
+    eave: 3.6, parapet: 4.2, wall: sand, plinth: { y: 0.6, c: '#b9b2a2' }, cornice: '#efe2c4',
+    openings: [
+      { kind: 'door2', s: 5.2, w: 1.1, y0: 0.05, h: 2.4, col: '#d9dcda', fill: 'iron', frame: { c: '#ecebe6', w: 0.08 } },
+      { kind: 'win', s: 7.4, w: 0.85, y0: 1.0, h: 1.15, col: '#efefea', frame: grey, shutter: 0.95 },
+    ],
+  });
+  cb.mass(paintMat('#e3ded2', 0.9, 0), insetRing(ring15, 0.3), s15.g - 0.5, s15.g + 3.6);
   // ---- Princesa 17 (east front, s from the south) ----
   const h17 = house(cb, {
     a: [115.7, 179.1], b: [113.5, 170.7], ring: [[115.7, 179.1], [113.5, 170.7], [105.2, 172.9], [105.7, 172.7], [106.4, 175.3], [106.7, 175.2], [108.3, 181.1], [109.4, 180.8]],
