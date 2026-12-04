@@ -6,8 +6,7 @@
 //    "54"; balconies on yellow-edged slabs upstairs.
 //  - w376995196, east front (s from the south): a narrow grey door, then blue-and-white diamond azulejos: a roller
 //    window, the blue door, a window.
-//  - Ramirez 64-A (376995198), south front (s from the west): a shop front printed with kitchenware in dark granite,
-//    the glass door; a balcony with a dark glass front above.
+//  - Ramirez 64-A (376995198): a piece in Ramirez 64's front; that front (and its kitchenware shop) is drawn there.
 //  - w377497688, south front (s from the west): pale grey after a glass-block column: stone-framed windows, the door; a
 //    white balustraded balcony upstairs.
 //  - w377497687, south front (s from the west): yellow over a red-brown plinth and band, brown frames: windows, the
@@ -26,10 +25,10 @@
 //  - Cândido 147 (281803693), east front (s from the south): white, cream stone frames: big roller windows, a door; a
 //    brown-railed balcony upstairs.
 import * as THREE from 'three';
-import { paintMat, textTex } from './kit';
+import { paintMat, textTex, type P } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 
 const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
@@ -61,19 +60,9 @@ function build(cb: CB) {
     ],
   });
   cb.box(paintMat('#f6f6f2', 0.9, 0), h196.F, 0, 1.0, -0.01, 0.03, h196.g + 0.4, h196.g + 3.6);
-  // ---- Ramirez 64-A (south front, s from the west) ----
-  const shopPrint = textTex(96, 64, (x) => { x.fillStyle = '#f0c840'; x.fillRect(0, 0, 96, 64); const cs = ['#e04a3a', '#3a8ad8', '#4ab86a', '#e88a2a', '#a85ac8']; for (let i = 0; i < 14; i++) { x.fillStyle = cs[i % 5]; x.beginPath(); x.arc(8 + (i * 13) % 88, 10 + Math.floor(i / 7) * 26 + (i % 3) * 6, 7, 0, 7); x.fill(); } });
-  const h198 = house(cb, {
-    a: [-276.0, -19.4], b: [-273.2, -20.2], ring: [[-276.0, -19.4], [-273.2, -20.2], [-274.1, -23.9], [-277.0, -23.2]],
-    eave: 11.0, wall: W, plinth: { y: 0.1, c: '#3a3c3e' },
-    openings: [
-      { kind: 'door', s: 2.35, w: 0.75, y0: 0.05, h: 2.5, col: '#4ab86a', fill: 'glass', cols: 1, rows: 1, frame: { c: '#2c2e30', w: 0.12 } },
-      ...[1.4].flatMap((s) => [3.8, 6.6, 9.2].map((y0): Opening => ({ kind: 'win', s, w: 1.4, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 }))),
-    ],
-    balconies: [3.5, 6.3].map((y) => ({ s0: 0.1, s1: 2.8, y, d: 0.9, rail: '#2c2e30', edge: '#ecebe6', glass: true })),
-  });
-  cb.box(paintMat('#2c2e30', 0.4, 0.1), h198.F, 0.05, 1.95, -0.01, 0.04, h198.g + 0.2, h198.g + 2.8);
-  cb.plane(shopPrint, h198.F, 1.0, 0.05, h198.g + 1.5, 1.7, 2.3);
+  // ---- Ramirez 64-A: its shop front is drawn on Ramirez 64's front (b_ramirez_64_guimaraes_725); only its mass here ----
+  const r198: P[] = [[-276.0, -19.4], [-273.2, -20.2], [-274.1, -23.9], [-277.0, -23.2]];
+  cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing(r198, 0.3), cb.ground(r198[0]) - 0.5, cb.ground(r198[0]) + 11.0);
   // ---- w377497688 (south front, s from the west) ----
   const gb = new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.2, map: rep(textTex(32, 32, (x) => { x.fillStyle = '#c9d8e0'; x.fillRect(0, 0, 32, 32); x.strokeStyle = '#eef2f4'; x.lineWidth = 2; x.strokeRect(1, 1, 14, 14); x.strokeRect(17, 1, 14, 14); x.strokeRect(1, 17, 14, 14); x.strokeRect(17, 17, 14, 14); })) });
   cb.b.setUV(gb, 0.4);

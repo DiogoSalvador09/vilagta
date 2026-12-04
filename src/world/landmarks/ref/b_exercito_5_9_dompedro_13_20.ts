@@ -8,7 +8,7 @@
 //  - Exército 5 (287049145), west front (s from the north): white with blue-grey pilasters, plinth and frames under a
 //    moulded cornice: the brown glazed door "40", a roller window.
 //  - Dom Pedro V 20 (289698516), west front (s from the north): white over a dark grey plinth: windows behind brown
-//    louvres either side of the brown door; then a taller bay with the white door in a grey frame.
+//    louvres either side of the brown door (the grey-framed door beyond is Dom Pedro V 18's).
 //  - w376236582, north front (s from the east): white with ochre panels: brown louvred windows, the white roller garage
 //    door; a projecting first floor with a small balcony and a porthole.
 //  - José Guimarães 27 / 29 (376080708 with 377003266 in its front), east front (s from the south): salmon ground floor,
@@ -66,17 +66,15 @@ function build(cb: CB) {
   });
   // ---- Dom Pedro V 20 (west front, s from the north) ----
   const wood = { c: '#8a5a32', w: 0.14 };
-  const h20 = house(cb, {
+  house(cb, {
     a: [-48.4, 266.3], b: [-46.3, 274.6], ring: [[-48.4, 266.3], [-46.3, 274.6], [-43.1, 273.8], [-44.0, 270.3], [-36.1, 268.2], [-37.3, 263.2], [-39.8, 263.9], [-39.0, 267.1], [-40.5, 267.5], [-41.4, 264.3]],
     eave: 3.6, parapet: 4.0, wall: W, plinth: { y: 0.5, c: '#3f4448' },
     openings: [
       { kind: 'win', s: 1.8, w: 0.9, y0: 1.0, h: 1.2, col: '#8a5a32', fill: 'louvres', frame: wood },
       { kind: 'door', s: 3.4, w: 0.8, y0: 0.05, h: 2.3, col: '#9a6a3a', fill: 'panels', frame: wf },
       { kind: 'win', s: 5.0, w: 0.9, y0: 1.0, h: 1.2, col: '#8a5a32', fill: 'louvres', frame: wood },
-      { kind: 'door', s: 7.4, w: 0.8, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'panels', frame: { c: '#7d8386', w: 0.3 } },
     ],
   });
-  cb.box(paintMat('#f6f6f2', 0.9, 0), h20.F, 6.3, h20.L, 0, 0.15, h20.g + 4.0, h20.g + 5.4);
   // ---- w376236582 (north front, s from the east) ----
   const och = '#e0a840';
   const h582 = house(cb, {
