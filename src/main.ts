@@ -79,6 +79,7 @@ import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
 import { Pacer, PerfMeter } from './core/pacer';
+import { CamBlend } from './core/camBlend';
 import { makeShadowCull, shadowCull } from './world/shadowCull';
 import { splitInstancedMaterials, syncSplitMaterials, assignDepthMaterials } from './world/materialSplit';
 
@@ -701,6 +702,7 @@ async function boot() {
   // even frames on high-refresh screens (core/pacer.ts); ?perf shows the frame-time meter
   const pacer = new Pacer(), meter = new URLSearchParams(location.search).has('perf') ? new PerfMeter() : null;
   let paceLast = 0;
+  const camBlend = new CamBlend();
   const cullShadows = makeShadowCull(scene);
   const mark = (k: number) => { const n = performance.now(); perf.ring[(perf.i & 255) * PERF_N + k] = n - perf.t; perf.t = n; };
   const stamps: Stamp[] = [];
@@ -1222,6 +1224,7 @@ async function boot() {
     if (scene.matrixWorldAutoUpdate) scene.matrixWorldAutoUpdate = false;
     scene.updateMatrixWorld();
     mark(6);
+    camBlend.update(camera, fly.on ? 'fly' : riding ? 'bike' : offBike ? 'off' : player.active || player.inCarSeq ? 'foot' : 'car', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
     mark(7);
     post.render(dt);

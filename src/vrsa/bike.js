@@ -94,7 +94,7 @@ export const PROFILES = {
     // docs/GTA_BIKE_REFERENCE.md); the S1000RR's ratios kept, all 0.775x -> 235 km/h at the limiter
     gearV: [31.0, 39.4, 47.6, 54.9, 60.5, 65.3], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00078,
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 11.5, dive: 0.075,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 11.5, dive: 0.09,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
@@ -636,7 +636,7 @@ export class Bike {
     }
     const k = this.P.susK, c = this.P.susC;                                  // spring rate / damping (sport slightly bouncy, dirt soft)
     // braking: the fork dives (deep on the long-travel dirt bike), accelerating: the rear squats
-    const load = THREE.MathUtils.clamp((this.accel || 0) * 0.0055, -this.P.dive, 0.03);   // + squat rear, - dive front
+    const load = THREE.MathUtils.clamp((this.accel || 0) * 0.007, -this.P.dive, 0.03);   // + squat rear, - dive front (0.0055 -> 0.007: a dive you can see, QA)
     for (const [w, gy] of [['F', gF], ['R', gR]]) {
       // tyre: snaps up onto a step quickly (rolls over the edge), drops with gravity when the ground falls away
       const y = 'y' + w, h = 'h' + w, v = 'v' + w;
@@ -644,6 +644,9 @@ export class Bike {
       // capped at last step's chassis height and the chassis clamped to it: the drawn bike could rise only ~6 m/s,
       // a straight line up then a sudden stop: Diogo's 'it jumps up and down in the air')
       if (this.air) { S[h] = np.y; S[v] = this.vy; S[y] = np.y - this.P.droop; continue; }
+      // touchdown: the chassis starts down at <= 3.2 m/s, so the landing shows as a squat over ~0.1 s and a bob back
+      // up (the full fall speed bottomed the 14 cm travel in one frame: no visible landing at all, QA 4 Dec / GTA V)
+      if (S.wasAir) S[v] = Math.max(S[v], -3.2);
       if (gy > S[y]) S[y] = gy;   // a tyre can't sink into rising ground: it rides up onto it at once (the old 2.6 m/s
                                         // follow sank the front tyre into a ramp's deck at speed; the spring takes the jolt)
       else S[y] = Math.max(gy, S[y] - dt * 3.5);
@@ -656,6 +659,7 @@ export class Bike {
       if (S[h] < S[y] - bump) { S[h] = S[y] - bump; if (S[v] < 0) S[v] *= -0.2; }
       if (S[h] > S[y] + droop) { S[h] = S[y] + droop; if (S[v] > 0) S[v] = 0; }
     }
+    S.wasAir = !!this.air;
     this.compF = THREE.MathUtils.clamp(S.yF - S.hF, -this.P.droop, this.P.bump);
     this.compR = THREE.MathUtils.clamp(S.yR - S.hR, -this.P.droop, this.P.bump);
     this.terrainPitch = this.air ? (this.airAtt || 0) : Math.atan2(S.hF - S.hR, L);   // in the air: the bike's own attitude

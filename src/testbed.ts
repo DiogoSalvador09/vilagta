@@ -15,6 +15,7 @@ import { Skids } from './sim/skids';
 import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
+import { CamBlend } from './core/camBlend';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -172,6 +173,7 @@ async function boot() {
 
   // ---- even frames on high-refresh screens + the frame-time meter (core/pacer.ts) ----
   const pacer = new Pacer(), meter = new PerfMeter();
+  const camBlend = new CamBlend();
 
   // ---- loop ----
   let last = 0;
@@ -236,6 +238,7 @@ async function boot() {
         jump = null;
       }
     }
+    camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     renderer.render(scene, camera);
     input.endFrame();
     pacer.done(performance.now() - t0);
