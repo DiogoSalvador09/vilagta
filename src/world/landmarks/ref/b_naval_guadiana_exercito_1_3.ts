@@ -22,15 +22,15 @@
 //    door, a louvred window.
 //  - José Guimarães 38 (281803689), west front (s from the north): white, peeling: a glazed door, the grilled window, a
 //    white roller garage door.
-//  - António Capa 59 (282030020), east front (s from the south): white over grey marble: a slit window, the white door
-//    "59"; a yellow bay with a roller window at the north end.
-//  - w376995197, north front (s from the east): white under a slab: a roller window and the four-leaf door in grey
-//    frames.
+//  - António Capa 59 (282030020), white over grey marble. East front (s from the south): a slit window, the white door
+//    "59"; a yellow bay with a roller window. North front on Exército (s from the east): roller windows in yellow bays,
+//    the door; balconies.
+//  - w376995197, east front: white under a slab: the four-leaf door in a grey frame.
 import * as THREE from 'three';
-import { paintMat, textTex } from './kit';
+import { paintMat, textTex, type P } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 
 const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
@@ -171,9 +171,10 @@ function build(cb: CB) {
       { kind: 'door2', s: 5.6, w: 1.6, y0: 0.05, h: 2.4, col: '#ecebe6', fill: 'louvres', frame: wf },
     ],
   });
-  // ---- António Capa 59 (east front, s from the south) ----
-  house(cb, {
-    a: [-101.7, -249.3], b: [-103.6, -256.1], ring: [[-101.7, -249.3], [-103.6, -256.1], [-110.1, -254.3], [-109.4, -251.6], [-111.3, -251.2], [-112.0, -253.8], [-112.3, -253.7], [-110.5, -247.0]],
+  // ---- António Capa 59 (east front, s from the south; north front on Exército, s from the east) ----
+  const r59: P[] = [[-101.7, -249.3], [-103.6, -256.1], [-110.1, -254.3], [-109.4, -251.6], [-111.3, -251.2], [-112.0, -253.8], [-112.3, -253.7], [-110.5, -247.0]];
+  const e59 = house(cb, {
+    a: [-101.7, -249.3], b: [-103.6, -256.1], ring: r59, mass: false,
     eave: 6.8, wall: W, plinth: { y: 0.8, c: '#7d858a', stone: true },
     bands: [{ y0: 0.8, y1: 6.8, c: '#e8c060', s0: 5.4, s1: 7.1 }],
     openings: [
@@ -183,15 +184,27 @@ function build(cb: CB) {
       ...[2.4, 5.0].map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: 4.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.7 })),
     ],
   });
-  // ---- w376995197 (north front, s from the east) ----
+  const yl = '#e8c060';
+  house(cb, {
+    a: [-103.6, -256.1], b: [-112.3, -253.7], ring: r59, mass: false,
+    eave: 6.8, wall: W, plinth: { y: 0.5, c: '#7d858a', stone: true },
+    bands: [{ y0: 0.5, y1: 6.8, c: yl, s0: 1.2, s1: 2.8 }, { y0: 0.5, y1: 6.8, c: yl, s0: 4.8, s1: 6.4 }],
+    openings: [
+      ...[2.0, 5.6].map((s): Opening => ({ kind: 'win', s, w: 1.1, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.95 })),
+      { kind: 'door', s: 7.6, w: 0.8, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'glass', cols: 1, rows: 3, frame: wf },
+      ...[2.0, 5.6].map((s): Opening => ({ kind: 'french', s, w: 1.0, y0: 3.6, h: 2.1, col: '#efefea', frame: wf, shutter: 0.5 })),
+    ],
+    balconies: [2.0, 5.6].map((s) => ({ s0: s - 1.0, s1: s + 1.0, y: 3.4, d: 0.9, rail: '#f2f2ee', edge: '#ecebe6', front: '#f2f2ee', solid: 0.6 })),
+  });
+  cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing(r59, 0.3), e59.g - 0.5, e59.g + 6.8);
+  // ---- w376995197 (east front, s from the south) ----
   const gf = { c: '#9a9ea0', w: 0.28 };
   const h197 = house(cb, {
-    a: [-266.3, -41.6], b: [-272.8, -40.1], ring: [[-266.3, -41.6], [-272.8, -40.1], [-271.2, -33.3], [-269.4, -33.7], [-270.1, -36.3], [-268.4, -36.7], [-268.7, -37.7], [-265.5, -38.5]],
+    a: [-265.5, -38.5], b: [-266.3, -41.6], ring: [[-266.3, -41.6], [-272.8, -40.1], [-271.2, -33.3], [-269.4, -33.7], [-270.1, -36.3], [-268.4, -36.7], [-268.7, -37.7], [-265.5, -38.5]],
     eave: 10.0, wall: W, plinth: { y: 0.4, c: '#d6d3cb' },
     openings: [
-      { kind: 'win', s: 1.5, w: 1.0, y0: 1.0, h: 1.1, col: '#efefea', frame: gf, shutter: 0.7 },
-      { kind: 'door2', s: 4.2, w: 2.3, y0: 0.05, h: 2.5, col: '#d8d8d4', fill: 'glass', cols: 4, rows: 2, frame: gf },
-      ...[1.6, 4.2].flatMap((s) => [3.9, 6.7].map((y0): Opening => ({ kind: 'win', s, w: 1.1, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.7 }))),
+      { kind: 'door2', s: 1.65, w: 2.2, y0: 0.05, h: 2.5, col: '#d8d8d4', fill: 'glass', cols: 4, rows: 2, frame: gf },
+      ...[1.6].flatMap((s) => [3.9, 6.7].map((y0): Opening => ({ kind: 'win', s, w: 1.1, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.7 }))),
     ],
   });
   cb.box(paintMat('#f2f2ee', 0.9, 0), h197.F, 0, h197.L, 0, 0.9, h197.g + 3.0, h197.g + 3.25);
@@ -199,7 +212,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'naval-guadiana-exercito-1-3',
-  ids: [264642927, 286087802, 287038456, 287073106, 286087799, 285878904, 293322038, 281810258, 285193134, 289698523, 281803689, 282030020, 376995197],
+  ids: [376092913, 264642927, 286087802, 287038456, 287073106, 286087799, 285878904, 293322038, 281810258, 285193134, 289698523, 281803689, 282030020, 376995197],
   build,
 };
 export default mod;

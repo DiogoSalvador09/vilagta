@@ -21,7 +21,7 @@
 //  - 25 de Abril 51 (289703546): white over marble, two storeys. West front (s from the north): roller and casement
 //    windows, a louvred window. North front (s from the east): the door, roller windows, a balcony.
 //  - Dom Pedro V 13 (289703553), east front (s from the south): pink, peeling, under terracotta and white lattice
-//    parapets: a window under a "Vende-se" banner, stone-framed casements either side of the dark door.
+//    parapets: the light wood door, a window under a "Vende-se" banner, stone-framed casements either side of the dark door.
 //  - Ramirez 62 (376995187), south front (s from the west): cream: roller windows, the white door in black tiles; a
 //    balcony with an azulejo front upstairs.
 import * as THREE from 'three';
@@ -168,13 +168,14 @@ function build(cb: CB) {
     a: [-56.8, 267.7], b: [-58.9, 260.1], ring: [[-56.8, 267.7], [-58.9, 260.1], [-66.0, 261.9], [-65.6, 263.2], [-68.3, 263.8], [-66.7, 270.3]],
     eave: 3.6, parapet: 3.9, wall: mats.weathered('#ecd2c8'), wallUV: 2.5, plinth: { y: 0.5, c: '#c9c0b4', stone: true }, cornice: '#ece4d8',
     openings: [
-      { kind: 'win', s: 1.6, w: 1.6, y0: 0.9, h: 1.3, col: '#f2f2ee', fill: 'louvres', frame: wf },
-      { kind: 'win', s: 4.2, w: 0.9, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: stone },
-      { kind: 'door', s: 5.6, w: 0.75, y0: 0.05, h: 2.4, col: '#4a4c4e', fill: 'panels', frame: stone },
-      { kind: 'win', s: 7.0, w: 0.8, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: stone },
+      { kind: 'door', s: 0.7, w: 0.8, y0: 0.05, h: 2.3, col: '#c89a5a', fill: 'panels', frame: stone },
+      { kind: 'win', s: 2.5, w: 1.6, y0: 0.9, h: 1.3, col: '#f2f2ee', fill: 'louvres', frame: wf },
+      { kind: 'win', s: 4.6, w: 0.9, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: stone },
+      { kind: 'door', s: 5.9, w: 0.75, y0: 0.05, h: 2.4, col: '#4a4c4e', fill: 'panels', frame: stone },
+      { kind: 'win', s: 7.2, w: 0.7, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 3, frame: stone },
     ],
   });
-  cb.plane(textTex(128, 64, (x) => { x.fillStyle = '#f4f4f2'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#c81a1a'; x.font = 'bold 22px sans-serif'; x.fillText('VENDE-SE', 12, 38); }), h13.F, 1.6, 0.05, h13.g + 1.6, 1.5, 0.7);
+  cb.plane(textTex(128, 64, (x) => { x.fillStyle = '#f4f4f2'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#c81a1a'; x.font = 'bold 22px sans-serif'; x.fillText('VENDE-SE', 12, 38); }), h13.F, 2.5, 0.05, h13.g + 1.6, 1.5, 0.7);
   const lat = (c: string) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.8, transparent: true, alphaTest: 0.5, map: rep(textTex(16, 16, (x) => { x.clearRect(0, 0, 16, 16); x.fillStyle = c; x.fillRect(0, 0, 16, 16); x.clearRect(3, 3, 4, 4); x.clearRect(9, 9, 4, 4); x.clearRect(9, 3, 4, 4); x.clearRect(3, 9, 4, 4); })) }); cb.b.setUV(m, 0.25); return m; };
   cb.box(lat('#c8805a'), h13.F, 3.4, 5.4, 0, 0.12, h13.g + 3.9, h13.g + 4.5);
   cb.box(lat('#ece6d6'), h13.F, 5.4, 7.6, 0, 0.12, h13.g + 3.9, h13.g + 4.5);
