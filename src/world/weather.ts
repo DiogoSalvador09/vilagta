@@ -137,7 +137,18 @@ export class Weather {
       this.fire(Math.random() < L.near ? (Math.random() < 0.35 ? 350 + Math.random() * 900 : 1300 + Math.random() * 2500) : 4000 + Math.random() * 8000);
     }
     this.tickStrike(dt);
+    // A rainbow: the sun back out (and under 42 deg, or the bow is below the horizon) within a few minutes of rain.
+    if (this.rain.intensity > 0.15) this.bowMem = 1;
+    else this.bowMem = Math.max(0, this.bowMem - dt / 150);
+    const e = this.sky.sunElev, sun = THREE.MathUtils.smoothstep(e, 1, 6) * (1 - THREE.MathUtils.smoothstep(e, 34, 41));
+    const clear = 1 - THREE.MathUtils.smoothstep(this.rain.cloud, 0.35, 0.7);
+    const bow = this.bowForce ?? this.bowMem * sun * clear * (1 - THREE.MathUtils.smoothstep(this.rain.intensity, 0.2, 0.5));
+    this.sky.setRainbow(bow * (1 - this.sky.preset.night));
   }
+
+  /** Tests: force a rainbow (0..1), null = by the weather. */
+  bowForce: number | null = null;
+  private bowMem = 0;
 
   /** A strike `dist` metres away; az: its azimuth (radians, world (cos, 0, sin)); default: mostly ahead of you. */
   fire(dist: number, az?: number) {

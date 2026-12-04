@@ -98,6 +98,8 @@ export class SkySystem {
   private domeMat: THREE.ShaderMaterial;
   /** 0 clear .. 1 rain lid (read by the cloud shadows). */
   overcast = 0;
+  /** The sun's elevation now (degrees). */
+  sunElev = 30;
   private envFile = '';
   /** The catalogue stars and the Milky Way (night only). */
   readonly stars: StarField;
@@ -122,7 +124,7 @@ export class SkySystem {
         uMoonDir: { value: this.moonDir }, uMoon: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uGlow: { value: new THREE.Vector3() },
         tMW: { value: null }, tMWc: { value: null }, uEq: { value: new THREE.Matrix3() }, uStars: { value: 0 },
-        uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0.2, 0) }, uLidGain: { value: 1 },
+        uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0.2, 0) }, uLidGain: { value: 1 }, uBow: { value: 0 },
       },
       vertexShader: /* glsl */`
         varying vec3 vDir;
@@ -136,8 +138,13 @@ export class SkySystem {
         uniform float uGain; uniform vec3 uHaze; uniform float uOver; uniform vec3 uGlow;
         uniform vec3 uMoonDir; uniform float uMoon; uniform vec3 uSunDir;
         uniform sampler2D tMW; uniform sampler2D tMWc; uniform mat3 uEq; uniform float uStars;
-        uniform float uFlash; uniform vec3 uFlashDir; uniform float uLidGain;
+        uniform float uFlash; uniform vec3 uFlashDir; uniform float uLidGain; uniform float uBow;
         varying vec3 vDir;
+        // A rainbow's colour across its band: t 0 (violet, inside) .. 1 (red, outside); soft edges, a little pale.
+        vec3 bowCol(float t) {
+          vec3 h = clamp(abs(fract(vec3(0.75 * (1.0 - t)) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+          return mix(vec3(1.0), h, 0.9) * exp(-pow((t - 0.55) / 0.42, 2.0));
+        }
         #include <common>
         vec3 sky(sampler2D t, mat3 r, vec3 dir) {
           vec3 d = normalize(r * dir);
@@ -194,6 +201,16 @@ export class SkySystem {
           // (at the sky's own gain, not the day look's dimmed one: the rain's haze is made from the same lid, and a
           // darker lid left a pale band where the fogged far shore met it)
           c = mix(c, cloud * uLidGain + uGlow, uOver);
+          // A rainbow after rain (weather.ts): around the point opposite the sun, the primary bow at 40.5-42.5 deg (red
+          // outside), the faint secondary at 50-53.5 deg (reversed), the sky inside the primary a little brighter and
+          // Alexander's band between them a little darker. Only above the horizon, fading into the haze low down.
+          if (uBow > 0.0) {
+            float th = degrees(acos(clamp(dot(dir, -uSunDir), -1.0, 1.0)));
+            vec3 bow = bowCol((th - 40.4) / 2.2) + 0.38 * bowCol((53.6 - th) / 3.4);
+            float inside = (1.0 - smoothstep(30.0, 41.0, th)) * 0.06 - smoothstep(42.0, 43.5, th) * (1.0 - smoothstep(49.0, 50.5, th)) * 0.04;
+            float low = smoothstep(-0.01, 0.12, dir.y);
+            c = max(c + (bow * 0.34 + inside) * uBow * low * uLidGain, vec3(0.0));
+          }
           // Lightning (weather.ts): the cloud deck lights up, brightest around the strike, mottled by the clouds.
           if (uFlash > 0.0) {
             float f = max(dot(dir, uFlashDir), 0.0);
@@ -268,6 +285,9 @@ export class SkySystem {
     this.onChange?.(p);
   }
 
+  /** How strong a rainbow is (0 none .. 1 a vivid one): weather.ts after rain. */
+  setRainbow(k: number) { this.domeMat.uniforms.uBow.value = k; }
+
   /** Lightning lighting the clouds: brightness (linear, 0 none) and where the strike is. */
   setFlash(k: number, dir?: THREE.Vector3) {
     const u = this.domeMat.uniforms;
@@ -333,6 +353,7 @@ export class SkySystem {
     const { dir: moonDir, elev: moonEl } = SkySystem.sunAt((h + 12.4) % 24);   // a near-full moon, opposite the sun
     this.moonDir.copy(moonDir);
     this.domeMat.uniforms.uSunDir.value.copy(sunDir);
+    this.sunElev = elev;
     const moonUp = THREE.MathUtils.smoothstep(moonEl, -1, 6) * THREE.MathUtils.smoothstep(c.night, 0.35, 0.95);
     this.domeMat.uniforms.uMoon.value = moonUp * (1 - this.overcast);
     const sunK = THREE.MathUtils.smoothstep(elev, 0.5, 14);
