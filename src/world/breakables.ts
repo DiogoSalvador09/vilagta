@@ -29,6 +29,18 @@ export class Breakables {
       const k = key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
       let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(i);
     });
+    // One hidden loose copy of each prop kind: a knocked-loose piece is a plain Mesh with the batch's material, a
+    // different shader variant from the instanced batch, so the first chair/bin/bollard you hit compiled it mid-play
+    // (279 ms hitch, hitch-hunt 4 Dec). Hidden objects are compiled by the boot warm-up (main.ts compileHidden) and
+    // never drawn afterwards.
+    const seen = new Set<THREE.Material>();
+    for (const s of spots) {
+      if (seen.has(s.batch.material)) continue;
+      seen.add(s.batch.material);
+      const warm = new THREE.Mesh(s.batch.geometry, s.batch.material);
+      warm.castShadow = true; warm.receiveShadow = true; warm.visible = false; warm.name = 'breakable-warm';
+      this.group.add(warm);
+    }
   }
 
   /** Physics pre-step: knock loose whatever a vehicle is touching fast enough. */
