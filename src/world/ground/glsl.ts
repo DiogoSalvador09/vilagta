@@ -97,18 +97,25 @@ float wavePattern(vec2 p) {
 // Pedestrian streets: a pair of basalt border lines either side of the centreline.
 float pedPattern(float dc) { return 0.11 - abs(dc - 2.05); }
 
-// Ordinary pavements of the town core: the diagonal lattice ("malha de losangos") in Diogo's photos all over the
-// centre: single-stone basalt lines at 45 deg to the street grid, 0.5 m apart (diamonds ~0.7 m long), lines ~2 stones wide, on white limestone. The outskirts
-// (concrete slabs, red pavers in the photos) don't get it: it fades out 650-750 m from the praça.
+// The diagonal lattice ("malha de losangos"): basalt lines at 45 deg to the street grid, 0.5 m apart, ~2 stones wide,
+// on white limestone. A survey of Diogo's photos (228 pavement crops across the core) found it only in the western
+// streets: Teófilo Braga's west end, Av. Ministro Duarte Pacheco, Colaço Fernandes and round Eça de Queirós; the
+// old grid, Av. da República and the north are plain calçada. So it's laid in that box only (fading at its edges).
+float latticeZone(vec2 p) {
+  vec2 lo = vec2(-345.0, 18.0), hi = vec2(-232.0, 132.0);
+  vec2 d = min(p - lo, hi - p);
+  return smoothstep(0.0, 4.0, min(d.x, d.y));
+}
 float latticePattern(vec2 p, float fp) {
-  if (length(p - PRACA_C) > 750.0) return -9.0;
+  float zone = latticeZone(p);
+  if (zone <= 0.0) return -9.0;
   vec2 q = toGrid(p);
   vec2 d = vec2(q.x + q.y, q.x - q.y) * 0.70710678;
   const float P = 0.5, HW = 0.045;
   vec2 f = abs(fract(d / P + 0.5) - 0.5) * P;            // distance to the nearest line in each direction
   float s = HW - min(f.x, f.y);
   // the lines are one stone wide: past the pixel size they'd shimmer, so they fade to the stone's average
-  float far = smoothstep(0.06, 0.16, fp) + smoothstep(650.0, 750.0, length(p - PRACA_C));
+  float far = smoothstep(0.06, 0.16, fp) + (1.0 - zone);
   return mix(s, -9.0, clamp(far, 0.0, 1.0));
 }
 

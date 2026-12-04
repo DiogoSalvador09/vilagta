@@ -36,7 +36,7 @@ const HAND_ZONES: [number, number, number][] = [
 ];
 
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
-const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2]];   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
 export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
 
 /** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from
@@ -80,6 +80,9 @@ export const PHOTO_WALL_LAMPS: [number, number, number, number, number][] = [
   [-18.8, 141.9, 3.2, -0.964, 0.265],
   [-9.1, 167.0, 3.3, 0.251, 0.967],
   [-25.8, 116.6, 3.8, -0.964, 0.265],
+  [95.7, 74.5, 3.0, 0.264, 0.965],      // Humberto Delgado nº 6's corner (c4)
+  [69.6, 81.3, 3.3, 0.264, 0.965],      // Casa Pisa, between its first two windows (c4)
+  [-136.9, -58.8, 3.2, -0.264, -0.965], // Frederico Ramirez 42's corner with José Guimarães (c3)
 ];
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
