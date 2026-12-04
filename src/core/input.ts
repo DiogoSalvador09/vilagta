@@ -5,6 +5,8 @@ export class Input {
   private hits = new Set<string>();
   private sens = 1;
   private invY = 1;
+  /** the look speed while aiming (right button held), on top of `sens` */
+  private aimK = 1;
   mouseDX = 0;
   mouseDY = 0;
   wheel = 0;
@@ -25,10 +27,10 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.fireHeld = false; this.aiming = false; });
-    // the look speed and the vertical flip from the settings
-    const look = () => { this.sens = setting('sens'); this.invY = setting('invertY') ? -1 : 1; };
+    // the look speed (aiming has its own), and the vertical flip from the settings
+    const look = () => { this.sens = setting('sens'); this.aimK = setting('sensAim') / 100; this.invY = setting('invertY') ? -1 : 1; };
     look(); onSetting(look);
-    addEventListener('mousemove', (e) => { this.mouseDX += e.movementX * this.sens; this.mouseDY += e.movementY * this.sens * this.invY; });
+    addEventListener('mousemove', (e) => { const k = this.sens * (this.aiming ? this.aimK : 1); this.mouseDX += e.movementX * k; this.mouseDY += e.movementY * k * this.invY; });
     addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) { this.mouseDown = true; this.fireHeld = true; } if (e.button === 2) this.aiming = true; });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.fireHeld = false; if (e.button === 2) this.aiming = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());

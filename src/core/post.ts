@@ -120,6 +120,8 @@ class RaysPass extends Pass {
  */
 class TonePass extends Pass {
   readonly uniforms = { tDiffuse: { value: null as THREE.Texture | null }, toneMappingExposure: { value: 1 }, uDay: { value: 0 } };
+  /** The player's brightness on top of the sky's exposure (Definições › Ecrã › Brilho; 1 = as lit). */
+  exposure = 1;
   private quad: FullScreenQuad;
   constructor() {
     super();
@@ -145,7 +147,7 @@ class TonePass extends Pass {
   }
   render(r: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
     this.uniforms.tDiffuse.value = read.texture;
-    this.uniforms.toneMappingExposure.value = r.toneMappingExposure;
+    this.uniforms.toneMappingExposure.value = r.toneMappingExposure * this.exposure;
     r.setRenderTarget(this.renderToScreen ? null : write);
     if (this.clear) r.clear();
     this.quad.render(r);

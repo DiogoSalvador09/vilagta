@@ -1,7 +1,7 @@
-// GTA-style map of the real VRSA: dark land, darker building blocks, cream roads sized by class (main roads
-// warmer and wider), deep blue-grey water, muted green parks, spaced uppercase district labels, blips, the
-// player arrow and a soft pink GPS route along the real road network. Drawn as vectors (Path2D in metres), so
-// it is sharp at every zoom; the same renderer feeds the pause map and the minimap.
+// GTA-style map of the real VRSA: land, building blocks, streets sized by class (main roads wider), water,
+// parks, spaced uppercase district labels, blips, the player arrow and a soft pink GPS route along the real road
+// network. Drawn as vectors (Path2D in metres), so it is sharp at every zoom; the same renderer feeds the pause
+// map and the minimap, both in the minimap's palette (pale by day, navy-violet at night: miniPalette).
 import type { Box, Road, World } from '../world/data';
 
 export const C = {
@@ -18,18 +18,18 @@ export const C = {
   roadMain: '#f0d79a',  // primary / secondary / tertiary
   path: '#5d5b55',
   route: '#ff7ab6',     // GPS: soft pink
-  label: 'rgba(235,232,224,0.78)',
-  labelNature: 'rgba(170,200,160,0.7)',
-  labelWater: 'rgba(150,185,210,0.75)',
+  // place names (the pause map): text and the halo round it
+  label: '#ebe8e0', labelNature: '#aac8a0', labelWater: '#96b9d2', halo: '#101214',
 };
 
 /** The minimap's palette: light and faded (pale ground, grey blocks, near-white streets, soft water), so the
- *  GPS line and the blips read at a glance over it. */
+ *  GPS line and the blips read at a glance over it. The pause map uses it too (the friend, 4 Dec). */
 export const C_MINI: typeof C = {
   ...C,
   bg: '#a9a7a1', land: '#c3c1ba', block: '#a6a8ad', blockEdge: '#9c9ea3', park: '#afbca4', field: '#bfbba5',
   sand: '#d3cbb0', water: '#93a8b6', waterEdge: '#8a9fad', road: '#e2dfd8', roadMain: '#eeebe3', path: '#b6b3ab',
   route: '#ff7ab6',
+  label: '#4a4b51', labelNature: '#56694c', labelWater: '#3f5d70', halo: '#ebe9e3',
 };
 
 /** The minimap at night: deep navy-violet ground, lilac-grey streets (the pink route glows over it). */
@@ -37,6 +37,7 @@ export const C_MINI_NIGHT: typeof C = {
   ...C_MINI,
   bg: '#15142a', land: '#1f1e36', block: '#2e2c4a', blockEdge: '#363455', park: '#1f2a33', field: '#25243a',
   sand: '#2c2a40', water: '#141b33', waterEdge: '#1c2442', road: '#56537a', roadMain: '#6a6790', path: '#34324f',
+  label: '#d8d5ee', labelNature: '#a2bcab', labelWater: '#97abdc', halo: '#121126',
 };
 
 const hexRgb = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -159,16 +160,18 @@ export class GtaMap {
       return [W / 2 + dx * c - dz * s, H * ay + dx * s + dz * c];
     };
     if (opts.labels) {
-      g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+      // spaced capitals in the HUD's condensed face, each in a halo of the ground's colour (dark on the pale day
+      // map, light at night: the palette's)
+      g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.strokeStyle = P.halo; g.lineWidth = 3.2 * dpr;
       for (const l of this.labels) {
         const [x, y] = toScreen(l.x, l.z);
         if (x < -200 || y < -50 || x > W + 200 || y > H + 50) continue;
-        const big = l.kind === 'town' || l.kind === 'water';
-        g.font = `${big ? 600 : 500} ${(big ? 15 : 13) * dpr}px Bahnschrift, 'Arial Narrow', sans-serif`;
-        g.letterSpacing = `${(big ? 4 : 3) * dpr}px`;
-        g.fillStyle = l.kind === 'nature' ? C.labelNature : l.kind === 'water' ? C.labelWater : C.label;
-        g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 4 * dpr;
-        g.fillText(l.name.toUpperCase(), x, y);
+        const big = l.kind === 'town' || l.kind === 'water', t = l.name.toUpperCase();
+        g.font = `${big ? 800 : 600} ${(big ? 17 : 14) * dpr}px VilaUi, Bahnschrift, 'Arial Narrow', sans-serif`;
+        g.letterSpacing = `${(big ? 4 : 2.4) * dpr}px`;
+        g.fillStyle = l.kind === 'nature' ? P.labelNature : l.kind === 'water' ? P.labelWater : P.label;
+        g.strokeText(t, x, y); g.fillText(t, x, y);
       }
       g.restore();
     }

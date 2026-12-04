@@ -33,13 +33,24 @@ export class Pacer {
   private work: number[] = [];
   private gaps: number[] = [];
   private calm = 0;
-  private readonly forced: number;
-  private readonly off: boolean;
+  private forced: number;
+  private off: boolean;
+  private readonly fromUrl: boolean;
 
   constructor() {
     const u = new URLSearchParams(location.search), q = Number(u.get('fps'));
     this.forced = q > 0 ? q : 0;
     this.off = u.has('nopace');   // every refresh drawn (measuring the raw frame cost)
+    this.fromUrl = this.forced > 0 || this.off;
+  }
+
+  /** Gráficos › Limite de FPS: 0 the pacer's own choice, N about N a second (a whole number of refreshes, so
+   *  still even), -1 every refresh. `?fps=` / `?nopace` in the address win. */
+  setCap(fps: number) {
+    if (this.fromUrl) return;
+    this.off = fps < 0; this.forced = fps > 0 ? fps : 0; this.calm = 0;
+    // a fixed rate at once (once the refresh is known); automatic starts from every refresh and steps down if needed
+    this.n = this.forced && this.vs ? Math.max(1, Math.round(1000 / this.forced / this.vs)) : 1;
   }
 
   /** First thing in the rAF callback: false = not this refresh (just request the next frame and return). */
@@ -115,7 +126,7 @@ export class PerfMeter {
     parent.appendChild(this.el);
   }
 
-  /** Shown or not (Definições › Admin › Mostrar FPS); hidden, it does no work. */
+  /** Shown or not (Definições › Ecrã › Mostrar FPS); hidden, it does no work. */
   show(on: boolean) { this.on = on; this.el.style.display = on ? '' : 'none'; if (!on) { this.ft.length = 0; this.acc = 0; this.frames = 0; } }
 
   update(intervalMs: number, pacer?: Pacer) {

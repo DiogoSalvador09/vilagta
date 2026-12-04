@@ -142,8 +142,7 @@ export class Hud {
   constructor(private map: GtaMap) {
     const dpr = Math.min(2, devicePixelRatio || 1);
     this.mini.width = Math.round(280 * dpr); this.mini.height = Math.round(180 * dpr);
-    this.settings = new SettingsMenu(this.pause);
-    this.pause.querySelectorAll<HTMLElement>('#pause-tabs span').forEach((b) => { b.onclick = () => this.showPauseTab(b.dataset.t as 'map' | 'set'); });
+    this.settings = new SettingsMenu(this.pause, () => this.showPauseTab('map'));    this.pause.querySelectorAll<HTMLElement>('#pause-tabs span').forEach((b) => { b.onclick = () => this.showPauseTab(b.dataset.t as 'map' | 'set'); });
     this.bindPauseMap();
     this.buildWheel();
   }
@@ -503,6 +502,7 @@ export class Hud {
     this.pauseTab = t;
     this.pause.classList.toggle('set', t === 'set');
     this.pause.querySelectorAll<HTMLElement>('#pause-tabs span').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+    if (t === 'set') this.settings.shown();
   }
   /** The map spot under the mouse (metres), for "travel here". */
   cursorWorld(): { x: number; z: number; mpp: number } | null {
@@ -560,9 +560,13 @@ export class Hud {
     const cv = this.pauseCanvas, dpr = Math.min(2, devicePixelRatio || 1);
     const W = (cv.width = Math.round(cv.clientWidth * dpr)), H = (cv.height = Math.round(cv.clientHeight * dpr));
     const g = cv.getContext('2d')!;
-    const toScreen = this.map.draw(g, W, H, this.view.cx, this.view.cz, this.view.ppm * dpr, 0, { labels: true, blips: true, route: this.route, waypoint: this.waypoint, dpr });
+    // in the minimap's colours (pale by day, navy-violet at night: the friend, 4 Dec, "take minimap as a perfect
+    // example"), the player as on the minimap: a white arrow in a dark disc
+    const toScreen = this.map.draw(g, W, H, this.view.cx, this.view.cz, this.view.ppm * dpr, 0, { labels: true, blips: true, route: this.route, waypoint: this.waypoint, dpr, pal: this.miniPal, routePx: 5.5 });
     const [px, py] = toScreen(this.me.x, this.me.z);
-    drawPlayer(g, px, py, -this.me.heading + Math.PI, 11 * dpr);
+    g.beginPath(); g.arc(px, py, 12.5 * dpr, 0, Math.PI * 2); g.fillStyle = 'rgba(18,20,24,0.92)'; g.fill();
+    g.lineWidth = 1.5 * dpr; g.strokeStyle = 'rgba(255,255,255,0.6)'; g.stroke();
+    drawPlayer(g, px, py, -this.me.heading + Math.PI, 6.8 * dpr, true);
   }
 }
 

@@ -151,6 +151,7 @@ export function offsetLine(pts: P[], d: number): P[] {
 
 export function applyRoadFixes(r: RawWorld): void {
   pavementsFromWalls(r);   // first: the photo fixes below then work on the right widths
+  ramirezFactoryCorner(r);
   // Teófilo Braga's drivable way that ends at the avenue: cut it where the curve starts, add the curve as its own way
   const near = (x: number, z: number, p: P, tol = 1.6) => Math.hypot(x / 10 - p[0], z / 10 - p[1]) < tol;
   const C = ECONOMICA_CORNER;
@@ -189,6 +190,29 @@ export function applyRoadFixes(r: RawWorld): void {
   settsWhere(r, /Jos[eé] Guimar[aã]es/, [-162, -114], [-128, -54]);
   settsWhere(r, /Princesa/, [78, 82], [106, 128]);
   arriagaPavement(r);
+}
+
+/** The link from the slip road along the pine wood up to Av. Eng. Sebastião Ramirez, past the white factory's NW corner
+ *  (ref/b_ramirez_fabrica.ts, corner (105.4, 780.6)). OSM runs it straight from (103, 782.3) to the avenue node, its
+ *  asphalt 2 m into the building (the friend, 4 Dec: "still corner in the road"). In the Google 3D tiles the kerb sweeps
+ *  round the corner about 2 m off it: the link now goes north from the slip road junction, round the corner with its
+ *  centreline 5 m away, and on along the tangent to the same avenue node (both junction nodes kept exactly). */
+function ramirezFactoryCorner(r: RawWorld): void {
+  const A: P = [101.6, 802.2], F: P = [114.3, 766.3], C: P = [105.4, 780.6], R = 5.0;
+  const at = (rd: RawWorld['roads'][number], k: number, p: P) => Math.hypot(rd.p[k * 2] / 10 - p[0], rd.p[k * 2 + 1] / 10 - p[1]) < 1;
+  const rd = r.roads.find((q) => q.d && q.p.length === 6 && ((at(q, 0, A) && at(q, 2, F)) || (at(q, 0, F) && at(q, 2, A))));
+  if (!rd) return;
+  const back = at(rd, 0, F);
+  // where the line from F touches the circle round the corner, on its west side (angles: x east, z south)
+  const T = Math.atan2(F[1] - C[1], F[0] - C[0]) - Math.acos(R / Math.hypot(F[0] - C[0], F[1] - C[1]));
+  const t1 = ((T % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  if (t1 <= Math.PI) return;
+  const mid: P[] = [[C[0] - R, C[1] + 6]];
+  for (let k = 0; k <= 4; k++) { const a = Math.PI + ((t1 - Math.PI) * k) / 4; mid.push([C[0] + R * Math.cos(a), C[1] + R * Math.sin(a)]); }
+  const dm = mid.flatMap(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]);
+  const a0 = rd.p.slice(back ? 4 : 0, back ? 6 : 2), f0 = rd.p.slice(back ? 0 : 4, back ? 2 : 6);
+  const fwd = [...a0, ...dm, ...f0];
+  if (back) { const rev: number[] = []; for (let k = fwd.length - 2; k >= 0; k -= 2) rev.push(fwd[k], fwd[k + 1]); rd.p = rev; } else rd.p = fwd;
 }
 
 /** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m

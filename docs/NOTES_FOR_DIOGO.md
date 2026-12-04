@@ -130,6 +130,14 @@ stone ledge inside the church door.
   wood (264601557) isn't a flat shed (the friend: "this doesnt exist irl"). The Google 3D tiles show four gabled halls
   with solar panels on their south slopes, round a flat two-storey block with an open patio and a green glass entrance.
   It has its own module now, and b_rota_casa.ts lost its BLOCKS / STYLE rows and its id.
+- **`roadFixes.ts` `ramirezFactoryCorner`.** The link from the slip road along the pine wood up to the avenue ran
+  straight from (103, 782.3) to the avenue node (114.3, 766.3), its asphalt 2 m inside that factory's NW corner (the
+  friend: "still corner in the road"). In the 3D tiles the kerb sweeps round the corner about 2 m off it, so the link
+  now curves round it (centreline 5 m from the corner). Both junction nodes are unchanged. It runs before the Teófilo
+  Braga fix, so that fix's early `return` doesn't skip it.
+- **The `\` console and the Admin tab are gone** (the friend asked for both). Its jobs are in Definições › Cheats:
+  god mode, money, stars, weather, hour, stopping the clock and slow motion. Y now cycles Automático → Céu limpo → … →
+  Tempestade → Automático, and the choice is kept between visits (setting `tempo`, localStorage `vila.tempo`).
 
 ## 3. Hand-built places that must not be rebuilt from photos
 - `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).

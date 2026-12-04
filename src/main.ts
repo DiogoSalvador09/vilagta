@@ -81,8 +81,7 @@ import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
-import { bindAction, bindSetting, onSetting, runAction, setSetting, setting, holdGameAudio, releaseGameAudio } from './game/settings';
-import { DevConsole, type Command } from './ui/devConsole';
+import { FPS_CAPS, bindAction, bindSetting, onSetting, setSetting, setting, holdGameAudio, releaseGameAudio } from './game/settings';
 import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
@@ -108,7 +107,7 @@ async function boot() {
   // ?res=150 / ?res=200: supersampling (render at 1.5x / 2x the screen's resolution each way and scale down), the
   // cleanest edges there are, for a strong GPU. Default unchanged.
   const resQ = Number(new URLSearchParams(location.search).get('res')) || 0;
-  // (without ?res, the DEFINIÇÕES > Resolução option scales the usual ratio; read at start)
+  // (without ?res, the DEFINIÇÕES > Resolução option scales the usual ratio; changed in the game: applyGfx)
   renderer.setPixelRatio(resQ > 0 ? Math.min(devicePixelRatio * THREE.MathUtils.clamp(resQ, 50, 250) / 100, 3) : Math.min(devicePixelRatio, 1.5) * setting('res') / 100);
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.shadowMap.enabled = !!setting('shadows');
@@ -757,81 +756,49 @@ async function boot() {
   // 0 input+gameplay, 1 physics, 2 after-physics (people, traffic, police, camera), 3 plants + grass, 4 landmarks +
   // lamps + culling, 5 HUD, 6 matrices, 7 river mirror, 8 render + post. 256-frame ring.
   const PERF_N = 9, perf = { ring: new Float32Array(256 * PERF_N), i: 0, t: 0, k: 0 };
-  // even frames on high-refresh screens (core/pacer.ts); ?perf (or Definições › Admin › Mostrar FPS) shows the frame-time meter
+  // even frames on high-refresh screens (core/pacer.ts); ?perf (or Definições › Ecrã › Mostrar FPS) shows the frame-time meter
   const pacer = new Pacer(), perfUrl = new URLSearchParams(location.search).has('perf');
   let meter: PerfMeter | null = perfUrl ? new PerfMeter() : null;
   let paceLast = 0;
 
-  // The command console (\, the key left of 1: ui/devConsole.ts). The user asked for one on 4 Dec, first of all to
-  // switch the changing weather off. The weather picked here or in the settings (Mundo) is kept between visits.
+  // Definições › Cheats (game/settings.ts): the weather (also Y, kept between visits), the hour, the clock, slow
+  // motion, money and the police. (The \ console that did these is gone: the user, 4 Dec.)
   let clockStop = false;
+  const SLOW = 0.35;   // Câmara lenta: the world at about a third of its speed
   const tempoSaved = Number(localStorage.getItem('vila.tempo')) || 0;
   if (weather.manual === null && tempoSaved > 0) weather.set(tempoSaved - 1);
-  bindSetting('tempo', () => (weather.manual === null ? 0 : weather.manual + 1), (v) => { weather.set(v > 0 ? v - 1 : null); localStorage.setItem('vila.tempo', String(v)); });
-  const TEMPO_WORDS: Record<string, number> = { auto: 0, automatico: 0, 'automático': 0, limpo: 1, sol: 1, off: 1, clear: 1, nublado: 2, cloudy: 2, chuvisco: 3, chuva: 4, rain: 4, forte: 5, tempestade: 6, storm: 6, trovoada: 6 };
-  const hhmm = () => `${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`;
-  const consoleCmds: Command[] = [
-    { name: 'ajuda', alias: ['help', '?'], help: 'Esta lista.', run: () => devConsole.help() },
-    { name: 'tempo', alias: ['weather'], args: 'auto | limpo | nublado | chuvisco | chuva | forte | tempestade', help: 'Fixa o tempo (fica guardado). auto: volta a mudar sozinho.', run: (a) => {
-      if (!a[0]) return `Tempo: ${weather.name}${weather.manual === null ? ' (automático)' : ''}`;
-      const v = TEMPO_WORDS[a[0]];
-      if (v === undefined) throw new Error('Tempo: auto, limpo, nublado, chuvisco, chuva, forte ou tempestade');
-      setSetting('tempo', v);
-      return v === 0 ? `Tempo automático (${weather.name})` : `Tempo: ${weather.name} (fica assim)`;
-    } },
-    { name: 'chuva', alias: ['rain'], args: 'off | on', help: 'Desliga a chuva (céu limpo) ou põe a chover.', run: (a) => {
-      const off = a[0] === 'off' || a[0] === 'nao' || a[0] === 'não' || a[0] === '0';
-      setSetting('tempo', off ? 1 : 4);
-      return off ? 'Chuva desligada (céu limpo, fica assim; tempo auto para voltar ao normal)' : 'A chover';
-    } },
-    { name: 'hora', alias: ['time'], args: '14 | 21:30 | parar | andar', help: 'Muda a hora do dia; parar congela o relógio.', run: (a) => {
-      if (!a[0]) return `Hora: ${hhmm()}${clockStop ? ' (parada)' : ''}`;
-      if (a[0] === 'parar' || a[0] === 'stop') { setSetting('relogio', 1); return `Relógio parado às ${hhmm()}`; }
-      if (a[0] === 'andar' || a[0] === 'go') { setSetting('relogio', 0); return 'O relógio volta a andar'; }
-      const m = /^(\d{1,2})(?:[:h.](\d{1,2}))?$/.exec(a[0]);
-      if (!m || +m[1] > 23 || +(m[2] ?? 0) > 59) throw new Error('Hora: por exemplo hora 14 ou hora 21:30');
-      const h = +m[1] + +(m[2] ?? 0) / 60;
-      void sky.apply(SkySystem.presetFor(h)).then(() => { sky.hours = h; sky.tick(0); });
-      return `Hora: ${m[1].padStart(2, '0')}:${(m[2] ?? '0').padStart(2, '0')}`;
-    } },
-    { name: 'tp', args: 'x z', help: 'Vai a pé para as coordenadas (metros; 0 0 é a Praça).', run: (a) => {
-      const x = Number(a[0]), z = Number(a[1]);
-      if (!isFinite(x) || !isFinite(z) || a.length < 2) throw new Error('tp: por exemplo tp 200 -200');
-      if (!player.active || riding) throw new Error('tp: só a pé');
-      const h = footCam.lookYaw;
-      player.spawnAt(new THREE.Vector3(x, terrain.heightAt(x, z) + 1.2, z), h); footCam.behind(h, player.camTarget());
-      return `Em ${Math.round(x)}, ${Math.round(z)}`;
-    } },
-    { name: 'feixes', alias: ['beams'], args: 'on | off', help: 'Os feixes dos faróis na chuva à noite.', run: (a) => {
-      setSetting('feixes', a[0] === 'off' || a[0] === '0' ? 0 : 1);
-      return setting('feixes') ? 'Feixes ligados' : 'Feixes desligados';
-    } },
-    { name: 'deus', alias: ['god'], args: 'on | off', help: 'Modo deus: não perdes vida.', run: (a) => {
-      setSetting('deus', a[0] === 'off' || a[0] === '0' ? 0 : a[0] ? 1 : setting('deus') ? 0 : 1);
-      return setting('deus') ? 'Modo deus ligado' : 'Modo deus desligado';
-    } },
-    { name: 'procurado', alias: ['wanted'], args: '0', help: 'Tira a polícia de cima de ti.', run: () => { runAction('procurado'); return 'Já não és procurado'; } },
-    { name: 'fps', args: 'on | off', help: 'Imagens por segundo agora; on / off mostra o contador no canto.', run: (a) => {
-      if (a[0] === 'on' || a[0] === 'off') { setSetting('fpsMeter', a[0] === 'on' ? 1 : 0); return a[0] === 'on' ? 'Contador ligado' : 'Contador desligado'; }
-      return `${Math.round(fps.value)} FPS`;
-    } },
-  ];
-  const devConsole = new DevConsole(consoleCmds);
-  // The same commands as rows in the settings (Definições › Admin, settings.ts): the user asked for them there (4 Dec).
-  const pausePos = () => (riding ? riding.pos : player.active ? player.position() : car.position);
-  bindSetting('hora', () => Math.min(23.5, sky.hours), (h) => { void sky.apply(SkySystem.presetFor(h)).then(() => { sky.hours = h; sky.tick(0); }); });
+  // eased in-game (Y), snapped from the paused menu (you see it as you come back)
+  bindSetting('tempo', () => (weather.manual === null ? 0 : weather.manual + 1), (v) => { weather.pick(v > 0 ? v - 1 : null, hud.paused); localStorage.setItem('vila.tempo', String(v)); });
+  bindSetting('hora', () => Math.min(23.5, Math.round(sky.hours * 2) / 2), (h) => { sky.hours = h; sky.tick(0); });
   bindSetting('relogio', () => (clockStop ? 1 : 0), (v) => { clockStop = !!v; });
-  const adminSync = () => {
+  bindSetting('lento', () => (debug.timeScale === SLOW ? 1 : 0), (v) => { debug.timeScale = v ? SLOW : undefined; });
+  bindAction('dinheiro', () => game.addMoney(10000));
+  bindAction('procurado', () => { game.stars = 0; police.clear(); });
+  bindAction('estrela', () => game.addWanted(Math.min(5, police.wanted + 1)));   // (game.stars follows police.wanted only while the game runs)
+  // god mode (Cheats), the beams (Gráficos), the FPS meter (Ecrã)
+  const sync = () => {
     needs.godmode = !!setting('deus');
     beamGain = setting('feixes') ? 0.15 : 0;
     const on = perfUrl || !!setting('fpsMeter');
     if (on && !meter) meter = new PerfMeter();
     meter?.show(on);
   };
-  adminSync();
-  onSetting((id) => { if (id === 'deus' || id === 'feixes' || id === 'fpsMeter') adminSync(); });
-  bindAction('procurado', () => { game.stars = 0; police.clear(); });
-  bindAction('consola', () => { if (hud.paused) { const tp = pausePos(); hud.togglePause(tp.x, tp.z); } devConsole.show(); });
+  sync();
+  onSetting((id) => { if (id === 'deus' || id === 'feixes' || id === 'fpsMeter') sync(); });
+  // Gráficos / Ecrã options that apply at once: AO, anti-aliasing, the FPS limit, brightness, resolution
+  const taaUrl = new URLSearchParams(location.search).get('taa') !== '0';
+  const applyGfx = (id?: string) => {
+    if (!id || id === 'ao') post.aoEnabled = !!setting('ao');
+    if (!id || id === 'aa') post.taa.enabled = taaUrl && setting('aa') === 0;
+    if (!id || id === 'fpsCap') pacer.setCap(FPS_CAPS[setting('fpsCap')] ?? 0);
+    if (!id || id === 'brilho') post.tone.exposure = setting('brilho') / 100;
+    if (id === 'res' && !resQ) {
+      const pr = Math.min(devicePixelRatio, 1.5) * setting('res') / 100;
+      renderer.setPixelRatio(pr); post.composer.setPixelRatio(pr);
+      renderer.setSize(innerWidth, innerHeight, false); post.setSize(innerWidth, innerHeight);
+    }
+  };
+  applyGfx(); onSetting(applyGfx);
   const camBlend = new CamBlend(), crashCam = new CrashCam();
   const cullShadows = makeShadowCull(scene);
   const mark = (k: number) => { const n = performance.now(); perf.ring[(perf.i & 255) * PERF_N + k] = n - perf.t; perf.t = n; };
@@ -866,14 +833,6 @@ async function boot() {
     if (dealer?.open) { dealer.input(input); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
     if (burger?.open) { burger.input(input, dt); statsHud.update(dt, false); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
     if (tele.active) input.suspend();
-    // the console key: \ left of 1 on a Portuguese keyboard (Backquote), \ over Enter on a US one (Backslash), the key by
-    // the left Shift on some layouts (IntlBackslash). Only Backquote was read, and the user's \ did nothing (4 Dec).
-    // From the map / settings too: they close first.
-    if (input.pressed('Backquote') || input.pressed('Backslash') || input.pressed('IntlBackslash')) {
-      if (hud.paused && !devConsole.open) { const tp = pausePos(); hud.togglePause(tp.x, tp.z); }
-      devConsole.toggle();
-    }
-    if (devConsole.open) input.suspend();   // (typing in the console doesn't drive the game)
     const keyM = input.pressed('KeyM'), keyEsc = input.pressed('Escape');
     if (keyEsc && hud.paused && hud.pauseTab === 'set') hud.showPauseTab('map');   // Esc in the settings: back to the map
     else if (keyM || keyEsc) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
@@ -965,8 +924,9 @@ async function boot() {
     if (hud.weaponWheelOpen) dt *= 0.3;
 
     if (input.pressed('KeyT')) { const p = sky.next(); hud.say(`${p.label} · ${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`); }
-    if (input.pressed('KeyY')) hud.say(weather.cycle());
-    if (input.pressed('F9')) { post.aoEnabled = !post.aoEnabled; hud.say(post.aoEnabled ? 'AO ligado' : 'AO desligado'); }
+    // Y: Automático, Céu limpo .. Tempestade, round again (the Cheats list's order; kept between visits)
+    if (input.pressed('KeyY')) { setSetting('tempo', setting('tempo') + 1); hud.say(weather.manual === null ? `Tempo automático (${weather.name})` : weather.name); }
+    if (input.pressed('F9')) { setSetting('ao', setting('ao') ? 0 : 1); hud.say(setting('ao') ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) { if (riding) rider?.nextView(1); else cam.nextView(); }
     if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
     if (input.pressed('KeyN')) game.startNextMission();
@@ -1476,7 +1436,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, devConsole, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, get tailGain() { return tailGain; }, set tailGain(v: number) { tailGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, get tailGain() { return tailGain; }, set tailGain(v: number) { tailGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

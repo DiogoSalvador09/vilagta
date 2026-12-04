@@ -63,7 +63,7 @@ export function autoLevel(ms: number): number {
 interface Strike { t: number; strokes: { at: number; a: number }[]; amp: number; dist: number; bolt: boolean }
 
 export class Weather {
-  /** null: automatic; otherwise the level held by hand (Y). */
+  /** null: automatic; otherwise the level held by hand (Y, Definições › Cheats). */
   manual: number | null = null;
   level = 0;
   readonly thunder = new Thunder();
@@ -89,26 +89,17 @@ export class Weather {
 
   get name() { return LEVELS[this.level].name; }
 
-  /** Y: the next level up, held; after the storm, back to automatic. Returns what to show. */
-  cycle(): string {
-    const cur = this.manual ?? this.level;
-    if (this.manual !== null && cur === LEVELS.length - 1) {
-      this.manual = null;
-      this.level = autoLevel(Date.now());
-      this.apply(false);
-      return `Tempo automático (${this.name})`;
-    }
-    this.manual = (cur + 1) % LEVELS.length;
-    this.level = this.manual;
-    this.apply(false);
-    return this.name;
+  /** Hold a level (tests): index or id; null = automatic. Snaps. */
+  set(lv: number | string | null) {
+    this.pick(lv === null ? null : typeof lv === 'number' ? lv : Math.max(0, LEVELS.findIndex((l) => l.id === lv)), true);
   }
 
-  /** Hold a level (tests / console): index or id; null = automatic. */
-  set(lv: number | string | null) {
-    this.manual = lv === null ? null : typeof lv === 'number' ? lv : Math.max(0, LEVELS.findIndex((l) => l.id === lv));
-    this.level = this.manual ?? autoLevel(Date.now());
-    this.apply(true);
+  /** The weather setting (Y and Definições › Cheats, game/settings.ts 'tempo'): hold a level, or null for automatic.
+   *  Eases over a few seconds unless `snap`. */
+  pick(lv: number | null, snap = false) {
+    this.manual = lv;
+    this.level = lv ?? autoLevel(Date.now());
+    this.apply(snap);
   }
 
   /** Point the rain at the current level; by hand it changes in seconds, on its own over about a minute. */
