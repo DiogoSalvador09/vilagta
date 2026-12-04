@@ -125,11 +125,32 @@ float calcPattern(vec2 p, float decor, float ped) {
   if (ped < 3.0) s = max(s, pedPattern(ped));
   return s;
 }
+// Av. da República's west pavement (Diogo's photos, z -224..32): plain white calçada with a chain of long lozenges
+// outlined in single basalt lines down its middle, and a small filled four-point star where two lozenges meet.
+// Placed off the LiDAR facade line x = 57.95 + 0.263 (z + 150) (the c2 rebuild): d = metres out from the facades.
+float avenidaPattern(vec2 p, float fp) {
+  if (p.y < -262.0 || p.y > 160.0) return -9.0;
+  float d = ((p.x - 57.95) - 0.263 * (p.y + 150.0)) / 1.0340;
+  if (d < 0.3 || d > 3.9) return -9.0;
+  float a = ((p.y + 150.0) + 0.263 * (p.x - 57.95)) / 1.0340;
+  const float PER = 4.6, HL = 2.0, HW = 1.05, CX = 2.0;
+  float u = mod(a, PER) - PER * 0.5, v = d - CX;
+  // the lozenge: a long hexagon (pointed ends), one stone-line wide
+  float f = abs(v) / HW + max(abs(u) - 0.55, 0.0) / (HL - 0.55);
+  float line = 0.055 - abs(f - 1.0) * min(HW, HL - 0.55);
+  // the star between lozenges (at u = +-PER/2)
+  vec2 q = vec2(PER * 0.5 - abs(u), v);
+  float star = 0.5 - (sqrt(abs(q.x)) + sqrt(abs(q.y))) * 0.72;
+  float s = max(line, star);
+  return mix(s, -9.0, smoothstep(0.1, 0.3, fp));
+}
+
 float calcPatternFp(vec2 p, float decor, float ped, float fp) {
   float s = calcPattern(p, decor, ped);
   // the lattice: everywhere else (not on the praça's square, the promenade's waves or a pedestrian street's borders)
   vec2 q = toGrid(p - PRACA_C);
   if (max(abs(q.x), abs(q.y)) > 27.0 && decor <= 0.5 && ped >= 3.0) s = max(s, latticePattern(p, fp));
+  if (decor <= 0.5 && ped >= 3.0) s = max(s, avenidaPattern(p, fp));
   return s;
 }
 
