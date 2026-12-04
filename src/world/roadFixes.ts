@@ -31,10 +31,12 @@ const HAND_ZONES: [number, number, number][] = [
   [-298, 62, 12],     // in front of Teófilo Braga 57 / 59 / WSZ (no bins or posts in any photo)
   [-259.5, 72, 8.5],  // Av. Ministro Duarte Pacheco's east kerb by MEO / Papelarte: parked cars there, no bollards
   [-257.5, 88, 8.5],
+  [-22, 128, 10],      // Rua Dr. Sousa Martins' east pavement (c1 photo: cars parked along it, no bollards)
+  [-16, 152, 10],
 ];
 
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
-const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0]];   // MEO south end; in front of 53-A; the hotel school wall corner
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2]];   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
 export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
 
 /** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from
@@ -71,6 +73,14 @@ export const PLATE_MOVES: [number, number, number, number, number, number][] = [
 /** Wall-bracket signs whose wall a rebuilt building no longer has, at a corner where the same sign stands on a pole
  *  anyway: [baked x, z]. No. 74's corner: the bracket C1 hung over the moviSan box sign. */
 export const SIGN_DROPS: [number, number][] = [[-297.0, 51.4]];
+
+/** Wall lanterns seen in the photos: [x, z, height above ground, outward x, outward z]. Rua Dr. Sousa Martins' east
+ *  side (c1 builder): on nº 30's north pilaster, on the Combatentes corner's south face, by the Humberto Delgado corner. */
+export const PHOTO_WALL_LAMPS: [number, number, number, number, number][] = [
+  [-18.8, 141.9, 3.2, -0.964, 0.265],
+  [-9.1, 167.0, 3.3, 0.251, 0.967],
+  [-25.8, 116.6, 3.8, -0.964, 0.265],
+];
 
 /** Street lamps seen in the photos, placed before the generic pass so they win its spacing: [x, z, toRoadX, toRoadZ].
  *  The white globe on a grey post on the east kerb by Pastelaria Nice, just north of its awning (photos 2018-2026; it's clear of the awning, which spans s 8.8-12.45 m of the Nice front). */
@@ -115,6 +125,8 @@ export function applyRoadFixes(r: RawWorld): void {
   franciscoGomesPavement(r);
   carParkAt1537677038(r);
   teofiloKerbAt74(r);
+  sousaMartinsSetts(r);
+  combatentesSetts(r);
 }
 
 /** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m
@@ -165,4 +177,55 @@ function carParkAt1537677038(r: RawWorld): void {
   const L = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / L * -1, nz = (B[0] - A[0]) / L;   // east-pointing normal
   const o = 8, q = (p: P, k: number) => [Math.round((p[0] + nx * k) * 10), Math.round((p[1] + nz * k) * 10)];
   r.areas.push({ k: 'parking', p: [...q(A, 0.2), ...q(B, 0.2), ...q(B, o), ...q(A, o)], h: [] });
+}
+
+/** Split segment k (vertex k -> k+1) of a way off as its own way (same attributes; the rest stays as up to two ways). */
+function splitSegment(r: RawWorld, rd: RawWorld['roads'][number], k: number): RawWorld['roads'][number] {
+  const n = rd.p.length / 2, seg = { ...rd, p: rd.p.slice(k * 2, k * 2 + 4) };
+  const parts = [...(k >= 1 ? [{ ...rd, p: rd.p.slice(0, k * 2 + 2) }] : []), seg, ...(k + 2 < n ? [{ ...rd, p: rd.p.slice(k * 2 + 2) }] : [])];
+  r.roads.splice(r.roads.indexOf(rd), 1, ...parts);
+  return seg;
+}
+
+/** Split a way's last segment off as its own way (same attributes), returning it. */
+function splitLast(r: RawWorld, rd: RawWorld['roads'][number]): RawWorld['roads'][number] {
+  const n = rd.p.length / 2;
+  const last = { ...rd, p: rd.p.slice((n - 2) * 2) };
+  r.roads.splice(r.roads.indexOf(rd), 1, ...(n > 2 ? [{ ...rd, p: rd.p.slice(0, (n - 1) * 2) }] : []), last);
+  return last;
+}
+
+/** Rua Dr. Sousa Martins between Humberto Delgado and Combatentes (c1 builder, every photo): granite setts, no
+ *  markings, and a ~1.2 m calçada pavement along the east fronts, where the map's 5.5 m ribbon ran into the walls
+ *  (its centreline sat 2.7 m off them): the segment narrows to 5 m and moves 1 m west over z 120-166. */
+function sousaMartinsSetts(r: RawWorld): void {
+  const rd = r.roads.find((q) => q.d && q.n >= 0 && /Sousa Martins/.test(r.names[q.n]) && q.p.length >= 4
+    && Math.hypot(q.p[q.p.length - 2] / 10 + 28.9, q.p[q.p.length - 1] / 10 - 113.7) < 2
+    && Math.hypot(q.p[q.p.length - 4] / 10 + 13.5, q.p[q.p.length - 3] / 10 - 173.2) < 2);
+  if (!rd) return;
+  const seg = splitLast(r, rd);
+  seg.s = 'sett'; seg.w = 5.0; seg.l = 1;
+  const L = Math.hypot((seg.p[2] - seg.p[0]) / 10, (seg.p[3] - seg.p[1]) / 10);
+  const tAt = (z: number) => L * ((seg.p[1] / 10 - z) / ((seg.p[1] - seg.p[3]) / 10));
+  shiftStretch(seg, 0, tAt(166), tAt(120), 1.0, 4);         // runs north: west is to the left (+)
+}
+
+/** Rua dos Combatentes da Grande Guerra east of the Sousa Martins corner (c1 photo): granite setts, no markings, and
+ *  black iron pilaretes along the north kerb. */
+function combatentesSetts(r: RawWorld): void {
+  // the way runs on west through the corner: find the segment (16.2, 165.5) -> (-13.5, 173.2) inside it
+  const near = (q: number[], k: number, x: number, z: number) => Math.hypot(q[k * 2] / 10 - x, q[k * 2 + 1] / 10 - z) < 2;
+  let rd: RawWorld['roads'][number] | undefined, k = -1;
+  for (const q of r.roads) {
+    if (!q.d || q.n < 0 || !/Combatentes/.test(r.names[q.n])) continue;
+    for (let i = 0; i + 1 < q.p.length / 2; i++) if (near(q.p, i, 16.2, 165.5) && near(q.p, i + 1, -13.5, 173.2)) { rd = q; k = i; }
+  }
+  if (!rd) return;
+  const seg = splitSegment(r, rd, k);
+  seg.s = 'sett'; seg.l = 1;
+  const a: P = [seg.p[0] / 10, seg.p[1] / 10], b: P = [seg.p[2] / 10, seg.p[3] / 10];
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+  const nx = -tz, nz = tx, off = seg.w / 2 + 0.35;                 // runs west: north is to the right (-left)
+  const at = (t: number): P => [a[0] + tx * t + nx * off, a[1] + tz * t + nz * off];
+  IRON_BOLLARD_RUNS.push([at(2.5), at(L - 3.5)]);
 }
