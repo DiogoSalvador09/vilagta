@@ -541,12 +541,17 @@ export class Bike {
     // lip, a crest, a quay edge): then it flies on with the speed it had up the slope, speed x sin(slope over the
     // wheelbase), capped so a kerb STEP can't fire it into the air. A ledge drop of a few cm is a short hop.
     const gy = this.groundAt(np.x, t.y, np.z);
-    this.slopeS = (this.slopeS || 0) + ((this.air ? this.slopeS || 0 : this.terrainPitch || 0) - (this.slopeS || 0)) * Math.min(1, dt / 0.1);
+    // the slope under the wheels, from the ground itself (front vs rear contact): the suspension's own pitch lags at
+    // speed (its tyres follow the ground up at ~2.6 m/s), so a 19 deg ramp read as 4 deg at 110 km/h
     if (!this.air) {
       const yb = t.y + (this.vy || 0) * dt - 4.905 * dt * dt;
       if (gy !== null && gy >= yb - 0.06 && !crashed) {
         this.vyG = (this.vyG || 0) + ((gy - t.y) / dt - (this.vyG || 0)) * Math.min(1, dt / 0.08);
         np.y = gy; this.vy = this.vyG;
+        // rear contact -> the centre, measured only while it stays on the ground (in the step that leaves, the centre
+        // is already over the drop; a probe at the front looked over the lip early)
+        const Lw = this.WB * this.SC, gRr = this.groundAt(np.x - f.x * Lw / 2, t.y + 0.6, np.z - f.y * Lw / 2);
+        if (gRr !== null && Math.abs(gy - gRr) < Lw) this.slopeS = (this.slopeS || 0) + (Math.atan2(gy - gRr, Lw / 2) - (this.slopeS || 0)) * Math.min(1, dt / 0.05);
       } else if (gy !== null && crashed) { np.y = gy; this.vy = 0; this.vyG = 0; }
       else {
         const vSlope = Math.abs(vF) * Math.sin(this.slopeS || 0);
@@ -803,15 +808,16 @@ export class Bike {
     if (this.hop < 0) { this.hop = 0; this.hopV = live ? Math.min(3, Math.abs(this.hopV) * 0.35 + sp * 0.04) : 0; }
     if (!live && this.hop === 0 && Math.abs(this.tumbleR - Math.round(this.tumbleR / 6.2832) * 6.2832) < 0.01) { this.tumbling = false; this.tumbleR = 0; this.tumbleP = 0; }
   }
-  /** Touchdown after a jump: nose / tail more than ~34 deg off the ground it lands on, or a hard drop (> ~12.5 m/s
-   *  down, ~8 m), throws you off; otherwise the suspension takes it (its springs start at the impact speed). */
+  /** Touchdown after a jump: nose / tail more than ~34 deg off the ground it lands on, or a hard drop (> ~16 m/s
+   *  down, ~13 m), throws you off; otherwise the suspension takes it (its springs start at the impact speed). */
   land(vImp, np, f) {
     const air = this.airT || 0; this.airT = 0;
     if (air < 0.3 || this.crash > 0 || this.downed) return;
     const L = this.WB * this.SC, gF = this.groundAt(np.x + f.x * L / 2, np.y, np.z + f.y * L / 2), gR = this.groundAt(np.x - f.x * L / 2, np.y, np.z - f.y * L / 2);
     const slope = gF !== null && gR !== null ? Math.atan2(gF - gR, L) : 0;
     const att = (this.airAtt || 0) + (this.airPitch || 0) + (this.pitch || 0);
-    if (Math.abs(att - slope) > 0.6 || vImp < -12.5) this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');
+    this.landDbg = { att: +(att * 57.3).toFixed(1), slope: +(slope * 57.3).toFixed(1), vImp: +vImp.toFixed(1), air: +air.toFixed(2) };
+    if (Math.abs(att - slope) > 0.6 || vImp < -16) this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');   // GTA-forgiving: drops up to ~13 m are ridden out
   }
   /** CRASH AS A RIGID BODY (Diogo 4 Dec: the canned tumble spun on and rolled the bike about a line on the road, so
    *  half of it went under the road). A dynamic Rapier body with the bike-shaped hitbox (engine, tank, seat, nose,

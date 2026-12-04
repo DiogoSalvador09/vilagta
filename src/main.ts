@@ -68,6 +68,7 @@ import { buildComplexo, complexoHardSD, COMPLEXO_BOUNDS } from './world/landmark
 import { buildEsplanadas } from './world/landmarks/esplanadas';
 import { buildStreetLife, walkSurface } from './world/streetlife';
 import { Breakables } from './world/breakables';
+import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
@@ -257,6 +258,8 @@ async function boot() {
   const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#c83228'));
   scene.add(car.root);
   const breakables = new Breakables(phys, life.breakables, car, () => bikes);
+  // jump ramps on the beach berm (world/ramps.ts): timber kickers + one gap jump, built before the warm-up
+  const beachRamps = (() => { try { const r = buildBeachRamps(phys); scene.add(r.group); return r; } catch (e) { console.error('beach ramps failed', e); return null; } })();
   scene.add(breakables.group);
   breakables.onBreak = (kind, x, z, vx, vz) => { if (kind === 'chair') peds.chairGone(x, z, new THREE.Vector3(vx, 0, vz)); };
   const player = new Player(phys, spawn.pos);
@@ -921,6 +924,7 @@ async function boot() {
       hud.meter(m ? m.v : null, m ? { zone: m.zone, label: m.label, color: m.color } : {});
       hud.sportHint(player.active ? balls.hint : null);
     }
+    beachRamps?.place();   // once: the ramps go onto the beach collider (rays see it only after a physics step)
     const alpha = phys.step(dt, (h) => {
       car.drive(drive, h);
       police.drive(target(), h);
