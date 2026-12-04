@@ -7,9 +7,10 @@
 // Lamps outside the near box only get a halo (the far town / Ayamonte across the river at night).
 import { hash01, type World } from '../data';
 import type { Terrain } from '../ground';
+import { REINALDO_LAMPS, REINALDO_STREET } from '../landmarks/reinaldo';
 
-export const WALL = 0, CLASSIC = 1, MODERN = 2;
-export type LampKind = typeof WALL | typeof CLASSIC | typeof MODERN;
+export const WALL = 0, CLASSIC = 1, MODERN = 2, GLOBE = 3;
+export type LampKind = typeof WALL | typeof CLASSIC | typeof MODERN | typeof GLOBE;
 
 export interface LampSpot {
   kind: LampKind;
@@ -163,6 +164,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
     const yaw = Math.atan2(-tz, tx);
     const y = terrain.heightAt(x, z);
     if (kind === CLASSIC) push({ kind, x, y, z, yaw, scale, lx: x, ly: y + 4.53 * scale, lz: z }, col, power);
+    else if (kind === GLOBE) push({ kind, x, y, z, yaw, scale, lx: x, ly: y + 3.95 * scale, lz: z }, col, power);
     else push({ kind, x, y, z, yaw, scale, lx: x + tx * 1.72 * scale, ly: y + 7.86 * scale, lz: z + tz * 1.72 * scale }, col, power);
     return true;
   };
@@ -174,7 +176,11 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
     .filter(({ r }) => !r.bridge && ['primary', 'secondary', 'trunk', 'tertiary', 'residential', 'unclassified', 'living_street', 'pedestrian', 'footway'].includes(r.cls))
     .sort((a, b) => rank(a.r.cls, a.r.name) - rank(b.r.cls, b.r.name));
 
+  // Rua Reinaldo Manuel dos Santos: white globes on posts along the east pavement (the owner's street, landmarks/reinaldo.ts)
+  for (const [x, z, tx, tz] of REINALDO_LAMPS()) pole(GLOBE, x, z, tx, tz, 1, WARM, 1.1, 6);
+
   for (const { r, i: ri } of roads) {
+    if (r.name === REINALDO_STREET) continue;
     const p = r.pts, n = p.length / 2;
     if (n < 2) continue;
     const hw = r.width / 2;

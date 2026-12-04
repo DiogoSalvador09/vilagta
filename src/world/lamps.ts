@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { World } from './data';
 import type { Terrain } from './ground';
 import { setLampMap, setLampMapNear, nightUniforms } from './lighting';
-import { placeLamps, WALL, CLASSIC, MODERN, type LampKind, type LampSpot } from './lamps/place';
+import { placeLamps, WALL, CLASSIC, MODERN, GLOBE, type LampKind, type LampSpot } from './lamps/place';
 import { lampModels, IRON_COLOUR } from './lamps/models';
 import { LampMapPainter } from './lamps/map';
 import { buildHalos } from './lamps/halos';
@@ -81,14 +81,14 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = vColor.rgb * vGlow * uGlow;');
   };
   const ironMats: Record<number, THREE.MeshStandardMaterial> = {};
-  for (const k of [WALL, CLASSIC, MODERN] as LampKind[]) {
+  for (const k of [WALL, CLASSIC, MODERN, GLOBE] as LampKind[]) {
     ironMats[k] = new THREE.MeshStandardMaterial({
       color: IRON_COLOUR[k], roughness: k === MODERN ? 0.42 : 0.5, metalness: k === MODERN ? 0.75 : 0.55,
     });
   }
 
   interface Bucket { iron: THREE.InstancedMesh; glow: THREE.InstancedMesh; n: number }
-  const byKind: Record<number, LampSpot[]> = { [WALL]: [], [CLASSIC]: [], [MODERN]: [] };
+  const byKind: Record<number, LampSpot[]> = { [WALL]: [], [CLASSIC]: [], [MODERN]: [], [GLOBE]: [] };
   for (const l of near) if (!l.noModel) byKind[l.kind].push(l);
   const buckets: Record<string, Bucket> = {};
   const mkBucket = (k: LampKind, lod: 'hi' | 'lo') => {
@@ -110,7 +110,7 @@ export function buildLamps(world: World, terrain: Terrain): Lamps {
     glow.name = `lamps-${k}-${lod}-glow`;
     buckets[`${k}${lod}`] = { iron, glow, n: 0 };
   };
-  for (const k of [WALL, CLASSIC, MODERN] as LampKind[]) { mkBucket(k, 'hi'); mkBucket(k, 'lo'); }
+  for (const k of [WALL, CLASSIC, MODERN, GLOBE] as LampKind[]) { mkBucket(k, 'hi'); mkBucket(k, 'lo'); }
 
   // Per-lamp world matrix + glow colour (normalised so the brightest channel is ~1).
   const mats = new Float32Array(near.length * 16);

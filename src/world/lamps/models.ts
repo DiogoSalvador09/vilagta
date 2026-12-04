@@ -2,7 +2,7 @@
 // bulb / LED panel) whose per-vertex `glow` attribute says how hot that part burns at night.
 // Local frame: +Y up, +X = the arm / away from the wall; origin = pole foot (or the wall bracket point).
 import * as THREE from 'three';
-import { WALL, CLASSIC, MODERN, type LampKind } from './place';
+import { WALL, CLASSIC, MODERN, GLOBE, type LampKind } from './place';
 
 type G = THREE.BufferGeometry;
 
@@ -162,8 +162,22 @@ function modernPole(): LampModel {
   return { iron: merge(iron.map((g) => clean(g))), glow: merge(glow), ironLo, glowLo };
 }
 
+/** Residential post with a white globe on top (Rua Reinaldo Manuel dos Santos). Globe centre at 3.95 m. */
+function globePost(): LampModel {
+  const iron: G[] = [], glow: G[] = [];
+  iron.push(at(new THREE.CylinderGeometry(0.13, 0.15, 0.4, 10), 0, 0.2, 0));
+  iron.push(at(new THREE.CylinderGeometry(0.05, 0.075, 3.25, 10), 0, 2.02, 0));
+  iron.push(at(new THREE.CylinderGeometry(0.085, 0.06, 0.12, 10), 0, 3.66, 0));
+  iron.push(at(new THREE.CylinderGeometry(0.11, 0.09, 0.06, 12), 0, 3.73, 0));
+  glow.push(clean(at(new THREE.SphereGeometry(0.26, 16, 12), 0, 3.95, 0), 1.4));
+  glow.push(clean(at(new THREE.SphereGeometry(0.07, 8, 6), 0, 3.92, 0), 7));
+  const ironLo = merge([clean(at(new THREE.CylinderGeometry(0.06, 0.12, 3.7, 6), 0, 1.85, 0))]);
+  const glowLo = merge([clean(at(new THREE.SphereGeometry(0.26, 8, 6), 0, 3.95, 0), 1.6)]);
+  return { iron: merge(iron.map((g) => clean(g))), glow: merge(glow), ironLo, glowLo };
+}
+
 export function lampModels(): Record<LampKind, LampModel> {
-  return { [WALL]: wallLantern(), [CLASSIC]: classicPost(), [MODERN]: modernPole() } as Record<LampKind, LampModel>;
+  return { [WALL]: wallLantern(), [CLASSIC]: classicPost(), [MODERN]: modernPole(), [GLOBE]: globePost() } as Record<LampKind, LampModel>;
 }
 
 /** Iron colour per kind (black painted iron vs galvanised steel). */
@@ -171,4 +185,5 @@ export const IRON_COLOUR: Record<LampKind, THREE.Color> = {
   [WALL]: new THREE.Color('#18191b'),
   [CLASSIC]: new THREE.Color('#1c1e21'),
   [MODERN]: new THREE.Color('#8d9196'),
+  [GLOBE]: new THREE.Color('#3a3d40'),
 } as Record<LampKind, THREE.Color>;

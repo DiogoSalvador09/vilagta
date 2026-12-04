@@ -7,7 +7,7 @@ import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
 import { MERCADO_BUILDINGS } from './landmarks/mercado';
 import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
-import { REINALDO_BUILDINGS } from './landmarks/reinaldo';
+import { REINALDO_BUILDINGS, reinaldoStreetFront } from './landmarks/reinaldo';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 
 export interface Road {
@@ -176,7 +176,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
     // (the riverfront Av. da República fronts on their real wall line: landmarks/esplanadasFacades.ts)
     buildings: r.buildings.filter((b) => !ghosts.has(b.id) && !ESPLANADA_DROPPED.includes(b.id)).map((b): Building => ({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
-      colour: b.c, roofColour: b.rc, name: name(b.n), pts: avenidaFront(b.id, dm(b.p)),
+      colour: b.c, roofColour: b.rc, name: name(b.n), pts: reinaldoStreetFront(b.id, avenidaFront(b.id, dm(b.p))),
       ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),
     })).concat(extra),
     areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm), ...(a.k === 'parking' && unpaved.has(a.p.slice(0, 4).join(',')) ? { unpaved: true } : {}) })),

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Box } from '../data';
 import type { LampSpot } from './place';
 
-const PEAK = [1.7, 1.55, 1.25]; // per kind: WALL, CLASSIC, MODERN
+const PEAK = [1.7, 1.55, 1.25, 1.45]; // per kind: WALL, CLASSIC, MODERN, GLOBE
 
 export class LampMapPainter {
   private scene = new THREE.Scene();
