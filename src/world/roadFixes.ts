@@ -152,6 +152,7 @@ export function offsetLine(pts: P[], d: number): P[] {
 export function applyRoadFixes(r: RawWorld): void {
   pavementsFromWalls(r);   // first: the photo fixes below then work on the right widths
   ramirezFactoryCorner(r);
+  aleixoSchoolLoop(r);
   // Teófilo Braga's drivable way that ends at the avenue: cut it where the curve starts, add the curve as its own way
   const near = (x: number, z: number, p: P, tol = 1.6) => Math.hypot(x / 10 - p[0], z / 10 - p[1]) < tol;
   const C = ECONOMICA_CORNER;
@@ -190,6 +191,21 @@ export function applyRoadFixes(r: RawWorld): void {
   settsWhere(r, /Jos[eé] Guimar[aã]es/, [-162, -114], [-128, -54]);
   settsWhere(r, /Princesa/, [78, 82], [106, 128]);
   arriagaPavement(r);
+}
+
+/** In front of the EB António Aleixo gate, OSM maps the street from the slip-road junction (101.6, 802.2) up to Av. Eng.
+ *  Sebastião Ramirez (92.5, 771.5) as ONE closed one-way way: up one side and back down the other, 6 m apart. Stroked at
+ *  its measured 10 m width, the hairpin's tip drew a dark asphalt spike into the school yard, the overlap a black star
+ *  in the middle of the junction, and its kerbs and pavements ran as grey strips down the road (Diogo, 4 Dec). It is one
+ *  street: the loop becomes a two-way way down the middle of the two sides, both junction nodes kept exactly. */
+function aleixoSchoolLoop(r: RawWorld): void {
+  const A: P = [101.6, 802.2], T: P = [92.5, 771.5];
+  const at = (p: number[], k: number, q: P) => Math.hypot(p[k * 2] / 10 - q[0], p[k * 2 + 1] / 10 - q[1]) < 1;
+  const i = r.roads.findIndex((q) => q.d && !q.ra && q.p.length === 10 && q.p[0] === q.p[8] && q.p[1] === q.p[9] && at(q.p, 0, A) && at(q.p, 2, T));
+  if (i < 0) return;
+  const rd = r.roads[i], p = rd.p;
+  const mid = [Math.round((p[2] + p[6]) / 2), Math.round((p[3] + p[7]) / 2)];
+  r.roads[i] = { ...rd, o: 0, p: [p[0], p[1], ...mid, p[4], p[5]] };
 }
 
 /** The link from the slip road along the pine wood up to Av. Eng. Sebastião Ramirez, past the white factory's NW corner
