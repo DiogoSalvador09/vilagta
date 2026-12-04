@@ -126,6 +126,10 @@ stone ledge inside the church door.
   `NO_LAMP` also got the church doorway: a classic post stood in it.
 - **`churchPlan.ts` `CX: 0`.** The chancel's inside sits on the nave's axis (door, aisle, rail gate, arch and altar in
   line). Its outer walls stay where the survey has them.
+- **`ref/b_rota_casa.ts` → `ref/b_ramirez_fabrica.ts`.** The white factory on Av. Eng. Sebastião Ramirez by the pine
+  wood (264601557) isn't a flat shed (the friend: "this doesnt exist irl"). The Google 3D tiles show four gabled halls
+  with solar panels on their south slopes, round a flat two-storey block with an open patio and a green glass entrance.
+  It has its own module now, and b_rota_casa.ts lost its BLOCKS / STYLE rows and its id.
 
 ## 3. Hand-built places that must not be rebuilt from photos
 - `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).
