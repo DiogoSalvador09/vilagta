@@ -79,7 +79,8 @@ import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
-import { bindSetting, onSetting, setting } from './game/settings';
+import { bindSetting, onSetting, setSetting, setting } from './game/settings';
+import { DevConsole, type Command } from './ui/devConsole';
 import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
@@ -737,6 +738,55 @@ async function boot() {
   // even frames on high-refresh screens (core/pacer.ts); ?perf shows the frame-time meter
   const pacer = new Pacer(), meter = new URLSearchParams(location.search).has('perf') ? new PerfMeter() : null;
   let paceLast = 0;
+
+  // The command console (\, the key left of 1: ui/devConsole.ts). The user asked for one on 4 Dec, first of all to
+  // switch the changing weather off. The weather picked here or in the settings (Mundo) is kept between visits.
+  let clockStop = false;
+  const tempoSaved = Number(localStorage.getItem('vila.tempo')) || 0;
+  if (weather.manual === null && tempoSaved > 0) weather.set(tempoSaved - 1);
+  bindSetting('tempo', () => (weather.manual === null ? 0 : weather.manual + 1), (v) => { weather.set(v > 0 ? v - 1 : null); localStorage.setItem('vila.tempo', String(v)); });
+  const TEMPO_WORDS: Record<string, number> = { auto: 0, automatico: 0, 'automático': 0, limpo: 1, sol: 1, off: 1, clear: 1, nublado: 2, cloudy: 2, chuvisco: 3, chuva: 4, rain: 4, forte: 5, tempestade: 6, storm: 6, trovoada: 6 };
+  const hhmm = () => `${String(Math.floor(sky.hours)).padStart(2, '0')}:${String(Math.floor((sky.hours % 1) * 60)).padStart(2, '0')}`;
+  const consoleCmds: Command[] = [
+    { name: 'ajuda', alias: ['help', '?'], help: 'Esta lista.', run: () => devConsole.help() },
+    { name: 'tempo', alias: ['weather'], args: 'auto | limpo | nublado | chuvisco | chuva | forte | tempestade', help: 'Fixa o tempo (fica guardado). auto: volta a mudar sozinho.', run: (a) => {
+      if (!a[0]) return `Tempo: ${weather.name}${weather.manual === null ? ' (automático)' : ''}`;
+      const v = TEMPO_WORDS[a[0]];
+      if (v === undefined) throw new Error('Tempo: auto, limpo, nublado, chuvisco, chuva, forte ou tempestade');
+      setSetting('tempo', v);
+      return v === 0 ? `Tempo automático (${weather.name})` : `Tempo: ${weather.name} (fica assim)`;
+    } },
+    { name: 'chuva', alias: ['rain'], args: 'off | on', help: 'Desliga a chuva (céu limpo) ou põe a chover.', run: (a) => {
+      const off = a[0] === 'off' || a[0] === 'nao' || a[0] === 'não' || a[0] === '0';
+      setSetting('tempo', off ? 1 : 4);
+      return off ? 'Chuva desligada (céu limpo, fica assim; tempo auto para voltar ao normal)' : 'A chover';
+    } },
+    { name: 'hora', alias: ['time'], args: '14 | 21:30 | parar | andar', help: 'Muda a hora do dia; parar congela o relógio.', run: (a) => {
+      if (!a[0]) return `Hora: ${hhmm()}${clockStop ? ' (parada)' : ''}`;
+      if (a[0] === 'parar' || a[0] === 'stop') { clockStop = true; return `Relógio parado às ${hhmm()}`; }
+      if (a[0] === 'andar' || a[0] === 'go') { clockStop = false; return 'O relógio volta a andar'; }
+      const m = /^(\d{1,2})(?:[:h.](\d{1,2}))?$/.exec(a[0]);
+      if (!m || +m[1] > 23 || +(m[2] ?? 0) > 59) throw new Error('Hora: por exemplo hora 14 ou hora 21:30');
+      const h = +m[1] + +(m[2] ?? 0) / 60;
+      void sky.apply(SkySystem.presetFor(h)).then(() => { sky.hours = h; sky.tick(0); });
+      return `Hora: ${m[1].padStart(2, '0')}:${(m[2] ?? '0').padStart(2, '0')}`;
+    } },
+    { name: 'tp', args: 'x z', help: 'Vai a pé para as coordenadas (metros; 0 0 é a Praça).', run: (a) => {
+      const x = Number(a[0]), z = Number(a[1]);
+      if (!isFinite(x) || !isFinite(z) || a.length < 2) throw new Error('tp: por exemplo tp 200 -200');
+      if (!player.active || riding) throw new Error('tp: só a pé');
+      const h = footCam.lookYaw;
+      player.spawnAt(new THREE.Vector3(x, terrain.heightAt(x, z) + 1.2, z), h); footCam.behind(h, player.camTarget());
+      return `Em ${Math.round(x)}, ${Math.round(z)}`;
+    } },
+    { name: 'feixes', alias: ['beams'], args: 'on | off', help: 'Os feixes dos faróis na chuva à noite.', run: (a) => {
+      beamGain = a[0] === 'off' || a[0] === '0' ? 0 : 0.15;
+      return beamGain ? 'Feixes ligados' : 'Feixes desligados';
+    } },
+    { name: 'procurado', alias: ['wanted'], args: '0', help: 'Tira a polícia de cima de ti.', run: () => { game.stars = 0; police.clear(); return 'Já não és procurado'; } },
+    { name: 'fps', help: 'Imagens por segundo agora.', run: () => `${Math.round(fps.value)} FPS` },
+  ];
+  const devConsole = new DevConsole(consoleCmds);
   const camBlend = new CamBlend(), crashCam = new CrashCam();
   const cullShadows = makeShadowCull(scene);
   const mark = (k: number) => { const n = performance.now(); perf.ring[(perf.i & 255) * PERF_N + k] = n - perf.t; perf.t = n; };
@@ -771,6 +821,8 @@ async function boot() {
     if (dealer?.open) { dealer.input(input); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
     if (burger?.open) { burger.input(input, dt); statsHud.update(dt, false); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
     if (tele.active) input.suspend();
+    if (input.pressed('Backquote') && !hud.paused) devConsole.toggle();
+    if (devConsole.open) input.suspend();   // (typing in the console doesn't drive the game)
     const keyM = input.pressed('KeyM'), keyEsc = input.pressed('Escape');
     if (keyEsc && hud.paused && hud.pauseTab === 'set') hud.showPauseTab('map');   // Esc in the settings: back to the map
     else if (keyM || keyEsc) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
@@ -1110,7 +1162,7 @@ async function boot() {
       post.ssr.enabled = false;   // SSR blacked out the frame in rain (and re-drew the town): wet look comes from the ground shaders
     }
     // Overcast while it rains: no sun or shadows, grey clouds and flat light, thick haze (rain.ts).
-    sky.tick(dt);
+    sky.tick(clockStop ? 0 : dt);
     rain.weather(weather.light());   // (and a lightning flash)
     spray.update(dt, camera.position, sky.sun, car, traffic.cars, bikes);
     const beamK = BEAMS ? rain.intensity * THREE.MathUtils.smoothstep(sky.preset.night, 0.25, 0.6) : 0;
@@ -1365,7 +1417,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, get tailGain() { return tailGain; }, set tailGain(v: number) { tailGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, devConsole, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, get tailGain() { return tailGain; }, set tailGain(v: number) { tailGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

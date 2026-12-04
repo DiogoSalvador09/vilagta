@@ -1,10 +1,12 @@
 // Player settings (the pause screen's DEFINIÇÕES tab): one list of options, kept between visits (localStorage).
 // Every option here moves something real in the game; "restart" ones are read once at boot.
-export type Tab = 'som' | 'graficos' | 'controlos' | 'ecra' | 'teclas';
+export type Tab = 'som' | 'graficos' | 'controlos' | 'ecra' | 'mundo' | 'teclas';
 export const TABS: { id: Tab; label: string }[] = [
   { id: 'som', label: 'Som' }, { id: 'graficos', label: 'Gráficos' }, { id: 'controlos', label: 'Controlos' },
-  { id: 'ecra', label: 'Ecrã' }, { id: 'teclas', label: 'Teclas' },
+  { id: 'ecra', label: 'Ecrã' }, { id: 'mundo', label: 'Mundo' }, { id: 'teclas', label: 'Teclas' },
 ];
+/** The weather setting's values: 0 automatic, then world/weather.ts LEVELS in order. */
+export const TEMPO_NAMES = ['Automático', 'Céu limpo', 'Nublado', 'Chuvisco', 'Chuva', 'Chuva forte', 'Tempestade'];
 
 export interface Setting {
   id: string; tab: Tab; label: string; desc: string;
@@ -34,6 +36,8 @@ export const SETTINGS: Setting[] = [
   { id: 'minimap', tab: 'ecra', label: 'Minimapa', desc: 'O mapa redondo no canto e as indicações do GPS.', kind: 'toggle', def: 1 },
   { id: 'fov', tab: 'ecra', label: 'Campo de visão', desc: 'Quanto se vê para os lados. Mais largo mostra mais rua, mais estreito aproxima.', kind: 'range', min: 50, max: 85, step: 1, def: 62, fmt: (v) => `${Math.round(v)}°` },
   { id: 'hints', tab: 'ecra', label: 'Ajuda de teclas', desc: 'A lista de teclas no canto do ecrã ao começar.', kind: 'toggle', def: 1 },
+
+  { id: 'tempo', tab: 'mundo', label: 'Tempo', desc: 'Automático: o tempo muda sozinho, do céu limpo à tempestade, igual para todos. Ou escolhe um e fica sempre assim (também na consola: tempo limpo).', kind: 'range', min: 0, max: 6, step: 1, def: 0, fmt: (v) => TEMPO_NAMES[Math.round(v)] ?? '' },
 ];
 
 /** The TECLAS tab: what each key does (read only). */
@@ -41,8 +45,8 @@ export const KEYS: [string, string][] = [
   ['W A S D', 'Andar / conduzir'], ['Rato', 'Olhar à volta'], ['Shift', 'Correr'], ['Ctrl', 'Baixar'], ['Espaço', 'Saltar / travão de mão'],
   ['F', 'Entrar e sair de veículos'], ['E', 'Interagir (portas, lojas)'], ['Tab', 'Armas e itens'], ['Botão direito', 'Apontar'],
   ['Botão esquerdo', 'Disparar / comer'], ['R', 'Recarregar'], ['X', 'Silenciador'], ['Q', 'Rádio no veículo / abrigar a pé'],
-  ['- / +', 'Volume do rádio'], ['V', 'Câmara'], ['C', 'Olhar para trás'], ['T', 'Hora do dia'], ['Y', 'Chuva'], ['B', 'Endireitar o carro'],
-  ['N', 'Próxima missão'], ['M / Esc', 'Mapa e definições'], ['T (no mapa)', 'Viajar para o cursor'],
+  ['- / +', 'Volume do rádio'], ['V', 'Câmara'], ['C', 'Olhar para trás'], ['T', 'Hora do dia'], ['Y', 'Mudar o tempo'], ['B', 'Endireitar o carro'],
+  ['N', 'Próxima missão'], ['M / Esc', 'Mapa e definições'], ['T (no mapa)', 'Viajar para o cursor'], ['\\ (ao lado do 1)', 'Consola de comandos'],
 ];
 
 const KEY = 'vila.settings';
