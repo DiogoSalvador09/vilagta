@@ -7,7 +7,7 @@ import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
 import { MERCADO_BUILDINGS } from './landmarks/mercado';
 import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
-import { REINALDO_BUILDINGS, reinaldoStreetFront } from './landmarks/reinaldo';
+import { REINALDO_BUILDINGS, reinaldoAcross } from './landmarks/reinaldo';
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 
@@ -175,12 +175,12 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
     })),
     // (the riverfront Av. da República fronts on their real wall line: landmarks/esplanadasFacades.ts)
-    buildings: r.buildings.filter((b) => !ghosts.has(b.id) && !ESPLANADA_DROPPED.includes(b.id)).map((b): Building => ({
+    buildings: (r.buildings.filter((b) => !ghosts.has(b.id) && !ESPLANADA_DROPPED.includes(b.id)).flatMap((b) => reinaldoAcross<Building>({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
-      colour: b.c, roofColour: b.rc, name: name(b.n), pts: reinaldoStreetFront(b.id, avenidaFront(b.id, dm(b.p))),
+      colour: b.c, roofColour: b.rc, name: name(b.n), pts: avenidaFront(b.id, dm(b.p)),
       ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),
       ...(PHOTO_FRONT_BUILDINGS.has(b.id) ? { shell: true } : {}),   // walls from Diogo's photos (landmarks/photoFronts.ts), roof generic
-    })).concat(extra),
+    }))).concat(extra),
     areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm), ...(a.k === 'parking' && unpaved.has(a.p.slice(0, 4).join(',')) ? { unpaved: true } : {}) })),
     pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),
     shops: r.shops.concat(extraShops).map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),
