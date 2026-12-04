@@ -1,5 +1,5 @@
 // Igreja Matriz: the interior plan, shared by the shell (church.ts: wall openings, colliders, always loaded) and
-// the furnished interior (churchInterior.ts: built lazily when the camera comes within ~60 m). Church-local frame
+// the furnished interior (churchInterior.ts: built behind the loading screen). Church-local frame
 // (church.ts): x across the nave (west -> east), y up from the ground at the frame origin, z out to the praça.
 // The interior fits the real shell: nave walls 0.9 m thick (inner faces x = +-6.55, z = -1.4 / -21.5), the
 // chancel behind (inner x -4.65..3.82, z -22.4..-35.35), the real window openings (flanks: z -10.3 / -16.9,

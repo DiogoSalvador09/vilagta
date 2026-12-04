@@ -29,13 +29,19 @@ The volume itself is now only a collider (`HIDDEN` material). `house()` no longe
 Before/after: `docs/notes/2026-12-04-roofs-fixed.jpg`.
 
 **Performance (4 Dec, evening).** The ~140 ref modules came to ~8600 meshes: 3600 draw calls a frame, which halved the
-frame rate. `ref/index.ts mergeRefMeshes` now merges them when the game loads:
-- Plain opaque standard materials that differ only in colour become one vertex-coloured material, per 120 m tile.
+frame rate. `landmarks/mergeStatic.ts` now merges them when the game loads (`ref/index.ts`), and the other static
+landmark groups too (`landmarks.ts`, `M(...)`):
+- Plain opaque standard materials become one material per 120 m tile: colour per vertex, roughness/metalness from a
+  small lookup texture (exact values; the rain and sky-light patches see them as before).
 - Fine parts (rails, louvres, frames) go per 40 m tile and are drawn within ~150 m.
 - Modules don't change. Transparent, textured-with-alpha and custom-shader materials stay as they are.
-- A part that must stay its own mesh (it moves, or code finds it by name): set `mesh.userData.keep = true`.
+- A part that must stay its own mesh (it moves, or code finds it by name): set `mesh.userData.keep = true` on it
+  (or on its group). Hidden objects are left alone too.
 
-Average over 8 spots went from 29.5 ms to 14 ms a frame.
+Average over 8 spots went from 29.5 ms to 14 ms a frame; draw calls at the busiest spot 1917 -> 748 (+ shadows
+1232 -> 336). Two load-order fixes also removed the 0.7-1 s freezes mid-drive: `singlePass()` (main.ts) now runs
+before the boot compile, and the church interior is built behind the loading screen (`church.preload()`).
+If you add something that switches materials at runtime, do it before `compileHidden(true)` in main.ts.
 
 ## 2. Buildings stacked on top of each other
 `docs/notes/2026-12-04-suldrive-stacked.jpg`

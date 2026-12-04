@@ -35,6 +35,8 @@ export interface Church {
   door: boolean | null;
   readonly state: { loaded: boolean; inside: boolean; open: number; visible: boolean; sealed: boolean };
   interior: ChurchInterior | null;
+  /** Build the interior now (behind the loading screen); resolves when it is ready. */
+  preload(): Promise<void>;
 }
 
 /** Local frame: origin = midpoint of the footprint's front edge, +x along it (west->east), +z out to the square. */
@@ -496,12 +498,18 @@ export function buildChurch(terrain: Terrain, phys?: Physics, gfx?: ChurchGfx): 
     blocker = hull(box(-DW, DW, IN.FL, DY1, IN.Z0 + 0.25, FZ - 0.15));
   }
 
-  // ---- the interior: loaded and built only when the camera comes within ~60 m, drawn only from inside or
-  // from in front of the open door; the door opens for the player on foot; the eye adapts indoors.
-  const church: Church = { group: grp, door: null, interior: null, state: { loaded: false, inside: false, open: 0, visible: false, sealed: false }, update: () => {} };
+  // ---- the interior: built behind the loading screen (main.ts calls preload(); otherwise when the camera first
+  // comes within ~60 m), drawn only from inside or from in front of the open door; the door opens for the player
+  // on foot; the eye adapts indoors. Built on the way in, its 17 MB of geometry went up to the GPU in one frame and
+  // its shaders compiled mid-drive: 0.2 s and 0.07 s freezes as you first neared the praça (perf, 4 Dec).
+  let building: Promise<void> | null = null;
+  const build = () => building ??= gfx
+    ? buildChurchInterior(gfx, grp).then((i) => { church.interior = i; church.state.loaded = true; }).catch((e) => console.error('church interior failed', e))
+    : Promise.resolve();
+  const church: Church = { group: grp, door: null, interior: null, state: { loaded: false, inside: false, open: 0, visible: false, sealed: false }, update: () => {}, preload: build };
   const inv = new THREE.Matrix4(), loc = new THREE.Vector3(), pl = new THREE.Vector3();
   const doorBox = new THREE.Box3(), fr = new THREE.Frustum(), pm = new THREE.Matrix4();
-  let invReady = false, loading = false, lastT = -1, open = 0, adapt = 1, baseExp = 1, lastExp = -1;
+  let invReady = false, lastT = -1, open = 0, adapt = 1, baseExp = 1, lastExp = -1;
   let sealed = false, shellMarked = false;
   const markShell = (o: THREE.Object3D, skip: THREE.Object3D) => { if (o === skip) return; o.layers.enable(SEALED); for (const c of o.children) markShell(c, skip); };
   church.update = (time, ctx) => {
@@ -515,12 +523,7 @@ export function buildChurch(terrain: Terrain, phys?: Physics, gfx?: ChurchGfx): 
     }
     loc.copy(ctx.camera.position).applyMatrix4(inv);
     const away = Math.hypot(Math.max(0, Math.abs(loc.x) - 8), Math.max(0, loc.z), Math.max(0, -37 - loc.z));
-    if (!loading && away < 60) {
-      loading = true;
-      void buildChurchInterior(gfx, grp)
-        .then((i) => { church.interior = i; church.state.loaded = true; })
-        .catch((e) => console.error('church interior failed', e));
-    }
+    if (!building && away < 60) void build();
     const I = church.interior;
     // the door: standing open (the church is open: its gilt shows from the praça) while the player, on foot or
     // driving, is anywhere in front within ~50 m or inside; shut when he's gone (hysteresis)

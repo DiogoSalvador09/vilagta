@@ -1,6 +1,6 @@
-// Igreja Matriz de Nossa Senhora da Encarnação: the interior, Portuguese Baroque ("talha dourada"). Built only
-// when the camera comes within ~60 m (church.ts imports this module lazily) and drawn only from inside or through
-// the open door. Inside the real shell (churchPlan.ts): a nave under a coffered barrel vault with lunettes over the
+// Igreja Matriz de Nossa Senhora da Encarnação: the interior, Portuguese Baroque ("talha dourada"). Built behind
+// the loading screen (church.ts preload(); failing that, when the camera first comes within ~60 m) and drawn only
+// from inside or through the open door. Inside the real shell (churchPlan.ts): a nave under a coffered barrel vault with lunettes over the
 // real flank windows, gilded transverse ribs on red-marble pilasters, painted sky panels, side chapels with their
 // altars, an azulejo dado, the choir loft over the door; through the triumphal arch (royal arms above) the raised
 // chancel under a sail vault painted as a cupola, and the gilded high altar retablo (Solomonic columns, the

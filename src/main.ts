@@ -666,6 +666,10 @@ async function boot() {
     [sc.left, sc.right, sc.top, sc.bottom, sc.near, sc.far] = b; sc.updateProjectionMatrix();
     renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = true;
   };
+  // The materials as they are drawn in play (one-pass see-through surfaces, split instanced materials, pooled depth
+  // materials): singlePass() first ran 3 s into play, so every one-pass variant compiled then (a 0.7 s freeze just
+  // after you start) and each far building's the first time you got near it (0.8 s, 4 Dec).
+  singlePass();
   await compileHidden(true);
   bootMark('compiled ' + renderer.info.programs!.length + ' programs');
   // Upload every texture in the scene now (objects off-camera at spawn would otherwise upload theirs on the
@@ -1369,6 +1373,9 @@ async function boot() {
   // (75-360 ms each, ~5 s of stutter). Now they do it here, out of sight.
   let warmFrames = 0;
   requestAnimationFrame(frame);
+  // the church interior too (its build yields a frame between steps, so it runs alongside the warm-up)
+  const tChurch = performance.now();
+  const churchReady = landmarks.church?.preload() ?? Promise.resolve();
   {
     const tw = performance.now();
     // Look ALL around while warming (8 headings x level/down/up): turning the camera fast into a direction never
@@ -1385,6 +1392,9 @@ async function boot() {
     debug.cam = null;
     bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
   }
+  await Promise.race([churchReady, new Promise((r) => setTimeout(r, 20000))]);
+  bootMark('church interior ' + (landmarks.church?.state.loaded ? 'built' : 'NOT built') + ' after ' + Math.round(performance.now() - tChurch) + ' ms');
+  singlePass();   // (its materials in their play state too)
   // Every download finished (on a slow connection some textures / sounds arrived after the reveal and were
   // decoded + uploaded in-game). Capped so a stuck file can never hold the game.
   await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 30000))]);
