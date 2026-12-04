@@ -49,6 +49,7 @@ const HAND_ZONES: [number, number, number][] = [
  *  that kerb (x, z)]. The generic pass picks a random side otherwise (and lines the other with bollards). */
 const PARK_SIDES: [RegExp, P, P, P][] = [
   [/C[aâ]ndido dos Reis/, [-140, -130], [-100, -50], [-0.967, 0.254]],   // the west side (nº 109-123), photos 2026-05
+  [/Jo[aã]o de Deus/, [-183, 172], [-166, 206], [0.964, -0.267]],         // the east side by nº 96-102: van and cars on it (2026-05)
 ];
 export function parkSideFromPhotos(name: string, x: number, z: number, nx: number, nz: number): number {
   for (const [re, lo, hi, d] of PARK_SIDES) {
