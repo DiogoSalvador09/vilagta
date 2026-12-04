@@ -16,6 +16,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
+
 /** HDR sanitize + grade, before tone mapping: kills NaN/Inf, then saturation/contrast/split-tone/vignette. */
 const GradeShader = {
   uniforms: { tDiffuse: { value: null }, uSat: { value: 1.16 }, uContrast: { value: 1.1 }, uVignette: { value: 0.42 } },
@@ -39,7 +41,79 @@ const GradeShader = {
     }`,
 };
 
+/**
+ * Screen-space light scattering ("god rays", Mitchell, GPU Gems 3 ch. 13): from every pixel, march towards the
+ * sun on screen and gather the open sky met on the way (the depth says what is sky; the frame's own sky colour,
+ * clamped, is the light). Gaps between houses, trees and lamp posts throw shafts into the haze; the buildings'
+ * edges leave darker wedges. Half resolution, 40 jittered taps, then added over the HDR frame, tinted by the sun.
+ */
+class RaysPass extends Pass {
+  readonly sunUV = new THREE.Vector2();
+  /** 0 = off; set each frame from the sun (low sun and on-screen = strongest). */
+  strength = 0;
+  readonly tint = new THREE.Color(1, 0.9, 0.75);
+  private rt: THREE.WebGLRenderTarget;
+  private march: FullScreenQuad;
+  private comp: FullScreenQuad;
+  constructor(w: number, h: number, private depth: () => THREE.Texture | null) {
+    super();
+    this.rt = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), { type: THREE.HalfFloatType, depthBuffer: false });
+    const vs = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+    this.march = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uSun: { value: this.sunUV }, uAspect: { value: w / Math.max(1, h) } },
+      vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse; uniform highp sampler2D tDepth; uniform vec2 uSun; uniform float uAspect; varying vec2 vUv;
+        void main() {
+          const int N = 40;
+          vec2 dl = (vUv - uSun) * (0.92 / float(N));
+          float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          vec2 p = vUv - dl * j;
+          // only the sky round the sun shines (open sky elsewhere would only veil the frame): the shafts are where
+          // that glow reaches past the houses and trees, the wedges where it doesn't
+          float sum = 0.0, w = 1.0;
+          for (int i = 0; i < N; i++) {
+            p -= dl;
+            if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) break;
+            float sky = step(0.99999, texture2D(tDepth, p).r);
+            vec2 q = (p - uSun) * vec2(uAspect, 1.0);
+            float glow = exp(-dot(q, q) * 22.0);
+            float l = min(dot(texture2D(tDiffuse, p).rgb, vec3(0.2126, 0.7152, 0.0722)), 2.5);
+            sum += l * glow * sky * w;
+            w *= 0.965;
+          }
+          gl_FragColor = vec4(vec3(sum / float(N)), 1.0);
+        }`,
+    }));
+    this.comp = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null }, tRays: { value: this.rt.texture }, uK: { value: 0 }, uTint: { value: this.tint } },
+      vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse; uniform sampler2D tRays; uniform float uK; uniform vec3 uTint; varying vec2 vUv;
+        void main() {
+          vec3 r = texture2D(tRays, vUv).rgb;
+          float l = dot(r, vec3(0.2126, 0.7152, 0.0722));
+          gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb + uTint * l * uK, 1.0);
+        }`,
+    }));
+  }
+  setSize(w: number, h: number) {
+    this.rt.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+    (this.march.material as THREE.ShaderMaterial).uniforms.uAspect.value = w / Math.max(1, h);
+  }
+  render(r: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+    const d = this.depth();
+    const mm = this.march.material as THREE.ShaderMaterial, cm = this.comp.material as THREE.ShaderMaterial;
+    mm.uniforms.tDiffuse.value = read.texture; mm.uniforms.tDepth.value = d;
+    r.setRenderTarget(this.rt); this.march.render(r);
+    cm.uniforms.tDiffuse.value = read.texture; cm.uniforms.uK.value = d ? this.strength : 0;
+    r.setRenderTarget(this.renderToScreen ? null : write); this.comp.render(r);
+  }
+}
+
 export class Post {
+  /** Sun shafts (set from the sky each frame: Post.sunRays). */
+  readonly rays: RaysPass;
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
   private ao: N8AOPass;
@@ -114,6 +188,9 @@ export class Post {
       overMat.uniforms.tDiffuse.value = this.ssrLayer.texture; overMat.blending = THREE.NormalBlending; over.render(r);
     };
     this.composer.addPass(this.ssr);
+    this.rays = new RaysPass(size.x, size.y, () => (this.ao.enabled ? (this.ao as unknown as { beautyRenderTarget: THREE.WebGLRenderTarget }).beautyRenderTarget?.depthTexture ?? null : null));
+    this.rays.enabled = false;
+    this.composer.addPass(this.rays);
     this.composer.addPass(new ShaderPass(GradeShader));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
     this.composer.addPass(this.bloom);
@@ -147,6 +224,24 @@ export class Post {
   }
 
   setSize(w: number, h: number) { this.composer.setSize(w, h); this.ssr.setSize(w / 2, h / 2); this.ssrLayer.setSize(w / 2, h / 2); }
+
+  /**
+   * Sun shafts for this frame: `dir` towards the sun, `k` how much (0 at night / overcast). Strongest when the sun is
+   * low and on screen; off (pass skipped) when it is behind the camera.
+   */
+  sunRays(dir: THREE.Vector3, k: number) {
+    const cam = this.camera, f = cam.getWorldDirection(_v1);
+    const facing = THREE.MathUtils.smoothstep(f.dot(dir), 0.05, 0.55);
+    const low = 1 - 0.55 * THREE.MathUtils.smoothstep(dir.y, 0.35, 0.85);
+    const s = k * facing * low * this.raysGain;
+    this.rays.enabled = s > 0.002 && !this._direct;
+    if (!this.rays.enabled) return;
+    _v2.copy(cam.position).addScaledVector(dir, 500).project(cam);
+    this.rays.sunUV.set(_v2.x * 0.5 + 0.5, _v2.y * 0.5 + 0.5);
+    this.rays.strength = s;
+  }
+  /** Overall sun-shaft strength (tuning). */
+  raysGain = 0.9;
 
   render(_dt: number) {
     if (this._direct) { this.renderer.render(this.scene, this.camera); return; }
