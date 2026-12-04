@@ -99,7 +99,7 @@ export const PROFILES = {
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
-    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.6, leanCapDeg: [16, 38],   // dirt: the BIKE leans (10 deg slow -> 36 at 60+; GTA Sanchez banks to 40), the rider stays upright
+    barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.95, leanCapDeg: [16, 38],   // dirt: the BIKE leans (10 deg slow -> 36 at 60+; GTA Sanchez banks to 40), the rider stays upright
     // GTA V scale: the Sanchez tops 192 km/h (Broughy1322): the YZ450F's ratios 1.25x -> ~185 km/h
     gearV: [25.0, 31.9, 39.6, 45.5, 51.3], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
     pm: 240, ag: 8.8, drag: 0.00145,
@@ -416,6 +416,7 @@ export class Bike {
     if (!crashed && av > 5 && !this.air) {
       if (hand) betaT = -this.steer * this.P.slide * dir;
       else if (brk) betaT = -this.steer * 0.06;
+      if (hand && av > 8 && !this.steer) betaT = 0.06 * (this._rbSide ||= Math.random() < 0.5 ? -1 : 1);   // Space alone: the locked rear steps out a touch (GTA)
     }
     this.beta += (betaT - this.beta) * Math.min(1, dt * (betaT ? 4 : 4.5));
     if (!crashed && !this.air) this.crashChecks(dt, vF, brk);
@@ -575,7 +576,7 @@ export class Bike {
       else if (hit > 2.5 && !this._bumpT) {
         // a knock below ~25 km/h: the bike bounces back off it, the fork takes it, the camera jolts (it stopped dead
         // in one frame with nothing happening, QA round 4)
-        this._bounce = { x: this.hitN.x * hit * 0.35, z: this.hitN.z * hit * 0.35 };   // applied after the wall slide below (it zeroed it)
+        this._bounce = { x: this.hitN.x * hit * 0.12, z: this.hitN.z * hit * 0.12 };   // applied after the wall slide below (it zeroed it); ~0.1 restitution
         if (this.S) this.S.vF -= hit * 0.25;
         this._bumpT = 0.4; this.bumpK = Math.min(1, hit / 7);
       }
@@ -642,7 +643,8 @@ export class Bike {
     this.spinR = (this.spinR || 0) + (this.burnout || this._spinOut > 0 ? Math.max(this.rearSpin || 0, vF * 1.8) : vF) / (this.R * this.SC) * dt;
     // burnout smoke + rubber: the tyre heats with slip; smoke from ~1 s (surface past ~160 C), thickening
     this.tyreHeat = this.burnout ? (this.tyreHeat || 0) + dt * Math.min(1, Math.abs(this.rearSpin) / 20) : Math.max(0, (this.tyreHeat || 0) - dt * 0.5);
-    if ((this.burnout || this._spinOut > 0) && this.game.skids) {
+    if (!hand) this._rbSide = 0;
+    if ((this.burnout || this._spinOut > 0 || (hand && av > 6 && !this.air && !crashed)) && this.game.skids) {
       const fw = this.fwd(), rx = np.x - fw.x * L * 0.5, rz = np.z - fw.y * L * 0.5;
       this.game.skids.burn(this, rx, (this.visY ?? np.y) + 0.02, rz, Math.max(0, this.tyreHeat * 2.5 - 0.05), dt, { x: -fw.x, y: -fw.y });   // smoke within ~0.2 s (GTA: at once)
     }
@@ -690,7 +692,7 @@ export class Bike {
       // up (the full fall speed bottomed the 14 cm travel in one frame: no visible landing at all, QA 4 Dec / GTA V)
       // deeper the harder it lands: a kerb hop ~5 cm, a medium jump ~11, a big drop to the stop (every landing
       // bottomed out, the dirt bike even on kerbs, QA round 7)
-      if (S.wasAir) { const li = Math.abs(this._landV || 0); S[h] = Math.max(S[h], S[y]); S[v] = Math.max(S[v], -Math.min(6, li * 0.18)); S.landT = 0.35; S.landSoft = THREE.MathUtils.lerp(0.75, 0.35, THREE.MathUtils.smoothstep(li, 3, 8)); }   // from the tyre's height (the last air step left it up to 15 cm above): ~2/3 of the travel at 6 m/s, the stop from ~10 (QA round 8)
+      if (S.wasAir) { const li = Math.abs(this._landV || 0); S[h] = Math.max(S[h], S[y]); S[v] = Math.max(S[v], -Math.min(6, li * (this.kind === 'dirt' ? 0.18 : 0.26))); S.landT = 0.35; S.landSoft = THREE.MathUtils.lerp(0.75, 0.35, THREE.MathUtils.smoothstep(li, 3, 8)); }   // from the tyre's height (the last air step left it up to 15 cm above): ~2/3 of the travel at 6 m/s, the stop from ~10 (QA round 8)
       if (gy > S[y]) S[y] = gy;   // a tyre can't sink into rising ground: it rides up onto it at once (the old 2.6 m/s
                                         // follow sank the front tyre into a ramp's deck at speed; the spring takes the jolt)
       else S[y] = Math.max(gy, S[y] - dt * 3.5);
@@ -909,7 +911,7 @@ export class Bike {
     // landing a little crossed up (A / D in the air yaw the bike, not its flight): it goes on where it points, with
     // its speed (the sideways part was scrubbed: -13 % on a 20 deg yaw, QA round 8)
     { const sp = Math.hypot(this.vel.x, this.vel.y), fh = this.fwd(); const c = (this.vel.x * fh.x + this.vel.y * fh.y) / (sp || 1);
-      if (sp > 1 && c > 0.5) { const k = Math.max(0.94, c); this.vel.set(fh.x * sp * k, fh.y * sp * k); } }
+      if (sp > 1 && c > 0.5) { this.vel.set(fh.x * sp * 0.97, fh.y * sp * 0.97); } }
     // a hard landing costs some speed (GTA: 5-10 %; from ~6.5 m/s down, up to 12 %) and the suspension takes more (below)
     if (vImp < -7) { this.vel.multiplyScalar(1 - Math.min(0.06, (-vImp - 7) * 0.015)); this._landCut = 0.12; }   // and a moment without drive (GTA keeps most speed on a clean landing: <= 6 %)
     if (Math.abs(att - slope) > (Bike.landTol ?? 0.6) || vImp < -16 * Math.sqrt(Bike.G / 9.81)) {
@@ -961,8 +963,15 @@ export class Bike {
     // climbed the riderless bike up the wall face (QA rounds 5-6)
     // (the hitbox reaches ~1 m ahead of the bike's centre, the riding capsule much less: 0.5 m left its nose in the
     // wall and the push out of it popped the bike 1.6 m up the face in one frame, QA round 8)
-    if (this.wallHit) { const tr = B.translation(); B.setTranslation({ x: tr.x + this.wallHit.nx * 1.1, y: tr.y, z: tr.z + this.wallHit.nz * 1.1 }, true); }
-    this.crashBody = B; this.cbT = 0; this.cbCalm = 0; this._cbY0 = B.translation().y;
+    if (this.wallHit) {
+      const W2 = this.wallHit, tr = B.translation(), clr = Math.max(1.1, 0.9 + W2.v / 60);
+      B.setTranslation({ x: tr.x + W2.nx * clr, y: tr.y, z: tr.z + W2.nz * clr }, true);
+      // it has hit the wall: none of its speed goes on into it (a little bounce off), or it rams it again next step
+      // and the contact flings it up the face (dirt @130, QA round 9)
+      const lv0 = B.linvel(), into = -(lv0.x * W2.nx + lv0.z * W2.nz);
+      if (into > 0) B.setLinvel({ x: lv0.x + W2.nx * into * 1.1, y: lv0.y, z: lv0.z + W2.nz * into * 1.1 }, true);
+    }
+    this.crashBody = B; this.cbT = 0; this.cbCalm = 0;
     this._cbCur = { p: new THREE.Vector3(t.x, y + 0.02, t.z), q: q.clone() }; this._cbPrev = null;
   }
   crashStep(dt) {
@@ -970,7 +979,7 @@ export class Bike {
     let lv = B.linvel();
     // no fling: in its first 1.5 s a contact pushing out of the ground can't send it up faster than a hop
     // and no pop up in its first 0.3 s (a start overlapping something is pushed out sideways or settles, not launched)
-    if ((this.cbT || 0) < 0.3 && this._cbY0 !== undefined && t.y > this._cbY0 + 0.8) { B.setTranslation({ x: t.x, y: this._cbY0 + 0.8, z: t.z }, true); B.setLinvel({ x: lv.x, y: Math.min(lv.y, 0), z: lv.z }, true); }
+    if ((this.cbT || 0) < 0.3 && lv.y > 3) { B.setLinvel({ x: lv.x, y: 3, z: lv.z }, true); lv = B.linvel(); }   // (a velocity cap: clamping the position made it hover)
     // fell through the ground anyway: back on top of it
     { const gyr = this.groundAt(t.x, t.y + 3, t.z); if (gyr !== null && t.y < gyr - 1.2) { B.setTranslation({ x: t.x, y: gyr + 0.5, z: t.z }, true); B.setLinvel({ x: lv.x * 0.5, y: 0, z: lv.z * 0.5 }, true); } }
     const capY = this._crashBig ? 4 : 2.5;   // a big crash may cartwheel a little (0.5-1.5 m), not 4-11 m (QA)
