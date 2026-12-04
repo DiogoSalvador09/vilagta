@@ -4,7 +4,8 @@
 // 2026-05, 2019-08, 2018-08). One building: pale yellow, a white arcade along both fronts (round arches on white
 // piers with a brick-tiled skirting, the shops set back in the gallery), a white band over it, three floors of
 // French windows in white surrounds, each on a small balcony with a dark green railing, a white cornice.
-// Fronts on the map's outer pier line (the LiDAR's roof edge agrees: 11.8 m eave, 14.6 m top).
+// The arcade carries on west along Humberto Delgado 46-48 (OSM 290039665, 290039664 and their pier slivers: the
+// Clínica Dentária, café Gioso) to the corner. Fronts on the map's outer pier line (the LiDAR's roof edge agrees: 11.8 m eave, 14.6 m top).
 import * as THREE from 'three';
 import { CB, Fr, type P, ccw, front, glassMat, paintMat, plasterMat, textTex } from './kit';
 import type { RefModule } from './index';
@@ -17,6 +18,10 @@ const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; re
 const SE: P = [-159.0, 144.4], SW: P = [-186.5, 151.8], NE: P = [-165.7, 119.4];
 const BACK: P[] = [[-190.8, 135.5], [-181.4, 133.0], [-180.0, 123.4]];
 const RING: P[] = [SE, SW, ...BACK, NE];
+// the western stretch (Humberto Delgado 46-48): its front runs on from SW to the corner W2, its back from BACK[0]
+const W2: P = [-216.6, 159.6];
+const BACK2: P[] = [[-190.8, 135.5], [-204.6, 139.0], [-220.8, 143.3]];
+const RING2: P[] = [W2, SW, ...BACK2];
 
 function slab(cb: CB, m: THREE.Material, F: Fr, pts: [number, number][], o: number, depth: number, holes: Hole[] = []) {
   const sh = new THREE.Shape(pts.map(([s, y]) => new THREE.Vector2(s, y)));
@@ -130,11 +135,43 @@ function build(cb: CB) {
   cb.mass(plasterMat('#ece2c2'), ccw([FS.W(0, -d), inner, FE.W(LE, -d), ...back]), g - 0.5, g + 4.3);
   cb.mass(plasterMat('#ece2c2'), ccw([FS.W(0, -T), FS.W(LS - T, -T), FE.W(LE, -T), ...back]), g + 4.3, g + EAVE);
   cb.mass(paintMat('#bdb8ad', 0.95, 0), ring, g + EAVE - 0.02, g + EAVE + 0.01, false);
+
+  // ---- the same arcade carrying on west: Humberto Delgado 46-48 (Clínica Dentária, café Gioso), to the corner ----
+  const ring2 = ccw(RING2);
+  const { F: F2, L: L2 } = front(W2, SW, ring2);     // s from the west corner east to the first block (out = south)
+  const g2 = cb.base(ring2);
+  frontage(cb, F2, L2, g2, 9);
+  const back2 = BACK2.slice().reverse();
+  cb.mass(plasterMat('#ece2c2'), ccw([F2.W(0, -d), F2.W(L2, -d), ...back2]), g2 - 0.5, g2 + 4.3);
+  cb.mass(plasterMat('#ece2c2'), ccw([F2.W(0, -T), F2.W(L2, -T), ...back2]), g2 + 4.3, g2 + EAVE);
+  // the west end wall over the gallery's end (no photo of the west face: plain, yellow, the band carried round)
+  const Fw = front(BACK2[2], W2, ring2).F;
+  cb.box(plasterMat('#f1dfa8'), Fw, 0, Math.hypot(W2[0] - BACK2[2][0], W2[1] - BACK2[2][1]), -T, 0, g2 - 0.3, g2 + EAVE);
+  cb.mass(paintMat('#bdb8ad', 0.95, 0), ring2, g2 + EAVE - 0.02, g2 + EAVE + 0.01, false);
+  // café Gioso's terrace under the arches (photos 2026-05: round tables, rattan-brown chairs, bays 3-5 from the corner)
+  const bay2 = L2 / 9;
+  for (const b of [3, 4, 5]) for (const k of [0.3, 0.7]) terraceSet(cb, F2, (b + k) * bay2, -1.45, g2);
+}
+
+/** A café table (round, white) with four rattan-brown chairs round it. */
+function terraceSet(cb: CB, F: Fr, s: number, o: number, g: number) {
+  const top = paintMat('#efeeea', 0.4, 0.1), leg = paintMat('#2c2c2e', 0.4, 0.6), chair = paintMat('#a8693a', 0.75, 0);
+  cb.cyl(top, F, s, o, 0.36, 0.36, g + 0.72, g + 0.75, 16);
+  cb.cyl(leg, F, s, o, 0.03, 0.03, g, g + 0.72, 6);
+  for (const [ds, dob] of [[0.62, 0], [-0.62, 0], [0, 0.62], [0, -0.62]] as const) {
+    const cs = s + ds, co = o + dob, sx = Math.abs(ds) > 0 ? 0.42 : 0.44, sz = Math.abs(dob) > 0 ? 0.42 : 0.44;
+    cb.box(chair, F, cs - sx / 2, cs + sx / 2, co - sz / 2, co + sz / 2, g + 0.43, g + 0.48);
+    // the back on the side away from the table
+    const bs = ds ? cs + Math.sign(ds) * 0.2 : cs, bo = dob ? co + Math.sign(dob) * 0.2 : co;
+    cb.box(chair, F, bs - (ds ? 0.025 : sx / 2), bs + (ds ? 0.025 : sx / 2), bo - (dob ? 0.025 : sz / 2), bo + (dob ? 0.025 : sz / 2), g + 0.48, g + 0.88);
+    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) cb.box(chair, F, cs + a * (sx / 2 - 0.03) - 0.015, cs + a * (sx / 2 - 0.03) + 0.015, co + b * (sz / 2 - 0.03) - 0.015, co + b * (sz / 2 - 0.03) + 0.015, g, g + 0.43);
+  }
 }
 
 const mod: RefModule = {
   name: 'arcade-hd-jacinto',
-  ids: [290039667, 290039666, 290039668, 290498737, 290498736, 290498733, 290498743, 290498740, 290498747, 290498745],
+  ids: [290039667, 290039666, 290039668, 290498737, 290498736, 290498733, 290498743, 290498740, 290498747, 290498745,
+    290039665, 290039664, 290498718, 290498721, 290498723, 290498726],
   build,
 };
 export default mod;

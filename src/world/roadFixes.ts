@@ -35,6 +35,14 @@ const HAND_ZONES: [number, number, number][] = [
   [-16, 152, 10],
   [64.5, -158, 4],     // Av. da República in front of Casa Centenária's north half: parked cars, a loading bay (c2)
   [43, -163, 11],      // Manuel d'Arriaga along Casa Centenária's north wall: parked cars, no bollards (c2)
+  [-215.8, 162.8, 4],     // Humberto Delgado along the arcade blocks: parked cars, no bollards (photos)
+  [-208.0, 160.7, 4],
+  [-200.3, 158.7, 4],
+  [-192.6, 156.7, 4],
+  [-184.8, 154.6, 4],
+  [-177.1, 152.6, 4],
+  [-169.3, 150.5, 4],
+  [-161.6, 148.5, 4],
 ];
 
 /** The kerb cars park along on narrow streets, as the photos show: [street name, box lo, box hi, outward direction of
