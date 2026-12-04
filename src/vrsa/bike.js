@@ -89,7 +89,7 @@ function buildDirt() {
  */
 export const PROFILES = {
   sport: {
-    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 0.85, leanCapDeg: null,
+    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 1.0, leanCapDeg: null,
     // GTA V scale (Diogo 4 Dec: 'within 90% of GTA 5'): the Bati 801 tops out at 217 km/h fully upgraded (Broughy1322,
     // docs/GTA_BIKE_REFERENCE.md); the S1000RR's ratios kept, all 0.775x -> 235 km/h at the limiter
     gearV: [31.0, 39.4, 47.6, 54.9, 60.5, 65.3], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
@@ -395,7 +395,7 @@ export class Bike {
       const show = P.barTo ? THREE.MathUtils.lerp(1, P.leanShowSlow, slow) : THREE.MathUtils.lerp(P.leanShowSlow, 1, THREE.MathUtils.smoothstep(kmh, 30, 80));
       // shown lean at town speeds: toward what the bar-steered turn physically needs, up to ~32 deg from ~25 km/h
       // (it showed 17 deg on a 7 m circle at 29 km/h, where the turn needs ~44: QA round 3); the turn is unchanged
-      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / g), (32 / 57.3) * THREE.MathUtils.smoothstep(kmh, 6, 25)) * slow);
+      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / g), (38 / 57.3) * THREE.MathUtils.smoothstep(kmh, 6, 25)) * slow);   // up to GTA's 38 deg bank
       let tgt = this.steer * steerMul * leanShow * show;
       if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 10, 60)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
@@ -448,9 +448,9 @@ export class Bike {
       this.airPV = this.airPV || 0;
       if (inp) this.airPV += (inp * 2.2 * Bike.airTurn - this.airPV) * Math.min(1, dt * 4);
       else {
-        this.airPV *= Math.exp(-1.0 * dt);   // a released flip keeps turning, easing off (0.65 s stalled it upside down, 3 s overshot it: QA rounds 3-4)
+        this.airPV *= Math.exp(-4 * dt);   // a released flip carries on ~25 deg, then the self-levelling takes it (QA rounds 3-5)
         const up = Math.round((this.airPitch || 0) / (Math.PI * 2)) * Math.PI * 2, err = (this.airPitch || 0) - up;
-        if (Math.abs(err) < 0.9) this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.4, 1.4) - this.airPV) * Math.min(1, dt * 3);   // GTA keeps self-levelling on: within ~50 deg it rights itself
+        this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.4, 1.4) * (Math.abs(err) < 1.22 ? 1 : 0.35) - this.airPV) * Math.min(1, dt * 3);   // GTA keeps self-levelling on: quick within ~70 deg, slow beyond
       }
       this.airPitch = (this.airPitch || 0) + this.airPV * dt;
       this.airT = (this.airT || 0) + dt;
@@ -572,7 +572,7 @@ export class Bike {
       else if (hit > 2.5 && !this._bumpT) {
         // a knock below ~25 km/h: the bike bounces back off it, the fork takes it, the camera jolts (it stopped dead
         // in one frame with nothing happening, QA round 4)
-        this.vel.x += this.hitN.x * hit * 0.35; this.vel.y += this.hitN.z * hit * 0.35;
+        this._bounce = { x: this.hitN.x * hit * 0.35, z: this.hitN.z * hit * 0.35 };   // applied after the wall slide below (it zeroed it)
         if (this.S) this.S.vF -= hit * 0.25;
         this._bumpT = 0.4; this.bumpK = Math.min(1, hit / 7);
       }
@@ -588,6 +588,7 @@ export class Bike {
         if (into < 0) { this.vel.x -= into * nx; this.vel.y -= into * nz; }
       }
     }
+    if (this._bounce) { this.vel.x += this._bounce.x; this.vel.y += this._bounce.z; this._bounce = null; }
     const t = this.body.translation();
     const np = { x: t.x + mv.x, y: t.y, z: t.z + mv.z };
     // GROUND OR AIR (Diogo 4 Dec: jumps like GTA / real life). On the ground the bike carries the ground's own climb
@@ -963,6 +964,8 @@ export class Bike {
     if (this.cbCalm > 0.8 && this.cbT < 8) {
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
       if (up.y < -0.3) { const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)); B.applyTorqueImpulse({ x: fw.x * 60, y: fw.y * 60, z: fw.z * 60 }, true); B.applyImpulse({ x: 0, y: 120, z: 0 }, true); this.cbCalm = 0; }
+      // or left standing on its wheels (against a wall): tip it over onto a side (GTA: a riderless bike falls, QA round 5)
+      else if (up.y > 0.8) { const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)); const sd = this.downSide || 1; B.applyTorqueImpulse({ x: fw.x * 25 * sd, y: fw.y * 25 * sd, z: fw.z * 25 * sd }, true); this.cbCalm = 0; }
     }
     if (this.cbCalm > 0.8 || this.cbT > 12 || t.y < -20) this.endCrashBody();
   }

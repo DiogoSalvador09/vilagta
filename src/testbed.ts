@@ -232,7 +232,7 @@ async function boot() {
     sun.position.set(focus.x + 30, focus.y + 60, focus.z + 20); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
     // HUD: speed, gear + revs, last jump
     const B = riding as unknown as { gear?: number; rpm?: number; P?: { red: number }; air?: boolean; downed?: boolean } | null;
-    $('speed').textContent = riding ? `${Math.round(Math.abs(riding.speed()) * 3.6)} km/h · ${riding.speed() < -0.3 ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm` : 'a pé · F perto de uma mota';
+    $('speed').textContent = riding ? `${Math.round((B?.air ? Math.hypot((riding as unknown as { vel: THREE.Vector2 }).vel.x, (riding as unknown as { vel: THREE.Vector2 }).vel.y) : Math.abs(riding.speed())) * 3.6)} km/h · ${riding.speed() < -0.3 ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm` : 'a pé · F perto de uma mota';
     if (riding && B) {
       const p = riding.root.position;
       if (B.air && !jump) jump = { t: now, x: p.x, z: p.z, y0: p.y, top: p.y };

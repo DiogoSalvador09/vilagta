@@ -136,7 +136,7 @@ export class Ragdoll {
       const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
       const mid = a.clone().add(b).multiplyScalar(0.5);
       const body = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(mid.x, mid.y, mid.z).setRotation(q)
-        .setLinearDamping(0.12).setAngularDamping(3.5).setCcdEnabled(d.name === 'pelvis' || d.name === 'chest'));
+        .setLinearDamping(0.12).setAngularDamping(3.5).setCcdEnabled(true));   // every part: fast limbs went through the floor (QA)
       // extra solver passes for the ragdoll's own joints: thrown into a wall at speed the limbs pulled apart and
       // twisted (rubbery legs, QA 4 Dec); only these ~14 bodies, only while someone is down
       (body as unknown as { setAdditionalSolverIterations?: (n: number) => void }).setAdditionalSolverIterations?.(6);
@@ -184,6 +184,10 @@ export class Ragdoll {
         const k = /head/.test(n) ? 1.12 : /chest|upperarm|lowerarm/.test(n) ? 1.05 : n === 'pelvis' ? 0.95 : /thigh/.test(n) ? 0.8 : 0.62;
         const up = /head|chest/.test(n) ? 0.8 : /calf/.test(n) ? -0.3 : 0;
         p.body.setLinvel({ x: vel.x * k, y: vel.y + up, z: vel.z * k }, true);
+        // and the whole body pitches forward over the bars: a somersault spin about the axis across the direction of
+        // travel (~290 deg/s at speed; he flew upright with arms raised for 0.5-0.8 s, QA round 5)
+        const sp = Math.hypot(vel.x, vel.z);
+        if (sp > 0.5) { const w = 5 * Math.min(1, sp / 10); p.body.setAngvel({ x: (vel.z / sp) * w, y: 0, z: (-vel.x / sp) * w }, true); }
       } else if (hard) {
         // A vehicle: the bumper sweeps the legs (full speed, scooped up a little) while the trunk and head lag behind:
         // the body folds over the front and the car's own body carries it onto the bonnet / windscreen (the "wrap" of

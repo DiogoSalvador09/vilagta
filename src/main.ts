@@ -1104,7 +1104,8 @@ async function boot() {
 
     const activePos = target();
     const activeHeading = riding ? riding.h : player.active ? player.mesh.rotation.y : car.heading;
-    const activeKmh = riding ? Math.abs(riding.speed()) * 3.6 : player.active ? 0 : Math.abs(car.speed) * 3.6;
+    const activeKmh = riding ? ((riding as unknown as { air?: boolean }).air ? Math.hypot(riding.vel.x, riding.vel.y) : Math.abs(riding.speed())) * 3.6 :   // in the air: true ground speed (the heading reading dropped when yawed)
+      player.active ? 0 : Math.abs(car.speed) * 3.6;
     traffic.update(dt, activePos);
     // A car into the player on foot (a police car, or his own car rolling): knocked down, GTA-style; the car's
     // footprint as an oriented box, any speed over ~15 km/h.
