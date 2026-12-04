@@ -144,7 +144,8 @@ function clip(holes: Hole[], y0: number, y1: number): Hole[] {
 }
 function archTop(s0: number, s1: number, y0: number, y1: number, rise: number): Hole {
   const pts: Hole = [[s0, y0], [s1, y0], [s1, y1 - rise]];
-  for (let i = 1; i < 10; i++) { const t = i / 10; pts.push([s1 - (s1 - s0) * t, y1 - rise + Math.sin(t * Math.PI) * rise]); }
+  // a true (elliptical) arc from the right springing to the left one: round, not the pointed sine bump
+  for (let i = 1; i < 16; i++) { const th = (i / 16) * Math.PI; pts.push([(s0 + s1) / 2 + ((s1 - s0) / 2) * Math.cos(th), y1 - rise + Math.sin(th) * rise]); }
   pts.push([s0, y1 - rise]);
   return pts;
 }
