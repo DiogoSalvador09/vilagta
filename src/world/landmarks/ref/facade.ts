@@ -99,7 +99,29 @@ export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
   } else slab(cb, h.wall, F, [[0, y(-0.5)], [L, y(-0.5)], [L, y(top)], [0, y(top)]], -T, T, holes);
   cb.solid(F, 0, L, -T, 0, y(-0.5), y(top));
   if (h.plinth) cb.box(h.plinth.stone ? stoneMat(h.plinth.c) : paintMat(h.plinth.c, 0.8, 0), F, -0.01, L + 0.01, -0.01, 0.03, y(-0.3), y(h.plinth.y));
-  for (const b of h.bands ?? []) cb.box(b.mat ?? paintMat(b.c, 0.7, 0), F, (b.s0 ?? 0) - 0.01, (b.s1 ?? L) + 0.01, -0.01, b.p ?? 0.04, y(b.y0), y(b.y1));
+  for (const b of h.bands ?? []) {
+    // a band never paints over an opening: it is split round every opening it crosses
+    const s0 = (b.s0 ?? 0) - 0.01, s1 = (b.s1 ?? L) + 0.01, m = b.mat ?? paintMat(b.c, 0.7, 0);
+    const hit = h.openings.filter((o) => o.y0 < b.y1 && o.y0 + o.h + (o.arch ?? 0) > b.y0).sort((p, q) => (p.s - p.w / 2) - (q.s - q.w / 2));
+    // group openings whose s ranges overlap; the band runs whole between groups and round them above / below
+    const groups: { c0: number; c1: number; ys: [number, number][] }[] = [];
+    for (const o of hit) {
+      const c0 = o.s - o.w / 2, c1 = o.s + o.w / 2, yy: [number, number] = [o.y0, o.y0 + o.h + (o.arch ?? 0)];
+      const last = groups[groups.length - 1];
+      if (last && c0 < last.c1) { last.c1 = Math.max(last.c1, c1); last.ys.push(yy); } else groups.push({ c0, c1, ys: [yy] });
+    }
+    const seg = (a: number, c: number, y0: number, y1: number) => { if (c - a > 0.005 && y1 - y0 > 0.005) cb.box(m, F, a, c, -0.01, b.p ?? 0.04, y(y0), y(y1)); };
+    let at = s0;
+    for (const gr of groups) {
+      if (gr.c0 >= s1) break;
+      seg(at, Math.min(gr.c0, s1), b.y0, b.y1);
+      let lo = b.y0;
+      for (const [o0, o1] of gr.ys.sort((p, q) => p[0] - q[0])) { seg(Math.max(gr.c0, s0), Math.min(gr.c1, s1), lo, Math.min(o0, b.y1)); lo = Math.max(lo, o1); }
+      seg(Math.max(gr.c0, s0), Math.min(gr.c1, s1), lo, b.y1);
+      at = Math.max(at, gr.c1);
+    }
+    seg(at, s1, b.y0, b.y1);
+  }
   for (const o of h.openings) opening(cb, F, o, y);
   for (const bl of h.balconies ?? []) balcony(cb, F, bl, y);
   if (h.cornice) cb.box(paintMat(h.cornice, 0.7, 0), F, -0.04, L + 0.04, -0.01, 0.12, y(h.eave - 0.12), y(h.eave + 0.04));
