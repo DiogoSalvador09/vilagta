@@ -9,7 +9,7 @@
 //  - w287038461, west front (s from the north): a white four-storey block, a grey ground-floor panel: roller windows, the
 //    white door "68" in a recess; a balcony of glass panels upstairs.
 //  - Ayamonte 20 (281803680), south front (s from the west): bright blue over dark marble under a wide frieze of green
-//    patterned azulejos: roller windows, the grille door.
+//    patterned azulejos: roller windows, the grille door. Its east front is clad in blue-on-cream azulejos.
 //  - w281810272, east front (s from the south): pale cream with yellow pilasters and frames: the brown door, windows
 //    behind brown louvres; shuttered windows upstairs.
 //  - Cândido 168 (281810262), west front (s from the north): white under a tiled roof: windows, a roller window, the
@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { Fr, paintMat, rangeRoof, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 
 const rep = (t: THREE.Texture) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
@@ -75,8 +75,9 @@ function build(cb: CB) {
   });
   void h461;
   // ---- Ayamonte 20 (south front, s from the west) ----
+  const r20: [number, number][] = [[-157.7, -180.6], [-146.9, -183.6], [-148.7, -189.7], [-157.6, -187.2], [-159.0, -186.8], [-159.4, -186.7]];
   const h20 = house(cb, {
-    a: [-157.7, -180.6], b: [-146.9, -183.6], ring: [[-157.7, -180.6], [-146.9, -183.6], [-148.7, -189.7], [-157.6, -187.2], [-159.0, -186.8], [-159.4, -186.7]],
+    a: r20[0], b: r20[1], ring: r20, mass: false, roof: false,
     eave: 4.2, wall: mats.plaster('#2f7ae0'), plinth: { y: 0.8, c: '#3f4448', stone: true }, cornice: '#2f6a4a',
     openings: [
       ...[2.4, 3.6, 5.0, 8.2].map((s): Opening => ({ kind: 'win', s, w: 0.8, y0: 1.0, h: 1.0, col: '#efefea', frame: wf, shutter: 0.95 })),
@@ -85,6 +86,15 @@ function build(cb: CB) {
   });
   cb.box(greenAz, h20.F, 0, h20.L, -0.01, 0.03, h20.g + 2.7, h20.g + 3.9);
   cb.box(paintMat('#2f6a4a', 0.6, 0), h20.F, 0, h20.L, -0.01, 0.06, h20.g + 2.6, h20.g + 2.7);
+  // its east front (s from the south), seen from Cândido dos Reis: blue-on-cream patterned azulejos under the green
+  // cornice, a green strip, roller windows
+  const az20 = new THREE.MeshStandardMaterial({ roughness: 0.3, map: rep(textTex(32, 32, (x) => { x.fillStyle = '#efe6c4'; x.fillRect(0, 0, 32, 32); x.strokeStyle = '#2f4a9a'; x.lineWidth = 3; x.beginPath(); x.ellipse(16, 16, 10, 7, 0, 0, 7); x.stroke(); x.fillStyle = '#c99a3c'; x.fillRect(14, 14, 4, 4); })) });
+  house(cb, {
+    a: [-146.9, -183.6], b: [-148.7, -189.7], ring: r20, mass: false, roof: false, eave: 4.2, wall: az20, wallUV: 0.3, plinth: { y: 0.8, c: '#3f4448', stone: true }, cornice: '#2f6a4a',
+    bands: [{ y0: 0.8, y1: 4.2, c: '#2f6a4a', s0: 3.1, s1: 3.25 }],
+    openings: [1.8, 4.8].map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.95 })),
+  });
+  cb.mass(paintMat('#e3ded2', 0.9, 0), insetRing(r20, 0.3), h20.g - 0.5, h20.g + 4.2);
   // ---- w281810272 (east front, s from the south) ----
   const yel = '#e8c04a', yf = { c: yel, w: 0.14 };
   house(cb, {
