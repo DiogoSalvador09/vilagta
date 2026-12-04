@@ -107,6 +107,26 @@ C. A ref ring overlapping a building the generic pass still draws (add its id to
    - b_jdeus_jja_79_84.ts:101 over OSM 377497679; b_25abril_43_jornal_18_princesa_9.ts:33 over 291949769
    - b_antoniocapa_26_32.ts:61 over OSM 282061294 (30%); b_infante_henrique_2_4.ts:71 over 279738780 (33%)
 
+## 2b. Changes in shared code from our side (4 Dec, night), please keep them
+The friend flagged these in the live build: windows on top of doors, lanterns and street plates in the air, and a
+stone ledge inside the church door.
+- **`ref/index.ts` `markDrawnWalls`.** Some modules draw windows, doors and plaques straight on a `cb.mass` wall (no
+  `house()`). refShells gave that wall the town's generic windows as well, so they landed on top of the photographed
+  ones (Rua Humberto Delgado nº 6: a town window over the green door). Now an edge with the module's own geometry on
+  it (4+ vertices within 0.6 m of the wall, between 0.3 m up and 0.6 m under the top) gets a plain wall in the
+  house's colour. Bare sides still get the town's windows. Modules don't need to change.
+- **`pracaRows.ts`.** The stone plinth ran from the row's first section to its last. In the north row that crossed the
+  gap where the Igreja Matriz stands, so a 0.45 m ledge ran across the nave 2 m inside the door. It now runs along
+  each run of joined sections only.
+- **`world/wallSnap.ts`.** Wall lanterns (generated and `PHOTO_WALL_LAMPS`) and street-name plates now go on the walls
+  as built, found by physics rays at load (`main.ts`: one `phys.world.step()` after the landmarks, because Rapier only
+  sees new colliders after a step). Lanterns with no wall behind them are dropped. Plates with no wall behind them
+  (in the air past a corner, over the praça's canopy, baked facing the wrong way) go on the nearest wall within
+  3 m, facing out of it; with none near, they're dropped. `PLATE_MOVES` entries are left exactly as placed.
+  `NO_LAMP` also got the church doorway: a classic post stood in it.
+- **`churchPlan.ts` `CX: 0`.** The chancel's inside sits on the nave's axis (door, aisle, rail gate, arch and altar in
+  line). Its outer walls stay where the survey has them.
+
 ## 3. Hand-built places that must not be rebuilt from photos
 - `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).
 - `src/world/landmarks/reinaldo.ts`: Rua Reinaldo 15 + 17, hand-built from the owner's own photos and videos.

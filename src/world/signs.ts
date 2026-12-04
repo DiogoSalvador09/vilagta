@@ -19,6 +19,7 @@ import { bindNight, LAMP_GLSL } from './lighting';
 import { PLATE_MOVES, SIGN_DROPS } from './roadFixes';
 import { REF_BUILDINGS } from './landmarks/ref';
 import { REF_WALLS } from './landmarks/ref/kit';
+import { nearestWall, type WallFinder } from './wallSnap';
 
 interface Panel { t: string; a: 'L' | 'R'; c: 'w' | 'b'; i?: string }
 interface SignsFile {
@@ -387,7 +388,7 @@ function wallSnapper(world: World) {
   };
 }
 
-export async function buildSigns(world: World, terrain: Terrain): Promise<Signs> {
+export async function buildSigns(world: World, terrain: Terrain, wall?: WallFinder): Promise<Signs> {
   const snap = wallSnapper(world);
   const group = new THREE.Group();
   group.name = 'signs';
@@ -540,12 +541,28 @@ export async function buildSigns(world: World, terrain: Terrain): Promise<Signs>
     const geo = new THREE.PlaneGeometry(0.6, 0.34);
     const rect = new Float32Array(data.plates.length * 4);
     const mesh = new THREE.InstancedMesh(geo, plateMaterial(pa.tex), data.plates.length);
+    let onWall = 0, turned = 0, dropped = 0;
     data.plates.forEach(([xd, zd, ycm, yawDeg, ni], i) => {
-      let x = xd / 10, z = zd / 10, yaw = (yawDeg * Math.PI) / 180, h = ycm;
+      let x = xd / 10, z = zd / 10, yaw = (yawDeg * Math.PI) / 180, h = ycm, keep = 1;
       const mv = PLATE_MOVES.find(([bx, bz]) => Math.hypot(bx - x, bz - z) < 0.6);
       if (mv) { x = mv[2]; z = mv[3]; yaw = (mv[4] * Math.PI) / 180; h = mv[5]; }
-      else { const s = snap(x, z, yaw); if (s) [x, z, yaw] = s; }
-      pos.set(x, terrain.heightAt(x, z) + h / 100, z); q.setFromAxisAngle(up, yaw); scl.set(1, 1, 1);
+      else {
+        const s = snap(x, z, yaw); if (s) [x, z, yaw] = s;
+        // then onto the wall as built (wallSnap.ts): the outlines aren't always where the walls stand. ~70 plates
+        // had no wall behind them at all: in the air past a corner, over the praça's canopy, baked facing the wrong
+        // way. They go on the nearest wall facing out of it; with none near, they go.
+        if (wall) {
+          let nx = Math.sin(yaw), nz = Math.cos(yaw);
+          const y = terrain.heightAt(x, z) + h / 100;
+          const w = wall(x, y, z, nx, nz, 2.0) ?? nearestWall(wall, x, y, z, nx, nz);
+          if (w) {
+            if (w.nx * nx + w.nz * nz < 0.995) { if (w.nx * nx + w.nz * nz < 0.7) turned++; nx = w.nx; nz = w.nz; yaw = Math.atan2(nx, nz); }
+            if (Math.abs(w.gap) > 0.04) onWall++;
+            x = w.x + nx * 0.03; z = w.z + nz * 0.03;
+          } else { keep = 0; dropped++; }
+        }
+      }
+      pos.set(x, terrain.heightAt(x, z) + h / 100, z); q.setFromAxisAngle(up, yaw); scl.setScalar(keep);
       mesh.setMatrixAt(i, m4.compose(pos, q, scl));
       const cx = (ni % pa.cols) * pa.cw, cy = Math.floor(ni / pa.cols) * pa.ch;
       // DataTexture rows run bottom-up (flipped on upload above).
@@ -557,6 +574,7 @@ export async function buildSigns(world: World, terrain: Terrain): Promise<Signs>
     mesh.computeBoundingSphere();
     group.add(mesh);
     stats.plates = data.plates.length;
+    if (wall) console.info('street plates onto their walls', { moved: onWall, turned, dropped });
   }
   group.userData.stats = stats;
   return { group, stats };

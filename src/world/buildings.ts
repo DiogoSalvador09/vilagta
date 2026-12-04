@@ -288,6 +288,8 @@ export interface RefShell {
   fronts: [number, number, number, number][];
   /** no walls at all (a roof over a front-only house) */
   noWalls?: boolean;
+  /** edges (index i: pts[i] -> pts[i + 1]) the module drew on itself: plain walls there (ref/index.ts markDrawnWalls) */
+  drawn?: Set<number>;
 }
 
 /** The photo-rebuilt houses (landmarks/ref) draw what the photos show: their fronts. Their other walls and their roofs
@@ -340,7 +342,8 @@ export function refShells(items: RefShell[]): THREE.Mesh | null {
         const len = Math.hypot(bx - ax, bz - az);
         if (len < 0.05 || onFront(it, ax, az, bx, bz)) continue;
         const tx = (bx - ax) / len, tz = (bz - az) / len, nx = tz * sgn, nz = -tx * sgn;
-        const st = C.index.isParty(id, ax, az, bx, bz, nx, nz) ? S.Party : style === S.Canopy ? S.House : style;
+        // plain against a neighbour, and on a wall the module drew its own windows / doors on
+        const st = it.drawn?.has(i) || C.index.isParty(id, ax, az, bx, bz, nx, nz) ? S.Party : style === S.Canopy ? S.House : style;
         acc.wall(ax, az, bx, bz, it.ground - 0.4, it.top, it.ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, false, tile, cv, ci);
       }
     }

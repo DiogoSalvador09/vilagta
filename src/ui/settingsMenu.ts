@@ -1,6 +1,6 @@
 // The pause screen's DEFINIÇÕES tab: categories along the top (Q / E or click), the options as rows (↑ ↓ to pick,
 // ← → or drag to change, click a switch), a card on the right explaining the picked one, R restores the defaults.
-import { KEYS, SETTINGS, TABS, resetSettings, setSetting, setting, type Setting, type Tab } from '../game/settings';
+import { KEYS, SETTINGS, TABS, resetSettings, runAction, setSetting, setting, type Setting, type Tab } from '../game/settings';
 
 export class SettingsMenu {
   readonly el: HTMLDivElement;
@@ -59,11 +59,13 @@ export class SettingsMenu {
     this.list = SETTINGS.filter((s) => s.tab === this.tab);
     this.list.forEach((s, i) => {
       const r = document.createElement('div'); r.className = 'st-row';
-      r.innerHTML = s.kind === 'toggle'
+      r.innerHTML = s.kind === 'action'
+        ? `<span>${s.label}</span><div class="st-btn">${s.btn ?? 'OK'}</div>`
+        : s.kind === 'toggle'
         ? `<span>${s.label}${s.restart ? ' *' : ''}</span><div class="st-sw"><b>DESLIGADO</b><b>LIGADO</b></div>`
-        : `<span>${s.label}${s.restart ? ' *' : ''}</span><i class="st-arr">‹</i><div class="st-bar"><div class="st-fill"></div><div class="st-knob"></div><div class="st-def"></div></div><i class="st-arr">›</i><em></em>`;
+        : `<span>${s.label}${s.restart ? ' *' : ''}</span><i class="st-arr">‹</i><div class="st-bar"><div class="st-fill"></div><div class="st-knob"></div><div class="st-def"${s.live ? ' hidden' : ''}></div></div><i class="st-arr">›</i><em></em>`;
       r.onmouseenter = () => { this.sel = i; this.paint(); };
-      if (s.kind === 'toggle') r.onclick = () => this.change(s, 1);
+      if (s.kind === 'toggle' || s.kind === 'action') r.onclick = () => this.change(s, 1);
       else {
         const arr = r.querySelectorAll<HTMLElement>('.st-arr');
         arr[0].onclick = () => this.change(s, -1); arr[1].onclick = () => this.change(s, 1);
@@ -90,6 +92,7 @@ export class SettingsMenu {
     this.list.forEach((s, i) => {
       const r = this.rows[i], v = setting(s.id);
       r.classList.toggle('sel', i === this.sel);
+      if (s.kind === 'action') return;
       if (s.kind === 'toggle') { const b = r.querySelectorAll('b'); b[0].classList.toggle('on', !v); b[1].classList.toggle('on', !!v); }
       else {
         const f = (v - s.min!) / (s.max! - s.min!), d = (s.def - s.min!) / (s.max! - s.min!);
@@ -102,12 +105,21 @@ export class SettingsMenu {
     const s = this.list[this.sel];
     if (s) {
       const def = s.kind === 'toggle' ? (s.def ? 'ligado' : 'desligado') : s.fmt ? s.fmt(s.def) : String(s.def);
-      this.card(TABS.find((t) => t.id === s.tab)!.label, s.label, s.desc, `${s.restart ? 'Aplica-se ao reiniciar' : 'Aplica-se logo'} · predefinição ${def}`);
+      const foot = s.kind === 'action' ? 'Enter ou clique' : s.live ? 'Aplica-se logo' : `${s.restart ? 'Aplica-se ao reiniciar' : 'Aplica-se logo'} · predefinição ${def}`;
+      this.card(TABS.find((t) => t.id === s.tab)!.label, s.label, s.desc, foot);
     }
     this.restartNote.classList.toggle('on', [...this.startVals].some(([id, v]) => setting(id) !== v));
   }
 
   private change(s: Setting, dir: number) {
+    if (s.kind === 'action') {
+      if (dir < 0) return;
+      runAction(s.id);
+      // a moment of FEITO on the button (the console one closes this screen anyway)
+      const btn = this.rows[this.list.indexOf(s)]?.querySelector<HTMLElement>('.st-btn');
+      if (btn) { btn.textContent = 'FEITO'; setTimeout(() => { btn.textContent = s.btn ?? 'OK'; }, 1200); }
+      return;
+    }
     if (s.kind === 'toggle') setSetting(s.id, setting(s.id) ? 0 : 1);
     else setSetting(s.id, setting(s.id) + dir * s.step!);
     this.paint();

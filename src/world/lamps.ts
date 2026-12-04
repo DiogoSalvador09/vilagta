@@ -22,9 +22,12 @@ const OCC_R = 170; // halos nearer than this are tested for occlusion by buildin
 const NEAR_PX = 1536; // sharp lamp-map window: 1536 px at 0.4 m = 614 m, re-centred every ~120 m
 const NEAR_MPP = 0.4;
 
-export function buildLamps(world: World, terrain: Terrain): Lamps {
+/** `fit`: a last pass over the placed lamps before anything is built from them (main.ts: the wall lanterns onto the
+ *  walls as built, world/wallSnap.ts). */
+export function buildLamps(world: World, terrain: Terrain, fit?: (spots: LampSpot[]) => LampSpot[]): Lamps {
   const t0 = performance.now();
-  const spots = placeLamps(world, terrain);
+  const placed = placeLamps(world, terrain);
+  const spots = fit ? fit(placed) : placed;
   const near = spots.filter((l) => l.near);
   const t1 = performance.now();
   const group = new THREE.Group();

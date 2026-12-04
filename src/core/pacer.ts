@@ -102,10 +102,12 @@ export class PerfMeter {
   private ft: number[] = [];
   private acc = 0;
   private frames = 0;
+  private on = true;
 
   constructor(parent: HTMLElement = document.body) {
     this.el = document.createElement('div');
-    this.el.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:50;padding:6px 8px 4px;background:rgba(12,14,18,.55);border-radius:6px;font:12px Bahnschrift,system-ui,sans-serif;color:#fff;font-variant-numeric:tabular-nums;pointer-events:none';
+    // top left (the minimap has the bottom left)
+    this.el.style.cssText = 'position:fixed;left:16px;top:16px;z-index:50;padding:6px 8px 4px;background:rgba(12,14,18,.55);border-radius:6px;font:12px Bahnschrift,system-ui,sans-serif;color:#fff;font-variant-numeric:tabular-nums;pointer-events:none';
     const c = document.createElement('canvas'); c.width = 240; c.height = 60; c.style.display = 'block'; c.style.marginBottom = '3px';
     this.g = c.getContext('2d')!;
     this.txt = document.createElement('span');
@@ -113,7 +115,11 @@ export class PerfMeter {
     parent.appendChild(this.el);
   }
 
+  /** Shown or not (Definições › Admin › Mostrar FPS); hidden, it does no work. */
+  show(on: boolean) { this.on = on; this.el.style.display = on ? '' : 'none'; if (!on) { this.ft.length = 0; this.acc = 0; this.frames = 0; } }
+
   update(intervalMs: number, pacer?: Pacer) {
+    if (!this.on) return;
     const ft = this.ft; ft.push(intervalMs); if (ft.length > 240) ft.shift();
     this.acc += intervalMs; this.frames++;
     const target = pacer?.vs ? pacer.vs * pacer.n : 1000 / 60;
