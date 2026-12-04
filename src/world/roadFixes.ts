@@ -137,6 +137,7 @@ export function applyRoadFixes(r: RawWorld): void {
   settsWhere(r, /Cândido dos Reis|Candido dos Reis/, [-123, -124], [-108, -56]);
   settsWhere(r, /Frederico Ramirez/, [-140, -62], [-108, -54]);
   settsWhere(r, /Humberto Delgado/, [62, 62], [120, 98]);
+  settsWhere(r, /Jos[eé] Guimar[aã]es/, [-162, -114], [-128, -54]);
   arriagaPavement(r);
 }
 
