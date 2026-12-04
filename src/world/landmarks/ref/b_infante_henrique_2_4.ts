@@ -1,11 +1,15 @@
-// Rua Infante D. Henrique 2 / 4 / s/n and Rua Dr. José Guimarães 7, from Diogo's photos (Street View 2026-05), on the
+// Rua Infante D. Henrique 2 - 10 and Rua Dr. José Guimarães 7, from Diogo's photos (Street View 2026-05), on the
 // align.json fronts. Openings in the order the photos show them.
 //  - Infante D. Henrique 2 (OSM 279740892): a demolished lot behind a wire-mesh fence, rubble on the ground, the bare
 //    party walls of the neighbours left in grey render with strips of brick.
 //  - Infante D. Henrique 4 (279740891), west front (s from the north): a modern white house: a window with its roller
 //    shutter and the wooden door; upstairs the roller window and the glass corner.
-//  - Infante D. Henrique s/n (279740890): cream over a pink marble plinth: the grey four-leaf garage door under a
-//    transom, the white grille door "10"; a railed balcony upstairs.
+//  - Infante D. Henrique 6 (279740890): white: the dark brown door with its fanlight, the window behind brown louvres.
+//  - Infante D. Henrique 8 (279740889): cream over an ochre dado, an ochre strip at the south end: the dark door, the
+//    window behind brown louvres; a cream balcony with brown shutters upstairs.
+//  - Infante D. Henrique 10 (279740888): cream over a pink marble plinth: the grey four-leaf garage door under a
+//    transom, the white grille door "10" under a little hood; a balcony with a solid parapet and grille upstairs.
+//    (Photos once filed under 6 show this house; 6 is the white one, as the photo from the corner shows.)
 //  - José Guimarães 7 (279734689), east front (s from the south): white over dark marble: two roller windows with the
 //    azulejo plaque between, the glazed door; a long balcony with a dark rail, roller windows above.
 import * as THREE from 'three';
@@ -42,21 +46,43 @@ function build(cb: CB) {
     ],
   });
   cb.box(new THREE.MeshStandardMaterial({ color: '#9fb6c2', metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.75 }), h4.F, 3.4, h4.L, -0.2, 0.02, h4.g + 3.6, h4.g + 5.8);
-  // ---- Infante s/n (west front, s from the north) ----
+  // ---- Infante 6, 8 and 10 (west fronts, s from the north) ----
+  const ochre = '#e0b04a';
   house(cb, {
     a: [-173.6, -67.6], b: [-172.7, -64.1], ring: [[-173.6, -67.6], [-172.7, -64.1], [-165.3, -66.2], [-161.3, -67.3], [-162.3, -70.9], [-163.7, -70.5]],
-    eave: 6.2, wall: mats.plaster('#efe2c0'), plinth: { y: 0.55, c: '#d9c2b4', stone: true },
+    eave: 6.2, wall: W, plinth: { y: 0.35, c: '#d6d3cb' },
     openings: [
-      { kind: 'door2', s: 1.35, w: 2.2, y0: 0.05, h: 2.2, col: '#a9adb0', fill: 'panels', frame: { c: '#e6d9b8', w: 0.1 } },
-      { kind: 'win', s: 1.35, w: 2.2, y0: 2.35, h: 0.4, col: '#efefea', cols: 4, rows: 1, frame: { c: '#e6d9b8', w: 0.1 } },
-      { kind: 'door', s: 3.0, w: 0.6, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'iron', frame: { c: '#d9c2b4', w: 0.1, stone: true } },
-      { kind: 'french', s: 1.6, w: 1.1, y0: 3.3, h: 2.0, col: '#efefea', frame: 'none', shutter: 0.5 },
+      { kind: 'door', s: 1.1, w: 0.8, y0: 0.05, h: 2.35, col: '#4a2e20', fill: 'panels', frame: { c: '#ecebe6', w: 0.08 }, arch: 0.2 },
+      { kind: 'win', s: 2.75, w: 1.1, y0: 1.0, h: 1.2, col: '#5a3a2a', fill: 'louvres', frame: { c: '#d8d6cf', w: 0.12, stone: true } },
     ],
-    balconies: [{ s0: 0.1, s1: 3.5, y: 3.2, d: 0.9, rail: '#3a3c3e', edge: '#e6d9b8' }],
   });
-  // the balcony's cream parapet under its grille
-  const Fs = Fr.on([-173.6, -67.6], [-172.7, -64.1]), gs = cb.ground([-173.2, -65.9]);
-  cb.box(mats.plaster('#efe2c0'), Fs, 0.1, 3.5, 0.8, 0.92, gs + 3.15, gs + 3.85);
+  house(cb, {
+    a: [-175.2, -73.3], b: [-173.6, -67.6], ring: [[-175.2, -73.3], [-173.6, -67.6], [-163.7, -70.5], [-165.3, -76.1]],
+    eave: 6.2, wall: mats.plaster('#efe2c0'), base: { y: 1.1, m: mats.plaster(ochre) }, plinth: { y: 0.2, c: '#d9c2b4' },
+    bands: [{ y0: 0, y1: 6.2, c: ochre, s0: 5.6, s1: 5.92 }],
+    openings: [
+      { kind: 'door', s: 2.5, w: 0.8, y0: 0.05, h: 2.3, col: '#2f3a34', fill: 'panels', frame: { c: '#ecebe6', w: 0.1 } },
+      { kind: 'win', s: 4.6, w: 0.9, y0: 1.0, h: 1.2, col: '#5a3a2a', fill: 'louvres', frame: { c: '#ecebe6', w: 0.08 } },
+      { kind: 'french', s: 4.0, w: 1.0, y0: 3.3, h: 2.0, col: '#5a3a2a', fill: 'louvres', frame: 'none' },
+    ],
+    balconies: [{ s0: 1.8, s1: 5.5, y: 3.2, d: 0.9, rail: '#3a3c3e', edge: '#e6d9b8' }],
+  });
+  const h10 = house(cb, {
+    a: [-176.9, -79.3], b: [-175.2, -73.3], ring: [[-176.9, -79.3], [-175.2, -73.3], [-165.3, -76.1], [-167.0, -82.2]],
+    eave: 9.1, wall: mats.plaster('#efe2c0'), plinth: { y: 0.55, c: '#d9c2b4', stone: true },
+    openings: [
+      { kind: 'door2', s: 2.4, w: 2.2, y0: 0.05, h: 2.2, col: '#a9adb0', fill: 'panels', frame: { c: '#e6d9b8', w: 0.1 } },
+      { kind: 'win', s: 2.4, w: 2.2, y0: 2.35, h: 0.4, col: '#efefea', cols: 4, rows: 1, frame: { c: '#e6d9b8', w: 0.1 } },
+      { kind: 'door', s: 4.6, w: 0.6, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'iron', frame: { c: '#d9c2b4', w: 0.1, stone: true } },
+      { kind: 'french', s: 2.6, w: 1.1, y0: 3.3, h: 2.0, col: '#efefea', frame: 'none', shutter: 0.5 },
+      { kind: 'french', s: 5.3, w: 0.8, y0: 3.3, h: 2.0, col: '#5a3a2a', fill: 'louvres', frame: 'none' },
+      ...[2.6, 5.3].map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: 6.4, h: 1.3, col: '#efefea', frame: { c: '#ecebe6', w: 0.08 }, shutter: 0.5 })),
+    ],
+    balconies: [{ s0: 1.2, s1: 4.6, y: 3.2, d: 0.9, rail: '#3a3c3e', edge: '#e6d9b8' }],
+  });
+  // the garage house's balcony: a solid cream parapet under its grille, and the little hood over the grille door
+  cb.box(mats.plaster('#efe2c0'), h10.F, 1.2, 4.6, 0.8, 0.92, h10.g + 3.15, h10.g + 3.85);
+  cb.box(mats.plaster('#efe2c0'), h10.F, 4.1, 5.2, 0, 0.6, h10.g + 2.55, h10.g + 2.7);
   // ---- José Guimarães 7 (east front, s from the south) ----
   house(cb, {
     a: [-150.8, -80.8], b: [-153.0, -88.6], ring: [[-150.8, -80.8], [-153.0, -88.6], [-163.4, -85.4], [-161.3, -77.7], [-158.3, -78.6]],
@@ -72,5 +98,5 @@ function build(cb: CB) {
   });
 }
 
-const mod: RefModule = { name: 'infante-henrique-2-4', ids: [279740892, 279740891, 279740890, 279734689], build };
+const mod: RefModule = { name: 'infante-henrique-2-4', ids: [279740892, 279740891, 279740890, 279740889, 279740888, 279734689], build };
 export default mod;
