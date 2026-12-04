@@ -7,6 +7,7 @@
 // Safety: if the composer ever presents black frames, fall back to direct rendering.
 import * as THREE from 'three';
 import { TAAPass } from './taa';
+import { BeamPass } from './beams';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { N8AOPass } from 'n8ao';
@@ -173,6 +174,8 @@ export class Post {
   }
   /** Sun shafts (set from the sky each frame: Post.sunRays). */
   readonly rays: RaysPass;
+  /** Headlight beams in the rain (beams.ts). */
+  readonly beams: BeamPass;
   /** Temporal anti-aliasing (A/B: post.taa.enabled). */
   readonly taa: TAAPass;
   private smaa: SMAAPass;
@@ -254,6 +257,9 @@ export class Post {
     this.rays = new RaysPass(size.x, size.y, depth);
     this.rays.enabled = false;
     this.composer.addPass(this.rays);
+    this.beams = new BeamPass(depth, camera);   // headlight beams in the rain (beams.ts); main.ts turns it on
+    this.beams.enabled = false;
+    this.composer.addPass(this.beams);
     this.taa = new TAAPass(size.x, size.y, depth);
     this.taa.enabled = new URLSearchParams(location.search).get('taa') !== '0';   // ?taa=0: back to SMAA
     this.taa.movers = () => this.skipInAO;   // crowds and traffic; main.ts adds the player, the car, the bikes

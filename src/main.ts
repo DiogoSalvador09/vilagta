@@ -22,6 +22,8 @@ import { BikeSim } from './vrsa/bikeSim.js';
 // the arcade bike rides (Diogo 4 Dec: 'they were riding better before') with the rigid bike's wheelie feel ported in;
 // ?bike=sim for the rigid-body bike
 const BIKE_SIM = new URLSearchParams(location.search).get('bike') === 'sim';
+/** Headlight beams in the rain (core/beams.ts): only with ?feixes=1 until the user has seen them. */
+const BEAMS = new URLSearchParams(location.search).get('feixes') === '1';
 import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
@@ -406,6 +408,7 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   const spray = new Spray();   // tyre spray on wet roads (sim/spray.ts)
+  let beamGain = 0.15;         // headlight beams' strength (__vila.beamGain while tuning)
   scene.add(spray.mesh);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
   let singlePassT = 3;
@@ -1032,6 +1035,8 @@ async function boot() {
     sky.tick(dt);
     rain.weather(weather.light());   // (and a lightning flash)
     spray.update(dt, camera.position, sky.sun, car, traffic.cars, bikes);
+    const beamK = BEAMS ? rain.intensity * THREE.MathUtils.smoothstep(sky.preset.night, 0.25, 0.6) : 0;
+    post.beams.strength = beamK * beamGain; post.beams.enabled = beamK * beamGain > 1e-4;
     // Bloom: only the sun and true highlights by day; lamps, windows and the moon glow at night.
     post.bloom.threshold = THREE.MathUtils.lerp(5.0, 1.6, sky.preset.bloom);
     post.bloom.strength = THREE.MathUtils.lerp(0.28, 0.5, sky.preset.bloom) * (1 - 0.45 * rain.intensity);   // softer in the rain (headlights glared)
@@ -1272,7 +1277,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
+    debug, needs, peds, player, footCam, traffic, rain, weather, ambience, spray, get beamGain() { return beamGain; }, set beamGain(v: number) { beamGain = v; }, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, inv, holdSlot: (s: FoodSlot | "binoculars" | null) => holdSlot(s), balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
