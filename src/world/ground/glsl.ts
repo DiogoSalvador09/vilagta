@@ -125,11 +125,11 @@ float calcPattern(vec2 p, float decor, float ped) {
   if (ped < 3.0) s = max(s, pedPattern(ped));
   return s;
 }
-// Av. da República's west pavement (Diogo's photos, z -224..32): plain white calçada with a chain of long lozenges
+// Av. da República's west pavement by Casa Centenária (Diogo's photos, z -224..-130): plain white calçada with a chain of long lozenges
 // outlined in single basalt lines down its middle, and a small filled four-point star where two lozenges meet.
 // Placed off the LiDAR facade line x = 57.95 + 0.263 (z + 150) (the c2 rebuild): d = metres out from the facades.
 float avenidaPattern(vec2 p, float fp) {
-  if (p.y < -262.0 || p.y > 160.0) return -9.0;
+  if (p.y < -232.0 || p.y > -118.0) return -9.0;   // the stretch the photos show it on (the facade line drifts beyond)
   float d = ((p.x - 57.95) - 0.263 * (p.y + 150.0)) / 1.0340;
   if (d < 0.3 || d > 3.9) return -9.0;
   float a = ((p.y + 150.0) + 0.263 * (p.x - 57.95)) / 1.0340;
