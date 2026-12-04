@@ -58,7 +58,7 @@ export class Rider {
   }
   /** Mouse wheel / V: close, standard, far. */
   nextView(dir = 1) { this.bikeView = ((this.bikeView ?? 1) + (dir > 0 ? 1 : 2)) % 3; }
-  resetCam() { this.bikeCamYaw = undefined; this.camTY = undefined; this.carYawOff = 0; this.camPitchOff = 0; this.lookIdle = 10; this.thrE = 0; }
+  resetCam() { this.bikeCamYaw = undefined; this.camTY = undefined; this._camD = undefined; this.carYawOff = 0; this.camPitchOff = 0; this.lookIdle = 10; this.thrE = 0; }
   /** Sole flat on the peg: after the foot is aimed (ankle -> toe), turn it about its own length so the sole faces the
    *  bike's up. Aiming alone left the roll free and the feet came out twisted on the pegs (Diogo, 3 Dec). The sole's
    *  "up" is read once from the skeleton's bind pose (standing: soles face down). */
@@ -653,6 +653,8 @@ export class Rider {
     const zv = C.views[this.bikeView ?? 1];
     this.bvZ = this.bvZ === undefined ? zv : this.bvZ + (zv - this.bvZ) * (1 - Math.exp(-6 * dt));
     const target = b.root.position.clone(); target.y += C.pivot;
+    // in the air the aim leads the fall a little, so the bike stays in the middle of the frame coming down (QA)
+    if (b.air) target.y += THREE.MathUtils.clamp((b.vy || 0) * 0.3, -2.5, 1);
     this.camTY = this.camTY === undefined ? target.y : this.camTY + (target.y - this.camTY) * (1 - Math.exp(-10 * dt));
     target.y = this.camTY;
     const el = C.elev + (this.camPitchOff || 0), L = C.L * this.bvZ;
@@ -661,15 +663,21 @@ export class Rider {
     // walls: five rays (centre + 0.35 m left / right / up / down), the nearest hit wins, so scraping along a wall
     // can't slide the lens into it (one ray let it through, QA 4 Dec)
     const side = new THREE.Vector3(-back.z, 0, back.x);
+    // Only walls count: a hit facing up (the road, a ramp's deck behind the bike at the lip) is ignored; that pulled
+    // the lens into the rider's back for ~0.1 s at every ramp (QA round 2). The distance moves at a limited rate (in
+    // 8 m/s, out 3 m/s), never closer than 2.2 m, and a blocked camera first rises (up to 1.5 m) before coming in.
     let near = L + 0.5;
     for (const [sx, sy] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) {
       const o = target.clone().addScaledVector(side, sx); o.y += sy;
-      const hit = this.phys.castRay(new RAPIER.Ray(o, dir), L + 0.5, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
-      if (hit) near = Math.min(near, hit.timeOfImpact);
+      const hit = this.phys.castRayAndGetNormal(new RAPIER.Ray(o, dir), L + 0.5, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
+      if (hit && hit.normal.y < 0.5) near = Math.min(near, hit.timeOfImpact);
     }
-    if (near < L + 0.3) want.copy(target).addScaledVector(dir, Math.max(1.2, near - 0.3));
+    const wantD = near < L + 0.3 ? Math.max(2.2, near - 0.3) : L;
+    this._camD = this._camD === undefined ? wantD : this._camD + THREE.MathUtils.clamp(wantD - this._camD, -8 * dt, 3 * dt);
+    const lift = THREE.MathUtils.clamp((L - this._camD) * 0.5, 0, 1.5);
+    want.copy(target).addScaledVector(dir, this._camD); want.y += lift;
     // touchdown: the camera dips with the landing and springs back (~0.35 s), by how hard it was
-    if (b.landDbg && b.landDbg !== this._camLand) { if (this._camLand !== undefined) this._dipV = -Math.min(1.6, Math.abs(b.landDbg.vImp ?? 0) * 0.12); this._camLand = b.landDbg; }   // a new jump's landing (land() sets landDbg)
+    if (b.landDbg && b.landDbg !== this._camLand) { if (this._camLand !== undefined) this._dipV = -Math.min(2.6, Math.abs(b.landDbg.vImp ?? 0) * 0.2); this._camLand = b.landDbg; }   // a new jump's landing (land() sets landDbg)
     if (this._camLand === undefined) this._camLand = b.landDbg ?? null;
     this._dipV = (this._dipV || 0) - (this._dip || 0) * 120 * dt - (this._dipV || 0) * 16 * dt;
     this._dip = Math.max(-0.35, (this._dip || 0) + this._dipV * dt);

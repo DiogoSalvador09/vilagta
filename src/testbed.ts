@@ -15,7 +15,7 @@ import { Skids } from './sim/skids';
 import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
-import { CamBlend } from './core/camBlend';
+import { CamBlend, CrashCam } from './core/camBlend';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -116,6 +116,10 @@ async function boot() {
     const tv = kind === 'high' ? new THREE.Vector3(v.x * 0.75 - ox * 3.0, 3.0, v.y * 0.75 - oz * 3.0)
       : kind === 'low' ? new THREE.Vector3(v.x * 0.92 + ox * 1.2, 0.8, v.y * 0.92 + oz * 1.2)
       : new THREE.Vector3(v.x * 0.9 + ox * 2.4, 2.6, v.y * 0.9 + oz * 2.4);
+    // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
+    // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
+    const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y += Math.min(4, into * 0.18); } }
     if (thrown && player.knockDown(tv, true, { kind: 'car' } as never)) { footCam.behind(b.h, player.camTarget()); return; }
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1)); p.y = 0;
     player.spawnAt(p, b.h); footCam.behind(b.h, player.camTarget());
@@ -173,7 +177,7 @@ async function boot() {
 
   // ---- even frames on high-refresh screens + the frame-time meter (core/pacer.ts) ----
   const pacer = new Pacer(), meter = new PerfMeter();
-  const camBlend = new CamBlend();
+  const camBlend = new CamBlend(), crashCam = new CrashCam();
 
   // ---- loop ----
   let last = 0;
@@ -221,6 +225,7 @@ async function boot() {
       offBike.root.updateMatrixWorld(true); rider.animateRider(offBike, dt, {});
       footCam.look(input.mouseDX, input.mouseDY, 0); footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);
     } else { footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt); }
+    crashCam.update(camera, !riding && player.downed ? player.position() : null, dt);
     skids.update(noCar as never, dt, camera);
     // sun + shadow box follow you
     const focus = riding ? riding.root.position : player.mesh.position;
@@ -238,7 +243,7 @@ async function boot() {
         jump = null;
       }
     }
-    camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
+    camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     renderer.render(scene, camera);
     input.endFrame();
     pacer.done(performance.now() - t0);

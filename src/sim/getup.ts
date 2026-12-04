@@ -34,7 +34,7 @@ export class GetUp {
     this.dur = up ? 1.25 : 1.05;
     rag.freeze();
     // re-root without moving anything: keep the pelvis bone's world transform
-    const pb = rag.pelvis; pb.updateWorldMatrix(true, false);
+    const pb = rag.pelvis; pb.updateWorldMatrix(true, false); this.pb = pb;
     const mw = pb.matrixWorld.clone();
     this.ground = ground(pel.x, pel.z);
     holder.position.set(pel.x, this.ground + baseAbove, pel.z);
@@ -49,6 +49,7 @@ export class GetUp {
     crouch.setEffectiveWeight(1); idle.setEffectiveWeight(0);
   }
   private ground: number;
+  private pb: THREE.Object3D;
 
   /** Advance; `mixer` is the character's. True once standing. */
   tick(dt: number, mixer: THREE.AnimationMixer): boolean {
@@ -67,6 +68,11 @@ export class GetUp {
       this.tq.copy(s.b.quaternion); s.b.quaternion.copy(s.q).slerp(this.tq, w);   // (slerpQuaternions into its own operand aliases)
       if (s.root) s.b.position.lerpVectors(s.p, s.b.position, w);
     }
+    // never through the floor: at the hand-over from the ragdoll the body sank out of sight for ~0.3 s before
+    // the feet caught up (QA round 2); the pelvis stays at least lying height above the ground
+    this.holder.updateMatrixWorld(true);
+    const pw = this.pb.getWorldPosition(this.tv).y;
+    if (pw < this.ground + 0.12) { this.holder.position.y += this.ground + 0.12 - pw; this.holder.updateMatrixWorld(true); }
     return this.t > this.dur * OVERLAP + STAND;
   }
 

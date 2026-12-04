@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-const url = process.argv[2] ?? 'http://localhost:5393/test.html';
+const url = process.argv[2] ?? 'http://localhost:5391/test.html';
 const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const p = await b.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message));
 await p.goto(url); await p.waitForFunction(() => window.__test && !document.getElementById('loading'), null, { timeout: 120000 }); await p.waitForTimeout(1500);

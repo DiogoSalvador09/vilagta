@@ -137,6 +137,9 @@ export class Ragdoll {
       const mid = a.clone().add(b).multiplyScalar(0.5);
       const body = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(mid.x, mid.y, mid.z).setRotation(q)
         .setLinearDamping(0.12).setAngularDamping(3.5).setCcdEnabled(d.name === 'pelvis' || d.name === 'chest'));
+      // extra solver passes for the ragdoll's own joints: thrown into a wall at speed the limbs pulled apart and
+      // twisted (rubbery legs, QA 4 Dec); only these ~14 bodies, only while someone is down
+      (body as unknown as { setAdditionalSolverIterations?: (n: number) => void }).setAdditionalSolverIterations?.(6);
       const hh = Math.max(0.01, len / 2 - d.r);
       const vol = Math.PI * d.r * d.r * (2 * hh + (4 / 3) * d.r);
       W.createCollider(R.ColliderDesc.capsule(hh, d.r).setDensity(d.mass / vol).setFriction(0.8).setRestitution(0.05).setCollisionGroups(GROUPS), body);

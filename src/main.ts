@@ -81,7 +81,7 @@ import { BikeEngine } from './audio/bikeEngine';
 import { bindSetting, onSetting, setting } from './game/settings';
 import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 import { Pacer, PerfMeter } from './core/pacer';
-import { CamBlend } from './core/camBlend';
+import { CamBlend, CrashCam } from './core/camBlend';
 import { makeShadowCull, shadowCull } from './world/shadowCull';
 import { splitInstancedMaterials, syncSplitMaterials, assignDepthMaterials } from './world/materialSplit';
 
@@ -532,6 +532,10 @@ async function boot() {
     const tv = kind === 'high' ? new THREE.Vector3(b.vel.x * 0.75 - ox * 3.0, 3.0, b.vel.y * 0.75 - oz * 3.0)
       : kind === 'low' ? new THREE.Vector3(b.vel.x * 0.92 + ox * 1.2, 0.8, b.vel.y * 0.92 + oz * 1.2)
       : new THREE.Vector3(b.vel.x * 0.9 + ox * 2.4, 2.6, b.vel.y * 0.9 + oz * 2.4);
+    // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
+    // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
+    const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
+    if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y += Math.min(4, into * 0.18); } }
     if (thrown && player.knockDown(tv, true, { kind: 'car' })) { footCam.behind(b.h, player.camTarget()); return; }
     // Step off to the left.
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
@@ -715,7 +719,7 @@ async function boot() {
   // even frames on high-refresh screens (core/pacer.ts); ?perf shows the frame-time meter
   const pacer = new Pacer(), meter = new URLSearchParams(location.search).has('perf') ? new PerfMeter() : null;
   let paceLast = 0;
-  const camBlend = new CamBlend();
+  const camBlend = new CamBlend(), crashCam = new CrashCam();
   const cullShadows = makeShadowCull(scene);
   const mark = (k: number) => { const n = performance.now(); perf.ring[(perf.i & 255) * PERF_N + k] = n - perf.t; perf.t = n; };
   const stamps: Stamp[] = [];
@@ -1205,6 +1209,7 @@ async function boot() {
       if (Math.abs(camera.zoom - zw) > 1e-4) { camera.zoom = zw; camera.updateProjectionMatrix(); }
     }
     if (tele.active) { tele.update(dt, camera); if (!tele.active) document.body.classList.remove('tp-fly'); }
+    crashCam.update(camera, !riding && !fly.on && !debug.cam && player.downed ? player.position() : null, dt);   // thrown off: the crash camera
     // the aim, from where the view looks now (after the camera moved): the gun stays put on the screen in a flick
     if (player.active) {
       camera.updateMatrixWorld();
@@ -1277,7 +1282,7 @@ async function boot() {
     if (scene.matrixWorldAutoUpdate) scene.matrixWorldAutoUpdate = false;
     scene.updateMatrixWorld();
     mark(6);
-    camBlend.update(camera, fly.on ? 'fly' : riding ? 'bike' : offBike ? 'off' : player.active || player.inCarSeq ? 'foot' : 'car', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
+    camBlend.update(camera, fly.on ? 'fly' : riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : player.active || player.inCarSeq ? 'foot' : 'car', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
     mark(7);
     post.render(dt);
