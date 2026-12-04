@@ -46,12 +46,14 @@ export class BikeSim extends Bike {
     const box = (hx, hy, hz, x, y, z, fr = 0.5) => W.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setTranslation(x, y, z).setFriction(fr).setRestitution(0.15).setDensity(0).setCollisionGroups(GROUPS), this.body);
     this.cols = [
-      box(0.16, 0.15 * ys, 0.3, 0, 0.31 * ys, 0.02),        // engine / sump (~16 cm ground clearance)
+      // engine / sump: narrow at the bottom like the real thing; the old 32 cm-wide box's corner touched the road at
+      // ~42 deg of lean (less with the suspension loaded): every fast corner scraped and ran wide (Diogo 'hard to turn')
+      box(0.11, 0.14 * ys, 0.3, 0, 0.32 * ys, 0.02),        // ~18 cm clearance, touches down at ~58 deg
       box(0.17, 0.12 * ys, 0.3, 0, 0.74 * ys, 0.12),        // tank / frame
       box(0.12, 0.09 * ys, 0.36, 0, 0.84 * ys, -0.42),      // seat / tail
       box(0.17, 0.2 * ys, 0.12, 0, 0.86 * ys, 0.55),        // fork, headlight, fairing nose
       box(0.36, 0.035, 0.05, 0, 0.98 * ys, 0.42, 0.4),      // bars (touch the road when it lies down)
-      box(0.25, 0.03, 0.05, 0, 0.33 * ys, -0.18, 0.4),      // footpegs
+      box(0.22, 0.03, 0.05, 0, 0.345 * ys, -0.18, 0.4),     // footpegs (touch down at ~54 deg, like a sports bike's)
     ];
     // wheel discs: only collide when the bike is down (riding, the raycast wheels carry it)
     const zq = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
@@ -169,12 +171,13 @@ export class BikeSim extends Bike {
     const rate = want !== 0 && Math.sign(want) === Math.sign(this.steer || want) ? 5.5 : 9;
     this.steer += THREE.MathUtils.clamp(want - this.steer, -rate * dt, rate * dt);
     const R_BAR = P.rBar[0] + P.rBar[1] * av * av;
-    const MAXB = (6 + 30 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4)))) / 57.3;
+    // max lean asked for: ~34 deg at 40 km/h, ~40 at 70 (the old bike's 25 / 32 turned wide in town: Diogo 'hard to turn')
+    const MAXB = (8 + 36 * (1 - Math.exp(-Math.pow(kmh / 32, 1.4)))) / 57.3;
     const wBar = Math.min(av / R_BAR, P.wBarMax);
     const wLean = G * Math.tan(MAXB) * 1.15 / Math.max(av, 0.5);
     const slow = P.barTo ? 1 - THREE.MathUtils.smoothstep(kmh, P.barTo[0], P.barTo[1]) : 1;
     let wMax = THREE.MathUtils.lerp(wLean, wBar, slow);
-    wMax = Math.min(wMax, 1.1 * G * this.gripMul / Math.max(av, 0.5));             // within the tyres' grip (~1.1 g, ~48 deg of lean: Diogo 'hard to turn')
+    wMax = Math.min(wMax, 1.2 * G * this.gripMul / Math.max(av, 0.5));             // within the tyres' grip (~1.2 g)
     const steerMul = this.pitchB - (this.terrainPitch || 0) > 0.12 ? 0.35 : 1;
     const wT = this.steer * steerMul * wMax * dir;
     const LOCK = P.barLock;
@@ -231,7 +234,12 @@ export class BikeSim extends Bike {
       if (back && thr && P.pop && !this._popArmed && av > 1 && pitchRel < 0.15) { this._popArmed = true; tp -= m * P.pop * this.comH * 3; }
       if (!(back && thr)) this._popArmed = false;
       if (pitchRel > 0.3 && !back) tp += m * G * 0.34 * Math.cos(this.pitchB);   // rider over the bars: balance point ~60 deg, not ~49
-      if (!thr && pitchRel > 0.04) tp += m * G * 0.3 * Math.cos(this.pitchB);    // off the gas: his weight goes forward at once (Diogo: the front came down too slowly)
+      // off the gas: his weight goes forward at once (Diogo: the front came down too slowly); eased off over the last
+      // ~15 deg and not while the nose already falls fast, so the front lands instead of slamming (it pitched to -26 deg)
+      if (!thr && pitchRel > 0.04) {
+        const w3 = B.angvel(), fall = w3.x * _a.x + w3.y * _a.y + w3.z * _a.z;   // + = nose going down
+        tp += m * G * 0.3 * Math.cos(this.pitchB) * THREE.MathUtils.smoothstep(pitchRel, 0.04, 0.3) * (1 - THREE.MathUtils.smoothstep(fall, 1.5, 3));
+      }
     } else {
       tp += (frontLean ? 1 : 0) * m * 2.2 - (back ? 1 : 0) * m * 2.2;   // air: lean back / forward
     }
