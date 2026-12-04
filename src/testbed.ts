@@ -115,7 +115,7 @@ async function boot() {
     const kind = B.crashKind ?? 'tumble', ds = B.downSide ?? 1, ox = Math.cos(b.h) * ds, oz = -Math.sin(b.h) * ds, v = B.vel;
     const tv = kind === 'high' ? new THREE.Vector3(v.x * 0.75 - ox * 3.0, 3.0, v.y * 0.75 - oz * 3.0)
       : kind === 'low' ? new THREE.Vector3(v.x * 0.92 + ox * 2.2, 0.8, v.y * 0.92 + oz * 2.2)
-      : new THREE.Vector3(v.x * 0.9 + ox * 2.4, 2.6, v.y * 0.9 + oz * 2.4);
+      : new THREE.Vector3(v.x * 0.9 + ox * 2.4, 3.4, v.y * 0.9 + oz * 2.4);
     // into a wall: most of the speed into it goes up instead (over the bars and up the wall, like GTA), not through
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;

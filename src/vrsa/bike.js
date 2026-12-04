@@ -312,8 +312,11 @@ export class Bike {
     // knobbly motocross tyres bite into dirt and grass (and lose a little on tarmac): the dirt bike keeps ~0.8 off-road
     if (this.kind === 'dirt') { const k = surfaceAt(t0.x, t0.z); if (k === 'dirt' || k === 'grass') this.gripMul = Math.max(this.gripMul, 0.8); }
     const f = this.fwd(), r = new THREE.Vector2(f.y, -f.x);
-    let vF = this.vel.x * f.x + this.vel.y * f.y;      // forward speed
+    // forward speed; in the air along where it flies (the yawed heading x cos(yaw) bled it away every step: a tap of
+    // A in the air cost ~30 km/h, holding it stopped the bike in mid-air, QA round 4)
+    let vF = this.air && this._airDir ? this.vel.x * this._airDir.x + this.vel.y * this._airDir.y : this.vel.x * f.x + this.vel.y * f.y;
     let vS = this.vel.x * r.x + this.vel.y * r.y;      // sideways slip
+    if (this._bumpT) this._bumpT = Math.max(0, this._bumpT - dt);
     // a crash is simulated as a real rigid body (crashStep) until it comes to rest; getting on ends it
     if (this.crashBody) { if (input) this.endCrashBody(); else { this.crashStep(dt); return 0; } }
     // A crashed bike stays on its side until someone gets on: then it is lifted upright (~1 s) before it rides.
@@ -392,7 +395,7 @@ export class Bike {
       const show = P.barTo ? THREE.MathUtils.lerp(1, P.leanShowSlow, slow) : THREE.MathUtils.lerp(P.leanShowSlow, 1, THREE.MathUtils.smoothstep(kmh, 30, 80));
       // shown lean at town speeds: toward what the bar-steered turn physically needs, up to ~32 deg from ~25 km/h
       // (it showed 17 deg on a 7 m circle at 29 km/h, where the turn needs ~44: QA round 3); the turn is unchanged
-      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / (GRIP * g)), (32 / 57.3) * THREE.MathUtils.smoothstep(kmh, 6, 25)) * slow);
+      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / g), (32 / 57.3) * THREE.MathUtils.smoothstep(kmh, 6, 25)) * slow);
       let tgt = this.steer * steerMul * leanShow * show;
       if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 10, 60)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
@@ -445,9 +448,9 @@ export class Bike {
       this.airPV = this.airPV || 0;
       if (inp) this.airPV += (inp * 2.2 * Bike.airTurn - this.airPV) * Math.min(1, dt * 4);
       else {
-        this.airPV *= Math.exp(-0.33 * dt);   // a released flip keeps turning (it stalled upside down at 0.65 s, QA round 3)
+        this.airPV *= Math.exp(-1.0 * dt);   // a released flip keeps turning, easing off (0.65 s stalled it upside down, 3 s overshot it: QA rounds 3-4)
         const up = Math.round((this.airPitch || 0) / (Math.PI * 2)) * Math.PI * 2, err = (this.airPitch || 0) - up;
-        if (Math.abs(err) < 0.52) this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.05, 1.05) - this.airPV) * Math.min(1, dt * 3);
+        if (Math.abs(err) < 0.9) this.airPV += (THREE.MathUtils.clamp(-err * 2.5, -1.4, 1.4) - this.airPV) * Math.min(1, dt * 3);   // GTA keeps self-levelling on: within ~50 deg it rights itself
       }
       this.airPitch = (this.airPitch || 0) + this.airPV * dt;
       this.airT = (this.airT || 0) + dt;
@@ -565,7 +568,14 @@ export class Bike {
         if (into > hit) { hit = into; this.hitN = { x: nx, z: nz }; }
       }
       this.lastHit = hit;
-      if (hit > 7) { this.wallHit = { nx: this.hitN.x, nz: this.hitN.z, v: hit }; this.fall(hit > 14 ? 'tumble' : 'low'); }
+      if (hit > 7) { this.wallHit = { nx: this.hitN.x, nz: this.hitN.z, v: hit }; this.fall('tumble'); }   // over the bars (a 'low' at 40 km/h only staggered him, QA round 4)
+      else if (hit > 2.5 && !this._bumpT) {
+        // a knock below ~25 km/h: the bike bounces back off it, the fork takes it, the camera jolts (it stopped dead
+        // in one frame with nothing happening, QA round 4)
+        this.vel.x += this.hitN.x * hit * 0.35; this.vel.y += this.hitN.z * hit * 0.35;
+        if (this.S) this.S.vF -= hit * 0.25;
+        this._bumpT = 0.4; this.bumpK = Math.min(1, hit / 7);
+      }
     }
     // slide along walls: remove only the velocity going INTO what we hit (curbs/steps are climbed by autostep)
     if (ratio < 0.98 && dH > 0.005) {
@@ -884,8 +894,8 @@ export class Bike {
     if (att !== att0) this.airPitch = att - (this.airAtt || 0) - (this.pitch || 0);
     this.landDbg = { att: +(att * 57.3).toFixed(1), slope: +(slope * 57.3).toFixed(1), vImp: +vImp.toFixed(1), air: +air.toFixed(2) };
     this._landV = vImp;
-    // a hard landing costs some speed (GTA: 5-10 % from ~8 m/s down) and the suspension takes more of it (below)
-    if (vImp < -8) this.vel.multiplyScalar(1 - Math.min(0.1, (-vImp - 8) * 0.02));
+    // a hard landing costs some speed (GTA: 5-10 %; from ~6.5 m/s down, up to 12 %) and the suspension takes more (below)
+    if (vImp < -6.5) this.vel.multiplyScalar(1 - Math.min(0.12, (-vImp - 6.5) * 0.025));
     if (Math.abs(att - slope) > (Bike.landTol ?? 0.6) || vImp < -16 * Math.sqrt(Bike.G / 9.81)) {
       this.vy = Math.max(vImp, -2);   // the ground took the fall: the crash body doesn't start driving into it (a 10 m bounce, QA)
       this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');   // GTA-forgiving: drops up to ~13 m are ridden out
@@ -948,6 +958,12 @@ export class Bike {
     this.body.setNextKinematicTranslation(this.nextPos);
     this.crash = Math.max(0, this.crash - dt); this.cbT += dt;
     this.cbCalm = Math.hypot(lv.x, lv.y, lv.z) < 0.3 && Math.hypot(av.x, av.y, av.z) < 0.6 ? this.cbCalm + dt : 0;
+    // settled upside down (on its seat / bars): roll it onto its side first, so the arcade bike taking over (always
+    // lying on a side) doesn't snap it over in one frame (QA round 3)
+    if (this.cbCalm > 0.8 && this.cbT < 8) {
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w));
+      if (up.y < -0.3) { const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)); B.applyTorqueImpulse({ x: fw.x * 60, y: fw.y * 60, z: fw.z * 60 }, true); B.applyImpulse({ x: 0, y: 120, z: 0 }, true); this.cbCalm = 0; }
+    }
     if (this.cbCalm > 0.8 || this.cbT > 12 || t.y < -20) this.endCrashBody();
   }
   /** Back to the arcade bike, lying as the rigid body came to rest (yaw from its length, lean from its up). */

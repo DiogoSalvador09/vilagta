@@ -687,6 +687,7 @@ export class Rider {
     want.x += Math.sin(this._t * 37) * sh; want.y += Math.sin(this._t * 53 + 1) * sh;
     // gear-change jolt: camera lags back a touch on upshift, nudges forward on downshift
     want.addScaledVector(back, (b.shiftKick || 0) * 0.12);
+    if (b._bumpT > 0) { const k = (b.bumpK || 0) * (b._bumpT / 0.4); want.y += Math.sin(this._t * 61) * 0.06 * k; want.addScaledVector(back, -0.12 * k); }   // a knock into a wall jolts the view
     this.camera.position.copy(want);
     // look along the orbit toward the pivot, tilted up a touch (the bike sits low in the frame, road ahead above it)
     const lp = el - C.tilt, cl = Math.cos(lp);

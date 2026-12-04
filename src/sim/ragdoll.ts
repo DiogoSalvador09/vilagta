@@ -222,7 +222,7 @@ export class Ragdoll {
         }
       }
     }
-    if ((kind === 'car' || kind === 'thrown') && vel.length() > 8) this.mode = 'air';
+    if ((kind === 'car' && vel.length() > 8) || kind === 'thrown') this.mode = 'air';   // thrown off a bike: never the punch stagger
     for (const m of this.skinned) m.frustumCulled = false;
   }
 

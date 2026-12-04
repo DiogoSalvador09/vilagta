@@ -15,7 +15,9 @@ export class CamBlend {
 
   update(camera: THREE.PerspectiveCamera, mode: string, dt: number) {
     if (mode !== this.mode) {
-      if (this.mode && this.last.ok) { this.from = { p: this.last.p.clone(), q: this.last.q.clone(), fov: this.last.fov, v: this.vel.clone() }; this.t = 0; }
+      // into a crash the glide keeps none of the camera's speed: carried on at bike speed it lunged into the bike at a
+      // wall and dipped under the road at a landing crash (QA round 4)
+      if (this.mode && this.last.ok) { this.from = { p: this.last.p.clone(), q: this.last.q.clone(), fov: this.last.fov, v: mode === 'down' ? new THREE.Vector3() : this.vel.clone() }; this.t = 0; }
       this.mode = mode;
     }
     if (this.from) {
@@ -45,7 +47,7 @@ export class CrashCam {
   private off = new THREE.Vector3();   // camera - body: kept and eased, so a body flying off at 30 m/s doesn't leave it behind
   update(camera: THREE.PerspectiveCamera, body: THREE.Vector3 | null, dt: number) {
     if (!body) { this.on = false; return; }
-    if (!this.on) { this.off.copy(camera.position).sub(body); this.on = true; }
+    if (!this.on) { this.off.copy(camera.position).sub(body); if (this.off.length() < 3) this.off.setLength(3); if (this.off.y < 1.2) this.off.y = 1.2; this.on = true; }
     const flat = new THREE.Vector3(this.off.x, 0, this.off.z);
     if (flat.lengthSq() < 0.01) flat.set(0, 0, 1);
     flat.setLength(4.5);
