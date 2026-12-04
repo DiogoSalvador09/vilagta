@@ -17,6 +17,7 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { beam, hipRoof, prism, textures, trs } from './kit';
 import { addDoor } from '../doors';
+import { nightUniforms } from '../lighting';
 import { CB, Fr, type P, glassMat, paintMat, plasterMat, textTex, tileMat } from './civicKit';
 
 /** OSM ways drawn here instead of by the generic building pass. */
@@ -625,7 +626,14 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     fur(whiteF, s0, s1, o0, o1, 0, 0.08, true); box(clear, Math.min(s0, s1), Math.max(s0, s1), o0, o0 - 0.02 * Math.sign(o0 - o1), y2 + 0.08, y2 + 2.0);
     cb.cyl(steel, Fi, (s0 + s1) / 2, (o0 + o1) / 2, 0.1, 0.1, y2 + 2.0, y2 + 2.02, 10);
   };
-  const lampAt = (s_: number, o: number) => cb.cyl(lamp, Fi, s_, o, 0.12, 0.12, c2 - 0.03, c2 - 0.005, 14);
+  // ceiling lights, one or more per room as in a real flat: the discs glow and the nearest ones really light the
+  // rooms once it gets dark; by day the house is lit by the sun through the windows
+  const ceilLamp = new THREE.MeshStandardMaterial({ color: '#f4f1ea', emissive: '#ffe9c4', emissiveIntensity: 0 });
+  const LAMPS: THREE.Vector3[] = [];
+  const lampAt = (s_: number, o: number) => {
+    cb.cyl(ceilLamp, Fi, s_, o, 0.16, 0.16, c2 - 0.035, c2 - 0.005, 16);
+    const [x, z] = Fi.W(s_, o); LAMPS.push(new THREE.Vector3(x, c2 - 0.7, z));
+  };
 
   // hall: the long brown sideboard on the left with the wall light over it, white shoe cabinet on the right, the
   // picture on the end wall, coats and the shoe rack by the cozinha
@@ -725,6 +733,25 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   fur(walnut, QQ + 0.08, QQ + 0.52, -14.3, -15.8, 0, 0.85, true); for (const h of [0.3, 0.6]) fur(steel, QQ + 0.52, QQ + 0.53, -14.8, -15.3, h, h + 0.02);
   lampAt((QQ + S1) / 2, -15.5); lampAt((QQ + S1) / 2, -19.0);
 
+  lampAt(12.5, 0.45); lampAt(17.5, 0.45); lampAt(22.0, 0.45);   // varanda
+  lampAt((QQ + BW_) / 2, (HB + BB_) / 2);                         // the hall's end by quarto 2
+  const roomLights: THREE.PointLight[] = [];
+  for (let i = 0; i < 3; i++) { const pl = new THREE.PointLight(0xffe6c0, 0, 7.5, 2); pl.castShadow = false; roomLights.push(pl); grp.add(pl); }
+  const camP = new THREE.Vector3(), order = LAMPS.map((_, i) => i);
+  grp.userData.update = (_t: number, cam?: THREE.Camera) => {
+    const on = THREE.MathUtils.smoothstep(nightUniforms.uNight.value, 0.25, 0.6);
+    ceilLamp.emissiveIntensity = on * 2.4;
+    let near = false;
+    if (cam && on > 0.001) {
+      cam.getWorldPosition(camP);
+      near = Math.abs(camP.y - y2 - 1.5) < 2.5 && LAMPS.some((l) => Math.hypot(l.x - camP.x, l.z - camP.z) < 9);
+      if (near) order.sort((a, b) => LAMPS[a].distanceToSquared(camP) - LAMPS[b].distanceToSquared(camP));
+    }
+    roomLights.forEach((pl, i) => {
+      if (!near) { pl.intensity = 0; return; }
+      pl.position.copy(LAMPS[order[i]]); pl.intensity = on * 5.5;
+    });
+  };
   grp.add(cb.build('reinaldo15'));
 
   // ---------- nº 17 / 17A: low white house to the north ----------

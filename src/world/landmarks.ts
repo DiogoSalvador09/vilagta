@@ -75,7 +75,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   const pf = safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
   const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
-  if (re) group.add(re);
+  if (re) { group.add(re); parts.push({ update: (t, cam) => re.userData.update?.(t, cam) }); }
   if (pf) group.add(pf);
   const mm = safe('miramira', () => buildMiramira(_world, terrain, phys));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
   if (mm) group.add(mm);
