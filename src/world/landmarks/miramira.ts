@@ -51,6 +51,13 @@ function clip(ring: P[], o: P, n: P, m: number): P[] {
 const ccw = (r: P[]): P[] => (area(r) < 0 ? [...r].reverse() : r);
 const area = (r: P[]) => { let a = 0; for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length; a += r[i][0] * r[j][1] - r[j][0] * r[i][1]; } return a / 2; };
 
+/** The corner building's and its neighbour's real outlines (for anything that needs the true walls: the shade
+ *  sails over Teófilo Braga tie to them), with their eave heights. */
+export const MIRAMIRA_WALLS: { ring: P[]; h: number }[] = [
+  { ring: [C, S2, at(S2, nS, -DSd), lineX(at(S2, nS, -DSd), dS, at(E2, nE, -DE), dE), at(E2, nE, -DE), E2], h: EAVE },
+  { ring: [E2, E3, at(E3, nE, -DE), at(E2, nE, -DE)], h: EAVE_N },
+];
+
 export function buildMiramira(world: World, terrain: Terrain, phys: Physics): THREE.Group {
   const g = new THREE.Group(); g.name = 'miramira';
   const cb = new CB(terrain, phys);

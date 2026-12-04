@@ -16,6 +16,7 @@ import { LAMP_GLSL, bindNight } from './lighting';
 import { buildPaving } from './paving';
 import { buildStreetFurniture } from './streetFurniture';
 import { handMadeEsplanada } from './landmarks/esplanadas';
+import { MIRAMIRA_WALLS } from './landmarks/miramira';
 
 // ---------------------------------------------------------------------------------------------------------
 // Modelling kit: parts with a colour, roughness and metalness each, merged into one geometry per object kind.
@@ -890,10 +891,28 @@ function shadeSails(world: World, idx: ReturnType<typeof buildingIndex>, groundA
   const ways = world.roads.filter((r) => r.name && /Te[oó]filo Braga/i.test(r.name) && !r.drivable);
   if (!ways.length) return null;
   const pos: number[] = [], uv: number[] = [], ind: number[] = [];
+  // hand-built landmarks whose real walls differ from their OSM ways (the MIRAMIRA corner) count too
+  const inPoly = (x: number, z: number, r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
   const march = (x: number, z: number, nx: number, nz: number) => {
-    for (let d = 0.5; d <= 9; d += 0.25) { const b = idx.inside(x + nx * d, z + nz * d); if (b) return { d, b }; }
+    for (let d = 0.5; d <= 9; d += 0.25) {
+      const px = x + nx * d, pz = z + nz * d;
+      const w = MIRAMIRA_WALLS.find((q) => inPoly(px, pz, q.ring));
+      if (w) return { d, b: { height: w.h } };
+      const b = idx.inside(px, pz); if (b) return { d, b };
+    }
     return null;
   };
+  // ropes from each sail's corners to eye bolts on the walls (the real sails are tied off, not floating)
+  const rp: number[] = [], ri: number[] = [];
+  const rope = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    const b = rp.length / 3, r = 0.012;
+    // two crossed thin ribbons along the rope
+    const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1, sx = (-dz / L) * r, sz = (dx / L) * r;
+    rp.push(x0 + sx, y0, z0 + sz, x0 - sx, y0, z0 - sz, x1 - sx, y1, z1 - sz, x1 + sx, y1, z1 + sz);
+    rp.push(x0, y0 + r, z0, x0, y0 - r, z0, x1, y1 - r, z1, x1, y1 + r, z1);
+    for (const o of [b, b + 4]) ri.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  const bolts: number[] = [];   // eye-bolt plates: x, y, z, nx, nz
   const LEN = 3.9, STEP = 4.7, A = 4, Bn = 6;
   for (const w of ways) {
     let carry = 1.5;
@@ -907,10 +926,14 @@ function shadeSails(world: World, idx: ReturnType<typeof buildingIndex>, groundA
         const cx = ax + tx * d, cz = az + tz * d;
         const l = march(cx, cz, nx, nz), rr = march(cx, cz, -nx, -nz);
         if (!l || !rr) continue;
+        // the whole sail between two fronts: walls on both sides at both of its ends too (none poking out at a corner)
+        const ends = [-1, 1].map((e) => [cx + tx * e * (LEN / 2 + 0.6), cz + tz * e * (LEN / 2 + 0.6)]);
+        if (ends.some(([ex, ez]) => !march(ex, ez, nx, nz) || !march(ex, ez, -nx, -nz))) continue;
         const hl = l.b.height, hr = rr.b.height;
         const top = Math.min(6.2, Math.min(hl, hr) - 0.7);
         if (top < 4.2) continue;
-        const width = l.d + rr.d - 0.5;
+        const GAP = 0.6;   // canvas stops short of each wall, the rope takes up the rest
+        const width = l.d + rr.d - 2 * GAP;
         const mx = cx + nx * (l.d - rr.d) * 0.5, mz = cz + nz * (l.d - rr.d) * 0.5;
         const y0 = groundAt(cx, cz) + top;
         const base = pos.length / 3;
@@ -925,11 +948,30 @@ function shadeSails(world: World, idx: ReturnType<typeof buildingIndex>, groundA
           const a = base + i * (Bn + 1) + j, b = a + Bn + 1;
           ind.push(a, b, a + 1, b, b + 1, a + 1);
         }
+        // the four corners, tied to the walls a little higher up
+        for (const iu of [-1, 1]) for (const jv of [-1, 1]) {
+          const u = (iu * LEN) / 2, v = (jv * width) / 2;
+          const cxp = mx + tx * u + nx * v, czp = mz + tz * u + nz * v, cy = y0 - 0.05;
+          const wd = jv > 0 ? GAP : GAP, ax2 = cxp + nx * jv * wd, az2 = czp + nz * jv * wd, ay = y0 + 0.25;
+          rope(cxp, cy, czp, ax2, ay, az2);
+          bolts.push(ax2, ay, az2, nx * jv, nz * jv);
+        }
       }
       carry = d - L;
     }
   }
   if (!pos.length) return null;
+  const ropeGeo = new THREE.BufferGeometry();
+  // eye-bolt plates on the wall: a small dark square each
+  for (let k = 0; k < bolts.length; k += 5) {
+    const [x, y, z, nx, nz] = bolts.slice(k, k + 5), sx = -nz * 0.05, sz = nx * 0.05, b = rp.length / 3;
+    rp.push(x + sx, y - 0.05, z + sz, x - sx, y - 0.05, z - sz, x - sx, y + 0.05, z - sz, x + sx, y + 0.05, z + sz);
+    ri.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  ropeGeo.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
+  ropeGeo.setIndex(ri); ropeGeo.computeVertexNormals();
+  const ropes = new THREE.Mesh(ropeGeo, new THREE.MeshStandardMaterial({ color: '#3b3d40', roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }));
+  ropes.name = 'shade-sail-ropes';
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -951,5 +993,6 @@ function shadeSails(world: World, idx: ReturnType<typeof buildingIndex>, groundA
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'shade-sails';
   mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.add(ropes);
   return mesh;
 }
