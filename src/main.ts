@@ -536,7 +536,7 @@ async function boot() {
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
     if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y += Math.min(4, into * 0.18); } }
-    if (thrown && player.knockDown(tv, true, { kind: 'car' })) { footCam.behind(b.h, player.camTarget()); return; }
+    if (thrown && player.knockDown(tv, true, { kind: 'thrown' })) { footCam.behind(b.h, player.camTarget()); return; }
     // Step off to the left.
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1));
     p.y = phys.groundY(p.x, p.z, p.y + 3) ?? terrain.heightAt(p.x, p.z);
@@ -1209,7 +1209,7 @@ async function boot() {
       if (Math.abs(camera.zoom - zw) > 1e-4) { camera.zoom = zw; camera.updateProjectionMatrix(); }
     }
     if (tele.active) { tele.update(dt, camera); if (!tele.active) document.body.classList.remove('tp-fly'); }
-    crashCam.update(camera, !riding && !fly.on && !debug.cam && player.downed ? player.position() : null, dt);   // thrown off: the crash camera
+    crashCam.update(camera, !riding && !fly.on && !debug.cam && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);   // thrown off: the crash camera
     // the aim, from where the view looks now (after the camera moved): the gun stays put on the screen in a flick
     if (player.active) {
       camera.updateMatrixWorld();

@@ -42,7 +42,7 @@ interface Part {
 }
 
 /** What hit them, where, and whether it was fatal (fatal: the muscles let go; otherwise they fight it and get up). */
-export interface HitOpts { at?: THREE.Vector3; lethal?: boolean; kind?: 'car' | 'shot' | 'punch' }
+export interface HitOpts { at?: THREE.Vector3; lethal?: boolean; kind?: 'car' | 'shot' | 'punch' | 'thrown' }
 
 /** Peak joint torques (N m), from adult isometric strength data (knee extension ~200, hip ~150-250, trunk ~200,
  *  shoulder ~50-60, elbow ~40-60, neck ~20-30), a little under the maxima: people reacting, not lifting. */
@@ -177,7 +177,14 @@ export class Ragdoll {
     // The blow: everyone moves with the hit; the struck part a bit more (legs for a car, else chest and head).
     for (const p of this.parts) {
       const n = p.def.name;
-      if (hard) {
+      if (kind === 'thrown') {
+        // Thrown off a motorbike (GTA V: over the bars): the feet were on the pegs and the knees against the tank, so
+        // the legs are held back while the trunk, arms and head carry on and up: he pitches forward, head first, and
+        // tumbles (a car's bumper does the opposite: legs swept, trunk lagging, which is what this used to get).
+        const k = /head/.test(n) ? 1.12 : /chest|upperarm|lowerarm/.test(n) ? 1.05 : n === 'pelvis' ? 0.95 : /thigh/.test(n) ? 0.8 : 0.62;
+        const up = /head|chest/.test(n) ? 0.8 : /calf/.test(n) ? -0.3 : 0;
+        p.body.setLinvel({ x: vel.x * k, y: vel.y + up, z: vel.z * k }, true);
+      } else if (hard) {
         // A vehicle: the bumper sweeps the legs (full speed, scooped up a little) while the trunk and head lag behind:
         // the body folds over the front and the car's own body carries it onto the bonnet / windscreen (the "wrap" of
         // real pedestrian impacts); very fast hits throw it (kept: legs 1, upper body 0.85).
@@ -215,7 +222,7 @@ export class Ragdoll {
         }
       }
     }
-    if (kind === 'car' && vel.length() > 8) this.mode = 'air';
+    if ((kind === 'car' || kind === 'thrown') && vel.length() > 8) this.mode = 'air';
     for (const m of this.skinned) m.frustumCulled = false;
   }
 

@@ -42,16 +42,16 @@ export class CamBlend {
  *  its context (the foot camera sat at ground level, 2.8 m from the body: the ragdoll filled the screen, QA). */
 export class CrashCam {
   private on = false;
-  private p = new THREE.Vector3();
+  private off = new THREE.Vector3();   // camera - body: kept and eased, so a body flying off at 30 m/s doesn't leave it behind
   update(camera: THREE.PerspectiveCamera, body: THREE.Vector3 | null, dt: number) {
     if (!body) { this.on = false; return; }
-    if (!this.on) { this.p.copy(camera.position); this.on = true; }
-    const flat = new THREE.Vector3(this.p.x - body.x, 0, this.p.z - body.z);
+    if (!this.on) { this.off.copy(camera.position).sub(body); this.on = true; }
+    const flat = new THREE.Vector3(this.off.x, 0, this.off.z);
     if (flat.lengthSq() < 0.01) flat.set(0, 0, 1);
     flat.setLength(4.5);
-    const want = new THREE.Vector3(body.x + flat.x, Math.max(body.y + 2.0, body.y + 1.2), body.z + flat.z);
-    this.p.lerp(want, 1 - Math.exp(-3 * dt));
-    camera.position.copy(this.p);
+    const want = new THREE.Vector3(flat.x, 2.0, flat.z);
+    this.off.lerp(want, 1 - Math.exp(-3 * dt));
+    camera.position.copy(body).add(this.off);
     camera.lookAt(body.x, body.y + 0.3, body.z);
     camera.updateMatrixWorld();
   }

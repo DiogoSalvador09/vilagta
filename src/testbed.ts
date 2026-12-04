@@ -120,7 +120,7 @@ async function boot() {
     // it (a full-speed ragdoll into a wall stretched its joints: rubbery legs, QA 4 Dec)
     const wh = (b as unknown as { wallHit?: { nx: number; nz: number; v: number } | null }).wallHit;
     if (thrown && wh) { const into = -(tv.x * wh.nx + tv.z * wh.nz); if (into > 0) { tv.x += wh.nx * into * 0.7; tv.z += wh.nz * into * 0.7; tv.y += Math.min(4, into * 0.18); } }
-    if (thrown && player.knockDown(tv, true, { kind: 'car' } as never)) { footCam.behind(b.h, player.camTarget()); return; }
+    if (thrown && player.knockDown(tv, true, { kind: 'thrown' } as never)) { footCam.behind(b.h, player.camTarget()); return; }
     const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(thrown ? -2.0 : -1.1)); p.y = 0;
     player.spawnAt(p, b.h); footCam.behind(b.h, player.camTarget());
   };
@@ -225,7 +225,7 @@ async function boot() {
       offBike.root.updateMatrixWorld(true); rider.animateRider(offBike, dt, {});
       footCam.look(input.mouseDX, input.mouseDY, 0); footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 0.9) : player.camTarget(), dt);
     } else { footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt); }
-    crashCam.update(camera, !riding && player.downed ? player.position() : null, dt);
+    crashCam.update(camera, !riding && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);
     skids.update(noCar as never, dt, camera);
     // sun + shadow box follow you
     const focus = riding ? riding.root.position : player.mesh.position;
