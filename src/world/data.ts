@@ -17,6 +17,13 @@ import { applyAlign } from './align';
 /** SULDRIVE's corner block and the next block west (OSM ways; hand-built in world/suldrive.ts). */
 const SULDRIVE_BUILDINGS = [1537677045, 1537677046];
 
+/** Sand car parks OSM doesn't map. The empty block between Rua Reinaldo, Rua Dr. Alberto Pereira and Av. da
+ *  República, where Ricardo parks (drive video IMG_8671, 8:00-8:56): bare earth and sparse dry grass, cars round
+ *  its edges and in rows across the middle. */
+const EXTRA_LOTS: { kind: string; pts: Float32Array<ArrayBuffer>; holes: Float32Array<ArrayBuffer>[]; unpaved?: boolean }[] = [
+  { kind: 'parking', unpaved: true, holes: [], pts: Float32Array.from([195.9, 544.6, 246.5, 531.0, 249.7, 542.8, 261.9, 585.4, 209.7, 599.1]) },
+];
+
 /** Land the OSM water polygons wrongly cover: the salinas outline runs right up to the Rotunda Norte, where Ricardo's
  *  drive video (IMG_8671, 1:50-2:20) shows fields, scrub and billboards on both sides of the N122. Painted back to land
  *  over the water mask (ground height and ground colour); [x, z] metres. */
@@ -200,7 +207,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),
       ...(PHOTO_FRONT_BUILDINGS.has(b.id) ? { shell: true } : {}),   // walls from Diogo's photos (landmarks/photoFronts.ts), roof generic
     }))).concat(extra),
-    areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm), ...(a.k === 'parking' && unpaved.has(a.p.slice(0, 4).join(',')) ? { unpaved: true } : {}) })),
+    areas: r.areas.map((a) => ({ kind: a.k, pts: dm(a.p), holes: a.h.map(dm), ...(a.k === 'parking' && unpaved.has(a.p.slice(0, 4).join(',')) ? { unpaved: true } : {}) })).concat(EXTRA_LOTS),
     pois: r.pois.map((p) => ({ name: p.name, kind: p.k, x: p.x / 10, z: p.z / 10, height: p.h })),
     shops: r.shops.concat(extraShops).map((s) => ({ name: s.name, kind: s.k, x: s.x / 10, z: s.z / 10 })),
     props: r.props.map(([kind, x, z]) => ({ kind, x: x / 10, z: z / 10 })),
