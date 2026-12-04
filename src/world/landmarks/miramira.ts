@@ -15,6 +15,7 @@ import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { hipRoof, tileMat } from './kit';
 import { CB, Fr, type P, glassMat, paintMat, plasterMat, stoneMat, textTex } from './civicKit';
+import { door as refDoor } from './ref/kit';
 
 /** OSM ways drawn here instead of by the generic pass (data.ts adds them to LANDMARK_BUILDINGS). */
 export const MIRAMIRA_BUILDINGS = [286064029, 286064030, 286064031, 286064033];
@@ -63,7 +64,7 @@ export function buildMiramira(world: World, terrain: Terrain, phys: Physics): TH
   const cb = new CB(terrain, phys);
   const wall = plasterMat('#f3f2ee'), stone = stoneMat('#dcd8ce'), quoin = stoneMat('#e2ded4');
   const cornice = paintMat('#e9e6de', 0.7, 0), frame = paintMat('#f5f5f2', 0.4, 0.1), glass = glassMat('#28313a');
-  const iron = paintMat('#1c1e20', 0.5, 0.55), door = paintMat('#4f6b4a', 0.6, 0.05), shutter = paintMat('#ededea', 0.6, 0.15);
+  const iron = paintMat('#1c1e20', 0.5, 0.55), shutter = paintMat('#ededea', 0.6, 0.15);
   const tile = tileMat('#b5735a'), shopGlass = new THREE.MeshStandardMaterial({ color: '#39434a', roughness: 0.1, metalness: 0.3, emissive: '#fff2dc', emissiveIntensity: 0.05 });
 
   // ground: the lowest pavement under the corner building
@@ -154,10 +155,7 @@ export function buildMiramira(world: World, terrain: Terrain, phys: Physics): TH
   };
   gOpen(FE, bE[0], 1.25, 2.85); cb.win(FE, bE[0], yG + 0.05, 1.25, 2.8, { frame, glass: shopGlass, cols: 1, rows: 2, ft: 0.07 });
   gOpen(FE, bE[1], 1.7, 2.85); cb.win(FE, bE[1], yG + 0.55, 1.7, 2.3, { frame, glass: shopGlass, cols: 1, rows: 1, ft: 0.07 });
-  gOpen(FE, bE[2], 1.3, 2.85);
-  cb.box(door, FE, bE[2] - 0.65, bE[2] + 0.65, 0.0, 0.06, yG, yG + 2.8);
-  cb.box(paintMat('#3d5539', 0.6, 0.05), FE, bE[2] - 0.015, bE[2] + 0.015, 0.06, 0.08, yG, yG + 2.8);
-  for (const k of [-1, 1]) for (const y of [0.4, 1.4]) cb.box(paintMat('#5d7a57', 0.6, 0.05), FE, bE[2] + k * 0.33 - 0.25, bE[2] + k * 0.33 + 0.25, 0.06, 0.09, yG + y, yG + y + 0.8);
+  refDoor(cb, FE, bE[2], yG, 1.3, 2.8, { kind: 'double-panels', leaf: '#4f6b4a', surround: stone, sw: 0.18, depth: 0.14 });
   for (const s of [bE[3], bE[4]]) {
     gOpen(FE, s, 1.9, 2.85);
     cb.box(shutter, FE, s - 0.95, s + 0.95, 0.0, 0.05, yG, yG + 2.85);
@@ -200,7 +198,7 @@ export function buildMiramira(world: World, terrain: Terrain, phys: Physics): TH
     upperWin(FS, s);
     cb.box(stone, FS, s - 0.65, s + 0.65, 0, 0.09, yG + 4.36, yG + 4.46);                       // window sill
     gOpen(FS, s, 1.7, 2.85);
-    if (k % 3 === 2) { cb.box(door, FS, s - 0.6, s + 0.6, 0, 0.06, yG, yG + 2.8); }
+    if (k % 3 === 2) refDoor(cb, FS, s, yG, 1.2, 2.75, { kind: 'double-panels', leaf: '#5a4232', surround: stone, sw: 0.0001, depth: 0.12, threshold: null });
     else cb.win(FS, s, yG + (k === 0 ? 0.05 : 0.55), 1.7, k === 0 ? 2.8 : 2.3, { frame, glass: shopGlass, cols: 1, rows: 1, ft: 0.07 });
   });
   awning(FS, bS[0] - 1.1, bS[0] + 1.1, false);

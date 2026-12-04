@@ -22,7 +22,7 @@ import { buildCivic3 } from './landmarks/civic3';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
-import { buildRefBuildings } from './landmarks/refBuilds';
+import { buildRefBuildings } from './landmarks/ref';
 import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';

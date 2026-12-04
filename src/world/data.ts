@@ -10,7 +10,7 @@ import { PRACA_BUILDINGS } from './landmarks/praca';
 import { REINALDO_BUILDINGS, reinaldoAcross } from './landmarks/reinaldo';
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { MIRAMIRA_BUILDINGS } from './landmarks/miramira';
-import { REF_BUILDINGS } from './landmarks/refBuilds';
+import { REF_BUILDINGS } from './landmarks/ref';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 import { applyAlign } from './align';
 
