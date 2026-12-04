@@ -20,6 +20,7 @@ export function roadNetwork(world: World): Network { return (sharedNet ??= analy
 
 export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
   const net = roadNetwork(world);
+  owned = crossingOwners(net);
   const pos: number[] = [], uv: number[] = [], info: number[] = [], info2: number[] = [], info3: number[] = [], idx: number[] = [];
   net.roads.forEach((r, ri) => ribbon(r, ri, net, terrain, pos, uv, info, info2, info3, idx));
   const geo = new THREE.BufferGeometry();
@@ -36,6 +37,44 @@ export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
   return mesh;
 }
 
+// Each OSM crossing node belongs to ONE strip (a road between two junctions): the one it lies on. It used to be painted
+// on every strip within its half-width + 1.5 m, and a node near a junction then got a zebra on every road meeting
+// there, each moved to its own junction mouth: on a Y of one-way branches (Rua Dom Pedro V by the lighthouse, Diogo
+// 4 Dec) two real crossings came out as six patches that didn't line up. Now: nearest strip wins (ties: the strip
+// with room for a zebra clear of the junction boxes, then where the node is furthest from both ends, then the widest),
+// drawn at the node itself, nudged out of the junction box.
+let owned = new Map<string, number[]>();
+const stripCuts = (p: ArrayLike<number>, net: Network): number[] => {
+  const n = p.length / 2, cuts = [0];
+  for (let i = 1; i < n - 1; i++) if (net.junctionAt(p[i * 2], p[i * 2 + 1])) cuts.push(i);
+  cuts.push(n - 1);
+  return cuts;
+};
+function crossingOwners(net: Network): Map<string, number[]> {
+  const best = new Map<number, { key: string; d: number; fits: boolean; inner: number; w: number; a: number }>();
+  net.roads.forEach((r, ri) => {
+    if (!ZEBRA_CLS.has(r.cls) || r.roundabout || r.width < 4 || r.pts.length < 4) return;
+    const p = r.pts, cuts = stripCuts(p, net);
+    for (let c = 0; c < cuts.length - 1; c++) {
+      const i0 = cuts[c], i1 = cuts[c + 1];
+      let total = 0;
+      for (let i = i0 + 1; i <= i1; i++) total += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+      if (total < 4.4) continue;   // shorter than a zebra: the node goes to the next road over
+      const js = net.junctionAt(p[i0 * 2], p[i0 * 2 + 1]), je = net.junctionAt(p[i1 * 2], p[i1 * 2 + 1]);
+      const fits = total - (js ? js.maxHalf + 0.6 : 0) - (je ? je.maxHalf + 0.6 : 0) >= 4.4;   // room for a 4 m zebra clear of both boxes
+      for (const [k, a, d] of nodeHits(CROSSINGS, p, i0, i1, r.width / 2 + 1.5)) {
+        const inner = Math.min(a, total - a), b = best.get(k);
+        const tie = b && Math.abs(d - b.d) <= 0.25;
+        if (!b || d < b.d - 0.25 || (tie && fits && !b.fits) || (tie && fits === b.fits && (inner > b.inner + 0.25 || (Math.abs(inner - b.inner) <= 0.25 && r.width > b.w))))
+          best.set(k, { key: ri + ':' + c, d, fits, inner, w: r.width, a });
+      }
+    }
+  });
+  const out = new Map<string, number[]>();
+  for (const b of best.values()) { const l = out.get(b.key); if (l) l.push(b.a); else out.set(b.key, [b.a]); }
+  return out;
+}
+
 function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number[], uv: number[], info: number[], info2: number[], info3: number[], idx: number[]) {
   const p = r.pts, n = p.length / 2;
   if (n < 2) return;
@@ -46,9 +85,7 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
   const sett = r.surface !== null && SETT.test(r.surface);
   const mt = mitres(p);
   // Split points: road ends + interior junction vertices.
-  const cuts = [0];
-  for (let i = 1; i < n - 1; i++) if (net.junctionAt(p[i * 2], p[i * 2 + 1])) cuts.push(i);
-  cuts.push(n - 1);
+  const cuts = stripCuts(p, net);
   for (let c = 0; c < cuts.length - 1; c++) {
     const i0 = cuts[c], i1 = cuts[c + 1];
     let total = 0;
@@ -59,19 +96,31 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
     let flags = (urban ? 1 : 0) + (sett ? 8 : 0);
     const cs = js ? js.maxHalf + 0.6 : 0, ce = je ? je.maxHalf + 0.6 : 0;
     // Zebras only where OSM maps a marked crossing; give-way teeth only where OSM maps give_way/stop.
-    const xs = zebraOk ? nodesOnStrip(CROSSINGS, p, i0, i1, half + 1.5) : [];
+    const xs = zebraOk ? (owned.get(ri + ':' + c) ?? []).slice().sort((a, b) => a - b) : [];
     const mids: number[] = [];
+    // 4 m deep, centred where OSM puts it, but clear of the junction box (and of the strip's ends)
+    const lo = (js ? cs : 0) + 2.2, hi = total - (je ? ce : 0) - 2.2;
+    const used: number[] = [];
     for (const a of xs) {
-      if (js && a < cs + 7) flags |= 2;
-      else if (je && a > total - ce - 7) flags |= 4;
-      else if (mids.length < 2 && a > 2 && a < total - 2) mids.push(a);
+      if (total < 4.4) break;
+      // a strip too short to clear both boxes keeps its zebra on itself, at the node (as before this pass)
+      const m = lo <= hi ? Math.min(hi, Math.max(lo, a)) : Math.min(total - 2.2, Math.max(2.2, a));
+      if (used.some((q) => Math.abs(q - m) < 4.5)) continue;
+      // pushed against a junction box: the shader's junction-mouth zebra (same place), keeping the 2 free slots
+      if (js && !(flags & 2) && m <= lo + 0.05) flags |= 2;
+      else if (je && !(flags & 4) && m >= hi - 0.05) flags |= 4;
+      else if (mids.length < 3) mids.push(m);
+      else continue;
+      used.push(m);
     }
     let gwS = -1, gwE = -1;
     if (!r.roundabout && !sett) for (const a of nodesOnStrip(GIVE_WAYS, p, i0, i1, half + 3)) {
       const full = r.oneway !== 0 ? 2 : 1;
       if (js && a < cs + 15) gwS = full; else if (je && a > total - ce - 15) gwE = full;
     }
-    const m0 = mids[0] ?? -1, m1 = mids[1] ?? -1;
+    const m0 = mids[0] ?? -1, m1 = mids[1] ?? -1, m2 = mids[2] ?? -1;
+    // both give-way ends in one float (each -1 / 1 / 2 -> code 0 / 1 / 2): frees the slot for a third mid-block zebra
+    const gwCode = (g: number) => (g < 0 ? 0 : g), gw = gwCode(gwS) * 3 + gwCode(gwE);
     const base = pos.length / 3;
     // Rows every <= 2 m (the terrain is a 2 m grid), three vertices across (edges + crown).
     let dist = 0, rows = 0;
@@ -82,7 +131,7 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
         uv.push(s, dist);
         info.push(r.width, marking, total, r.lanes);
         info2.push(cs, ce, flags, seed);
-        info3.push(m0, m1, gwS, gwE);
+        info3.push(m0, m1, m2, gw);
       }
       rows++;
     };
@@ -106,6 +155,25 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
       idx.push(a, b, cc, b, d, cc);
     }
   }
+}
+
+/** [node index, distance along, distance off] for every node (flat x,z list) lying within `maxD` of p[i0..i1]. */
+function nodeHits(nodes: readonly number[], p: ArrayLike<number>, i0: number, i1: number, maxD: number): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (let k = 0; k < nodes.length; k += 2) {
+    const nx = nodes[k], nz = nodes[k + 1];
+    let acc = 0, best = maxD, bestA = -1;
+    for (let i = i0; i < i1; i++) {
+      const ax = p[i * 2], az = p[i * 2 + 1], dx = p[i * 2 + 2] - ax, dz = p[i * 2 + 3] - az;
+      const L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((nx - ax) * dx + (nz - az) * dz) / L2)) : 0;
+      const d = Math.hypot(ax + dx * t - nx, az + dz * t - nz);
+      if (d < best) { best = d; bestA = acc + t * L; }
+      acc += L;
+    }
+    if (bestA >= 0) out.push([k / 2, bestA, best]);
+  }
+  return out;
 }
 
 /** Distances along the polyline p[i0..i1] of every node (flat x,z list) lying within `maxD` of it. */
@@ -275,17 +343,20 @@ void surface() {
     line = max(line, zebra);
   }
   // Mid-block crossings at their OSM position (4 m deep, centred on the node).
-  for (int i = 0; i < 2; i++) {
-    float m = i == 0 ? vRoad3.x : vRoad3.y;
+  for (int i = 0; i < 3; i++) {
+    float m = i == 0 ? vRoad3.x : i == 1 ? vRoad3.y : vRoad3.z;
     if (m < 0.0) continue;
     float inZ = 1.0 - smoothstep(2.0 - aa, 2.0 + aa, abs(along - m));
     float bars = smoothstep(0.25 + aa, 0.25 - aa, abs(fract(lat / 1.0) - 0.5));
     line = max(line, inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat))));
   }
   // Give-way ("dentes de tubarão"): a row of white triangles across the approach lane(s), apex to the driver.
+  // (both ends packed in vRoad3.w as start * 3 + end, codes 0 = none / 1 = own lane / 2 = full width; rounded first:
+  // a varying arrives a few float steps off)
+  float gwP = floor(vRoad3.w + 0.5), gwS = floor((gwP + 0.5) / 3.0), gwE = gwP - gwS * 3.0;
   for (int i = 0; i < 2; i++) {
-    float g = i == 0 ? vRoad3.z : vRoad3.w;
-    if (g < 0.0) continue;
+    float g = i == 0 ? gwS : gwE;
+    if (g < 0.5) continue;
     float d = i == 0 ? along - (cs + 0.3) : (total - ce - 0.3) - along;   // 0 at the junction mouth, + towards driver
     float side = i == 0 ? lat : -lat;                                      // drive on the right
     float onLane = g > 1.5 ? 1.0 : smoothstep(0.1, 0.2, side);
