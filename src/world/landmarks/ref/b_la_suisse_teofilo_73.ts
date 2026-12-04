@@ -21,7 +21,7 @@
 //  - Jacinto 61 (377303033), east front (s from the south): white over grey stone: the brown shop window with blinds, the
 //    brown door under a transom.
 //  - João de Deus 64 (377303029): west front green tiles below: the white door, a louvred window; a balcony with green
-//    shutters above; south front white over grey: green louvred windows.
+//    shutters above (its south side is João de Deus 62's wall).
 //  - João de Deus 29 (377303009), east front (s from the south): white with blue frames and corner bands under a
 //    pierced-block parapet: a brown louvred window, the brown door.
 //  - Arriaga 41 (376995209), west front (s from the north): a white single storey under a hatched parapet: roller
@@ -167,7 +167,7 @@ function build(cb: CB) {
       { kind: 'win', s: 4.4, w: 0.9, y0: 2.75, h: 0.4, col: '#c9ccce', frame: br },
     ],
   });
-  // ---- João de Deus 64 (west + south fronts) ----
+  // ---- João de Deus 64 (west front) ----
   const r64: P[] = [[-136.6, 325.8], [-135.1, 331.1], [-123.6, 328.0], [-125.1, 322.7], [-128.7, 323.7]];
   const gt = mats.tiles('#2f6a3a', 0.15), gsh = '#2f6a4a';
   const h64 = house(cb, {
@@ -181,11 +181,6 @@ function build(cb: CB) {
     balconies: [{ s0: 0.2, s1: 5.3, y: 3.3, d: 1.0, rail: '#1d1e20', edge: '#ecebe6' }],
   });
   cb.b.setUV(gt, 0.15);
-  house(cb, {
-    a: [-135.1, 331.1], b: [-123.6, 328.0], ring: r64, mass: false,
-    eave: 7.6, wall: W, plinth: { y: 0.6, c: '#8a8e92', stone: true },
-    openings: [2.4, 5.2, 8.2, 10.6].map((s): Opening => ({ kind: 'win', s, w: 1.1, y0: 1.0, h: 1.3, col: gsh, fill: 'louvres', frame: wf })),
-  });
   cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing(r64, 0.3), h64.g - 0.5, h64.g + 7.6);
   // ---- João de Deus 29 (east front, s from the south) ----
   const bl = '#1f4ab8', blf = { c: bl, w: 0.16 };
