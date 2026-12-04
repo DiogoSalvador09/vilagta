@@ -54,6 +54,8 @@ import { buildSigns } from './world/signs';
 import { buildLandmarks } from './world/landmarks';
 import { buildSuldrive } from './world/suldrive';
 import { Dealership } from './game/dealership/dealership';
+import { BurgerShop } from './game/burgerRanch/shop';
+import { BURGER_SITE } from './world/landmarks/burgerRanch';
 import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
@@ -408,6 +410,9 @@ async function boot() {
   // resprayed and left at the kerb in front of the stand's big door.
   const dealer = suldrive ? new Dealership(suldrive.site, game, (c, at) => { car.teleport(at.pos.clone(), at.heading); car.repaint(new THREE.Color(c.colour)); }) : null;
   if (dealer) dealer.onSay = (msg) => hud.say(msg, 4);
+  // Burger Ranch: a worker at the till; E in front of it opens the menu (src/game/burgerRanch)
+  const burger = BURGER_SITE ? new BurgerShop(BURGER_SITE, game) : null;
+  if (burger) { scene.add(burger.group); burger.onSay = (msg) => hud.say(msg, 3); }
   const radio = new Radio();
   radio.onChange = (s) => hud.showStation(s);
 
@@ -646,6 +651,7 @@ async function boot() {
 
     const inVehicle = !player.active || !!riding;
     if (dealer?.open) { dealer.input(input); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
+    if (burger?.open) { burger.input(input, dt); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
     if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
     radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
@@ -712,6 +718,7 @@ async function boot() {
     // Ctrl on foot: crouch while held (it can be tapped as fast as you like)
     player.holdCrouch(input.held('ControlLeft', 'ControlRight') && player.active && !riding && !player.downed && !fly.on && !hud.wheelOpen);
     dealer?.update(onFoot && !player.downed ? player.position() : null, () => input.pressed('KeyE'));   // E at SULDRIVE's door
+    burger?.update(dt, onFoot && !player.downed ? player.position() : null, () => input.pressed('KeyE'));   // E at Burger Ranch's till
     doorPrompt.show(updateDoors(dt, onFoot && !player.downed && !hud.paused ? player.position() : null, () => input.pressed('KeyE')));   // E opens / shuts doors (Rua Reinaldo 15)
     if (input.pressed('KeyF') && !player.downed) {
       if (player.inCover) player.exitCover();   // F in cover: out of cover, then the car / bike as usual (QA: F did nothing)
@@ -1133,7 +1140,7 @@ async function boot() {
 
   // Hook for automated tests (headless Playwright).
   (window as unknown as { __vila: unknown }).__vila = {
-    debug, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, balls,
+    debug, peds, player, footCam, traffic, rain, police, input, bikes, skyLight: skyLightUniforms, riding: () => riding, get rider() { return rider; }, get bikeWalk() { return bikeWalk; }, wfx, sfx, game, dealer, burger, balls,
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),

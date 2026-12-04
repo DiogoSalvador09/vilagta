@@ -109,7 +109,7 @@ export class GameLoop {
   }
 
   addMoney(amount: number) {
-    this.money = Math.max(0, this.money + amount);
+    this.money = Math.max(0, Math.round((this.money + amount) * 100) / 100);
     localStorage.setItem('vila_money', String(this.money));
     this.onMoney?.(this.money);
   }

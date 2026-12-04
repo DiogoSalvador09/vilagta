@@ -1,7 +1,7 @@
 // Money, top right (in the #tr stack: stars, money, weapon): the balance in a heavy condensed face (Barlow
 // Condensed, SIL OFL 1.1) with a small round cash icon after it; a change shows for a few seconds to its left,
 // green when money comes in, red when it goes out.
-const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 let fontsAsked = false;
 /** The HUD's own faces (money, weapon wheel): "VilaUi" 600 and 800. */
@@ -38,9 +38,9 @@ export class MoneyHud {
   }
 
   set(money: number) {
-    const m = Math.round(money);
+    const m = Math.round(money * 100) / 100;   // cents (food prices)
     if (this.shown !== null && m !== this.shown) {
-      const d = m - this.shown;
+      const d = Math.round((m - this.shown) * 100) / 100;
       this.delta.textContent = (d > 0 ? '+' : '−') + eur.format(Math.abs(d));
       this.delta.className = 'md on ' + (d > 0 ? 'up' : 'down');
       clearTimeout(this.timer);
