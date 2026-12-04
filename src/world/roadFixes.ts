@@ -33,10 +33,11 @@ const HAND_ZONES: [number, number, number][] = [
   [-257.5, 88, 8.5],
   [-22, 128, 10],      // Rua Dr. Sousa Martins' east pavement (c1 photo: cars parked along it, no bollards)
   [-16, 152, 10],
+  [64.5, -158, 4],     // Av. da República in front of Casa Centenária's north half: parked cars, a loading bay (c2)
 ];
 
 /** Generic lamps the photos show aren't there (the generic pass skips spots within 3 m of these). */
-const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
+const NO_LAMP: P[] = [[-261.5, 67.0], [-244.5, 41.5], [-247.5, 33.0], [-19.5, 139.2], [123.5, 63.4], [67.4, -145.3], [59.1, -166.8], [73.6, -121.9]];   // (+ Av. da República by the Pombaline corner: a sign pole there, c4)   // MEO south end; in front of 53-A; the hotel school wall corner; on Sousa Martins nº 32's parapet
 export const noLampHere = (x: number, z: number) => NO_LAMP.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
 
 /** Kerbs the photos show lined with black cast-iron pilaretes outside the old-town grid, as kerb lines computed from
@@ -130,6 +131,10 @@ export function applyRoadFixes(r: RawWorld): void {
   teofiloKerbAt74(r);
   sousaMartinsSetts(r);
   combatentesSetts(r);
+  // streets the builders' photos show in granite setts (no markings), by name and a box round the stretch seen
+  settsWhere(r, /Cândido dos Reis|Candido dos Reis/, [-123, -124], [-108, -56]);
+  settsWhere(r, /Frederico Ramirez/, [-140, -62], [-108, -54]);
+  settsWhere(r, /Humberto Delgado/, [62, 62], [120, 98]);
 }
 
 /** Move a stretch of a way sideways: insert vertices at the given distances along a segment, shifted by `d` m
@@ -231,4 +236,25 @@ function combatentesSetts(r: RawWorld): void {
   const nx = -tz, nz = tx, off = seg.w / 2 + 0.35;                 // runs west: north is to the right (-left)
   const at = (t: number): P => [a[0] + tx * t + nx * off, a[1] + tz * t + nz * off];
   IRON_BOLLARD_RUNS.push([at(2.5), at(L - 3.5)]);
+}
+
+/** Granite setts (and no markings) on the segments of a named street whose midpoints fall inside a box [lo, hi]
+ *  (x, z): ways that run on past the box are split at their vertices (same width, so no kerb step). */
+function settsWhere(r: RawWorld, name: RegExp, lo: P, hi: P): void {
+  const inBox = (x: number, z: number) => x >= lo[0] && x <= hi[0] && z >= lo[1] && z <= hi[1];
+  for (const rd of [...r.roads]) {
+    if (!rd.d || rd.n < 0 || !name.test(r.names[rd.n])) continue;
+    const n = rd.p.length / 2, inSeg: boolean[] = [];
+    for (let i = 0; i + 1 < n; i++) inSeg.push(inBox((rd.p[i * 2] + rd.p[i * 2 + 2]) / 20, (rd.p[i * 2 + 1] + rd.p[i * 2 + 3]) / 20));
+    if (!inSeg.some(Boolean)) continue;
+    const parts: RawWorld['roads'] = [];
+    let a = 0;
+    for (let i = 1; i <= inSeg.length; i++) {
+      if (i < inSeg.length && inSeg[i] === inSeg[a]) continue;
+      const piece = { ...rd, p: rd.p.slice(a * 2, i * 2 + 2) };
+      if (inSeg[a]) { piece.s = 'sett'; piece.l = 1; }
+      parts.push(piece); a = i;
+    }
+    r.roads.splice(r.roads.indexOf(rd), 1, ...parts);
+  }
 }
