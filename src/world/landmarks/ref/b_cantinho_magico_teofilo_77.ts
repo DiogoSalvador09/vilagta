@@ -31,7 +31,7 @@ import * as THREE from 'three';
 import { paintMat, rangeRoof, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
-import { house, mats, type Opening } from './facade';
+import { house, insetRing, mats, type Opening } from './facade';
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), wf = { c: '#ecebe6', w: 0.08 }, dk = { c: '#2a2c2e', w: 0.06 };
@@ -110,7 +110,7 @@ function build(cb: CB) {
   for (const k of [0, 1]) { const x = new THREE.BoxGeometry(2.9, 0.06, 0.05); x.rotateZ(k ? 0.32 : -0.32); cb.geo(paintMat('#f2f2ee', 0.6, 0), x, h48.F, 7.0, 0.88, h48.g + 3.85); }
   // ---- Arriaga 54 (south front, s from the west) ----
   const h54 = house(cb, {
-    a: [-378.5, -57.9], b: [-365.8, -61.3], ring: [[-378.5, -57.9], [-365.8, -61.3], [-368.1, -70.0], [-377.1, -67.6], [-376.6, -65.6], [-380.3, -64.6]],
+    a: [-378.5, -57.9], b: [-365.8, -61.3], ring: [[-378.5, -57.9], [-365.8, -61.3], [-368.1, -70.0], [-377.1, -67.6], [-376.6, -65.6], [-380.3, -64.6]], mass: false,
     eave: 10.2, wall: W, base: { y: 3.0, m: mats.plaster('#c8cce8') }, plinth: { y: 0.6, c: '#d8d8d4', stone: true },
     openings: [
       ...[2.0, 5.0, 11.8].map((s): Opening => ({ kind: 'win', s, w: 1.2, y0: 1.0, h: 1.3, col: '#efefea', cols: 2, rows: 2, frame: sf })),
@@ -119,6 +119,18 @@ function build(cb: CB) {
     ],
   });
   cb.box(paintMat('#f4f4f0', 0.8, 0), h54.F, 0, h54.L, 0, 1.0, h54.g + 3.0, h54.g + 3.3);
+  // its east front too (s from the south): roller windows on the lavender, under the yellow band
+  const h54e = house(cb, {
+    a: [-365.8, -61.3], b: [-368.1, -70.0], ring: [[-378.5, -57.9], [-365.8, -61.3], [-368.1, -70.0], [-377.1, -67.6], [-376.6, -65.6], [-380.3, -64.6]], mass: false,
+    eave: 10.2, wall: W, base: { y: 3.0, m: mats.plaster('#c8cce8') }, plinth: { y: 0.6, c: '#d8d8d4', stone: true },
+    bands: [{ y0: 2.8, y1: 3.0, c: '#e8c040', p: 0.03 }],
+    openings: [
+      ...[2.6, 6.2].map((s): Opening => ({ kind: 'win', s, w: 1.3, y0: 1.0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.8 })),
+      ...[2.6, 6.2].flatMap((s) => [3.9, 6.8].map((y0): Opening => ({ kind: 'win', s, w: 1.3, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 }))),
+    ],
+  });
+  cb.box(paintMat('#f4f4f0', 0.8, 0), h54e.F, 0, h54e.L, 0, 1.0, h54e.g + 3.0, h54e.g + 3.3);
+  cb.mass(paintMat('#f6f6f2', 0.9, 0), insetRing([[-378.5, -57.9], [-365.8, -61.3], [-368.1, -70.0], [-377.1, -67.6], [-376.6, -65.6], [-380.3, -64.6]], 0.3), h54.g - 0.5, h54.g + 10.2);
   // ---- w376067310 (west front, s from the north): derelict ----
   const h310 = house(cb, {
     a: [-381.7, -23.0], b: [-380.1, -16.7], ring: [[-381.7, -23.0], [-380.1, -16.7], [-374.3, -18.2], [-375.8, -24.6]],
