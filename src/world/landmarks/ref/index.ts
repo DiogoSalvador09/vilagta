@@ -7,6 +7,7 @@
 // rest of the town is drawn; the volume itself only collides. (Before, those were bare plaster boxes under flat grey
 // decks: docs/NOTES_FOR_DIOGO.md.)
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Terrain } from '../../ground';
 import type { Physics } from '../../../sim/physics';
 import { CB } from '../civicKit';
@@ -49,6 +50,74 @@ export function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (ite
     } catch (e) { console.error(`ref build ${m.name} failed`, e); }
   }
   const sh = shells?.(all);
-  if (sh) g.add(sh);
-  return g;
+  const merged = mergeRefMeshes(g);
+  if (sh) merged.add(sh);
+  return merged;
 }
+
+/** Each module builds its own batch and almost every paint colour is its own material, so ~140 modules came to ~8600
+ *  meshes (3600 draw calls a frame with the shadow pass, 20 ms on an RTX 4060, 4 Dec). Here they are merged: plain
+ *  opaque standard materials that differ only in colour become one material with vertex colours, per 120 m tile.
+ *  Fine parts (rails, louvres, frames, shutters: meshes of small triangles) go in their own per-tile mesh that is
+ *  only drawn within DETAIL_M of the camera (landmarks.ts cull reads userData.cullDist). The volumes' HIDDEN collider
+ *  meshes are dropped (their colliders already exist). */
+const TILE = 120, DTILE = 40, DETAIL_M = 150;   // detail tiles are smaller so each pops in close to 150 m (a few px)
+function mergeRefMeshes(src: THREE.Group): THREE.Group {
+  const out = new THREE.Group(); out.name = src.name;
+  src.updateMatrixWorld(true);
+  const groups = new Map<string, { mat: THREE.MeshStandardMaterial; geos: THREE.BufferGeometry[]; detail: boolean; cast: boolean; receive: boolean }>();
+  const mats = new Map<string, THREE.MeshStandardMaterial>();
+  const keep: THREE.Object3D[] = [];
+  const plain = (m: THREE.Material): m is THREE.MeshStandardMaterial => {
+    const s = m as THREE.MeshStandardMaterial;
+    return !!s.isMeshStandardMaterial && !s.transparent && s.visible && !s.vertexColors && !(s as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial
+      && s.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && !s.alphaMap && !s.emissiveMap && s.alphaTest === 0;
+  };
+  const meshes: THREE.Mesh[] = [];
+  src.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh) meshes.push(m); });
+  for (const m of meshes) {
+    const mat = m.material as THREE.Material;
+    if (Array.isArray(m.material) || m.userData.keep) { keep.push(m); continue; }   // (userData.keep: a part that moves or is looked up by name)
+    if (mat === HIDDEN) { m.geometry.dispose(); continue; }
+    const geo = m.geometry, pos = geo.attributes.position;
+    if (!plain(mat) || geo.index || !pos || !geo.attributes.normal || !geo.attributes.uv || Object.keys(geo.attributes).length !== 3) { keep.push(m); continue; }
+    const g = geo.clone();
+    if (!m.matrixWorld.equals(IDENT)) g.applyMatrix4(m.matrixWorld);
+    // a mesh of small triangles is detail
+    const n = pos.count / 3; let area = 0;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const step = Math.max(1, Math.floor(n / 400));
+    let k = 0;
+    for (let i = 0; i < n; i += step, k++) { a.fromBufferAttribute(g.attributes.position, i * 3); b.fromBufferAttribute(g.attributes.position, i * 3 + 1); c.fromBufferAttribute(g.attributes.position, i * 3 + 2); area += b.sub(a).cross(c.sub(a)).length() / 2; }
+    const detail = n > 60 && area / Math.max(1, k) < 0.03;
+    const col = mat.color, cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.computeBoundingSphere();
+    const ctr = g.boundingSphere!.center;
+    const sig = [mat.map?.uuid, mat.bumpMap?.uuid, mat.bumpScale, mat.normalMap?.uuid, mat.roughnessMap?.uuid, mat.metalnessMap?.uuid, mat.aoMap?.uuid,
+      mat.roughness.toFixed(2), mat.metalness.toFixed(2), mat.side, mat.emissive.getHexString(), mat.emissiveIntensity, mat.envMapIntensity, mat.flatShading,
+      mat.polygonOffset, mat.polygonOffsetFactor, mat.polygonOffsetUnits, mat.depthWrite, mat.depthTest, mat.colorWrite, mat.fog, mat.toneMapped, mat.dithering].join('|');
+    let um = mats.get(sig);
+    if (!um) { um = mat.clone(); um.color.set('#ffffff'); um.vertexColors = true; mats.set(sig, um); }
+    const T = detail ? DTILE : TILE;
+    const key = `${Math.floor(ctr.x / T)},${Math.floor(ctr.z / T)}|${detail ? 1 : 0}|${m.castShadow ? 1 : 0}${m.receiveShadow ? 1 : 0}|${sig}`;
+    let e = groups.get(key);
+    if (!e) groups.set(key, (e = { mat: um, geos: [], detail, cast: m.castShadow, receive: m.receiveShadow }));
+    e.geos.push(g);
+  }
+  for (const e of groups.values()) {
+    const geo = mergeGeometries(e.geos, false);
+    for (const g of e.geos) g.dispose();
+    if (!geo) continue;
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, e.mat);
+    mesh.castShadow = e.cast; mesh.receiveShadow = e.receive;   // (the kit's fences and signs cast none)
+    mesh.name = e.detail ? 'ref-detail' : 'ref-merged';
+    if (e.detail) mesh.userData.cullDist = DETAIL_M;
+    out.add(mesh);
+  }
+  for (const m of keep) { m.updateMatrixWorld(); const w = m.matrixWorld.clone(); m.removeFromParent(); w.decompose(m.position, m.quaternion, m.scale); out.add(m); }
+  return out;
+}
+const IDENT = new THREE.Matrix4();

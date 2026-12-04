@@ -114,7 +114,7 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
     for (const e of cullList) {
       c.copy(e.s.center).applyMatrix4(e.m.matrixWorld);   // boats and the ferry move: their centre each time
       const r = e.s.radius * e.k;
-      e.m.visible = cam.distanceTo(c) - r < Math.max(NEAR, r * CULL_K);
+      e.m.visible = cam.distanceTo(c) - r < ((e.m.userData.cullDist as number | undefined) ?? Math.max(NEAR, r * CULL_K));   // (cullDist: fine detail, landmarks/ref)
     }
   };
   return {

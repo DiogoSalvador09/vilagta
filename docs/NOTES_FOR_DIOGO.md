@@ -28,6 +28,15 @@ The volume itself is now only a collider (`HIDDEN` material). `house()` no longe
 
 Before/after: `docs/notes/2026-12-04-roofs-fixed.jpg`.
 
+**Performance (4 Dec, evening).** The ~140 ref modules came to ~8600 meshes: 3600 draw calls a frame, which halved the
+frame rate. `ref/index.ts mergeRefMeshes` now merges them when the game loads:
+- Plain opaque standard materials that differ only in colour become one vertex-coloured material, per 120 m tile.
+- Fine parts (rails, louvres, frames) go per 40 m tile and are drawn within ~150 m.
+- Modules don't change. Transparent, textured-with-alpha and custom-shader materials stay as they are.
+- A part that must stay its own mesh (it moves, or code finds it by name): set `mesh.userData.keep = true`.
+
+Average over 8 spots went from 29.5 ms to 14 ms a frame.
+
 ## 2. Buildings stacked on top of each other
 `docs/notes/2026-12-04-suldrive-stacked.jpg`
 
