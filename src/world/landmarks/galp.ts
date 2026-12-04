@@ -4,19 +4,18 @@
 //  - Galp, from Mapillary street photos (2022-23, CC BY-SA): white canopy deck with the curved orange-red fascia,
 //    white "G" roundels at the corners, a yellow "Desconto" banner, white columns, pump islands, the shop box,
 //    and the white totem with the red G disc on top and the price panel, behind a hedge planter on the corner.
-//  - Burger Ranch: no open photo shows its facade (trees and the station hide it); built from the ortho (flat roof,
-//    terrace with tables on its west side) and the chain's usual look. To be corrected from Diogo's photos.
+//  - Burger Ranch: its own module, landmarks/burgerRanch.ts.
 import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, paintMat, plasterMat, trs } from './kit';
+import { buildBurgerRanch } from './burgerRanch';
 
 /** OSM ways drawn here instead of by the generic building pass (data.ts adds them to LANDMARK_BUILDINGS). */
 export const GALP_BUILDINGS = [173661438, 263130015, 263130016];
 
 type P = [number, number];
 const CANOPY: P[] = [[-503.9, 126.1], [-484.8, 120.6], [-482.3, 129.0], [-501.4, 134.5]];
-const BURGER: P[] = [[-485.8, 152.7], [-472.3, 149.3], [-469.8, 159.1], [-483.4, 162.4]];
 /** The station's shop + annex (the ML building map's footprint -321, which data.ts drops): built here instead. */
 const SHOP: P[] = [[-512.9, 145.8], [-502.4, 144.4], [-500.8, 154.4], [-511.5, 155.8]];
 const ANNEX: P[] = [[-502.9, 141.0], [-495.2, 140.0], [-492.8, 157.4], [-500.3, 158.4]];
@@ -195,171 +194,8 @@ export function buildGalp(terrain: Terrain, phys: Physics): THREE.Group {
     }
   }
 
-  // ---------------- Burger Ranch ----------------
-  // From Diogo's photos (20-26, Dec 2026). The front faces EAST, onto the road and the park (photo 20 is the view
-  // from its terrace). Ground floor: a dark grey box glazed full height in black frames, glass doors in the middle,
-  // a deep canopy with a wood-slat soffit and LED strips. Upstairs: a terrace behind a glass balustrade under a black
-  // pergola with alternating wood-slat and beige-fabric bays, white tables and yellow shell chairs, potted palms,
-  // big white "BURGER RANCH" letters along the top, a wood-clad block with the lit round logo, the yellow
-  // "100% MARCA PORTUGUESA" and "DRIVE THRU" signs. Indoor part at the back with black louvres. Outside: fixed bench
-  // tables, black "#ILOVE" parasols, white planters, concrete bollards; the DRIVE totem by the garage.
-  {
-    const F = frame(BURGER), c = F.W(0, 0), gy = terrain.heightAt(c.x, c.y);
-    const H = 6.9, G = 3.7, TER = 4.2;                       // LiDAR roof, ground floor, terrace depth
-    // front frame: a = metres out of the east face (negative = inside), l = along the face
-    const A = (a: number, l: number) => F.W(F.hu + a, l);
-    const LEN = F.hv * 2, D = F.hu * 2;
-    const char = paintMat('#2b2e32', 0.62, 0.12), char2 = paintMat('#33373c', 0.62, 0.12), black = paintMat('#121315', 0.45, 0.35);
-    const seam = paintMat('#1d1f22', 0.6, 0.2);
-    const wood = new THREE.MeshStandardMaterial({ color: '#b07a4a', roughness: 0.65 });
-    const fabric = new THREE.MeshStandardMaterial({ color: '#e7dcc2', roughness: 0.9, side: THREE.DoubleSide });
-    const led = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff1d6', emissiveIntensity: 2.2 });
-    const lightBand = paintMat('#e4e2dd', 0.7, 0.05);
-    const glassRail = new THREE.MeshStandardMaterial({ color: '#cfe6ee', transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0.1, depthWrite: false });
-    const warm = new THREE.MeshStandardMaterial({ color: '#3b2e23', emissive: '#ffcf8a', emissiveIntensity: 0.25, roughness: 0.2 });   // lit interior behind the glass
-    const fb = (a0: number, a1: number, l0: number, l1: number, y0: number, y1: number, m: THREE.Material) => {
-      const p = A((a0 + a1) / 2, (l0 + l1) / 2); b.box(m, a1 - a0, y1 - y0, l1 - l0, p.x, gy + y0, p.y, F.rot);
-    };
-    // ---- ground floor body ----
-    fb(-D, -0.12, -F.hv, F.hv, 0, G, char);
-    collide(c.x, gy + H / 2, c.y, F.hu, H / 2, F.hv, F.rot);
-    // panel seams on the closed walls (west / south / north back half)
-    for (let k = -D + 1.2; k < -0.5; k += 1.2) { for (const l of [-F.hv - 0.005, F.hv + 0.005]) { const p = A(k, l); b.box(seam, 0.03, G - 0.1, 0.02, p.x, gy + 0.05, p.y, F.rot); } }
-    // east front: lit interior, full-height glass, black mullions + transom, glass double door in the middle
-    fb(-0.5, -0.14, -F.hv + 0.4, F.hv - 0.4, 0.1, G - 0.25, warm);
-    fb(-0.1, -0.06, -F.hv + 0.35, F.hv - 0.35, 0.05, G - 0.2, glass);
-    const nm = 6;
-    for (let k = 0; k <= nm; k++) { const l = -F.hv + 0.35 + ((LEN - 0.7) * k) / nm; fb(-0.08, 0.02, l - 0.05, l + 0.05, 0, G - 0.15, black); }
-    fb(-0.08, 0.02, -F.hv + 0.35, F.hv - 0.35, G - 0.95, G - 0.85, black);                       // transom
-    fb(-0.06, 0.0, -0.9, 0.9, 0, 2.5, glass); fb(-0.07, 0.03, -0.03, 0.03, 0, 2.5, black);         // doors + their meeting stile
-    for (const s2 of [-1, 1]) fb(-0.04, 0.08, s2 * 0.45 - 0.02, s2 * 0.45 + 0.02, 1.0, 1.25, paintMat('#c9ccd0', 0.3, 0.8));   // pull handles
-    // corner piers
-    for (const l of [-F.hv, F.hv]) fb(-0.35, 0.05, l - 0.2, l + 0.2, 0, G + 0.6, black);
-    // north side: glazed front half (photo 21), closed back
-    { const p = A(-D / 4, -F.hv - 0.04); b.box(glass, D / 2 - 0.6, G - 0.4, 0.06, p.x, gy + 0.1, p.y, F.rot); }
-    // ---- deep canopy over the east front ----
-    fb(0, 1.9, -F.hv - 0.3, F.hv + 0.3, G - 0.15, G + 0.45, char);                               // fascia box
-    for (let l = -F.hv - 0.2; l <= F.hv + 0.2; l += 0.16) fb(0.05, 1.85, l - 0.035, l + 0.035, G - 0.22, G - 0.15, wood);  // slat soffit
-    fb(1.6, 1.75, -F.hv - 0.1, F.hv + 0.1, G - 0.26, G - 0.22, led);                             // LED line
-    fb(0.4, 0.5, -F.hv - 0.1, F.hv + 0.1, G - 0.26, G - 0.22, led);
-    // ---- upstairs ----
-    fb(-D, -TER, -F.hv, F.hv, G, H, char2);                                                         // indoor part at the back
-    for (let l = -F.hv + 0.3; l < F.hv; l += 0.3) { const p = A(-TER + 0.03, l); b.box(black, 0.08, H - G - 0.6, 0.12, p.x, gy + G + 0.3, p.y, F.rot); }   // louvres to the terrace
-    for (let k = -D + 0.3; k < -TER; k += 0.3) for (const l of [-F.hv - 0.04, F.hv + 0.04]) { const p = A(k, l); b.box(black, 0.12, H - G - 0.6, 0.06, p.x, gy + G + 0.3, p.y, F.rot); }
-    fb(-TER, 0.3, -F.hv - 0.1, F.hv + 0.1, G, G + 0.55, lightBand);                               // terrace slab edge, light grey
-    fb(0.28, 0.32, -F.hv, F.hv, G + 0.05, G + 0.09, led);                                          // LED line under its edge
-    // glass balustrade with a slim steel top rail and posts
-    { const p = A(0.15, 0); b.add(glassRail, new THREE.BoxGeometry(0.04, 1.05, LEN - 0.3), trs(p.x, gy + G + 0.55 + 0.52, p.y, F.rot)); }
-    fb(0.12, 0.18, -F.hv + 0.15, F.hv - 0.15, G + 1.6, G + 1.65, paintMat('#c9ccd0', 0.3, 0.8));
-    for (const l of [-F.hv + 0.15, -F.hv / 3, F.hv / 3, F.hv - 0.15]) fb(0.12, 0.18, l - 0.03, l + 0.03, G + 0.55, G + 1.6, paintMat('#c9ccd0', 0.3, 0.8));
-    // pergola: black posts and beams, bays alternating wood slats and beige fabric
-    for (const l of [-F.hv + 0.15, F.hv - 0.15]) { fb(-0.05, 0.15, l - 0.1, l + 0.1, G + 0.55, H, black); }
-    fb(-TER, 0.2, -F.hv, F.hv, H - 0.28, H, black);                                                 // top frame (front beam + sides)
-    fb(-0.1, 0.2, -F.hv, F.hv, H - 0.75, H - 0.05, black);                                          // deep front fascia for the letters
-    const bays = 4, bw = (LEN - 0.4) / bays;
-    for (let k = 0; k < bays; k++) {
-      const l0 = -F.hv + 0.2 + k * bw, l1 = l0 + bw;
-      if (k % 2 === 0) for (let a = -TER + 0.2; a < 0; a += 0.22) fb(a, a + 0.08, l0 + 0.05, l1 - 0.05, H - 0.42, H - 0.3, wood);
-      else { const p = A(-TER / 2, (l0 + l1) / 2); b.add(fabric, new THREE.PlaneGeometry(TER - 0.3, bw - 0.1).rotateX(-Math.PI / 2), trs(p.x, gy + H - 0.36, p.y, F.rot + Math.PI / 2)); }
-      fb(-TER, 0.2, l1 - 0.05, l1 + 0.05, H - 0.4, H - 0.05, black);
-    }
-    // the letters along the pergola's front fascia and on the north band
-    const word = textTex(1024, 128, (x) => { x.clearRect(0, 0, 1024, 128); x.fillStyle = '#ffffff'; x.font = '800 100px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('BURGER RANCH', 512, 68); });
-    const wm = new THREE.MeshStandardMaterial({ map: word, transparent: true, alphaTest: 0.4, emissive: '#ffffff', emissiveMap: word, emissiveIntensity: 1.1 });
-    { const p = A(0.22, -0.3); const m = new THREE.Mesh(new THREE.PlaneGeometry(LEN - 1.6, 0.58), wm); m.position.set(p.x, gy + H - 0.4, p.y); m.rotation.y = Math.atan2(F.U.x, F.U.y); extras.push(m); }
-    { const p = A(-D / 2 - 0.6, -F.hv - 0.07); const m = new THREE.Mesh(new THREE.PlaneGeometry(D - 3, 0.6), wm); m.position.set(p.x, gy + G + 1.4, p.y); m.rotation.y = F.faceV + Math.PI; extras.push(m); }
-    // wood-clad block with the lit round logo at the terrace's north corner
-    fb(-1.6, 0.25, F.hv - 2.2, F.hv, G + 0.55, G + 3.1, wood);
-    for (let y = G + 0.75; y < G + 3.1; y += 0.3) fb(0.24, 0.27, F.hv - 2.2, F.hv, y, y + 0.03, paintMat('#8a5e38', 0.7, 0));
-    const logo = textTex(256, 256, (x) => {
-      x.fillStyle = '#1a1a1a'; x.beginPath(); x.arc(128, 128, 126, 0, 7); x.fill();
-      x.strokeStyle = '#f2b01e'; x.lineWidth = 10; x.beginPath(); x.arc(128, 128, 112, 0, 7); x.stroke();
-      x.fillStyle = '#f2b01e'; x.beginPath(); x.ellipse(128, 118, 50, 22, 0, Math.PI, 0); x.fill(); x.fillRect(78, 126, 100, 10); x.beginPath(); x.ellipse(128, 142, 50, 10, 0, 0, Math.PI); x.fill();
-      x.font = '700 30px Arial'; x.textAlign = 'center'; x.fillText('BURGER', 128, 62); x.fillText('RANCH', 128, 214);
-    });
-    { const p = A(0.28, F.hv - 1.1); const m = new THREE.Mesh(new THREE.CircleGeometry(0.85, 48), new THREE.MeshStandardMaterial({ map: logo, emissive: '#ffffff', emissiveMap: logo, emissiveIntensity: 0.8 })); m.position.set(p.x, gy + G + 1.85, p.y); m.rotation.y = Math.atan2(F.U.x, F.U.y); extras.push(m); }
-    // yellow "100% MARCA PORTUGUESA" and "DRIVE THRU" signs high on the corner
-    const marca = textTex(256, 256, (x) => { x.fillStyle = '#ffe500'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#111'; x.lineWidth = 8; x.strokeRect(10, 10, 236, 236); x.fillStyle = '#111'; x.textAlign = 'center'; x.font = '900 70px Arial'; x.fillText('100%', 128, 120); x.font = '800 36px Arial'; x.fillText('MARCA', 128, 168); x.fillText('PORTUGUESA', 128, 210); });
-    const drv = textTex(256, 64, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 64); x.strokeStyle = '#111'; x.lineWidth = 4; x.strokeRect(3, 3, 250, 58); x.fillStyle = '#111'; x.font = '800 34px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('◄ DRIVE THRU', 128, 34); });
-    for (const [tex, y, w2, h2] of [[marca, H + 0.6, 0.95, 0.95], [drv, H - 0.05, 1.2, 0.3]] as [THREE.Texture, number, number, number][]) {
-      const p = A(0.25, F.hv + 0.15); const m = new THREE.Mesh(new THREE.PlaneGeometry(w2, h2), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.3 }));
-      m.position.set(p.x, gy + y, p.y); m.rotation.y = Math.atan2(F.U.x, F.U.y); extras.push(m);
-    }
-    fb(-0.2, 0.2, F.hv + 0.05, F.hv + 0.25, H - 0.3, H + 1.2, black);                              // their mast
-    // terrace furniture: white tables, yellow shell chairs, potted palms
-    const yellow = new THREE.MeshStandardMaterial({ color: '#f0b91c', roughness: 0.45, side: THREE.DoubleSide }), tableW = paintMat('#f1f0ec', 0.4, 0.05);
-    // a moulded shell chair: a curved seat-and-back shell (part of a squashed cylinder) on four slim legs
-    const shell = new THREE.CylinderGeometry(0.27, 0.24, 0.5, 20, 1, true, -Math.PI * 0.7, Math.PI * 1.4);
-    shell.translate(0, 0.25, 0); shell.scale(1, 1, 0.9);
-    const seatG = new THREE.CylinderGeometry(0.25, 0.23, 0.05, 20);
-    const chairAt = (x: number, y: number, z: number, yaw: number) => {
-      b.add(yellow, seatG, trs(x, y + 0.45, z, yaw));
-      b.add(yellow, shell, trs(x, y + 0.45, z, yaw));
-      for (const [dx, dz] of [[0.17, 0.17], [-0.17, 0.17], [0.17, -0.17], [-0.17, -0.17]]) b.add(black, new THREE.CylinderGeometry(0.012, 0.012, 0.45, 6), trs(x + dx, y + 0.225, z + dz));
-    };
-    for (const l of [-F.hv + 1.4, -0.4, F.hv - 3.2]) for (const a of [-1.2, -3.0]) {
-      if (a === -1.2 && l > F.hv - 3.3) continue;
-      const p = A(a, l);
-      b.box(tableW, 0.8, 0.04, 1.2, p.x, gy + G + 0.55 + 0.74, p.y, F.rot);
-      b.add(black, new THREE.CylinderGeometry(0.035, 0.035, 0.74, 8), trs(p.x, gy + G + 0.55 + 0.37, p.y));
-      b.add(black, new THREE.CylinderGeometry(0.28, 0.28, 0.03, 16), trs(p.x, gy + G + 0.565, p.y));
-      for (const s2 of [-1, 1]) for (const dl of [-0.3, 0.3]) {
-        const q = A(a + s2 * 0.68, l + dl);
-        chairAt(q.x, gy + G + 0.55, q.y, F.rot + (s2 > 0 ? -Math.PI / 2 : Math.PI / 2));
-      }
-    }
-    const pot = paintMat('#f3f2ee', 0.5, 0.05);
-    const frond = new THREE.MeshStandardMaterial({ color: '#4a7a2e', roughness: 0.85, side: THREE.DoubleSide });
-    const trunkM = new THREE.MeshStandardMaterial({ color: '#7a5f43', roughness: 0.95 });
-    // a frond: a long thin leaf shape, arched by bending its vertices downward along its length
-    const leafG = (() => {
-      const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.09, 0.5, 0.0, 1.0); sh.quadraticCurveTo(-0.09, 0.5, 0, 0);
-      const g = new THREE.ShapeGeometry(sh, 6); const pa = g.attributes.position;
-      for (let i = 0; i < pa.count; i++) { const yv = pa.getY(i); pa.setZ(i, -0.35 * yv * yv); }
-      g.computeVertexNormals(); return g;
-    })();
-    const palm = (x: number, y: number, z: number, s2: number) => {
-      b.add(pot, new THREE.CylinderGeometry(0.34 * s2, 0.25 * s2, 0.6 * s2, 20), trs(x, y + 0.3 * s2, z));
-      b.add(trunkM, new THREE.CylinderGeometry(0.05 * s2, 0.07 * s2, 0.9 * s2, 8), trs(x, y + 1.0 * s2, z));
-      for (let k = 0; k < 11; k++) {
-        const ang = (k / 11) * Math.PI * 2 + (k % 2) * 0.2, tilt = 0.5 + (k % 3) * 0.25;
-        b.add(frond, leafG, trs(x, y + 1.42 * s2, z, -ang, s2 * 1.1, s2 * 1.25, s2 * 1.1, -tilt, 0));
-      }
-    };
-    for (const l of [-F.hv + 0.5, F.hv - 2.6]) { const p = A(-0.4, l); palm(p.x, gy + G + 0.55, p.y, 1); }
-    // ---- outside: fixed bench tables, black parasols, white planters, bollards ----
-    for (const l of [-F.hv + 1.0, -F.hv + 4.2, F.hv - 2.2]) {
-      const p = A(3.2, l), yy = terrain.heightAt(p.x, p.y);
-      b.box(black, 0.8, 0.06, 1.7, p.x, yy + 0.74, p.y, F.rot);
-      for (const s2 of [-1, 1]) { const q = A(3.2 + s2 * 0.75, l); b.box(black, 0.3, 0.05, 1.7, q.x, yy + 0.45, q.y, F.rot); }
-      b.box(black, 0.1, 0.74, 0.1, p.x, yy, p.y, F.rot);
-    }
-    const umbr = new THREE.MeshStandardMaterial({ color: '#17181a', roughness: 0.85, side: THREE.DoubleSide });
-    for (const l of [-F.hv + 2.6, 0.9]) {
-      const p = A(4.6, l), yy = terrain.heightAt(p.x, p.y);
-      b.cyl(black, 0.04, 0.04, 2.5, p.x, yy, p.y, 8);
-      b.add(umbr, new THREE.ConeGeometry(1.9, 0.45, 4, 1, true), trs(p.x, yy + 2.55, p.y, F.rot + Math.PI / 4));
-      b.add(umbr, new THREE.CylinderGeometry(1.34, 1.34, 0.22, 4, 1, true), trs(p.x, yy + 2.25, p.y, F.rot + Math.PI / 4));
-    }
-    for (const l of [-F.hv - 0.6, F.hv + 0.5]) { const p = A(2.0, l), yy = terrain.heightAt(p.x, p.y); palm(p.x, yy, p.y, 1.15); }
-    const bol = plasterMat('#b9b6ae');
-    for (let l = -F.hv; l <= F.hv + 0.1; l += 1.7) { const p = A(6.2, l), yy = terrain.heightAt(p.x, p.y); b.box(bol, 0.22, 0.9, 0.22, p.x, yy, p.y, F.rot); }
-    // drive-through window on the south side, with its little canopy
-    { const p = A(-D / 2, F.hv + 0.03); b.box(glass, 1.6, 1.3, 0.06, p.x, gy + 1.0, p.y, F.rot); const cp = A(-D / 2, F.hv + 0.6); b.box(char, 2.4, 0.18, 1.2, cp.x, gy + 2.7, cp.y, F.rot); }
-    // the DRIVE totem by the garage: black pylon, round logo on top, vertical lettering
-    {
-      const t = new THREE.Vector2(-505.5, 141.5), ty = terrain.heightAt(t.x, t.y);
-      b.box(paintMat('#141516', 0.5, 0.2), 0.9, 4.4, 0.5, t.x, ty, t.y, F.rot);
-      const dt = textTex(128, 512, (x) => { x.fillStyle = '#141516'; x.fillRect(0, 0, 128, 512); x.fillStyle = '#fff'; x.font = '800 86px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.save(); x.translate(64, 256); x.rotate(-Math.PI / 2); x.fillText('DRIVE', 0, 4); x.restore(); });
-      const roundel = textTex(256, 256, (x) => { x.fillStyle = '#d4202c'; x.beginPath(); x.arc(128, 128, 126, 0, 7); x.fill(); x.fillStyle = '#ffffff'; x.beginPath(); x.arc(128, 128, 98, 0, 7); x.fill(); x.fillStyle = '#f4c21b'; x.beginPath(); x.arc(128, 128, 84, 0, 7); x.fill(); x.fillStyle = '#1a1a1a'; x.fillRect(44, 116, 168, 24); x.fillStyle = '#ffffff'; x.font = '700 26px Arial'; x.textAlign = 'center'; x.fillText('BURGER', 128, 30); x.fillText('RANCH', 128, 244); });
-      for (const s2 of [1, -1]) {
-        const o = F.V.clone().multiplyScalar(-0.26 * s2), face = F.faceV + (s2 > 0 ? Math.PI : 0);
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 3.0), new THREE.MeshStandardMaterial({ map: dt })); m.position.set(t.x + o.x, ty + 1.75, t.y + o.y); m.rotation.y = face; extras.push(m);
-        const r = new THREE.Mesh(new THREE.CircleGeometry(0.62, 40), new THREE.MeshStandardMaterial({ map: roundel, transparent: true, alphaTest: 0.5 })); r.position.set(t.x + o.x * 1.1, ty + 4.25, t.y + o.y * 1.1); r.rotation.y = face; extras.push(r);
-      }
-      collide(t.x, ty + 2.2, t.y, 0.45, 2.2, 0.25, F.rot);
-    }
-  }
+  // ---------------- Burger Ranch (landmarks/burgerRanch.ts: rebuilt from Diogo's photos, walkable inside) ----------------
+  buildBurgerRanch(b, extras, terrain, phys);
 
   // ---------------- the apartment block behind Burger Ranch (OSM 263130017) ----------------
   // White, tile roof, green iron balconies (drawn by the facade pass with its spec); here the roof towers

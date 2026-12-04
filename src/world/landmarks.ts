@@ -20,6 +20,7 @@ import { buildMercado } from './landmarks/mercado';
 import { buildCivic } from './landmarks/civic';
 import { buildCivic3 } from './landmarks/civic3';
 import { buildFood } from './landmarks/food';
+import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
@@ -69,9 +70,11 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   const c3 = safe('civic3', () => buildCivic3(terrain, phys));   // schools, Centro de Saúde, Santa Casa (landmarks/civic3.ts)
   if (c3) group.add(c3);
   const fd = safe('food', () => buildFood(_world, terrain, phys));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
+  const pf = safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
   const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
   if (re) group.add(re);
+  if (pf) group.add(pf);
 
   // Screen-size culling: ~650 landmark meshes (each a draw call, twice with the river's mirror) were all drawn from
   // anywhere, even 2.5 km off on the Ponta's beach (40 fps there, 100 without them). A mesh is drawn while it is
