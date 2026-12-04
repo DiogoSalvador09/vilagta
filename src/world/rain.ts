@@ -9,7 +9,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { nightUniforms } from './lighting';
 import { WATER_LEVEL, type Terrain } from './ground';
 import type { LampSpot } from './lamps/place';
-import { RAIN_LAMPS, RAIN_SPOTS, rainLid, rainUniforms } from './rain/shared';
+import { RAIN_LAMPS, RAIN_SPOTS, rainLid, rainLook, rainUniforms } from './rain/shared';
 import { RainOcclusion } from './rain/occlusion';
 import { buildStreaks } from './rain/streaks';
 import { buildSplashes } from './rain/splashes';
@@ -27,8 +27,9 @@ const MIST = false, MIRROR = false;
 const HEAD_K = 0.35;
 /** Seconds of rain to soak the street / to fill the puddles; seconds of dry weather to dry them. */
 const SOAK = 20, FILL = 60, DRY_FILM = 90, DRY_PUDDLES = 150;
-/** Irradiance the cloud deck gives a level surface (by day, before the sky's gain). */
-const OVERCAST_FILL = 1.4;
+/** Irradiance the cloud deck gives a level surface (by day, before the sky's gain); at night its glow sheds
+ *  rainLook.nightFill (rain/shared.ts) in this warm tint. */
+const OVERCAST_FILL = 1.4, NIGHT_TINT = [1.08, 0.98, 0.88] as const;
 
 /** What the rain needs of the sky (sky.ts SkySystem). */
 export interface RainSky {
@@ -67,6 +68,8 @@ export class Rain {
   windK = 1;
   /** How fast the rain eases toward its target (per second; weather.ts slows it for its own changes). */
   ease = 0.5;
+  /** The night glow, its light and the haze (rain/shared.ts rainLook), here for tests. */
+  readonly look = rainLook;
   intensity = 0; // 0..1, eased
   cloud = 0;     // 0..1, eased (slower than the rain: the sky darkens first and clears last)
   wind = 1;      // windK, eased
@@ -258,23 +261,24 @@ export class Rain {
     sky.sun.shadow.intensity *= 1 - k;
     sky.setOvercast(k);
     scene.environmentIntensity *= 1 - 0.3 * k;          // less of the clear photographed sky's blue
-    const g = sky.preset.skyGain;
+    const g = sky.preset.skyGain, night = nightUniforms.uNight.value;
     // The clouds' light from above: the sky half of the hemisphere 'bounce' light (black when dry); less
-    // bounce from the dark wet ground below.
+    // bounce from the dark wet ground below. By day the deck passes on the sky's light (cool grey); at night its
+    // base glows with the town's lights (warm).
     const b = sky.bounce;
     b.intensity = b.intensity * (1 - 0.6 * k) + 1e-4;
-    const E = (k * g * OVERCAST_FILL) / b.intensity;
+    const ib = 1 / b.intensity, Ed = k * g * OVERCAST_FILL * ib, En = k * night * rainLook.nightFill * ib;
     // lightning lights the whole sky from above for a moment: a cold, violet-white flash (weather.ts)
-    const F = flash / b.intensity;
-    b.color.setRGB(E * 0.93 + F * 0.86, E * 0.97 + F * 0.9, E + F);
-    h.renderer.toneMappingExposure *= 1 - k * (0.1 + 0.1 * (1 - nightUniforms.uNight.value));   // a dim, heavy day
+    const F = flash * ib;
+    b.color.setRGB(Ed * 0.93 + En * NIGHT_TINT[0] + F * 0.86, Ed * 0.97 + En * NIGHT_TINT[1] + F * 0.9, Ed + En * NIGHT_TINT[2] + F);
+    h.renderer.toneMappingExposure *= 1 - k * (0.1 + 0.1 * (1 - night));   // a dim, heavy day
     // Rain mutes the colours (the grade's saturation boost eases off).
     if (this.grade) this.grade.value = this.gradeSat * (1 - 0.2 * k);
     const fog = scene.fog as THREE.FogExp2 | null;
     if (fog?.isFogExp2) {
-      // the storm's downpour: half hazed at 100 m, gone by 200 m; a drizzle only softens the distance
-      fog.density = sky.preset.fogDensity * (1 + 30 * (0.15 * k + 0.85 * Math.pow(r, 1.2)));
-      rainLid(this.v, 0.15, g, nightUniforms.uNight.value);
+      // the storm's downpour: half hazed at ~145 m by day; a drizzle only softens the distance
+      fog.density = sky.preset.fogDensity * (1 + rainLook.haze * (0.15 * k + 0.85 * Math.pow(r, 1.2)));
+      rainLid(this.v, 0.15, g, night);
       this.col.setRGB(this.v.x + flash * 0.05, this.v.y + flash * 0.052, this.v.z + flash * 0.058);
       fog.color.lerp(this.col, k * 0.85);
     }

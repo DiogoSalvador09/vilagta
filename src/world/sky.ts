@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { nightUniforms } from './lighting';
-import { RAIN_LID } from './rain/shared';
+import { RAIN_LID, rainLook } from './rain/shared';
 import { StarField, eqToWorld, moonEq, MW_DEC_MIN, MOON_R } from './stars';
 
 export interface SkyPreset {
@@ -317,7 +317,7 @@ export class SkySystem {
   setOvercast(k: number) {
     this.overcast = k;
     this.domeMat.uniforms.uOver.value = k;
-    this.domeMat.uniforms.uGlow.value.set(RAIN_LID.glow[0], RAIN_LID.glow[1], RAIN_LID.glow[2]).multiplyScalar(this.cur.night);
+    this.domeMat.uniforms.uGlow.value.set(RAIN_LID.glow[0], RAIN_LID.glow[1], RAIN_LID.glow[2]).multiplyScalar(this.cur.night * rainLook.glow);
     this.scene.environmentIntensity = this.cur.env * (1 - k * 0.45);
   }
 

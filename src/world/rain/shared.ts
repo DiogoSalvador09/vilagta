@@ -15,16 +15,25 @@ const noPrev = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 noPrev.needsUpdate = true;
 
 /** The rain clouds as the sky dome draws them (sky.ts), linear: overhead and at the horizon (times the sky's
- *  gain), and the glow of the town's lights on the cloud base at night (times the night factor). */
+ *  gain), and the glow of the town's lights on the cloud base at night (times the night factor x rainLook.glow). */
 export const RAIN_LID = { zenith: [0.3, 0.32, 0.35], horizon: [0.48, 0.5, 0.53], glow: [0.024, 0.018, 0.013] } as const;
+
+/** The rain's look at night and its haze (tests reach it as __vila.rain.look). The friend, 4 Dec: a rainy night went
+ *  near black where the street lamps don't reach, and the rain's haze was "foggy as fuck ... dim it down a bit".
+ *  glow: the town's lights on the cloud base (x RAIN_LID.glow: the sky, the fog, what wet ground mirrors);
+ *  nightFill: the light that glow sheds on the town from above (taking over from the moon and the clear sky): the
+ *  dim streets now sit at ~80% of a clear night's brightness in the rain (they were at ~55%);
+ *  haze: how much the rain thickens the fog (x the sky's density at full cloud and downpour; was 30: a storm's
+ *  daytime haze was half way at 90 m, now at ~145 m). */
+export const rainLook = { glow: 1.8, nightFill: 0.28, haze: 18 };
 
 /** The cloud lid colour overhead (up = 1) or at the horizon (up = 0), for a sky gain and night factor. */
 export function rainLid(out: THREE.Vector3, up: number, gain: number, night: number): THREE.Vector3 {
-  const Z = RAIN_LID.zenith, H = RAIN_LID.horizon, G = RAIN_LID.glow;
+  const Z = RAIN_LID.zenith, H = RAIN_LID.horizon, G = RAIN_LID.glow, n = night * rainLook.glow;
   return out.set(
-    (H[0] + (Z[0] - H[0]) * up) * gain + G[0] * night,
-    (H[1] + (Z[1] - H[1]) * up) * gain + G[1] * night,
-    (H[2] + (Z[2] - H[2]) * up) * gain + G[2] * night,
+    (H[0] + (Z[0] - H[0]) * up) * gain + G[0] * n,
+    (H[1] + (Z[1] - H[1]) * up) * gain + G[1] * n,
+    (H[2] + (Z[2] - H[2]) * up) * gain + G[2] * n,
   );
 }
 
