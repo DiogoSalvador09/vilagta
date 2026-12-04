@@ -27,16 +27,20 @@ export function loadUiFonts() {
   new FontFace('VilaMoney', `url(${base}Anton-Regular.ttf)`).load().then((f) => document.fonts.add(f)).catch(() => { /* fallback face */ });
 }
 
+/** Hidden until the balance changes (shown a few seconds) or while Tab is held (update's `peek`). */
 export class MoneyHud {
+  private readonly el: HTMLDivElement;
   private readonly val: HTMLSpanElement;
   private readonly delta: HTMLSpanElement;
   private shown: number | null = null;
   private timer = 0;
+  private showFor = 0;
+  private on = false;
 
   /** Goes into `parent` before `before` (the weapon line), or at its end. */
   constructor(parent: HTMLElement, before: Element | null = null) {
     loadUiFonts();
-    const el = document.createElement('div');
+    const el = (this.el = document.createElement('div'));
     el.id = 'money';
     el.innerHTML = `<span class="row">${WALLET}<span class="mv"></span></span><span class="md"></span>`;
     this.val = el.querySelector('.mv')!; this.delta = el.querySelector('.md')!;
@@ -51,8 +55,18 @@ export class MoneyHud {
       this.delta.className = 'md on ' + (d > 0 ? 'up' : 'down');
       clearTimeout(this.timer);
       this.timer = window.setTimeout(() => { this.delta.className = 'md'; }, 3500);
+      this.showFor = 4.5;
+      this.show(true);
     }
     this.shown = m;
     this.val.textContent = (m < 0 ? '−' : '') + eur(m);
   }
+
+  /** Every frame: `peek` = Tab held. */
+  update(dt: number, peek: boolean) {
+    this.showFor = Math.max(0, this.showFor - dt);
+    this.show(peek || this.showFor > 0);
+  }
+
+  private show(on: boolean) { if (on !== this.on) { this.on = on; this.el.classList.toggle('on', on); } }
 }

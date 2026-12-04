@@ -694,8 +694,8 @@ async function boot() {
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
 
     const inVehicle = !player.active || !!riding;
-    if (dealer?.open) { dealer.input(input); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
-    if (burger?.open) { burger.input(input, dt); statsHud.update(dt, false); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
+    if (dealer?.open) { dealer.input(input); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // the stand's list: the game waits
+    if (burger?.open) { burger.input(input, dt); statsHud.update(dt, false); moneyHud.update(dt, true); input.endFrame(); requestAnimationFrame(frame); return; }   // Burger Ranch's menu: same
     if (input.pressed('KeyM') || input.pressed('Escape')) { const tp = riding ? riding.pos : player.active ? player.position() : car.position; hud.togglePause(tp.x, tp.z); }
     radio.update(dt, inVehicle, hud.paused);
     if (hud.paused) { input.endFrame(); requestAnimationFrame(frame); return; }
@@ -974,6 +974,7 @@ async function boot() {
     rain.update(dt, camera.position);
     needs.update(dt);
     statsHud.update(dt, input.held('Tab'));   // hold Tab: health, hunger, thirst
+    moneyHud.update(dt, input.held('Tab'));   // and the money
     updateSkyLight(sky.sun, sky.sun.intensity > 0.4, THREE.MathUtils.lerp(0.07, sky.look.bounce, sky.toneK * dayTone));
     // cloud shadows drift over the town by day (~4.5 m/s from the west-southwest); none at night or under the rain lid
     const cl = skyLightUniforms.uSLCloud.value;

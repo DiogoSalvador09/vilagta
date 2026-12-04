@@ -28,8 +28,8 @@ const CSS = `
 #stats .ic { width: 3.5vh; height: 3.5vh; min-width: 26px; min-height: 26px; border-radius: 50%; background: rgba(32,32,38,.92);
   box-shadow: 0 0 0 .2vh rgba(14,14,18,.9), 0 .2vh .9vh rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
 #stats .ic svg { width: 64%; height: 64%; }
-#stats .bar { position: relative; width: clamp(170px, 15vw, 290px); height: clamp(10px, 1.5vh, 17px); overflow: hidden;
-  border: .22vh solid rgba(16,16,20,.95); border-radius: .2vh; box-shadow: 0 .2vh .8vh rgba(0,0,0,.3); }
+#stats .bar { position: relative; width: max(130px, 19vh); height: max(13px, 1.95vh); overflow: hidden; box-sizing: border-box;
+  border: max(2px, .26vh) solid rgba(16,16,20,.95); border-radius: .25vh; box-shadow: 0 .2vh .8vh rgba(0,0,0,.3); }
 #stats .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: left center; }
 #stats .bar .gh { background: rgba(255,255,255,.6); }
 `;

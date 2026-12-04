@@ -88,17 +88,20 @@
     #plaque.on { opacity: 1; transform: none; }
     #plaque-text { display: block; color: #f2f0ea; font-weight: 600; font-size: 22px; letter-spacing: .015em; white-space: nowrap; }
 
-    #speed { right: 34px; bottom: 30px; text-align: right; }
-    #speed-n { font-size: 64px; font-weight: 700; line-height: .9; font-variant-numeric: tabular-nums; }
-    #speed small { display: block; font-size: 13px; letter-spacing: .2em; opacity: .85; margin-top: 4px; }
-    /* gear + revs, only in a vehicle: the gear beside the speed, a hairline rev bar with the red zone at the end */
-    #speed-g { display: none; font-size: 30px; font-weight: 700; line-height: .9; margin-right: 10px; vertical-align: top; opacity: .9; font-variant-numeric: tabular-nums; }
-    #tach { display: none; position: relative; width: 150px; height: 4px; margin: 8px 0 0 auto; background: rgba(255,255,255,.18); }
-    #tach::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: var(--red-w, 8%); background: rgba(220,60,50,.55); }
+    /* speedometer, only in a vehicle (hidden on foot): a small outlined gear badge, the speed in tall digits, km/h
+       beside it, and a hairline rev bar underneath with the red zone at its end (Diogo's gear + revs, restyled) */
+    #speed { right: 2.4vw; bottom: 3.2vh; display: grid; grid-template-columns: auto auto auto; grid-template-areas: "g n u" "t t t";
+      align-items: end; column-gap: .9vh; opacity: 0; transform: translateY(.8vh); transition: opacity .3s ease, transform .3s ease;
+      text-shadow: 0 .15vh .6vh rgba(0,0,0,.55); }
+    #speed.veh { opacity: 1; transform: none; }
+    #speed-n { grid-area: n; font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-size: 5.4vh; font-weight: 400; line-height: .82; letter-spacing: .02em; min-width: 2.1ch; text-align: right; color: #f6f6f2; }
+    #speed small { grid-area: u; font-family: VilaUi, Bahnschrift, sans-serif; font-size: 1.55vh; font-weight: 600; letter-spacing: .06em; text-transform: lowercase; opacity: .75; margin-bottom: .35vh; }
+    #speed-g { grid-area: g; align-self: center; box-sizing: border-box; width: 2.8vh; height: 2.8vh; display: grid; place-items: center;
+      border: .2vh solid rgba(255,255,255,.8); border-radius: .55vh; font-family: VilaUi, Bahnschrift, sans-serif; font-size: 1.8vh; font-weight: 800; line-height: 1; text-shadow: none; }
+    #tach { grid-area: t; position: relative; height: .42vh; margin-top: .9vh; border-radius: .3vh; overflow: hidden; background: rgba(255,255,255,.18); box-shadow: 0 .1vh .4vh rgba(0,0,0,.35); }
+    #tach::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: var(--red-w, 8%); background: rgba(225,70,60,.6); }
     #tach-f { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #fff; }
     #tach.lim #tach-f { background: #e0473a; }
-    #speed.veh #speed-g { display: inline-block; }
-    #speed.veh #tach { display: block; }
 
     #radio { left: 50%; top: 26px; transform: translate(-50%, -6px); text-align: center; opacity: 0; transition: opacity .4s ease, transform .4s ease; }
     #radio.on { opacity: 1; transform: translate(-50%, 0); }
@@ -197,11 +200,13 @@
     #stars { font-size: 2vh; letter-spacing: .35vh; line-height: 1; color: #f4f2ec; }
     #stars:empty { display: none; }
     #money { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
-    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .02em; -webkit-text-stroke: .26vh #000; paint-order: stroke fill; text-shadow: .1vh .2vh 0 rgba(0,0,0,.7); }
+    #money .mv, #money .md { font-family: VilaMoney, VilaUi, Bahnschrift, sans-serif; font-weight: 400; letter-spacing: .03em; -webkit-text-stroke: .2vh #000; paint-order: stroke fill; text-shadow: .08vh .16vh 0 rgba(0,0,0,.7); }
+    #money { opacity: 0; transition: opacity .35s ease; }
+    #money.on { opacity: 1; }
     #money .row { display: flex; align-items: center; gap: .6vh; }
-    #money .ico { width: 2.6vh; height: 2.6vh; filter: drop-shadow(0 .15vh .2vh rgba(0,0,0,.6)); }
-    #money .mv { font-size: 3vh; color: #f6f6f2; }
-    #money .md { font-size: 2.3vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .25vh; }
+    #money .ico { width: 2vh; height: 2vh; filter: drop-shadow(0 .12vh .18vh rgba(0,0,0,.6)); }
+    #money .mv { font-size: 2.15vh; color: #f6f6f2; }
+    #money .md { font-size: 1.75vh; height: 0; opacity: 0; transition: opacity .35s ease; margin-top: .2vh; }
     #money .md.on { height: auto; opacity: 1; }
     #money .md.up { color: #72cc72; }
     #money .md.down { color: #e0473c; }
