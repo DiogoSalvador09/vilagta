@@ -420,7 +420,7 @@ export class Bike {
     const f2 = this.fwd(), r2 = new THREE.Vector2(f2.y, -f2.x);
     this.vel.set(f2.x * vF + r2.x * vS, f2.y * vF + r2.y * vS);
     if (this.air && !crashed) {
-      this.airPitch = (this.airPitch || 0) + ((back ? 1 : 0) - (frontLean ? 1 : 0)) * 2.2 * dt;
+      this.airPitch = (this.airPitch || 0) + ((back ? 1 : 0) - (frontLean ? 1 : 0)) * 2.2 * Bike.airTurn * dt;
       if (!back && !frontLean) this.airPitch *= Math.exp(-1.6 * dt);
       this.airT = (this.airT || 0) + dt;
     } else if (this.airPitch) {
@@ -544,7 +544,7 @@ export class Bike {
     // the slope under the wheels, from the ground itself (front vs rear contact): the suspension's own pitch lags at
     // speed (its tyres follow the ground up at ~2.6 m/s), so a 19 deg ramp read as 4 deg at 110 km/h
     if (!this.air) {
-      const yb = t.y + (this.vy || 0) * dt - 4.905 * dt * dt;
+      const G = Bike.G, yb = t.y + (this.vy || 0) * dt - 0.5 * G * dt * dt;
       if (gy !== null && gy >= yb - 0.06 && !crashed) {
         this.vyG = (this.vyG || 0) + ((gy - t.y) / dt - (this.vyG || 0)) * Math.min(1, dt / 0.08);
         np.y = gy; this.vy = this.vyG;
@@ -554,13 +554,13 @@ export class Bike {
         if (gRr !== null && Math.abs(gy - gRr) < Lw) this.slopeS = (this.slopeS || 0) + (Math.atan2(gy - gRr, Lw / 2) - (this.slopeS || 0)) * Math.min(1, dt / 0.05);
       } else if (gy !== null && crashed) { np.y = gy; this.vy = 0; this.vyG = 0; }
       else {
-        const vSlope = Math.abs(vF) * Math.sin(this.slopeS || 0);
+        const vSlope = Math.abs(vF) * Math.sin(this.slopeS || 0) * Bike.launch;
         this.vy = Math.min(this.vyG || 0, Math.max(0, vSlope) + 0.6);
         this.air = true; this.airT = 0; this.airAtt = this.slopeS || 0; this.airTop = t.y;
-        np.y = t.y + this.vy * dt - 4.905 * dt * dt;
+        np.y = t.y + this.vy * dt - 0.5 * G * dt * dt;
       }
     } else {
-      this.vy -= 9.81 * dt; np.y = t.y + this.vy * dt; this.airTop = Math.max(this.airTop ?? t.y, np.y);
+      this.vy -= Bike.G * dt; np.y = t.y + this.vy * dt; this.airTop = Math.max(this.airTop ?? t.y, np.y);
       // attitude in the air: keeps what it left the lip with, easing a little toward the flight path
       this.airAtt = (this.airAtt || 0) + (Math.atan2(this.vy, Math.max(Math.abs(vF), 1)) * 0.5 - (this.airAtt || 0)) * Math.min(1, dt * 0.8);
       if (gy !== null && np.y <= gy + 0.02) { const vImp = this.vy; np.y = gy; this.air = false; this.vy = 0; this.vyG = 0; this.land(vImp, np, f); }
@@ -618,14 +618,17 @@ export class Bike {
     for (const [w, gy] of [['F', gF], ['R', gR]]) {
       // tyre: snaps up onto a step quickly (rolls over the edge), drops with gravity when the ground falls away
       const y = 'y' + w, h = 'h' + w, v = 'v' + w;
-      if (this.air) { S[y] = Math.min(S[h] - 0.05, Math.max(gy, S[y] - 9.81 * dt * dt * 40)); }
-      else if (gy > S[y]) S[y] += Math.min(gy - S[y], dt * 2.6);
+      // in the air the drawn chassis IS the flying bike and the wheels hang at full droop (the tyre state used to be
+      // capped at last step's chassis height and the chassis clamped to it: the drawn bike could rise only ~6 m/s,
+      // a straight line up then a sudden stop: Diogo's 'it jumps up and down in the air')
+      if (this.air) { S[h] = np.y; S[v] = this.vy; S[y] = np.y - this.P.droop; continue; }
+      if (gy > S[y]) S[y] = gy;   // a tyre can't sink into rising ground: it rides up onto it at once (the old 2.6 m/s
+                                        // follow sank the front tyre into a ramp's deck at speed; the spring takes the jolt)
       else S[y] = Math.max(gy, S[y] - dt * 3.5);
       // chassis corner on its spring
       // rider sag: a long-travel dirt bike settles ~8 cm under a seated rider (real MX race sag ~100 mm)
       const rest = S[y] + (w === 'F' ? load : -load) * (w === 'F' ? 1 : 0.7) - (this.ridden ? (this.P.sag || 0) : 0);
-      if (this.air) { S[v] = this.vy; S[h] = np.y; }
-      else { S[v] += (k * (rest - S[h]) - c * S[v]) * dt; S[h] += S[v] * dt; }
+      S[v] += (k * (rest - S[h]) - c * S[v]) * dt; S[h] += S[v] * dt;
       // travel limits: bottom out (wheel can only push up 0.11) / top out (droops 0.06)
       const bump = this.P.bump, droop = this.P.droop;
       if (S[h] < S[y] - bump) { S[h] = S[y] - bump; if (S[v] < 0) S[v] *= -0.2; }
@@ -639,6 +642,12 @@ export class Bike {
     if (Math.abs(this.visY - np.y) > 1.2) { Object.assign(S, { yF: np.y, yR: np.y, hF: np.y, hR: np.y, vF: 0, vR: 0 }); this.visY = np.y; }
   }
   // Each gear is defined by its speed at the limiter; drive force scales with the gear (constant power feel).
+  /** Gravity for jumps / flight (m/s^2) and landing tolerance (rad off the ground): the test ground's panel tunes
+   *  them live (test.html); the game uses these defaults. */
+  static G = 9.81;
+  static landTol = 0.6;
+  static launch = 1;
+  static airTurn = 1;
   static GEARV = [40.3, 48.6, 56.9, 65.3, 73.6, 83.0];      // m/s at the limiter: real Panigale V4 S gearing, 145 / 175 / 205 / 235 / 265 / 299 km/h
   drivetrain(dt, vF, thr, brk, hand, frontLean, back = 0) {
     const GV = this.P.gearV, NG = GV.length;
@@ -817,7 +826,7 @@ export class Bike {
     const slope = gF !== null && gR !== null ? Math.atan2(gF - gR, L) : 0;
     const att = (this.airAtt || 0) + (this.airPitch || 0) + (this.pitch || 0);
     this.landDbg = { att: +(att * 57.3).toFixed(1), slope: +(slope * 57.3).toFixed(1), vImp: +vImp.toFixed(1), air: +air.toFixed(2) };
-    if (Math.abs(att - slope) > 0.6 || vImp < -16) this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');   // GTA-forgiving: drops up to ~13 m are ridden out
+    if (Math.abs(att - slope) > (Bike.landTol ?? 0.6) || vImp < -16 * Math.sqrt(Bike.G / 9.81)) this.fall(Math.abs(att - slope) > 0.6 ? 'tumble' : 'low');   // GTA-forgiving: drops up to ~13 m are ridden out
   }
   /** CRASH AS A RIGID BODY (Diogo 4 Dec: the canned tumble spun on and rolled the bike about a line on the road, so
    *  half of it went under the road). A dynamic Rapier body with the bike-shaped hitbox (engine, tank, seat, nose,

@@ -60,6 +60,42 @@ function wedge(h: number, len: number, w: number, skirt: number) {
  *  the ramps themselves by `place()` once the physics world has stepped: their spots come from rays onto the beach's
  *  collider, and a Rapier ray only sees colliders after the first step (the raw ground data sits ~0.5-1 m under
  *  the shaped beach, so ramps placed from it were buried). */
+/** Ramp materials: plank deck, plywood sides (shared by the beach and the test ground). */
+export function rampMaterials() {
+  return {
+    deck: new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.92, metalness: 0 }),
+    // sides and back: plywood sheeting over the frame, darker and weathered (the dark steel read as a black wedge)
+    frame: new THREE.MeshStandardMaterial({ color: 0x7a5d3e, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
+  };
+}
+export type RampKind = Kind;
+export const RAMP_SIZE = SIZE;
+/** One ramp: starts at (x0, z0) on the ground (heights gy0 there, gy1 at its far end), rising along `heading`; a
+ *  `flip` ramp is a landing ramp (high end toward the start). Mesh into `group`, static trimesh collider. Custom
+ *  sizes via `size`. */
+export function addRamp(phys: Physics, group: THREE.Object3D, mats: { deck: THREE.Material; frame: THREE.Material }, x0: number, z0: number, gy0: number, gy1: number, heading: number, size: { h: number; len: number; w: number }, flip = false) {
+  const { R, world } = phys;
+  const { h, len, w } = size;
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  const skirt = 0.6 + Math.abs(gy0 - gy1);
+  const { deck, fr } = wedge(h, len, w, skirt);
+  const o = new THREE.Group();
+  const a = new THREE.Mesh(deck, mats.deck), c = new THREE.Mesh(fr, mats.frame);
+  for (const m of [a, c]) { m.castShadow = true; m.receiveShadow = true; o.add(m); }
+  // a landing ramp is the same wedge turned round: high end toward the kicker
+  const yaw = flip ? heading + Math.PI : heading;
+  o.position.set(flip ? x0 + fx * len : x0, (flip ? gy1 : gy0) - 0.02, flip ? z0 + fz * len : z0);
+  o.rotation.y = yaw;
+  group.add(o); o.updateMatrixWorld(true);
+  const verts: number[] = [], idx: number[] = [];
+  for (const geo of [deck, fr]) {
+    const p = geo.getAttribute('position'), base = verts.length / 3, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); verts.push(v.x, v.y, v.z); idx.push(base + i); }
+  }
+  world.createCollider(R.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)).setFriction(0.9));
+  return o;
+}
+
 export function buildBeachRamps(phys: Physics): { group: THREE.Group; place: () => void } {
   const group = new THREE.Group(); group.name = 'beach-ramps';
   const { R, world } = phys;
@@ -73,33 +109,13 @@ export function buildBeachRamps(phys: Physics): { group: THREE.Group; place: () 
     for (let z = 2330; z <= 2600; z += 2) { const y = ground(x, z); if (y !== null && (!best || y > best.y)) best = { z, y }; }
     return best;
   };
-  const deckMat = new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.92, metalness: 0 });
-  // sides and back: plywood sheeting over the frame, darker and weathered (the dark steel read as a black wedge)
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x7a5d3e, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
-  { const smp = wedge(1, 4, 2, 0.5); for (const [g, m] of [[smp.deck, deckMat], [smp.fr, frameMat]] as const) { const o = new THREE.Mesh(g, m); o.visible = false; o.castShadow = o.receiveShadow = true; group.add(o); } }
+  const mats = rampMaterials();
+  { const smp = wedge(1, 4, 2, 0.5); for (const [g, m] of [[smp.deck, mats.deck], [smp.fr, mats.frame]] as const) { const o = new THREE.Mesh(g, m); o.visible = false; o.castShadow = o.receiveShadow = true; group.add(o); } }
   const put = (x0: number, z0: number, heading: number, kind: Kind, flip = false) => {
-    const { h, len, w } = SIZE[kind];
-    const fx = Math.sin(heading), fz = Math.cos(heading);
+    const { len } = SIZE[kind], fx = Math.sin(heading), fz = Math.cos(heading);
     const gy0 = ground(x0, z0), gy1 = ground(x0 + fx * len, z0 + fz * len);
     if (gy0 === null || gy1 === null) return;
-    const skirt = 0.6 + Math.abs(gy0 - gy1);
-    const { deck, fr } = wedge(h, len, w, skirt);
-    const o = new THREE.Group();
-    const a = new THREE.Mesh(deck, deckMat), c = new THREE.Mesh(fr, frameMat);
-    for (const m of [a, c]) { m.castShadow = true; m.receiveShadow = true; o.add(m); }
-    // a landing ramp is the same wedge turned round: high end toward the kicker
-    const yaw = flip ? heading + Math.PI : heading;
-    const by = flip ? gy1 : gy0;
-    o.position.set(flip ? x0 + fx * len : x0, by - 0.02, flip ? z0 + fz * len : z0);
-    o.rotation.y = yaw;
-    group.add(o); o.updateMatrixWorld(true);
-    // collider: deck + sides + back, in world space
-    const verts: number[] = [], idx: number[] = [];
-    for (const geo of [deck, fr]) {
-      const p = geo.getAttribute('position'), base = verts.length / 3, v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); verts.push(v.x, v.y, v.z); idx.push(base + i); }
-    }
-    world.createCollider(R.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)).setFriction(0.9));
+    addRamp(phys, group, mats, x0, z0, gy0, gy1, heading, SIZE[kind], flip);
   };
   let done = false, tries = 0;
   const place = () => {

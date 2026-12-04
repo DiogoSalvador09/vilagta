@@ -22,6 +22,11 @@ export interface BikeInput {
 
 export class Bike {
   static preload(): Promise<void>;
+  /** jump / flight tuning (the test ground's panel; the game uses the defaults) */
+  static G: number;
+  static landTol: number;
+  static launch: number;
+  static airTurn: number;
   constructor(game: BikeGame, pos: THREE.Vector3, heading: number, color?: number, kind?: 'sport' | 'dirt');
   readonly kind: 'sport' | 'dirt';
   root: THREE.Group;
