@@ -84,7 +84,9 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
     const lidar = heights?.[b.id] ?? b.heights;
     const height = lidar && lidar[0] > 2 ? lidar[0] : b.height;
     const gRow = GABLE_ROWS[b.id] && n === 4 ? GABLE_ROWS[b.id] : 0;
-    const style = gRow ? S.Industrial : styleOf(b, cx, cz, height);
+    // a photo spec can name the building's type (the Pombaline grid has many 1960s-80s blocks rebuilt in it)
+    const ps = specs?.[b.id], psStyle = ps && (ps.conf ?? 0) >= 0.5 && ps.style ? SPEC_STYLE[ps.style] : undefined;
+    const style = gRow ? S.Industrial : psStyle ?? styleOf(b, cx, cz, height);
     pickColours(b, style, seed, col, trim);
     const fc = facades?.[b.id];
     if (fc && fc.conf >= 0.5) {
@@ -265,6 +267,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   return { meshes, colliderVerts: new Float32Array(colV), colliderIdx: new Uint32Array(colI), material, relief: rel };
 }
 
+const SPEC_STYLE: Record<string, number> = { pombaline: S.Pombaline, block: S.Block, modern: S.Modern, house: S.House };
 function styleOf(b: Building, cx: number, cz: number, height: number): number {
   const t = b.type;
   if (t === 'roof' || t === 'carport') return S.Canopy;
@@ -476,6 +479,7 @@ interface FacadeSpec {
   edges?: number[]; floors?: number; bays?: number; balc?: number[]; ground?: 'shop' | 'house' | 'mixed'; dormers?: number;
   roof?: 'tile' | 'flat' | 'unknown'; wall_colour?: string; trim_colour?: string; conf?: number;
   balcType?: 'french' | 'continuous' | 'none';
+  style?: 'pombaline' | 'block' | 'modern' | 'house';   // the building's type when the photo shows it (overrides styleOf)
   sign?: { text: string; bg?: string; fg?: string };
   notes?: string;
 }
