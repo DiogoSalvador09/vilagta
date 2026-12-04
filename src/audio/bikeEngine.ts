@@ -1,8 +1,10 @@
-// Engine sound for the bikes: GRANULAR playback of real recordings indexed by RPM (the way dedicated engine-sound
-// middleware does it), not short loops. Each bank is a real run time-warped by tools/engine-bank.py so every 10 ms of
-// it has a measured RPM: an on-throttle pull, an off-throttle decel and an idle. Every ~45 ms a 90 ms grain is taken
-// from where the recording was at the bike's RPM (jittered +-40 ms so no two repeat), pitched by the tiny ratio left,
-// and faded in / out, overlapping: a continuous real engine at any RPM, with no loop to hear.
+// Engine sound for the bikes: real recordings indexed by RPM (the way dedicated engine-sound middleware does it), not
+// short loops. Each bank is a real run time-warped by tools/engine-bank.py so every 10 ms of it has a measured RPM and
+// every engine cycle lasts the same: an on-throttle pull, an off-throttle decel and an idle. Each bank is ONE voice
+// playing on through the recording, its pitch bent by the small ratio between the bike's RPM and the recording's; when
+// that bend passes +-20 % (or the recording runs out) it crossfades, in whole engine cycles so the firing pulses stay
+// in step, to where the recording was at this RPM. (Short overlapping grains were tried first: they fluttered at the
+// grain rate, 20-22 Hz, which Diogo heard as 'bugged' on the superbike.)
 //   sport: BMW S1000R road test (Joe.L85, CC0) on / off load + Ducati Panigale V4 idle (rsn267, CC0)
 //   dirt:  Yamaha YZ450F on the gas (madmini, CC-BY) + motocross on-board decel and idle (kyles, CC0)
 //   pops:  backfiring motorbike pass-by (mudflea2, CC0), the superbike's overrun crackle and quickshifter crack
@@ -23,7 +25,7 @@ addEventListener('pointerdown', startCtx, { once: true });
 addEventListener('keydown', startCtx, { once: true });
 
 class Bank {
-  constructor(readonly buf: AudioBuffer, readonly rpm: Float32Array, readonly dt: number) {}
+  constructor(readonly buf: AudioBuffer, readonly rpm: Float32Array, readonly dt: number, readonly cycle: number) {}
   get min() { return Math.min(this.rpm[0], this.rpm[this.rpm.length - 1]); }
   get max() { return Math.max(this.rpm[0], this.rpm[this.rpm.length - 1]); }
   /** Time (s) in the recording where the engine was at `r` (the bank is monotonic). */
@@ -44,7 +46,7 @@ function bank(file: string): Promise<Bank | null> {
     try {
       const [a, j] = await Promise.all([fetch(`${BASE}assets/sfx/${file}.ogg`).then((r) => r.arrayBuffer()), fetch(`${BASE}assets/sfx/${file}.json`).then((r) => r.json())]);
       const buf = await ctx!.decodeAudioData(a);
-      return new Bank(buf, Float32Array.from(j.rpm ?? []), j.dt ?? 0.01);
+      return new Bank(buf, Float32Array.from(j.rpm ?? []), j.dt ?? 0.01, j.cycle ?? 0.015);
     } catch { return null; }
   })());
   return cache.get(file)!;
@@ -68,14 +70,63 @@ function noise(c: AudioContext) {
   return (noiseBuf = b);
 }
 
-const GRAIN = 0.09, HOP = 0.045, JIT = 0.04, AHEAD = 0.12;
+const BEND = 0.2, XF = 0.06;
+
+/** One bank's voice: a source playing on through the recording, re-seated (crossfaded) when its pitch bend gets big. */
+class Voice {
+  private cur: { s: AudioBufferSourceNode; f: GainNode } | null = null;
+  private pos = 0; private rate = 1; private last = 0;
+  readonly g: GainNode;
+  jumps = 0;
+  constructor(private c: AudioContext, readonly b: Bank, dest: AudioNode, private fixedRpm = 0) { this.g = c.createGain(); this.g.gain.value = 0; this.g.connect(dest); }
+  private seat(at: number, pos: number, rate: number) {
+    const c = this.c, s = c.createBufferSource(), f = c.createGain();
+    s.buffer = this.b.buf; s.playbackRate.value = rate;
+    s.connect(f).connect(this.g);
+    if (this.cur) {
+      const o = this.cur; o.f.gain.setValueAtTime(1, at); o.f.gain.linearRampToValueAtTime(0, at + XF); o.s.stop(at + XF + 0.02);
+      f.gain.setValueAtTime(0, at); f.gain.linearRampToValueAtTime(1, at + XF);
+      this.jumps++;
+    }
+    s.start(at, pos);
+    this.cur = { s, f }; this.pos = pos; this.rate = rate; this.last = at;
+  }
+  tick(now: number, rpm: number, level: number) {
+    const b = this.b, dur = b.buf.duration, cyc = b.cycle;
+    const srcRpm = (p: number) => this.fixedRpm || b.rpmAt(p);
+    const target = this.fixedRpm ? -1 : b.timeAt(rpm);
+    if (!this.cur) {
+      const p0 = this.fixedRpm ? Math.random() * dur * 0.5 : Math.min(target, dur - 0.3);
+      this.seat(now, Math.max(0.01, p0), clampR(rpm / srcRpm(p0)));
+    } else {
+      this.pos += Math.max(0, now - this.last) * this.rate; this.last = now;
+      // bend beyond the best the recording offers (outside its RPM range even its end is off: don't chase that)
+      const bend = Math.abs(Math.log(rpm / srcRpm(this.pos))) - (this.fixedRpm ? 0 : Math.abs(Math.log(rpm / srcRpm(target))));
+      const end = this.pos > dur - 0.25;
+      if ((!this.fixedRpm && bend > BEND) || end) {
+        // the recording at this RPM (past its top: ~0.3 s back from the end; the idle: back towards the start),
+        // moved to the nearest whole cycle from where the voice is now so the old and new pulses line up
+        let want = this.fixedRpm ? this.pos - dur * 0.6 : Math.min(target, dur - 0.7 - Math.random() * 0.4);   // at the top: loop the last ~1 s
+        want = Math.max(0.01, want);
+        let p = this.pos + Math.round((want - this.pos) / cyc) * cyc;
+        while (p > dur - 0.25) p -= cyc; while (p < 0.01) p += cyc;
+        this.seat(now, p, clampR(rpm / srcRpm(p)));
+      }
+    }
+    this.rate = clampR(rpm / srcRpm(this.pos));
+    this.cur!.s.playbackRate.setValueAtTime(this.rate, now);
+    this.g.gain.setTargetAtTime(level, now, 0.03);
+  }
+  stop() { if (this.cur) { try { this.cur.s.stop(); } catch { /* already stopped */ } this.cur = null; } }
+}
+const clampR = (r: number) => Math.min(2, Math.max(0.5, r));
 
 export class BikeEngine {
   private out: GainNode | null = null;
   private bus: GainNode | null = null;
   private pan: PannerNode | null = null;
   private tone: BiquadFilterNode | null = null;
-  private banks: { on: Bank; off: Bank; idle: Bank } | null = null;
+  private voices: { on: Voice; off: Voice; idle: Voice } | null = null;
   private popB: { buf: AudioBuffer; offs: number[]; len: number } | null = null;
   private wind: { g: GainNode; f: BiquadFilterNode } | null = null;
   private roll: { g: GainNode } | null = null;
@@ -85,7 +136,6 @@ export class BikeEngine {
   private load = 0;
   private dip = 0;
   private startT = 0;
-  private next = 0;
   private popT = 0;
   private speed = 0;
   volume = 0.8;
@@ -99,6 +149,8 @@ export class BikeEngine {
     this.on = on;
     if (on) void this.build();
     if (this.out && ctx) this.out.gain.setTargetAtTime(on ? this.volume : 0, ctx.currentTime, on ? 0.05 : 0.35);
+    // engine off: stop the voices once it has died down (they restart where they left off when ridden again)
+    if (!on) setTimeout(() => { if (!this.on && this.voices) for (const v of Object.values(this.voices)) v.stop(); }, 2000);
   }
   private async build() {
     if (this.out || this.building || !ctx) return;
@@ -109,7 +161,6 @@ export class BikeEngine {
     this.building = false;
     if (!ctx || !on || !off || !idle || this.out) return;
     const c = ctx;
-    this.banks = { on, off, idle };
     this.out = c.createGain(); this.out.gain.value = 0;
     this.pan = c.createPanner(); this.pan.panningModel = 'equalpower'; this.pan.distanceModel = 'inverse'; this.pan.refDistance = 5; this.pan.rolloffFactor = 1.1;
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 9000; this.tone.Q.value = 0.4;
@@ -120,7 +171,7 @@ export class BikeEngine {
     const mk = (type: BiquadFilterType, f: number, q: number) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(this.out!); s.start(c.currentTime, Math.random() * 2); return { g, f: fl }; };
     this.wind = mk('bandpass', 700, 0.6);
     this.roll = mk('lowpass', 220, 0.7);
-    this.next = c.currentTime + 0.02;
+    this.voices = { on: new Voice(c, on, this.bus), off: new Voice(c, off, this.bus), idle: new Voice(c, idle, this.bus, B.idleRpm) };
     this.setRunning(this.on);
   }
   /** Bike speed (m/s), for wind and tyre roar. */
@@ -160,42 +211,23 @@ export class BikeEngine {
     s.connect(g).connect(this.out!);
     s.start(c.currentTime + Math.random() * 0.03, P.offs[(Math.random() * P.offs.length) | 0], P.len);
   }
-  private grain(b: Bank, at: number, rpm: number, gain: number, anywhere = false) {
-    if (!ctx || !this.bus || gain < 0.004) return;
-    const c = ctx, dur = b.buf.duration;
-    let t = anywhere ? Math.random() * (dur - GRAIN) + GRAIN / 2 : b.timeAt(rpm) + (Math.random() * 2 - 1) * JIT;
-    t = Math.min(dur - GRAIN / 2 - 0.001, Math.max(GRAIN / 2, t));
-    const src = b.rpmAt(t);
-    const rate = Math.min(2, Math.max(0.5, rpm / Math.max(1, src)));
-    const s = c.createBufferSource(), g = c.createGain();
-    s.buffer = b.buf; s.playbackRate.value = rate;
-    // Hann-ish envelope: up over the first half, down over the second (grains overlap 50 %: constant power)
-    const len = GRAIN / rate;
-    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + len / 2); g.gain.linearRampToValueAtTime(0, at + len);
-    s.connect(g).connect(this.bus);
-    s.start(at, t - GRAIN / 2, GRAIN);
-  }
   private schedule() {
-    if (!ctx || !this.banks || !this.out || !this.on) return;
-    const c = ctx, B = BANKS[this.kind], K = this.banks, now = c.currentTime;
-    if (this.next < now) this.next = now + 0.005;
+    if (!ctx || !this.voices || !this.out || !this.on) return;
+    const B = BANKS[this.kind], K = this.voices, now = ctx.currentTime;
     // start-up: a blip from idle up and back as it catches
     const blip = this.startT > 0 ? Math.sin(Math.PI * Math.min(1, (0.9 - this.startT) / 0.7)) * B.idleRpm * 1.6 : 0;
     this.startT = Math.max(0, this.startT - 1 / 60);
     const rpm = Math.max(B.idleRpm * 0.9, this.rpm + blip), red = B.red;
-    const lowOn = Math.min(K.on.min, K.off.min);
+    const lowOn = Math.min(K.on.b.min, K.off.b.min);
     // idle bank up to ~1.4x idle, the running banks from there (the low end of a run, pitched down a little)
     const idleW = 1 - smooth(rpm, B.idleRpm * 1.25, Math.max(B.idleRpm * 1.6, lowOn * 0.8));
     const run = 1 - idleW, ld = Math.min(1, Math.max(0, this.load));
     const wOn = Math.sin(ld * Math.PI / 2) * run, wOff = Math.cos(ld * Math.PI / 2) * run;
     const level = (0.55 + 0.45 * Math.min(1, rpm / red)) * (0.72 + 0.28 * ld) * (1 - 0.55 * this.dip);
     this.dip = Math.max(0, this.dip - 0.08);
-    while (this.next < now + AHEAD) {
-      this.grain(K.idle, this.next, Math.min(rpm, B.idleRpm * 1.6), idleW * level, true);   // idle bank: pitched with the revs, up to 1.6x
-      this.grain(K.on, this.next, rpm, wOn * level);
-      this.grain(K.off, this.next, rpm, wOff * level * 0.85);
-      this.next += HOP;
-    }
+    K.idle.tick(now, Math.min(rpm, B.idleRpm * 1.6), idleW * level);   // idle: pitched with the revs, up to 1.6x
+    K.on.tick(now, rpm, wOn * level);
+    K.off.tick(now, rpm, wOff * level * 0.85);
     // load: open on the gas, duller on the overrun
     this.tone!.frequency.setTargetAtTime(3200 + 6800 * ld + 1500 * Math.min(1, rpm / red), now, 0.06);
     // overrun crackle (superbike): throttle shut, revs high and falling

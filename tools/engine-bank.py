@@ -91,12 +91,12 @@ if __name__ == '__main__':
     elif cmd == 'bank':
         # bank <out.ogg> <rmin> <rmax> <up|down|const:RPM> <file:t0:t1> [<file:t0:t1> ...]
         out, rmin, rmax, mode = sys.argv[2], float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
-        ys, rs = [], []
+        ys, rs, cyc = [], [], []
         for spec in sys.argv[6:]:
             f, t0, t1 = spec.rsplit(':', 2); t0, t1 = float(t0), float(t1)
             x = load(f, t0, t1)
             if mode.startswith('const'):
-                ys.append(x); rs.append(np.full(len(x) // int(0.01 * SR) + 1, float(mode.split(':')[1]))); continue
+                ys.append(x); rs.append(np.full(len(x) // int(0.01 * SR) + 1, float(mode.split(':')[1]))); cyc.append(120 / float(mode.split(':')[1])); continue
             tt, rr = smooth_rpm(track(x, rmin, rmax))
             rr = np.maximum.accumulate(rr) if mode == 'up' else np.minimum.accumulate(rr)   # octave glitches out: strictly one way
             tg = np.arange(len(x)) / SR
@@ -104,6 +104,7 @@ if __name__ == '__main__':
             fmean = phi[-1] / tg[-1]
             tnew = np.interp(np.arange(0, phi[-1], fmean / SR), phi, tg)
             y = np.interp(tnew * SR, np.arange(len(x)), x)
+            cyc.append(1 / fmean)   # one engine cycle lasts exactly this long everywhere in the warped bank
             ys.append(y); rs.append(np.interp(tnew[::int(0.01 * SR)], tt, rr))
         # join with 20 ms crossfades, level-match each piece
         fade = int(0.02 * SR); y = ys[0] / (np.sqrt(np.mean(ys[0] ** 2)) + 1e-9); rpm = list(rs[0])
@@ -115,7 +116,7 @@ if __name__ == '__main__':
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libvorbis', '-q:a', '6', out],
                        input=y.astype(np.float32).tobytes(), check=True)
         rpm = [round(float(v)) for v in rpm]
-        json.dump({'rpm': rpm, 'dt': 0.01}, open(out.rsplit('.', 1)[0] + '.json', 'w'))
+        json.dump({'rpm': rpm, 'dt': 0.01, 'cycle': float(np.median(cyc))}, open(out.rsplit('.', 1)[0] + '.json', 'w'))
         print(f'{out}: {len(y) / SR:.2f} s, rpm {min(rpm)}..{max(rpm)}, {len(rpm)} index points')
     elif cmd == 'cut':
         f, t0, t1, rmin, rmax, out = sys.argv[2], float(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), float(sys.argv[6]), sys.argv[7]

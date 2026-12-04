@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process';
 const kind = process.argv[2] ?? 'sport', url = process.argv[3] ?? 'http://localhost:5391/';
 mkdirSync('data', { recursive: true });
 const b = await chromium.launch({ headless: true, args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const p = await b.newPage({ viewport: { width: 320, height: 240 } });
+const p = await b.newPage({ viewport: { width: 320, height: 240 } }); p.on('console', (m) => { if (m.text().startsWith('{"jumps')) console.log(m.text()); });
 await p.goto(url); await p.waitForFunction(() => window.__vila, null, { timeout: 180000 });
 await p.click('#game').catch(() => {}); await p.waitForTimeout(2500);
 await p.evaluate((kind) => {
@@ -38,7 +38,7 @@ const res = await p.evaluate(async () => {
   const R = window.__rec; R.rec.stop(); await new Promise((r) => setTimeout(r, 400));
   const blob = new Blob(R.chunks, { type: 'audio/webm' }), buf = new Uint8Array(await blob.arrayBuffer());
   let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-  return { b64: btoa(s), log: R.log };
+  const V = window.__bk.audio.voices; console.log('{"jumps":' + JSON.stringify(V ? { on: V.on.jumps, off: V.off.jumps, idle: V.idle.jumps } : null) + '}'); return { b64: btoa(s), log: R.log };
 });
 writeFileSync(`data/engine-${kind}.webm`, Buffer.from(res.b64, 'base64'));
 writeFileSync(`data/engine-${kind}.rpm.json`, JSON.stringify(res.log));
