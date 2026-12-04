@@ -1,4 +1,5 @@
 import { assetsIdle, assetsPending } from './core/base';
+import { installUploadMarks, packIndices, scheduleTrim, memoryTrim } from './core/memoryTrim';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld } from './world/data';
@@ -101,6 +102,7 @@ async function boot() {
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  installUploadMarks();   // core/memoryTrim.ts: know which buffers the GPU already has (static town RAM trim after the reveal)
   (window as unknown as { __vilaR: THREE.WebGLRenderer }).__vilaR = renderer;   // test hook: boot-lag probes diff programs before/after the reveal
   // ?res=150 / ?res=200: supersampling (render at 1.5x / 2x the screen's resolution each way and scale down), the
   // cleanest edges there are, for a strong GPU. Default unchanged.
@@ -625,6 +627,7 @@ async function boot() {
   // BEHIND the loading screen. They used to stream in after the reveal: their texture/geometry uploads and the
   // shaders left over came out as 0.2-1.2 s freezes in the first seconds of play on a cold boot.
   // The time-of-day skies are prefiltered now too (their HDR decode + PMREM cost 70-250 ms hitches ~4-7 s in).
+  packIndices(scene);   // static meshes' Uint32 indices -> Uint16 where they fit, before their first upload (lossless)
   const skiesReady = sky.prefetchAll(0);
   lamps.prewarm(renderer, spawn.pos.x, spawn.pos.z);   // lamp light maps painted now, not at the first dusk
   // Compile shaders in parallel up front, as the variants actually drawn: the town is rendered into the
@@ -1444,6 +1447,7 @@ async function boot() {
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => peds.startLate(), 3000);
+  scheduleTrim(scene, renderer);   // frees the CPU copies of the static town once the GPU has them (~2 GB of RAM; core/memoryTrim.ts)
   // The scene root and the people's container never move: with their own matrices auto-updated every frame, three.js
   // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let
   // the per-person skip in peds.update() work (hidden people aren't updated).
@@ -1451,7 +1455,7 @@ async function boot() {
   peds.group.matrixAutoUpdate = false; peds.group.updateMatrix();
   // Left Ctrl crouches: Ctrl+W (crouch + walk) would close the tab and the game with it. Once playing, the browser asks
   // "Leave site?" first (it can't be blocked outright without fullscreen keyboard lock).
-  addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; });   // fight / get-up clips, retargeted once the game is running
+  addEventListener('beforeunload', (e) => { if ((window as unknown as { __vilaReloading?: boolean }).__vilaReloading) return; e.preventDefault(); e.returnValue = ''; });   // fight / get-up clips, retargeted once the game is running
   setTimeout(() => document.getElementById('help')?.classList.add('off'), setting('hints') ? 12000 : 0);
 
   addEventListener('resize', () => {
@@ -1468,7 +1472,7 @@ async function boot() {
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
-    shadowCull,
+    shadowCull, memoryTrim,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
