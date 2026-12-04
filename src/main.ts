@@ -2,6 +2,8 @@ import { assetsIdle, assetsPending } from './core/base';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld } from './world/data';
+import { updateDoors } from './world/doors';
+import { DoorPrompt } from './ui/doorPrompt';
 import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, makeGroundMaterial, WATER_LEVEL } from './world/ground';
 import { buildRoads } from './world/roads';
 import { buildBuildings } from './world/buildings';
@@ -61,6 +63,7 @@ import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
 
+const doorPrompt = new DoorPrompt();
 const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 async function boot() {
@@ -695,6 +698,7 @@ async function boot() {
     // Ctrl on foot: crouch while held (it can be tapped as fast as you like)
     player.holdCrouch(input.held('ControlLeft', 'ControlRight') && player.active && !riding && !player.downed && !fly.on && !hud.wheelOpen);
     dealer?.update(onFoot && !player.downed ? player.position() : null, () => input.pressed('KeyE'));   // E at SULDRIVE's door
+    doorPrompt.show(updateDoors(dt, onFoot && !player.downed && !hud.paused ? player.position() : null, () => input.pressed('KeyE')));   // E opens / shuts doors (Rua Reinaldo 15)
     if (input.pressed('KeyF') && !player.downed) {
       if (player.inCover) player.exitCover();   // F in cover: out of cover, then the car / bike as usual (QA: F did nothing)
       const pp = player.position();

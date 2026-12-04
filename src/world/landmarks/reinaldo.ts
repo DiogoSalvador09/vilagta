@@ -16,10 +16,36 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { beam, hipRoof, prism, textures, trs } from './kit';
+import { addDoor } from '../doors';
 import { CB, Fr, type P, glassMat, paintMat, plasterMat, textTex, tileMat } from './civicKit';
 
 /** OSM ways drawn here instead of by the generic building pass. */
 export const REINALDO_BUILDINGS = [377019537, 377019536];
+
+// ---------- the street ----------
+// Rua Reinaldo Manuel dos Santos runs straight (OSM centre line 187.5,540.4 -> 238.1,730.7). The long block across
+// from nº 15 (OSM 264634672) is drawn with its balconies on the road: its front is set back to leave a pavement,
+// so the street is as wide as in the 2026 Street View. White globes on posts line that pavement.
+export const REINALDO_STREET = 'Rua Reinaldo Manuel dos Santos';
+const SA: P = [187.5, 540.4], SB: P = [238.1, 730.7];
+const SL = Math.hypot(SB[0] - SA[0], SB[1] - SA[1]), ST: P = [(SB[0] - SA[0]) / SL, (SB[1] - SA[1]) / SL];
+const ACROSS = 264634672, ACROSS_FRONT = -5.0;   // that block's front, metres from the centre line (road half-width 3.25)
+/** Building footprint hook (data.ts): sets the block across the street back. */
+export function reinaldoStreetFront(id: number, p: Float32Array): Float32Array {
+  if (id !== ACROSS) return p;
+  const nx = -ST[1], nz = ST[0];
+  for (let i = 0; i < p.length; i += 2) {
+    const o = (p[i] - SA[0]) * nx + (p[i + 1] - SA[1]) * nz;
+    if (o > ACROSS_FRONT) { p[i] += (ACROSS_FRONT - o) * nx; p[i + 1] += (ACROSS_FRONT - o) * nz; }
+  }
+  return p;
+}
+/** Lamp posts along the pavement across from nº 15: [x, z, toward-road x, z]. */
+export function REINALDO_LAMPS(): [number, number, number, number][] {
+  const nx = -ST[1], nz = ST[0], out: [number, number, number, number][] = [];
+  for (let s = 16; s < SL - 5; s += 22) out.push([SA[0] + ST[0] * s - nx * 3.95, SA[1] + ST[1] * s - nz * 3.95, nx, nz]);
+  return out;
+}
 
 const A: P = [212.6, 651.4], B: P = [208.8, 636.6];       // front corners (south, north)
 const W = Math.hypot(B[0] - A[0], B[1] - A[1]);           // 15.3 m of front
@@ -122,6 +148,7 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   const tileW = std({ map: gridTex('#f2f2ef', '#c9c9c4', 6), roughness: 0.3 });
   const tileFloor = std({ map: gridTex('#d9d5cc', '#a8a39a', 3), roughness: 0.4 });
   const flatWall = plasterMat('#f6f4ef'), ceiling = plasterMat('#fbfaf7');
+  const steel0 = paintMat('#c3c6c8', 0.3, 0.8);
   const lamp = new THREE.MeshStandardMaterial({ color: '#fff8e8', emissive: '#fff1d0', emissiveIntensity: 2.2 });
   cb.b.setUV(yellow, 2.4); cb.b.setUV(azul, 0.45); cb.b.setUV(marbleL, 1.2); cb.b.setUV(plinth, 1.6);
   cb.b.setUV(floorWood, 2.2); cb.b.setUV(tileW, 0.9); cb.b.setUV(tileFloor, 1.2); cb.b.setUV(skirt, 1.5);
@@ -131,6 +158,15 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     if (Math.abs(s1 - s0) < 1e-3 || Math.abs(o1 - o0) < 1e-3 || y1 - y0 < 1e-3) return;
     cb.box(m, F, s0, s1, o0, o1, y0, y1);
     if (col) cb.solid(F, Math.min(s0, s1), Math.max(s0, s1), Math.min(o0, o1), Math.max(o0, o1), y0, y1);
+  };
+  // a door leaf the player opens with E: parts are [material, x0, x1, y0, y1, z0, z1] in the hinge's frame (x along s, z along o)
+  const door = (hinge: P, y: number, parts: [THREE.Material, number, number, number, number, number, number][], openAngle: number, leafBox: [number, number, number, number, number, number]) => {
+    const leaf = new THREE.Group();
+    for (const [m, x0, x1, y0, y1, z0, z1] of parts) {
+      const me = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m);
+      me.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); me.castShadow = me.receiveShadow = true; leaf.add(me);
+    }
+    addDoor(phys, grp, { hinge: new THREE.Vector3(hinge[0], y, hinge[1]), rot: F.rot, leaf, openAngle, leafBox });
   };
   const cut = (lo: number, hi: number, y0: number, y1: number, holes: Hole[], put: (a: number, b: number, y0: number, y1: number) => void) => {
     // split along the wall at every hole edge; in each strip, keep what no hole covers (holes may share a strip)
@@ -245,16 +281,14 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   for (const [a, b] of [[6.95, 7.02], [8.28, 8.35]]) box(champagne, a, b, -0.12, -0.06, g + 0.05, g + 2.6);
   box(champagne, 6.95, 8.35, -0.12, -0.06, g + 2.53, g + 2.6);
   box(frosted, 7.02, 8.28, -0.1, -0.08, g + 2.13, g + 2.53);
+  // the leaf: hinge at the north jamb, swings in (E opens / shuts it, world/doors.ts)
   {
-    // open leaf: hinge at the north jamb, swung 90° in
-    const s0 = 8.27, s1 = 8.33, o0 = -0.2, o1 = -1.42, y0 = g + 0.06;
-    box(champagne, s0, s1, o0, o1, y0, y0 + 0.08); box(champagne, s0, s1, o0, o1, y0 + 1.92, y0 + 2.0);
-    box(champagne, s0, s1, o0, o0 - 0.08, y0, y0 + 2.0); box(champagne, s0, s1, o1 + 0.08, o1, y0, y0 + 2.0);
-    box(champagne, s0, s1, o0 - 0.08, o1 + 0.08, y0 + 0.08, y0 + 0.62);           // grooved bottom panel
-    for (let o = o0 - 0.2; o > o1 + 0.1; o -= 0.16) box(paintMat('#efe9db', 0.5, 0.2), s0 - 0.004, s1 + 0.004, o, o - 0.012, y0 + 0.1, y0 + 0.6);
-    box(frosted, s0 + 0.02, s1 - 0.02, o0 - 0.08, o1 + 0.08, y0 + 0.62, y0 + 1.92);
-    box(champagne, s0 - 0.01, s1 + 0.01, o0 - 0.08, o1 + 0.08, y0 + 0.86, y0 + 0.98);
-    box(champagne, s0 - 0.05, s0 - 0.03, o1 + 0.14, o1 + 0.17, y0 + 0.7, y0 + 1.5);   // long pull handle
+    const L = 1.26, y0 = g + 0.06;
+    door(F.W(8.30, -0.06), y0, [
+      [champagne, -L, 0, 0, 0.08, -0.06, 0], [champagne, -L, 0, 1.92, 2.0, -0.06, 0], [champagne, -0.08, 0, 0, 2.0, -0.06, 0], [champagne, -L, -L + 0.08, 0, 2.0, -0.06, 0],
+      [champagne, -L + 0.08, -0.08, 0.08, 0.62, -0.05, -0.01], [frosted, -L + 0.08, -0.08, 0.62, 1.92, -0.04, -0.02], [champagne, -L + 0.08, -0.08, 0.86, 0.98, -0.065, 0.005],
+      [champagne, -L + 0.1, -L + 0.13, 0.7, 1.5, -0.1, -0.08], [champagne, -L + 0.1, -L + 0.13, 0.7, 1.5, 0.02, 0.04],
+    ], -1.45, [-L, 0, 0, 2.0, -0.06, 0]);
   }
   box(paintMat('#d9d9d4', 0.5, 0.3), 6.78, 6.84, 0.02, 0.06, g + 1.15, g + 1.6);   // intercom
   {
@@ -487,8 +521,11 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   // glass doors to the varanda (clear, seen from the street too); the varanda's floor along the whole front
   for (const [a, b] of [[1.6, 4.0], [5.0, 7.4], [10.3, 12.4]]) cb.win(F, (a + b) / 2, y2 + 0.02, b - a, 2.23, { frame: alu, glass: clear, cols: 2, ft: 0.06 });
   box(tileFloor, 0.12, W - 0.12, 0, 0.9, y2 + 0.02, y2 + 0.03);
-  // the white door stands open into the hall
-  box(doorWhite, CS1 + 0.02, CS1 + 0.06, doorO[0] + 0.02, doorO[0] + 0.88, y2 + 0.01, y2 + 2.04, true);   // swung right back against the wall
+  // the white door: hinge on the front jamb, swings into the hall (E opens / shuts it)
+  door(F.W(CS1, doorO[0]), y2 + 0.005, [
+    [doorWhite, -0.05, 0, 0, 2.04, -0.9, 0],
+    [steel0, -0.09, -0.05, 0.98, 1.02, -0.84, -0.76], [steel0, 0, 0.04, 0.98, 1.02, -0.84, -0.76],
+  ], -0.94 * Math.PI, [-0.05, 0, 0, 2.04, -0.9, 0]);
 
   // furniture (boxes; colliders on the big pieces)
   const fur = (m: THREE.Material, s0: number, s1: number, o0: number, o1: number, h0: number, h1: number, col = false) => box(m, s0, s1, o0, o1, y2 + h0, y2 + h1, col);
