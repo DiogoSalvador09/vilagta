@@ -24,6 +24,16 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua da Estação Velha: the forecourt kiosk and the old warehouse's east wall
+- **Changed:** 304656416: the glazed kiosk on a grey base under a flat yellow canopy, the GELO ice chest. 1348058427:
+  weathered ochre render peeling to grey, a dirty lower band, two pilasters, the big steel-gridded window, the edge of
+  a small one and a patch of bare brick, only where the photo shows them.
+- **Files:** `src/world/landmarks/ref/b_estacaovelha_kiosk_427.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua da Estação Velha: the forecourt kiosk 304656416 and the warehouse wall 1348058427 …
+
+![Rua da Estação Velha](building-changes/2026-12-05-estacao-velha-kiosk-warehouse.jpg)
+
 ### 2026-12-05 · Rua Professor Egas Moniz, the derelict shed 377956929
 - **Changed:** Was a clean generic house; now the real grimy single-storey shed: damp-streaked grey-white render, dark
   plinth, blue-grey steel door with a plate, a long slot high up and a small vent, thin coping.
