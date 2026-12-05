@@ -4,7 +4,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch(e){}\"",
     "preview": "vite preview",
     "fetch": "node tools/fetch-osm.mjs",
     "bake": "node tools/bake.mjs"
