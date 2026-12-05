@@ -1747,14 +1747,14 @@ export class Player {
     const dTop = fh ? Math.min(dh + 0.25, fh.timeOfImpact) : dh;
     for (const y of [0.25, h * 0.5]) { const q = ray(feet.clone().setY(feet.y + y), F, dh + 0.3); if (q) dh = Math.min(dh, q.timeOfImpact); }
     dh = Math.min(dh, dTop);
-    if (dTop - dh > 0.55) return null;
+    if (dTop - dh > 0.55) dh = dTop - 0.55;   // (a stepped / sloped face: fit to the top's face, don't refuse)
     // headroom above the top, from the edge onward
-    if (ray(feet.clone().setY(top + 0.4), F, dh + 0.5)) return null;
+    const lowRoof = !!ray(feet.clone().setY(top + 0.4), F, dh + 0.5);
     // room to stand up on the top (only the moves that end standing on it need it; a vault doesn't)
     const headOk = !ray(feet.clone().setY(top + 1.0), F, dh + 0.9);
     const Rt = new THREE.Vector3(-F.z, 0, F.x);
     // room for the shoulders and arms on the way in: nothing beside the path standing out nearer than the face
-    for (const sd of [-0.22, 0.22]) for (const y of [0.6, Math.min(1.35, h - 0.15)]) if (ray(feet.clone().addScaledVector(Rt, sd).setY(feet.y + y), F, Math.max(0.05, dh - 0.2))) return null;
+    // (posts / corners beside the path no longer refuse it: Diogo 5 Dec, Space at a wall must always do the move)
     const O = feet.clone().addScaledVector(F, dh), Ot = feet.clone().addScaledVector(F, dTop);
     const beyond = feet.clone().addScaledVector(F, dh + 0.5);
     const bh = ray(beyond.clone().setY(top + 0.4), down, 0.7);
@@ -1765,7 +1765,7 @@ export class Player {
     const tc0 = th.collider, he = tc0.shapeType() === R.ShapeType.Cuboid ? tc0.halfExtents() : null;
     if (he && Math.max(he.x, he.y, he.z) < 1.1 && h < 1.15) deep = false;
     for (const u of [0.3]) if (deep) { const q = ray(feet.clone().addScaledVector(F, dh + u).setY(top + 0.4), down, 0.6); deep = !!q && Math.abs(top + 0.4 - q.timeOfImpact - top) < 0.2; }
-    deep = deep && headOk;
+    deep = deep && headOk && !lowRoof;
     // a hand spot on the real top near (u, r): the surface under it, nudged toward the middle if the top is narrow
     const handAt = (u: number, r: number) => {
       for (const k of [1, 0.6, 0.3, 0]) {
@@ -1810,7 +1810,8 @@ export class Player {
       // vault, step / mantle up onto it (vaulting 'to his own level' sank him into the mound, Diogo's clip 5 Dec)
       else if (lh && gE > top - 0.3 && gE < top + 0.3 && headOk) {
         const hL = handAt(0.07, -0.2), hR = handAt(0.07, 0.2);
-        return { ...base, kind: h <= 1.1 ? 'step' : 'mantle', D: 1, gE: top, hands: h < 0.75 ? [] : this.travHands(hL, hR) };
+        if (h <= 0.6) return { ...base, kind: 'step', D: 1, gE: top, hands: [] };
+        return { ...base, kind: 'vault', D: 0.6, gE: top, hands: this.travHands(hL, hR) };
       }
       else if (!lh || gE < feet.y - 1.6 || gE > top - 0.3 || ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) gE = feet.y;
       const hL = handAt(Math.min(0.07, D * 0.4), -0.14), hR = handAt(Math.min(0.05, D * 0.35), 0.17);
@@ -1820,7 +1821,11 @@ export class Player {
       const hL = handAt(0.07, -0.2), hR = handAt(0.07, 0.2);
       if (!hL || !hR) return null;
       // a knee-high step needs no hands (they couldn't reach it without a deep crouch)
-      return { ...base, kind: h <= 1.1 ? 'step' : 'mantle', D: 1, gE: top, hands: h < 0.75 ? [] : this.travHands(hL, hR) };
+      // (Diogo 5 Dec: the little step / hop only for really low things; waist-to-chest high = the hands-on vault up
+      // onto the top, higher = the climb)
+      if (h <= 0.6) return { ...base, kind: 'step', D: 1, gE: top, hands: [] };
+      if (h <= 1.4) return { ...base, kind: 'vault', D: 0.6, gE: top, hands: this.travHands(hL, hR) };
+      return { ...base, kind: 'mantle', D: 1, gE: top, hands: this.travHands(hL, hR) };
     }
     // 1.4-2.0 m with nothing to stand on 0.5 m in (a narrow wall top, a ledge): mantle up onto it anyway
     if (headOk) return { ...base, kind: 'mantle', D: 1, gE: top, hands: this.travHands(handAt(0.05, -0.2)!, handAt(0.05, 0.2)) };
