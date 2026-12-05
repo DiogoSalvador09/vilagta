@@ -2,7 +2,8 @@
 
 Two projects are being merged: **VILA** (this repo, Diogo) and **the friend's project**.
 Live build: https://diogosalvador09.github.io/vilagta/ (auto-deploys on every push to `main`).
-Read README.md and **DATA.md** first.
+Read README.md and **DATA.md** first. Building a new area (Castro Marim, Ayamonte, the road between): read
+**`docs/NORTE_SOURCES.md`** for every map source there (OSM, DGT LiDAR + aerial photo, Catastro, Mapillary, Street View).
 
 > **OPEN ISSUES FROM THE FRIEND'S SIDE (4 Dec 2026): read `docs/NOTES_FOR_DIOGO.md` before adding or changing any
 > building in `src/world/landmarks/ref/`.** Rebuilt houses lose their aerial-photo roofs and leave unphotographed walls
@@ -19,7 +20,9 @@ Applies to ANY change to a building: a new or rebuilt `src/world/landmarks/ref/b
 
 **1. Build it exactly like the real building.** The goal is one-to-one with real life, not "looks about right".
 - Work from photos of THAT building: Diogo's reference shots (`data/refs/sv`, index with `tools/refphotos-index.py`),
-  his own photos, Mapillary, Panoramax, Wikimedia Commons, the VRSA photo archive. Don't fetch Google imagery yourself.
+  his own photos, Mapillary, Panoramax, Wikimedia Commons, the VRSA photo archive, AND Google Street View: look the
+  building up yourself in a headless browser for reference (Diogo, 5 Dec 2026; how-to in `docs/NORTE_SOURCES.md`).
+  Street View screenshots stay local in `data/` and are never committed, shipped or used as textures.
 - Confirm it's the right building from what the photos show (which side of the street, corners), not a map pin.
 - Lay the facade out FROM the photo: same number of bays and floors, same spacing, openings, balconies (real ironwork),
   cornices, shutters, shopfronts, awnings, colours, signage only where the photo has it. Never spread features evenly.
