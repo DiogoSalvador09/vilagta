@@ -99,19 +99,18 @@ const SHIFT = {
 const RIM_Z = -0.013;
 
 /**
- * The helmet view on the bikes (`cockpit.helm` while testing). The rider is bent over the bars (the sport bike's
- * crouch, the dirt bike's attack stance): from his own eyes the bars and hands are 75-85 deg below the horizon, under
- * the frame unless the front comes up in a wheelie (where, tipped down a little, the view is just right). So at rest
- * the camera rides in his chest, `back` behind and `drop` below the shoulders' midpoint (inside the body: its skin is
- * one-sided and unseen from in there; the head is hidden). As the front comes up (the bike's pitch from rise[0] to
- * rise[1] rad) it climbs `climb` of the way to the eyes: about halfway at a 43 deg wheelie (the bars cross the frame
- * ~45% from the top, the front rising behind them: the user's framing), at the eyes only past ~65 deg (lower there it
- * would sit inside the legs' one-sided skin), and all the way as you look round (the view's yaw from look[0] to look[1] rad: no shoulder in
- * your face). The view rests `pitch` below the horizon and stays level with it in a wheelie (takes `follow` of the
- * bike's pitch: the bike rises into the view, the road holds still), leaning with the bike by `lean`; held in the
- * bike's frame and softened (`soft`, 1/s). Lens: the first-person setting plus `lens`, wider with speed (to `spd`).
+ * The helmet view on the bikes (`cockpit.helm` while testing): the camera at the rider's eyes (his head hidden), as
+ * the first version the user liked, but looking down so the bike is in it (the user, 5 Dec: "older was better IF we
+ * looked down", "i want to see the bike"). As he sits, the dirt bike's grips were right under his eyes (69 deg below
+ * standing, 84 on the gas: only the fender in view): in this view he sits `backDirt` / `backSport` metres further back
+ * on the seat and up straighter, his torso at most `sitDirt` / `sitSport` degrees forward of upright (firstPerson,
+ * vrsa/rider.js; nothing of him is in view but his arms).
+ * Resting `pitch` below the horizon puts the bars and hands in the lower part of the frame with the road ahead above
+ * them, and a wheelie lifts the bike up into the middle (the view takes only `follow` of the bike's pitch). Leaning
+ * with the bike by `lean` (the rider holds his head straighter than the bike). Lens: the first-person setting plus
+ * `lens`, wider with speed (`spd`).
  */
-const HELM = { back: 0.12, drop: 0.06, rise: [0.12, 1.3], climb: 1, look: [0.5, 1.3], pitch: 0.22, follow: 0, lean: 0.4, soft: 18, lens: 6, spd: 8 };
+const HELM = { pitch: 0.55, follow: 0.4, lean: 0.4, lens: 4, spd: 10, sitDirt: 10, sitSport: 40, backDirt: 0.35, backSport: 0.2 };
 
 /** One arm of the driver, from the rig's bind pose: each bone's own axes, so the solve sets whole rotations. */
 interface DArm {
@@ -212,8 +211,6 @@ export class Cockpit {
   /** The manual gear lever on the console (and the shift the right hand makes with it). */
   private lever: GearLever | null = null;
   get gearLever() { return this.lever; }
-  /** Where the helmet view's camera sits (the bike's frame, softened). */
-  private hAt = new THREE.Vector3();
   /** The helmet view's own lens, and the bike camera's when the helmet view came on (given back after). */
   private hfov = 0;
   private chaseFov = 0;
@@ -640,15 +637,15 @@ export class Cockpit {
     setWorldQ(A.hd, handQ);
   }
 
-  /** On the motorbike: the helmet view, after the bike camera has run (HELM): in the rider's chest at rest, up at
-   *  his eyes in a wheelie or looking round; resting below the horizon, leaning with the bike by 40% (the rider holds
-   *  his head straighter than the bike); its own lens (the first-person setting), the bike camera's given back after. */
-  helmet(dt: number, bike: { root: THREE.Object3D; speed(): number; leanA: number; pitch: number }, input: { mouseDX: number; mouseDY: number }) {
+  /** On the motorbike: the helmet view, after the bike camera has run (HELM): at the rider's eyes (his head hidden),
+   *  as the first version the user liked, only resting a little further below the horizon; leaning with the bike by
+   *  40% (the rider holds his head straighter than the bike) and taking half its pitch (wheelies, stoppies); its own
+   *  lens (the first-person setting), the bike camera's given back after. */
+  helmet(dt: number, bike: { root: THREE.Object3D; speed(): number; leanA: number; pitch: number; kind?: string }, input: { mouseDX: number; mouseDY: number }) {
     const rig = this.seat.rig; if (!rig) return;
-    if (this.drvRig === undefined) this.drvRig = buildDriver(rig.model);
-    const D = this.drvRig, head = D?.head ?? rig.model.getObjectByName('Bip01_Head'); if (!head) return;
-    const cam = this.camera, H = this.helm, enter = !this.helmetOn;
-    if (enter) {
+    const head = rig.model.getObjectByName('Bip01_Head'); if (!head) return;
+    const cam = this.camera, H = this.helm;
+    if (!this.helmetOn) {
       this.helmetOn = true; this.cam.reset();
       this.prevNear = cam.near; cam.near = 0.1;
       this.chaseFov = cam.fov; this.hfov = setting('fovFp') + H.lens;
@@ -658,27 +655,17 @@ export class Cockpit {
     bike.root.updateWorldMatrix(true, false);
     const bq = bike.root.getWorldQuaternion(new THREE.Quaternion());
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(bq).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(bq);
-    // the eyes (without the rig's eye bones: a little ahead of and above the head bone)
-    const eye = D ? eyeOf(D, new THREE.Vector3(), this.headHidden === head ? this.headScale : head.scale.x)
-      : wpos(head, new THREE.Vector3()).addScaledVector(up, 0.075).addScaledVector(fwd, 0.1);
     this.hideHead(head);
-    // in the chest at rest; up to the eyes as the front comes up or the view turns aside
-    let at = eye;
-    if (D) {
-      const chest = wpos(D.L.up, new THREE.Vector3()).add(wpos(D.R.up, _w)).multiplyScalar(0.5).addScaledVector(fwd, -H.back).addScaledVector(up, -H.drop);
-      const k = Math.max(H.climb * THREE.MathUtils.smoothstep(bike.pitch || 0, H.rise[0], H.rise[1]), THREE.MathUtils.smoothstep(Math.abs(yaw), H.look[0], H.look[1]));
-      at = chest.lerp(eye, k);
-    }
-    // held in the bike's frame, softened (a strap, not a bolt: the body's shake and bob come through damped)
-    bike.root.worldToLocal(at);
-    if (enter) this.hAt.copy(at); else this.hAt.lerp(at, 1 - Math.exp(-dt * H.soft));
-    cam.position.copy(this.hAt); bike.root.localToWorld(cam.position);
+    // the eyes: ahead of and above the head bone (bolted to it: no camera inside the body, nothing of him in view)
+    cam.position.copy(wpos(head, new THREE.Vector3())).addScaledVector(up, 0.075).addScaledVector(fwd, 0.1);
     const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * H.lean))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -(bike.pitch || 0) * H.follow));
     this.helmetFrame = true;
+    const dirt = bike.kind === 'dirt';
+    firstPerson.helmet = true; firstPerson.sit = dirt ? H.sitDirt : H.sitSport; firstPerson.back = dirt ? H.backDirt : H.backSport;
     cam.quaternion.copy(frame).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - H.pitch, yaw + Math.PI, 0, 'YXZ')));
-    // the lens: the first-person setting plus a little (a helmet camera is wide), wider with speed
+    // the lens: the first-person setting plus a little (72 deg at its default, as before), wider with speed
     const kmh = Math.abs(bike.speed()) * 3.6;
     this.hfov += (setting('fovFp') + H.lens + Math.min(H.spd, kmh / 15) - this.hfov) * Math.min(1, dt * 3);
     cam.fov = this.hfov; cam.updateProjectionMatrix();
@@ -693,7 +680,7 @@ export class Cockpit {
    *  camera gets its own lens back. */
   private helmetOff() {
     if (!this.helmetOn) return;
-    this.helmetOn = false;
+    this.helmetOn = false; firstPerson.helmet = false;
     this.camera.near = this.prevNear;
     if (this.chaseFov > 0) this.camera.fov = this.chaseFov;
     this.camera.updateProjectionMatrix();

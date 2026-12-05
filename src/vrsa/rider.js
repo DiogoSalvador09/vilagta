@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { tickMount } from './mount.js';
+import { firstPerson } from '../sim/firstPerson';
 
 function spring(s, target, dt, w, z) {
   const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
@@ -417,6 +418,12 @@ export class Rider {
     }
     // tucked, the hips slide back a little on the seat and drop (racers sit back, chest on the tank)
     if (!dirt && rootB && R.tuck > 0.01) { const w = K.W(rootB).addScaledVector(fw, -0.05 * R.tuck).addScaledVector(up, -0.015 * R.tuck); rootB.position.copy(rootB.parent.worldToLocal(w)); rootB.updateMatrixWorld(true); }
+    // the helmet view (first person, cockpit.ts): he sits back on the seat (and up straighter, below), the eyes behind
+    // the bars instead of over them. On the dirt bike the grips were right under the eyes (69 deg below them standing,
+    // 84 on the gas) and the view had only the fender (the user, 5 Dec: "i want to see the bike"). Nothing of him is in
+    // that view but his arms.
+    R.fp = (R.fp || 0) + ((firstPerson.helmet ? 1 : 0) - (R.fp || 0)) * (1 - Math.exp(-6 * dt));
+    if (rootB && R.fp > 0.01) { const w = K.W(rootB).addScaledVector(fw, -firstPerson.back * R.fp); rootB.position.copy(rootB.parent.worldToLocal(w)); rootB.updateMatrixWorld(true); }
     if (dirt && rootB) {
       const sd = R.stand || 0, lo = R.legOut || 0, wh = R.wh || 0, ld = R.land || 0;
       const brkW = THREE.MathUtils.clamp(-(b.accel || 0) / 12, 0, 1) * sd;   // braking while standing: hips back and down
@@ -457,6 +464,13 @@ export class Rider {
         K.rotW(head, side, -fold * (0.09 * (R.mLag || 0) + 0.07 * (R.mArm || 0)) + fold * (0.7 * (b.pitch || 0) + 0.5 * (b.terrainPitch || 0)));
         K.rotW(head, up, 0.35 * (R.look || 0));                                  // looks through the turn
       }
+    }
+    // the helmet view: the torso at most firstPerson.sit degrees forward of upright (against the world, so a wheelie
+    // keeps its look): the attack fold, the tuck and the hug lean the eyes out over the bars
+    if (R.fp > 0.01 && spineLow && neck) {
+      const tv = K.W(neck).sub(K.W(spineLow)), fh = fw.clone().setY(0).normalize();
+      const over = Math.atan2(tv.dot(fh), tv.y) - THREE.MathUtils.degToRad(firstPerson.sit);
+      if (over > 0) K.rotW(spineLow, side, -fold * over * R.fp);
     }
     // Where he looks: the mouse look, plus a glance over the shoulder (~43 deg, head + neck) when paddling
     // backwards, on the side the view is turned to (straight back = his left). One total, capped at ~85 deg either
