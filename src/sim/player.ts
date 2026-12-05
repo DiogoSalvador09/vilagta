@@ -1919,7 +1919,7 @@ export class Player {
       let xs: number, ys = 0, k = 1;
       if (key === 'vault') {
         // the hips pass over the middle of the wall at the feet's highest; that clearance scaled to this wall
-        xs = T.dh + T.D * 0.5 - C.eF - 0.08; k = THREE.MathUtils.clamp((h + 0.12) / Math.max(0.2, C.eY), 0.6, 1.3);
+        xs = T.dh + T.D * 0.5 - C.eF - 0.08; k = THREE.MathUtils.clamp((h + (h > 0.95 ? 0.25 : 0.12)) / Math.max(0.2, C.eY), 0.6, 1.8);
       } else if (key === 'step') {
         // the lead foot lands ~15 cm onto the top; the rise scaled to this height, and each foot put on our ground /
         // our top by leg IK below (lifting the whole body instead floated the foot still on the ground)
