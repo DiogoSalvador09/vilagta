@@ -73,7 +73,7 @@ const A_PILLAR = 0.05;
  *  from inside, with the glass cut out along the glass zone's own distance field (triangles clipped at the iso-line
  *  `edge` m outside the glass, so the edge is a clean line, not the mesh's steps; the inner trims sit inside the outer
  *  black surround, so the pillars read slimmer from inside, as in a real car). Coloured by where it is: the roof lining
- *  light, the pillars a mid grey, the door tops below the windows dark. Only the cabin (no engine bay or boot). */
+ *  light, the pillars and door tops dark like the dash. Only the cabin (no engine bay or boot). */
 export function buildCabinShell(inset = 0.035, edge = 0.014): THREE.BufferGeometry {
   if (cabinGeo) return cabinGeo;
   const src = buildBodyGeometry(0.025);
@@ -91,7 +91,8 @@ export function buildCabinShell(inset = 0.035, edge = 0.014): THREE.BufferGeomet
     const roof = THREE.MathUtils.smoothstep(y, top - 0.03, top + 0.01) * THREE.MathUtils.smoothstep(Math.abs(x), 0.8, 0.6);
     const low = 1 - THREE.MathUtils.smoothstep(y, belt - 0.03, belt + 0.01);
     const pillar = aZone ? 1 - THREE.MathUtils.smoothstep(dp, A_PILLAR - 0.012, A_PILLAR + 0.012) : 0;
-    const c = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.52, roof), 0.22, pillar), 0.035, low);
+    // the trims dark like the dash (mid grey caught the sun through the glass: a flat pale slab in the corner of the view)
+    const c = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.06, 0.52, roof), 0.035, pillar), 0.035, low);
     vc[i * 3] = c * 1.02; vc[i * 3 + 1] = c; vc[i * 3 + 2] = c * 0.96;
   }
   const pos: number[] = [], col: number[] = [], nrm: number[] = [];

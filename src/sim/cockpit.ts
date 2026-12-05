@@ -104,13 +104,14 @@ const RIM_Z = -0.013;
  * the frame unless the front comes up in a wheelie (where, tipped down a little, the view is just right). So at rest
  * the camera rides in his chest, `back` behind and `drop` below the shoulders' midpoint (inside the body: its skin is
  * one-sided and unseen from in there; the head is hidden). As the front comes up (the bike's pitch from rise[0] to
- * rise[1] rad) it climbs `climb` of the way to the eyes (the bars then cross the frame above the middle, the front
- * rising behind them), and all the way as you look round (the view's yaw from look[0] to look[1] rad: no shoulder in
+ * rise[1] rad) it climbs `climb` of the way to the eyes: about halfway at a 43 deg wheelie (the bars cross the frame
+ * ~45% from the top, the front rising behind them: the user's framing), at the eyes only past ~65 deg (lower there it
+ * would sit inside the legs' one-sided skin), and all the way as you look round (the view's yaw from look[0] to look[1] rad: no shoulder in
  * your face). The view rests `pitch` below the horizon and stays level with it in a wheelie (takes `follow` of the
  * bike's pitch: the bike rises into the view, the road holds still), leaning with the bike by `lean`; held in the
  * bike's frame and softened (`soft`, 1/s). Lens: the first-person setting plus `lens`, wider with speed (to `spd`).
  */
-const HELM = { back: 0.12, drop: 0.06, rise: [0.12, 0.7], climb: 1, look: [0.5, 1.3], pitch: 0.22, follow: 0, lean: 0.4, soft: 18, lens: 6, spd: 8 };
+const HELM = { back: 0.12, drop: 0.06, rise: [0.12, 1.3], climb: 1, look: [0.5, 1.3], pitch: 0.22, follow: 0, lean: 0.4, soft: 18, lens: 6, spd: 8 };
 
 /** One arm of the driver, from the rig's bind pose: each bone's own axes, so the solve sets whole rotations. */
 interface DArm {
