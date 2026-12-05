@@ -7,6 +7,7 @@
 // distance / 343 m/s. Inside a car it is duller and quieter.
 import { channelBus } from '../game/settings';
 import { audioCtx } from './rain';
+import { firstPerson } from '../sim/firstPerson';
 
 type Band = 'close' | 'mid' | 'far';
 /** Each recording: where its crack / rumble starts (s, measured) and its loudest 50 ms (dBFS), to level them. */
@@ -48,6 +49,7 @@ export class Thunder {
 
   /** Where you hear it from: open air (0), in a car (0.5), the bonnet view inside (1). */
   setMuffle(k: number) {
+    if (k > 0 && firstPerson.k > 0.5) k = 1;   // first person in the car: heard through the roof and the glass
     const c = audioCtx();
     if (!c || !this.glass) return;
     this.glass.frequency.setTargetAtTime(k >= 1 ? 900 : k > 0 ? 2500 : 16000, c.currentTime, 0.2);

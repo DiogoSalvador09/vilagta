@@ -309,5 +309,22 @@
     "license": "CC-BY",
     "url": "https://freesound.org/people/dobroide/sounds/512467/",
     "seconds": 14.43
+  },
+  "wiper_in_car": {
+    "id": 50768,
+    "name": "Windshield Wiper In Car.mp3",
+    "author": "RutgerMuller",
+    "license": "CC0",
+    "url": "https://freesound.org/people/RutgerMuller/sounds/50768/",
+    "seconds": 13.75
+  },
+  "wiper_motor": {
+    "id": 460392,
+    "name": "Car Internal Wiper Mechanism",
+    "author": "d.n.audio.uk",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/d.n.audio.uk/sounds/460392/",
+    "seconds": 11.73
   }
+
 }
