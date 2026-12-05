@@ -11,6 +11,9 @@
 //          Built by engine-sim-build/render (esrender) + loopify.py (whole engine cycles, crossfaded loop point).
 //   pops:  backfiring motorbike pass-by (mudflea2, CC0), the superbike's overrun crackle and quickshifter crack
 // Around it: a start-up blip; the shift cut; overrun pops; tyre roll with speed; a panner at the bike.
+// In the helmet view (first person on this bike) the panner is crossfaded out for a straight, centred path: the ears
+// sit ~0.8 m over the engine there, and that close every lean or turn of the head swung the panner's azimuth from one
+// ear to the other (equal-power panning by the direction's sideways part).
 import { channelBus } from '../game/settings';
 
 type Kind = 'sport' | 'dirt';
@@ -89,6 +92,10 @@ export class BikeEngine {
   private out: GainNode | null = null;
   private bus: GainNode | null = null;
   private pan: PannerNode | null = null;
+  /** The two ways to the bus: through the panner (heard from outside) or straight, centred (riding it in first person). */
+  private wet: GainNode | null = null;
+  private dry: GainNode | null = null;
+  private aboard = -1;
   private tone: BiquadFilterNode | null = null;
   private on_: Loop[] = []; private off_: Loop[] = []; private idle: Loop | null = null;
   private popB: { buf: AudioBuffer; offs: number[]; len: number } | null = null;
@@ -115,7 +122,8 @@ export class BikeEngine {
   private teardown() {
     for (const l of [...this.on_, ...this.off_]) l.stop();
     this.idle?.stop(); try { this.roll?.s.stop(); } catch { /* stopped */ } this.on_ = []; this.off_ = []; this.idle = null;
-    this.out?.disconnect(); this.out = null; this.bus = null; this.pan = null; this.tone = null; this.roll = null;
+    this.out?.disconnect(); this.wet?.disconnect(); this.dry?.disconnect();
+    this.out = null; this.bus = null; this.pan = null; this.wet = null; this.dry = null; this.aboard = -1; this.tone = null; this.roll = null;
   }
   private async build() {
     if (this.out || this.building || !ctx) return;
@@ -132,7 +140,11 @@ export class BikeEngine {
     this.pan = c.createPanner(); this.pan.panningModel = 'equalpower'; this.pan.distanceModel = 'inverse'; this.pan.refDistance = 5; this.pan.rolloffFactor = 1.1;
     this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 12000; this.tone.Q.value = 0.4;
     this.bus = c.createGain(); this.bus.gain.value = 1;
-    this.bus.connect(this.tone).connect(this.out).connect(this.pan).connect(channelBus(c, 'vehicles'));
+    this.wet = c.createGain(); this.dry = c.createGain(); this.dry.gain.value = 0; this.aboard = -1;
+    const vb = channelBus(c, 'vehicles');
+    this.bus.connect(this.tone).connect(this.out);
+    this.out.connect(this.wet).connect(this.pan).connect(vb);
+    this.out.connect(this.dry).connect(vb);
     const mk = (es: Entry[]) => es.slice().sort((a, b) => a.rpm - b.rpm).map((e) => new Loop(c, B.get(e.file)!, e.rpm, this.bus!));
     this.on_ = mk(m.on); this.off_ = mk(m.off); this.idle = new Loop(c, B.get(m.idle.file)!, m.idle.rpm, this.bus);
     // tyre roll: a low rumble growing with speed
@@ -144,16 +156,28 @@ export class BikeEngine {
   }
   /** Bike speed (m/s), for the tyre roll. */
   setSpeed(v: number) { this.speed = Math.abs(v); }
-  /** Where the bike and the listener (camera) are, for the panner. */
-  setPose(p: { x: number; y: number; z: number }, cam?: { position: { x: number; y: number; z: number }; matrixWorld?: { elements: ArrayLike<number> } }) {
+  /** Where the bike and the listener (camera) are, for the panner. `aboard`: the view is the rider's own (first
+   *  person on this bike): the engine then comes straight and centred, as level as the panner gives it dead ahead. */
+  setPose(p: { x: number; y: number; z: number }, cam?: { position: { x: number; y: number; z: number }; matrixWorld?: { elements: ArrayLike<number> } }, aboard = false) {
     if (!ctx || !this.pan) return;
     const t = ctx.currentTime;
-    this.pan.positionX.setTargetAtTime(p.x, t, 0.02); this.pan.positionY.setTargetAtTime(p.y + 0.6, t, 0.02); this.pan.positionZ.setTargetAtTime(p.z, t, 0.02);
+    const k = aboard && cam ? 1 : 0;
+    if (k !== this.aboard && this.wet && this.dry) {
+      // a short crossfade (the two ways carry the same sound, in phase: no dip, no click); straight in when just built
+      const tc = this.aboard < 0 ? 0.001 : 0.03;
+      this.aboard = k;
+      this.wet.gain.setTargetAtTime(1 - k, t, tc);
+      this.dry.gain.setTargetAtTime(k * Math.SQRT1_2, t, tc);   // the panner gives a mono source 0.707 a side dead ahead
+    }
+    const e = cam?.matrixWorld?.elements, d = e ? { x: -e[8], y: -e[9], z: -e[10] } : { x: 0, y: 0, z: -1 };
+    // aboard, the panner's source sits a metre straight ahead of the ears (centred, full level) so its share stays
+    // centred while it fades out; from outside it's at the bike
+    const s = k && cam ? { x: cam.position.x + d.x, y: cam.position.y + d.y, z: cam.position.z + d.z } : { x: p.x, y: p.y + 0.6, z: p.z };
+    this.pan.positionX.setTargetAtTime(s.x, t, 0.02); this.pan.positionY.setTargetAtTime(s.y, t, 0.02); this.pan.positionZ.setTargetAtTime(s.z, t, 0.02);
     if (cam) {
       const L = ctx.listener as AudioListener & { positionX?: AudioParam };
       if (L.positionX) {
         L.positionX.setTargetAtTime(cam.position.x, t, 0.02); L.positionY!.setTargetAtTime(cam.position.y, t, 0.02); L.positionZ!.setTargetAtTime(cam.position.z, t, 0.02);
-        const e = cam.matrixWorld?.elements, d = e ? { x: -e[8], y: -e[9], z: -e[10] } : { x: 0, y: 0, z: -1 };
         L.forwardX!.setTargetAtTime(d.x, t, 0.02); L.forwardY!.setTargetAtTime(d.y, t, 0.02); L.forwardZ!.setTargetAtTime(d.z, t, 0.02);
       }
     }
