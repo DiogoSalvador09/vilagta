@@ -1667,6 +1667,15 @@ export class Player {
             break;
           }
         }
+        if (key === 'step') {
+          // the step-up takes stumble on too after both feet are up (Diogo 5 Dec): end ~0.1 s after the trailing foot
+          // reaches the top and run on at that speed
+          for (let k = tk + 3; k < n; k++) if (Math.min(wy(k, 0), wy(k, 1)) >= 0.85 * eY) {
+            const kc = Math.min(n - 1, k + 3); cut = kc / 30;
+            exitV = Math.max(exitV, (rp.fwd[Math.min(n - 1, kc + 2)] - rp.fwd[Math.max(0, kc - 4)]) * 5);
+            break;
+          }
+        }
         const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
         this.loco.act[name] = a; this.loco.w.set(a, 0);
         this.climbClips[name] = { name, dur: c.duration, fwd: rp.fwd, up: rp.up, feet: rp.feet, hf: new Float32Array(0), hy: new Float32Array(0), tc: tk / 30, eF, eY, ground: true, key, base, exitV, turn: rp.turn, cut };
