@@ -871,14 +871,17 @@ export class Bike {
     this._brkT = brk ? (this._brkT || 0) + dt : 0;
     // GTA-forgiving on dry tarmac (Diogo tuned the bikes to be fun and easy): there the limit sits past the bike's own
     // lean cap, so braking in a turn never tucks the front; on wet / sand / dirt it's real (32 deg x grip, 0.4 s)
-    const tuckLean = this.gripMul >= 0.9 ? 40 / 57.3 : (32 / 57.3) * this.gripMul;
-    if (brk && kmh > 30 && lean > tuckLean) {
+    // (Diogo 5 Dec: braking + turning hard at speed must never throw him off on a dry road: the bike leans up to
+    // ~51 deg, past the old 40 deg dry limit, so S+A / S+D tucked the front; dry = no tuck, no let-go high-side)
+    const dry = this.gripMul >= 0.9;
+    const tuckLean = (32 / 57.3) * this.gripMul;
+    if (!dry && brk && kmh > 30 && lean > tuckLean) {
       this._tuckT = (this._tuckT || 0) + dt;
       if (this._tuckT > 0.4) { this._tuckT = 0; return this.fall('low'); }
     } else this._tuckT = 0;
     // rear brake let go after a locked, leaned slide (braked from > 40 km/h leaned > 25 deg; the bike sheds speed and
     // lean fast at ~1.5 g, so the gate is on the state when the brake went on; still > 25 km/h when it's let go)
-    if (brk) { this._lockT = this._kmh0 > 60 && this._lean0 > 32 / 57.3 ? (this._lockT || 0) + dt : 0; }
+    if (brk) { this._lockT = !dry && this._kmh0 > 60 && this._lean0 > 32 / 57.3 ? (this._lockT || 0) + dt : 0; }
     else if ((this._lockT || 0) >= 0.5) { this._lockT = 0; if (kmh > 30) return this.fall('high'); }
     else this._lockT = 0;
     // a big rear slide (Space) that regrips abruptly: slip angle above ~17 deg collapsing by > 0.2 rad within 0.15 s
