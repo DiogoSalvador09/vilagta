@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · The river block across from nº 15 (OSM 264634672)
+
+- **Changed:** past reinaldo.ts's coloured row, the block was drawn as two generic beige balconied blocks. Now it is one perimeter block in slices of blue, yellow, red, white and orange render. It has white floor bands, black-railed balconies, shops on the river side and a marble plinth. Over the whole block, coloured row included, there is a red-tiled mansard with rows of white dormers. The café on it (Pastelaria Guadiana Foz) keeps its awning and name board. The left half of the image is the listing's drone photo.
+- **Files:** `src/world/landmarks/ref/b_rio_bloco.ts` (new), `src/world/landmarks/reinaldo.ts` (one line: the rest of the outline is a landmark, so the generic walls go)
+- **Built from:** the drone photos of the Imovirtual listing (RE/MAX) and of a listing Ricardo sent (Ana Calvinho), Street View 2026-05 and Look Around 2019-04 of Av. da República.
+- **Commit:** this commit
+
+![river block](building-changes/2026-12-05-rio-bloco.jpg)
+
 ### 2026-12-05 · The pink house south of nº 15 Rua Reinaldo
 
 - **Changed:** OSM 377019538 was a plain one-storey box (trimmed by reinaldo.ts for the wider nº 15). Now it has two storeys as in the Street View photo: pink render over a grey veined marble plinth, marble-framed windows and a white louvred door, and upstairs a white box out over the street with a recessed balcony and a burgundy railing. It keeps the trimmed outline, so it doesn't run into nº 15. The left half of the image is the photo.

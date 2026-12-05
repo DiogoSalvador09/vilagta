@@ -76,7 +76,8 @@ export function reinaldoAcross<B extends { id: number; pts: Float32Array; colour
   const ring: SO[] = []; for (let i = 0; i < b.pts.length; i += 2) ring.push(toSO(b.pts[i], b.pts[i + 1]));
   const out: B[] = [];
   const rest = clipO(ring, ACROSS_BACK, true);
-  if (rest.length >= 3) out.push({ ...b, pts: ccw(rest) });
+  // (the rest: its walls, balconies and mansard are ref/b_rio_bloco.ts's, from the drone photos; kept as a landmark for the map)
+  if (rest.length >= 3) out.push({ ...b, pts: ccw(rest), landmark: true });
   let s0 = Infinity, s1 = -Infinity; for (const [s] of ring) { s0 = Math.min(s0, s); s1 = Math.max(s1, s); }
   const n = ACROSS_COLOURS.length, w = (s1 - s0) / n;
   for (let i = 0; i < n; i++) {
