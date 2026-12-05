@@ -2,10 +2,9 @@
 // 40, Rua Doutor Manuel d'Arriaga 58-A and prédio w376064966, the Exército prédios w376222502 / w376998967, Rua Dr.
 // António Passos 1 and Rua Jornal do Algarve 7, from Diogo's photos (Street View 2026-05), on the align.json fronts.
 // Openings in the order the photos show them.
-//  - BPI (376977572): grey cladding pilasters under a dark brown fascia; west front (s from the north): a window with
+//  - BPI (376977572): grey cladding pilasters under a pale grey canopy slab, the orange BPI logo box on the first floor; west front (s from the north): a window with
 //    posters, the bronze-framed glazed double door, the glass ATM door, a window; north front (s from the east): roller
-//    shutters and a shop window. Terracotta floors with white windows above. (The BPI sign comes from the shop-sign
-//    layer.)
+//    shutters and a shop window. Mauve-brown floors with white windows above.
 //  - Jacinto 40 (377271878), west front (s from the north): pink below, white above, under a balustrade: casements in
 //    ornate cream stone frames with crests either side of the wooden double door with a fanlight.
 //  - Arriaga 58-A (376064960), south front: the dark granite shop front with an aluminium window.
@@ -24,7 +23,7 @@
 //  - w376977577, north front (s from the east): weathered cream by a granite pilaster: a wooden window, the brown door,
 //    a window, in stone frames.
 import * as THREE from 'three';
-import { paintMat, type P } from './kit';
+import { paintMat, textTex, type P } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, insetRing, mats, type Opening } from './facade';
@@ -34,7 +33,7 @@ function build(cb: CB) {
   const sf = { c: '#d8d4cc', w: 0.2, stone: true };
   // ---- BPI (west + north fronts) ----
   const rb: P[] = [[-399.2, 53.4], [-396.1, 65.4], [-383.3, 62.2], [-386.2, 50.0]];
-  const brz = { c: '#b89050', w: 0.1 }, terr = mats.plaster('#a8644e');
+  const brz = { c: '#b89050', w: 0.1 }, terr = mats.plaster('#94756b');
   const upper = (L: number): Opening[] => { const o: Opening[] = []; for (let s = 1.6; s < L - 0.8; s += 3.0) for (const y0 of [4.4, 7.3, 10.2, 13.1]) o.push({ kind: 'win', s, w: 1.3, y0, h: 1.4, col: '#efefea', frame: { c: '#f2f2ee', w: 0.12 }, shutter: 0.5 }); return o; };
   const hbw = house(cb, {
     a: [-399.2, 53.4], b: [-396.1, 65.4], ring: rb, mass: false,
@@ -57,8 +56,17 @@ function build(cb: CB) {
       ...upper(13.4),
     ],
   });
-  for (const h of [hbw, hbn]) cb.box(paintMat('#4a3a34', 0.7, 0), h.F, 0, h.L, 0, 0.35, h.g + 2.75, h.g + 3.6);
-  cb.mass(paintMat('#a8644e', 0.9, 0), insetRing(rb, 0.3), hbw.g - 0.5, hbw.g + 16.0);
+  for (const h of [hbw, hbn]) { cb.box(paintMat('#cfcfca', 0.7, 0), h.F, 0, h.L, 0, 0.9, h.g + 2.85, h.g + 3.25); cb.box(paintMat('#9a9d9f', 0.6, 0.2), h.F, 0, h.L, 0, 0.12, h.g + 3.25, h.g + 3.6); }
+  // the BPI logo box on the first floor, and the orange campaign poster in the north window
+  const bpiT = textTex(256, 128, (x) => {
+    x.fillStyle = '#94756b'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#e8542c'; x.fillRect(0, 0, 112, 128); x.fillStyle = '#ffffff';
+    for (let i = 0; i < 4; i++) { x.save(); x.translate(56, 64); x.rotate(i * Math.PI / 2 + Math.PI / 4); x.beginPath(); x.ellipse(0, -22, 12, 22, 0, 0, 7); x.fill(); x.restore(); }
+    x.fillStyle = '#e8542c'; x.beginPath(); x.arc(56, 64, 6, 0, 7); x.fill();
+    x.fillStyle = '#ffffff'; x.font = 'bold 84px Georgia, serif'; x.textBaseline = 'middle'; x.fillText('BPI', 118, 70);
+  });
+  cb.plane(bpiT, hbw.F, 7.3, 0.08, hbw.g + 4.9, 2.4, 1.2, { transparent: false });
+  cb.plane(textTex(96, 160, (x) => { x.fillStyle = '#f07a3a'; x.fillRect(0, 0, 96, 160); x.fillStyle = '#fff'; x.font = 'bold 11px sans-serif'; x.fillText('O seu ordenado', 8, 22); x.fillText('no BPI vale até', 8, 36); x.fillText('500€', 8, 52); x.fillStyle = '#f3d7c4'; x.beginPath(); x.arc(52, 100, 26, 0, 7); x.fill(); x.fillStyle = '#e8542c'; x.fillRect(64, 136, 26, 18); }), hbw.F, 3.0, 0.12, hbw.g + 1.4, 0.9, 1.5);
+  cb.mass(paintMat('#94756b', 0.9, 0), insetRing(rb, 0.3), hbw.g - 0.5, hbw.g + 16.0);
   // ---- Jacinto 40 (west front, s from the north) ----
   const cr = { c: '#e8dcb8', w: 0.28, stone: true };
   const h40 = house(cb, {
