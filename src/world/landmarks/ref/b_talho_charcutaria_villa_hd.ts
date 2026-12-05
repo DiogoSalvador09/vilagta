@@ -43,7 +43,13 @@ function build(cb: CB) {
       ...[3.8, 6.6, 9.2].map((y0): Opening => ({ kind: 'win', s: 1.7, w: 1.4, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 })),
     ],
   });
-  cb.plane(textTex(256, 40, (x) => { x.fillStyle = '#1d2a1a'; x.fillRect(0, 0, 256, 40); x.strokeStyle = lg; x.lineWidth = 3; x.strokeRect(2, 2, 252, 36); x.fillStyle = lg; x.font = 'bold 22px sans-serif'; x.fillText('Talho e Charcutaria', 22, 28); }), ht.F, 1.7, 0.06, ht.g + 2.95, 3.0, 0.5);
+  cb.plane(textTex(512, 112, (x) => {
+    x.fillStyle = '#101510'; x.fillRect(0, 0, 512, 112); x.strokeStyle = '#3a4a3a'; x.lineWidth = 4; x.strokeRect(2, 2, 508, 108);
+    x.fillStyle = lg; x.font = 'bold italic 34px Georgia, serif'; x.fillText('cm', 12, 62); x.fillText('cm', 452, 62);
+    x.font = 'bold 44px Arial, sans-serif'; x.textAlign = 'center'; x.fillText('Talho e Charcutaria', 256, 58);
+    x.font = '20px Arial, sans-serif'; x.fillText('tel: 281 542 476 • comercicarnes@gmail.com', 256, 92);
+  }), ht.F, 1.65, 0.08, ht.g + 2.95, 3.3, 0.72);
+  cb.plane(textTex(128, 64, (x) => { x.fillStyle = '#5fb52e'; x.beginPath(); x.ellipse(64, 32, 62, 30, 0, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 18px Arial'; x.textAlign = 'center'; x.fillText('comérci', 64, 30); x.fillText('carnes', 64, 48); }), ht.F, 1.65, 0.1, ht.g + 3.6, 0.9, 0.45, { transparent: true });
   cb.plane(textTex(32, 48, (x) => { x.fillStyle = '#e8eaea'; x.fillRect(0, 0, 32, 48); x.fillStyle = '#c03a2a'; for (let i = 0; i < 6; i++) x.fillRect(4 + (i % 2) * 14, 4 + Math.floor(i / 2) * 14, 11, 11); }), ht.F, 2.6, 0.03, ht.g + 1.4, 0.5, 0.8);
   // ---- the white villa on Humberto Delgado (east front, s from the south) ----
   const blu = '#1f3a9a', bf = { c: blu, w: 0.1 };
