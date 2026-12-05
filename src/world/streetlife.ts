@@ -666,6 +666,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
   // ---- OSM street furniture at its surveyed spot, facing the nearest street ----
   for (const p of world.props) {
     if (!inPlay(p.x, p.z) || idx.inside(p.x, p.z)) continue;
+    if (p.kind === 'bin' && Math.hypot(p.x + 252.8, p.z - 36.5) < 1.5) continue;   // not there in Street View (May 2026): the Escola de Hotelaria corner has its own bin
     let x = p.x, z = p.z;
     // Mapped a little into the carriageway: small furniture goes back onto the pavement behind the kerb.
     if (['bench', 'bin', 'postbox', 'phone', 'fountain'].includes(p.kind) && sdf(x, z) < 0.45) [x, z] = toEdge(x, z, 0.6);

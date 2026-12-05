@@ -501,9 +501,9 @@ export function buildHotelaria(terrain: Terrain, phys: Physics | null): THREE.Gr
     }
   }
   // the bronze by the wall: a girl sitting with her knees up, a sheet of paper on them, on a corten-steel block
-  { const F = Fs, sc = 40.4, oc = 1.0, y = cb.ground(F.W(sc, oc)), y0 = y + 0.42;
+  { const sc = 37.0, oc = 1.0, F = Fs.sub(sc, oc, 1), y = cb.ground(Fs.W(sc, oc)), y0 = y + 0.42;   // F: its s runs out to the street (she faces it), o along the wall
     const corten = paintMat('#8e4a2b', 0.75, 0.35), bronze = paintMat('#6b645b', 0.4, 0.8), paper = paintMat('#d8d6cf', 0.8, 0);
-    cb.box(corten, F, sc - 0.75, sc + 0.75, oc - 0.38, oc + 0.38, y - 0.1, y0); cb.solid(F, sc - 0.75, sc + 0.75, oc - 0.38, oc + 0.38, y, y0 + 0.9);
+    cb.box(corten, F, -0.45, 0.45, -0.75, 0.75, y - 0.1, y0); cb.solid(F, -0.45, 0.45, -0.75, 0.75, y, y0 + 0.9);
     const up = new THREE.Vector3(0, 1, 0);
     const P = (s: number, o: number, yy: number) => { const [x, z] = F.W(s, o); return new THREE.Vector3(x, yy, z); };
     const limb = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
@@ -511,21 +511,21 @@ export function buildHotelaria(terrain: Terrain, phys: Physics | null): THREE.Gr
       const m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(1, 1, 1));
       cb.b.add(bronze, new THREE.CapsuleGeometry(r, len, 4, 10), m);
     };
-    const s0 = sc - 0.35;   // she faces east (+s), seated at the block's west end
-    limb(P(s0, oc, y0 + 0.12), P(s0 + 0.1, oc, y0 + 0.52), 0.13);                         // torso, leaning forward
-    cb.b.add(bronze, new THREE.SphereGeometry(0.1, 14, 10), new THREE.Matrix4().setPosition(P(s0 + 0.2, oc, y0 + 0.75)));   // head, looking down
-    limb(P(s0 + 0.14, oc, y0 + 0.66), P(s0 + 0.26, oc, y0 + 0.82), 0.06);                // hair gathered at the back... and neck
+    const s0 = -0.38;   // seated at the back of the block, facing the street
+    limb(P(s0, 0, y0 + 0.12), P(s0 + 0.1, 0, y0 + 0.52), 0.13);                         // torso, leaning forward
+    cb.b.add(bronze, new THREE.SphereGeometry(0.1, 14, 10), new THREE.Matrix4().setPosition(P(s0 + 0.2, 0, y0 + 0.75)));   // head, looking down
+    limb(P(s0 + 0.14, 0, y0 + 0.66), P(s0 + 0.26, 0, y0 + 0.82), 0.06);                // hair gathered at the back... and neck
     for (const side of [-1, 1]) {
-      limb(P(s0 + 0.02, oc + side * 0.08, y0 + 0.08), P(s0 + 0.42, oc + side * 0.08, y0 + 0.4), 0.065);   // thighs up to the knees
-      limb(P(s0 + 0.42, oc + side * 0.08, y0 + 0.4), P(s0 + 0.66, oc + side * 0.08, y0 + 0.05), 0.05);    // shins down to the feet
-      limb(P(s0 + 0.66, oc + side * 0.08, y0 + 0.04), P(s0 + 0.78, oc + side * 0.08, y0 + 0.03), 0.04);   // feet
+      limb(P(s0 + 0.02, 0 + side * 0.08, y0 + 0.08), P(s0 + 0.42, 0 + side * 0.08, y0 + 0.4), 0.065);   // thighs up to the knees
+      limb(P(s0 + 0.42, 0 + side * 0.08, y0 + 0.4), P(s0 + 0.66, 0 + side * 0.08, y0 + 0.05), 0.05);    // shins down to the feet
+      limb(P(s0 + 0.66, 0 + side * 0.08, y0 + 0.04), P(s0 + 0.78, 0 + side * 0.08, y0 + 0.03), 0.04);   // feet
     }
-    limb(P(s0 + 0.08, oc + 0.16, y0 + 0.5), P(s0 + 0.42, oc + 0.1, y0 + 0.44), 0.04);    // arm resting on the knees
-    limb(P(s0 + 0.06, oc - 0.16, y0 + 0.5), P(s0 + 0.36, oc - 0.14, y0 + 0.36), 0.04);   // the other holding the sheet
-    cb.geo(paper, new THREE.BoxGeometry(0.3, 0.42, 0.01).rotateZ(-0.6), F, s0 + 0.55, oc - 0.2, y0 + 0.3, Math.PI / 2);
+    limb(P(s0 + 0.08, 0 + 0.16, y0 + 0.5), P(s0 + 0.42, 0 + 0.1, y0 + 0.44), 0.04);    // arm resting on the knees
+    limb(P(s0 + 0.06, 0 - 0.16, y0 + 0.5), P(s0 + 0.36, 0 - 0.14, y0 + 0.36), 0.04);   // the other holding the sheet
+    cb.geo(paper, new THREE.BoxGeometry(0.3, 0.42, 0.01).rotateZ(-0.6), F, s0 + 0.55, 0 - 0.2, y0 + 0.3, Math.PI / 2);
   }
   // the bench (Poly Haven's modular street seating: one seat with its back, legs and arms)
-  { const s = 38.4, o = 0.75, y = cb.ground(Fs.W(s, o));
+  { const s = 34.8, o = 0.75, y = cb.ground(Fs.W(s, o));
     cb.solid(Fs, s - 1.2, s + 1.2, o - 0.3, o + 0.3, y, y + 0.5);
     const keep = new Set(['legs_double', 'back_support_r', 'back_support_l', 'seat', 'seat_back']);
     new GLTFLoader().loadAsync(`${BASE}assets/props/modular_street_seating/modular_street_seating.gltf`).then((gl) => {
@@ -536,7 +536,7 @@ export function buildHotelaria(terrain: Terrain, phys: Physics | null): THREE.Gr
       m.traverse((n) => { const mm = n as THREE.Mesh; if (mm.isMesh) { mm.castShadow = true; mm.receiveShadow = true; } });
       const holder = new THREE.Group(); holder.add(m);
       const [x, z] = Fs.W(s, o);
-      holder.position.set(x, y, z); holder.rotation.y = Fs.face + Math.PI;   // its seat faces the street (the model sits facing -z)
+      holder.position.set(x, y, z); holder.rotation.y = Fs.face;   // its seat faces the street
       grp.add(holder);
     }).catch((e) => console.warn('hotelaria bench', e));
   }
