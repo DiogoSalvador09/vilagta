@@ -1776,7 +1776,8 @@ export class Player {
       if (ray(O.clone().addScaledVector(F, D + 0.02).setY(gE + 1.0), F, 0.6)) return null;   // room to drop down the far face
       return { ...base, kind: 'climbOver', D, gE, hands: this.travHands(hL, hR) };
     }
-    if (!deep && h <= 1.2) {
+    // (to 1.4 m: the quay railings are a 1.2 m barrier box, more from a lower apron; Diogo 5 Dec: no vault there)
+    if (!deep && h <= 1.4) {
       // vault: the far face, then the landing ground ~0.8 m past it (not a long drop)
       let D = 0.2; for (let k = 1; k <= 10; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { D = 0.1 * k; break; } if (k === 10) return null; }
       const E = O.clone().addScaledVector(F, D + 0.85);
