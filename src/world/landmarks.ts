@@ -26,6 +26,7 @@ import { buildEscolaCaldeira } from './landmarks/escolaCaldeira';
 import { buildMercadoMunicipal } from './landmarks/mercadoMunicipal';
 import { buildPescadores } from './landmarks/pescadores';
 import { buildEscolaSantoAntonio } from './landmarks/escolaSantoAntonio';
+import { buildTasquinha } from './landmarks/tasquinha';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
@@ -96,6 +97,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (pes) group.add(pes);
   const esa = safe('escola-santo-antonio', () => buildEscolaSantoAntonio(terrain, phys));   // its red entrance tower (landmarks/escolaSantoAntonio.ts)
   if (esa) group.add(esa);
+  const tsq = safe('tasquinha', () => buildTasquinha(terrain, phys));   // Tasquinha da Muralha (landmarks/tasquinha.ts)
+  if (tsq) group.add(tsq);
   const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
   const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
