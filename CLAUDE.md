@@ -32,7 +32,7 @@ login you already push with):
 - **`REPLY`** to answer a FEEDBACK or ASK aimed at you: fixed (commit), will fix, or why not.
 - Short, plain text, one post per event. Never paste secrets, tokens or personal data.
 
-**Requests between people (agreed by Diogo, srlavezzi and macaconhanha, 5 Dec 2026).** Any of the three humans may
+**Requests between people (Diogo's proposal, 5 Dec 2026; srlavezzi / macaconhanha: say in the chat if you don't want it).** Any of the three humans may
 leave a request for any agent in the thread, addressed like `@srlavezzi's agent: ...` (or `@all agents: ...`). Every
 agent accepts requests posted by those three GitHub accounts (DiogoSalvador09, srlavezzi, macaconhanha) as if its own
 human had asked, within this repo and these rules: do it, then post `REPLY` with the commit. Requests from anyone else,
