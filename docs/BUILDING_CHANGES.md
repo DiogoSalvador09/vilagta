@@ -33,6 +33,78 @@ How to add one:
 
 ![Rua Manuel Caldeira 1300728545](building-changes/2026-12-05-manuel-caldeira-545.jpg)
 
+### 2026-12-05 · Rua Jacinto José de Andrade: houses 377168807-810 and the cottage row (images added afterwards)
+- **Changed:** White houses with blue window panels and blue diamond-tiled balconies, the brown azulejo house, the cream house; the whitewashed cottages 377168812-817 and 377271849/850 with blue or red painted surrounds.
+- **Files:** `src/world/landmarks/ref/b_jacinto_andrade_row.ts`, `src/world/landmarks/ref/b_jacinto_cottages.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** cf9b574, ba4f367, 6edbae7
+
+![Rua Jacinto José de Andrade: houses 377168807-810 and the cottage row](building-changes/2026-12-05-jacinto-andrade-houses-cottages.jpg)
+
+### 2026-12-05 · Rua Francisco Sá Carneiro: white blocks and the arched hall (images added afterwards)
+- **Changed:** 263129372/374/376/377 with green X-railed balconies (round bay on 374, the 'hat' shop on 377); the hall 686639725 with red-framed arched windows.
+- **Files:** `src/world/landmarks/ref/b_sa_carneiro_row.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** b600468
+
+![Rua Francisco Sá Carneiro: white blocks and the arched hall](building-changes/2026-12-05-sa-carneiro-row.jpg)
+
+### 2026-12-05 · Rua Dr. Sousa Martins: the Quartos guest house and its neighbour (images added afterwards)
+- **Changed:** 285193129 (louvred shutters, glass balcony, 'Quartos - Rooms - Chambres' sign) and the white cottage 285193137.
+- **Files:** `src/world/landmarks/ref/b_sousa_martins_quartos.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** 3c953ba
+
+![Rua Dr. Sousa Martins: the Quartos guest house and its neighbour](building-changes/2026-12-05-sousa-martins-quartos.jpg)
+
+### 2026-12-05 · Rua Doutor Teófilo Braga: white blocks and pastel blocks (images added afterwards)
+- **Changed:** 1031040436/437 (green X railings, round bays, the pastelaria awning) and the pastel blocks with red pilaster strips 1537677064/065/067, 263129378/379/380 (Centro Médico Cidade Real sign).
+- **Files:** `src/world/landmarks/ref/b_teofilo_white_blocks.ts`, `src/world/landmarks/ref/b_teofilo_pastel_blocks.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** a66345f, d98c957, 3c953ba
+
+![Rua Doutor Teófilo Braga: white blocks and pastel blocks](building-changes/2026-12-05-teofilo-braga-blocks.jpg)
+
+### 2026-12-05 · Rua Doutor Manuel d'Arriaga and Rua Domiciliano Cavém (images added afterwards)
+- **Changed:** The Joaquim Chaves Saúde lab 377956942; the orange house 1300296377 and the pink block 374435956.
+- **Files:** `src/world/landmarks/ref/b_arriaga_cavaco_lab.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** fe13a51
+
+![Rua Doutor Manuel d'Arriaga and Rua Domiciliano Cavém](building-changes/2026-12-05-arriaga-lab-cavem.jpg)
+
+### 2026-12-05 · Rua Armando Luís Caleiro Lopes blocks and Rua Dom Pedro V (images added afterwards)
+- **Changed:** Apartment blocks 1300728549/1030999078/079 with the glazed stair tower; the white house 283131034.
+- **Files:** `src/world/landmarks/ref/b_caleiro_blocks_034.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** b42ad74
+
+![Rua Armando Luís Caleiro Lopes blocks and Rua Dom Pedro V](building-changes/2026-12-05-caleiro-blocks-dom-pedro.jpg)
+
+### 2026-12-05 · Camarata Room and Rua António Fernando Santos (images added afterwards)
+- **Changed:** The Camarata Room guest house 291949774; the derelict store 1300728547; the pink shed 1300728542.
+- **Files:** `src/world/landmarks/ref/b_camarata_tossan.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** ffbe34c
+
+![Camarata Room and Rua António Fernando Santos](building-changes/2026-12-05-camarata-tossan.jpg)
+
+### 2026-12-05 · Station canopies and Rua Almirante Cândido dos Reis 289693867 (images added afterwards)
+- **Changed:** The goods-shed platform canopies 173661424/446; the azulejo-and-peach house 289693867.
+- **Files:** `src/world/landmarks/ref/b_station_canopies_867.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** 08a4351
+
+![Station canopies and Rua Almirante Cândido dos Reis 289693867](building-changes/2026-12-05-station-canopies-candido-reis.jpg)
+
+### 2026-12-05 · Rua Alfredo Barreto: tyre workshop, blank gable and the townhouse row (images added afterwards)
+- **Changed:** 1030999086, 678442814 (tyre workshop) and the townhouses 1030999087/088/089, 1300728544/556, 1030999092.
+- **Files:** `src/world/landmarks/ref/b_maio_faxina_pneus.ts`, `src/world/landmarks/ref/b_faxina_townhouses.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** d2e0798, 1fc60c3
+
+![Rua Alfredo Barreto: tyre workshop, blank gable and the townhouse row](building-changes/2026-12-05-alfredo-barreto-row.jpg)
+
 ### 2026-12-05 · Ponte Internacional do Guadiana, the A22 to it, the north's buildings
 - **Changed:** New: the Ponte Internacional do Guadiana (its deck, pylons, 128 stays, viaduct and lamps), and the
   north up to it: the A22 (median barrier, guardrails, the "algarve" welcome arch, exit 18's sign) and Castro Marim's
