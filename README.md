@@ -184,7 +184,7 @@ Known issues / next:
     holster by nioczkus, the empty magazine hitting the ground "Magazine Hitting Surface" by MootMcnoodles, dry
     fire by serøutōnin--deprivəd, body hit by magnuswaker (CC0)
   - Bike engines (src/audio/bikeEngine.ts): steady RPM loops rendered with engine-sim by Ange Yaghi (MIT,
-    https://github.com/ange-yaghi/engine-sim): its Suzuki Hayabusa inline-4 for the superbike, its Honda TRX520 single
+    https://github.com/ange-yaghi/engine-sim): its Suzuki Hayabusa inline-4 for the superbike, a YZ450F-style single re-tuned from its Honda TRX520 script (tools/engine-sim/)
     for the dirt bike; the overrun pops from "Large backfiring motorbike passes by." by mudflea2 (CC0)
 - HUD font (money, weapon wheel): "Barlow Condensed" by The Barlow Project Authors (SIL Open Font License 1.1,
   `public/assets/fonts/BarlowCondensed-OFL.txt`); the cash icon is drawn in code

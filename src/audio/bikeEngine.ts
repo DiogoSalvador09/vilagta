@@ -5,7 +5,9 @@
 // moment the revs drop, the limiter bounces it, a downshift blips it. (The old banks replayed real road recordings
 // whose RPM had been guessed from the audio; the pitch drifted from the gearbox, Diogo: 'not correlating'.)
 //   loops: rendered with engine-sim (AngeTheGreat, MIT), a physical engine simulator, held on its dyno:
-//          sport = its Suzuki Hayabusa inline-4, dirt = its Honda TRX520 big single (like the YZ450F).
+//          sport = its Suzuki Hayabusa inline-4; dirt = a YZ450F-style 450 single (its TRX520 script re-tuned: 97 x 60.8 mm,
+//          12.8:1, race cams, light flywheel, short header, the 'sharp' open-pipe exhaust; the ATV one sounded dead).
+//          Scripts + renderer source: tools/engine-sim/.
 //          Built by engine-sim-build/render (esrender) + loopify.py (whole engine cycles, crossfaded loop point).
 //   pops:  backfiring motorbike pass-by (mudflea2, CC0), the superbike's overrun crackle and quickshifter crack
 // Around it: a start-up blip; the shift cut; overrun pops; tyre roll with speed; a panner at the bike.
@@ -14,7 +16,7 @@ import { channelBus } from '../game/settings';
 type Kind = 'sport' | 'dirt';
 const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean }> = {
   sport: { man: 'eng4_sport', idleRpm: 1250, red: 14200, pops: true },    // = the drivetrain's idle / limiter (bike.js)
-  dirt: { man: 'eng4_dirt', idleRpm: 2000, red: 11700, pops: false },
+  dirt: { man: 'eng5_dirt', idleRpm: 2000, red: 11700, pops: false },
 };
 const BASE = import.meta.env.BASE_URL;
 

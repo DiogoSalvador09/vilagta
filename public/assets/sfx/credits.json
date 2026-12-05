@@ -263,11 +263,11 @@
     "url": "https://github.com/ange-yaghi/engine-sim",
     "part": "Suzuki Hayabusa inline-4 (assets/engines/atg-video-1/04_hayabusa.mr): steady loops 2,000-14,000 rpm on / off throttle + 1,250 idle"
   },
-  "eng4_dirt": {
+  "eng5_dirt": {
     "name": "engine-sim (rendered on its dyno, tools: engine-sim-build/render)",
     "author": "Ange Yaghi (AngeTheGreat)",
     "license": "MIT",
     "url": "https://github.com/ange-yaghi/engine-sim",
-    "part": "Honda TRX520 single (assets/engines/atg-video-1/01_honda_trx520.mr): steady loops 3,000-12,000 rpm on / off throttle + 2,000 idle"
+    "part": "YZ450F-style 450 single (tools/engine-sim/vila_yz450.mr, re-tuned from its Honda TRX520 script), sharp exhaust: steady loops 3,000-12,000 rpm on / off throttle + 2,000 idle"
   }
 }
