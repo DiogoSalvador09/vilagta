@@ -20,6 +20,7 @@ import { buildMercado } from './landmarks/mercado';
 import { buildCivic } from './landmarks/civic';
 import { buildCivic3 } from './landmarks/civic3';
 import { buildHotelaria } from './landmarks/hotelaria';
+import { buildQuiosqueFarol } from './landmarks/quiosqueFarol';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
@@ -78,6 +79,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (c3) group.add(c3);
   const eh = safe('hotelaria', () => buildHotelaria(terrain, phys));   // Escola de Hotelaria, from Ricardo's Street View shots (landmarks/hotelaria.ts)
   if (eh) group.add(eh);
+  const qf = safe('quiosque-farol', () => buildQuiosqueFarol(terrain, phys));   // Quiosque O Farol, from Ricardo's photos (landmarks/quiosqueFarol.ts)
+  if (qf) group.add(qf);
   const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
   const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);

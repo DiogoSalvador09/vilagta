@@ -161,6 +161,7 @@ Known issues / next:
   "Rough Concrete" (rough_concrete) and "White Stucco" (white_stucco), baked to grey detail + normal/roughness by
   `tools/bake-facade-textures.mjs` (public/assets/textures/facade/)
 - Escola de Hotelaria: "White Stucco", "Clay Roof Tiles 02", "Plastered Wall 03" textures and the "Modular Street Seating" bench, Poly Haven (CC0)
+- Quiosque O Farol: "Exterior Aircon Unit", "Security Camera 02", Poly Haven (CC0); lettering in Righteous (Astigmatic, SIL OFL 1.1, public/assets/fonts)
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
   understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas

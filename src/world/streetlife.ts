@@ -4,6 +4,7 @@
 // boards, as on photos of the praça and Rua Teófilo Braga); and the summer shade sails over Rua Doutor Teófilo
 // Braga. Objects are modelled to the photographed ones (dimensions in metres), instanced (one draw call per
 // kind), and only those near the camera are drawn. Big ones are solid.
+import { FAROL_KIOSK_OSM } from './landmarks/quiosqueFarol';
 import * as THREE from 'three';
 import type { Physics } from '../sim/physics';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -730,6 +731,7 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
   // ---- Kiosks standing in the open (OSM shop=kiosk outside any building) ----
   for (const s of world.shops) {
     if (s.kind !== 'kiosk' || !inPlay(s.x, s.z) || idx.inside(s.x, s.z) || onAsphalt(s.x, s.z, 1.6)) continue;
+    if (Math.hypot(s.x - FAROL_KIOSK_OSM[0], s.z - FAROL_KIOSK_OSM[1]) < 2) continue;   // Quiosque O Farol: built in full (landmarks/quiosqueFarol.ts)
     const w = way(s.x, s.z);
     const yaw = Math.atan2(w.x - s.x, w.z - s.z);
     const y = groundAt(s.x, s.z);
