@@ -118,6 +118,34 @@ export function buildMercadoMunicipal(terrain: Terrain, phys: Physics | null): T
     cb.box(frame, F, s - TW / 2 - 0.05, s + TW / 2 + 0.05, -0.3, D + 0.05, g + TOWER - 1.6 - 0.15, g + TOWER - 1.6) ;
   };
 
+  /** Café Snack Bar O Mestre Abílio: the beige canvas enclosure with clear plastic windows in front of the south
+   *  end, near its west corner (Street View 2026-05). */
+  const abilio = (F: Fr, L: number) => {
+    // s of the point x = -540 on this edge
+    const [x0] = F.W(0, 0), [x1] = F.W(L, 0), sc = ((-540 - x0) / (x1 - x0)) * L, W2 = 2.9, D = 3.6, HT = 2.7;
+    const canvas = new THREE.MeshStandardMaterial({ color: '#e6dcc2', roughness: 0.95 });
+    const pvc = new THREE.MeshStandardMaterial({ map: textTex(128, 128, (x) => {
+      x.fillStyle = 'rgba(70,80,82,0.55)'; x.fillRect(0, 0, 128, 128); x.strokeStyle = 'rgba(235,235,230,0.9)'; x.lineWidth = 2;
+      for (let k = 0; k <= 4; k++) { x.beginPath(); x.moveTo(k * 32, 0); x.lineTo(k * 32, 128); x.stroke(); x.beginPath(); x.moveTo(0, k * 32); x.lineTo(128, k * 32); x.stroke(); }
+    }), transparent: true, roughness: 0.2, side: THREE.DoubleSide });
+    cb.b.setUV(pvc, 1, true);
+    const sign = new THREE.MeshStandardMaterial({ map: textTex(1024, 128, (x) => {
+      x.fillStyle = '#e6dcc2'; x.fillRect(0, 0, 1024, 128); x.fillStyle = '#5a3b26'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = 'bold 66px Georgia, serif'; x.fillText('Café • Snack Bar O Mestre Abílio', 512, 68);
+    }), roughness: 0.9 });
+    cb.b.setUV(sign, 1, true);
+    cb.box(canvas, F, sc - W2, sc + W2, 0.2, D, g + HT - 0.05, g + HT + 0.15);                  // roof
+    cb.box(canvas, F, sc - W2, sc + W2, D - 0.05, D, g + HT - 0.65, g + HT);                    // front valance
+    panel(sign, F, sc - W2 + 0.1, sc + W2 - 0.1, D + 0.01, HT - 0.6, HT - 0.05, 2 * W2 - 0.2);
+    for (const s0 of [sc - W2, sc + W2 - 0.06]) cb.box(canvas, F, s0, s0 + 0.06, 0.2, D, g, g + HT);
+    cb.box(canvas, F, sc - W2, sc + W2, D - 0.05, D, g, g + 0.55);                               // the canvas skirt
+    for (let k = 0; k < 3; k++) { const a = sc - W2 + 0.1 + k * ((2 * W2 - 0.2) / 3); panel(pvc, F, a + 0.05, a + (2 * W2 - 0.2) / 3 - 0.05, D - 0.02, 0.55, HT - 0.65, 1); }
+    for (const s0 of [sc - W2 + 0.03, sc + W2 - 0.03]) { const Fs = F.sub(s0, 0); void Fs; }
+    cb.solid(F, sc - W2, sc + W2, 0.2, D, g, g + HT);
+    // tables and chairs inside, dark
+    const dk = new THREE.MeshStandardMaterial({ color: '#3a3532', roughness: 0.7 });
+    for (const s1 of [sc - 1.5, sc + 1.5]) { cb.box(dk, F, s1 - 0.4, s1 + 0.4, 1.4, 2.2, g + 0.72, g + 0.76); cb.box(dk, F, s1 - 0.05, s1 + 0.05, 1.75, 1.85, g, g + 0.72); }
+  };
   for (let i = 0; i < RING.length; i++) {
     const a = RING[i], b = RING[(i + 1) % RING.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 1.5) continue;
@@ -127,17 +155,17 @@ export function buildMercadoMunicipal(terrain: Terrain, phys: Physics | null): T
     cb.box(frame, F, -0.05, L + 0.05, 0, 0.12, g + CL1, g + H + 0.18);
     if (L > 3.5 && (main || south || long)) panel(clerM, F, 0.15, L - 0.15, 0.03, CL0, CL1, BAY);
     cb.box(frame, F, -0.05, L + 0.05, 0, 0.18, g + LOW, g + CL0);
-    if (main) {
+    if (main || south) {
       const n = Math.max(1, Math.round(L / BAY)), bw = L / n;
       for (let k = 0; k < n; k++) panel(shopM[(k * 3) % 4], F, k * bw + 0.2, (k + 1) * bw - 0.2, 0.03, 0.15, LOW, bw - 0.4);
       for (let k = 0; k <= n; k++) cb.box(frame, F, k * bw - 0.2, k * bw + 0.2, 0, 0.3, g - 0.3, g + H);
       // the shop awnings by the corners (Snack Bar JB and the other cafe)
       cb.box(new THREE.MeshStandardMaterial({ color: '#d9d2c3', roughness: 0.8 }), F, 2 * bw + 0.3, 4 * bw - 0.3, 0.3, 2.0, g + 2.75, g + 2.85);
-      tower(F, L / 2, true);
+      if (main) tower(F, L / 2, true);
+      else abilio(F, L);
     } else {
       cb.box(plinth, F, -0.05, L + 0.05, 0, 0.05, g - 0.3, g + 0.9);
       if (L > 8) { const n = Math.round(L / BAY); for (let k = 0; k <= n; k++) cb.box(frame, F, (k * L) / n - 0.18, (k * L) / n + 0.18, 0, 0.2, g - 0.3, g + H); }
-      if (south) tower(F, L / 2, false);
     }
   }
 
