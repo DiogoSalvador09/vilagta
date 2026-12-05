@@ -24,6 +24,16 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Francisco Sá Carneiro, QWERTY corner block (OSM 263129375)
+- **Changed:** The generic corner block is now part of the Sá Carneiro row (white render, marble dado, green X-railed
+  balconies, the round bay) with the QWERTY shop at its south corner: dark fascia with the white logo over a wide
+  shop window, the green corner strip.
+- **Files:** `src/world/landmarks/ref/b_sa_carneiro_row.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** QWERTY corner block …
+
+![QWERTY corner block](building-changes/2026-12-05-sa-carneiro-qwerty.jpg)
+
 ### 2026-12-05 · Rua do Pato Real 36 (OSM 705776558)
 - **Changed:** The grey generic is now the whitewashed single-storey house: grey marble dado, a curtained window either
   side, the green panelled door with diamond glass and the "36" plate, letterbox, green meter box, cornice and

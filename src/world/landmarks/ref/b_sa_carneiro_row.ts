@@ -12,11 +12,12 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { mats } from './facade';
 
-type Blk = { id: number; a: P; b: P; ring: P[]; bay?: number; hat?: boolean };
+type Blk = { id: number; a: P; b: P; ring: P[]; bay?: number; hat?: boolean; qw?: boolean };
 const BLKS: Blk[] = [
   { id: 263129374, a: [-487.6, 271.4], b: [-482.3, 289.9], ring: [[-475.4, 268.0], [-473.9, 273.2], [-470.2, 286.6], [-482.3, 289.9], [-487.6, 271.4]], bay: 0.55 },
   { id: 263129376, a: [-470.2, 286.6], b: [-455.5, 282.5], ring: [[-473.9, 273.2], [-459.3, 269.0], [-455.5, 282.5], [-470.2, 286.6]] },
   { id: 263129377, a: [-455.5, 282.5], b: [-441.0, 278.7], ring: [[-459.3, 269.0], [-444.8, 265.2], [-441.0, 278.7], [-455.5, 282.5]], hat: true },
+  { id: 263129375, a: [-433.2, 256.5], b: [-427.9, 275.0], ring: [[-446.3, 260.2], [-433.2, 256.5], [-427.9, 275.0], [-441.0, 278.7], [-444.8, 265.2]], bay: 0.5, qw: true },
   { id: 263129372, a: [-535.9, 305.6], b: [-492.8, 293.6], ring: [[-496.5, 280.2], [-492.8, 293.6], [-535.9, 305.6], [-539.7, 292.2]] },
 ];
 const R725: P[] = [[-422.4, 322.9], [-413.6, 355.4], [-431.4, 359.6], [-439.9, 327.4]];
@@ -51,6 +52,7 @@ function build(cb: CB) {
       // ground windows with low grilles
       for (const c of [e0 + U * 0.15, e0 + U * 0.68, e0 + U * 0.87]) {
         if (k.hat && u === nU - 1 && c > e0 + U * 0.8) continue;
+        if (k.qw && c < 5.2) continue;
         box(gl, c - 0.7, c + 0.7, 0.02, 0.05, 1.0, 2.2); box(shut, c - 0.7, c + 0.7, 0.04, 0.07, 1.5, 2.2);
         box(green, c - 0.75, c + 0.75, 0.06, 0.1, 0.95, 1.4); for (let r = c - 0.7; r < c + 0.75; r += 0.15) box(green, r, r + 0.02, 0.07, 0.09, 1.0, 1.4);
       }
@@ -75,6 +77,15 @@ function build(cb: CB) {
       const [x, z] = F.W(S(L * k.bay), 0.4);
       cb.b.add(paintMat('#f6f6f2', 0.8, 0), new THREE.CylinderGeometry(1.4, 1.4, H - G - 0.4, 20), new THREE.Matrix4().setPosition(x, g + (H + G - 0.4) / 2, z));
       for (let j = 0; j < NF; j++) cb.b.add(gl, new THREE.CylinderGeometry(1.42, 1.42, 1.0, 20, 1, true, 0, Math.PI), new THREE.Matrix4().makeRotationY(F.rot + Math.PI / 2).setPosition(x, g + G + j * FL + 1.6, z));
+    }
+    if (k.qw) {
+      // the QWERTY shop at the south corner: a dark fascia with the white logo over a wide shop window
+      box(gl, 0.4, 4.6, 0.02, 0.06, 0.15, 2.45); box(paintMat('#3a3c3f', 0.5, 0.3), 0.3, 4.7, 0.02, 0.08, 0.05, 0.15);
+      for (const e of [0.4, 2.5, 4.6]) box(paintMat('#3a3c3f', 0.5, 0.3), e - 0.04, e + 0.04, 0.02, 0.08, 0.15, 2.45);
+      const m = new THREE.MeshStandardMaterial({ roughness: 0.5, map: textTex(512, 80, (x) => { x.fillStyle = '#2e3033'; x.fillRect(0, 0, 512, 80); x.strokeStyle = '#fff'; x.lineWidth = 4; x.strokeRect(112, 18, 40, 40); x.fillStyle = '#fff'; x.fillRect(124, 30, 16, 16); x.font = 'bold 44px Arial'; x.textBaseline = 'middle'; x.fillText('QWERTY', 168, 40); x.font = '13px Arial'; x.fillText('', 0, 0); }) });
+      cb.b.setUV(m, 1, true);
+      const [x, z] = F.W(S(2.5), 0.12); cb.b.add(m, new THREE.BoxGeometry(4.6, 0.6, 0.12), new THREE.Matrix4().makeRotationY(F.rot).multiply(new THREE.Matrix4().makeScale(S(1) > S(0) ? 1 : -1, 1, 1)).setPosition(x, g + 2.75, z));
+      box(paintMat('#2f5e4c', 0.5, 0.3), -0.02, 0.3, 0, 0.08, 0, G - 0.1);
     }
     if (k.hat) {
       box(paintMat('#1a1a1c', 0.3, 0.2), L - 2.6, L - 0.3, 0.02, 0.06, 0, 2.5);
