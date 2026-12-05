@@ -29,10 +29,20 @@ const MAP_MIXAMO = {
   mixamorigLeftUpLeg: 'Bip01_L_Thigh', mixamorigLeftLeg: 'Bip01_L_Calf', mixamorigLeftFoot: 'Bip01_L_Foot', mixamorigLeftToeBase: 'Bip01_L_Toe0',
   mixamorigRightUpLeg: 'Bip01_R_Thigh', mixamorigRightLeg: 'Bip01_R_Calf', mixamorigRightFoot: 'Bip01_R_Foot', mixamorigRightToeBase: 'Bip01_R_Toe0',
 };
+// BVH mocap (Ubisoft LaFAN1 'LeftToe', CMU 'LeftToeBase'): plain names, no fingers. Pass a one-frame 'A_TPose' clip of
+// the actor standing as the rest pose: a BVH's zero pose is not a posture.
+const MAP_BVH = {
+  Hips: 'Bip01_Pelvis', Spine: 'Bip01_Spine', Spine1: 'Bip01_Spine1', Spine2: 'Bip01_Spine2', Neck: 'Bip01_Neck', Head: 'Bip01_Head',
+  LeftShoulder: 'Bip01_L_Clavicle', LeftArm: 'Bip01_L_UpperArm', LeftForeArm: 'Bip01_L_Forearm', LeftHand: 'Bip01_L_Hand',
+  RightShoulder: 'Bip01_R_Clavicle', RightArm: 'Bip01_R_UpperArm', RightForeArm: 'Bip01_R_Forearm', RightHand: 'Bip01_R_Hand',
+  LeftUpLeg: 'Bip01_L_Thigh', LeftLeg: 'Bip01_L_Calf', LeftFoot: 'Bip01_L_Foot', LeftToe: 'Bip01_L_Toe0', LeftToeBase: 'Bip01_L_Toe0',
+  RightUpLeg: 'Bip01_R_Thigh', RightLeg: 'Bip01_R_Calf', RightFoot: 'Bip01_R_Foot', RightToe: 'Bip01_R_Toe0', RightToeBase: 'Bip01_R_Toe0',
+};
 const RIG = {
   mixamo: { map: MAP_MIXAMO, hips: 'mixamorigHips', feet: ['mixamorigLeftFoot', 'mixamorigRightFoot', 'mixamorigLeftToeBase', 'mixamorigRightToeBase'], fingers: ['mixamorigLeftHandMiddle1', 'mixamorigRightHandMiddle1'] },
   def: { map: MAP, hips: 'DEF-hips', feet: ['DEF-foot.L', 'DEF-foot.R', 'DEF-toe.L', 'DEF-toe.R'], fingers: ['DEF-f_middle.01.L', 'DEF-f_middle.01.R'] },
   ue: { map: MAP_UE, hips: 'pelvis', feet: ['foot_l', 'foot_r', 'ball_l', 'ball_r'], fingers: ['middle_01_l', 'middle_01_r'] },
+  bvh: { map: MAP_BVH, hips: 'Hips', feet: ['LeftFoot', 'RightFoot', 'LeftToe', 'RightToe'], fingers: ['LeftHandMiddle1', 'RightHandMiddle1'] },
 };
 // Limb bones of the target and the joint each one points at, parents first (see the rest-pose match below).
 const LIMBS = [
@@ -50,14 +60,19 @@ function facingYaw(get, L, R, LT, RT) {
 }
 
 // src: gltf.scene (source rig), srcClips: its AnimationClips; tgt: our character model (already scaled)
-// opts.root[name]: 'full' (default) | 'inplace' (no horizontal travel) | 'jump' (no travel, hips may dip below
+// opts.root[name]: 'full' (default) | 'inplace' (no horizontal travel) | 'still' (no travel at all, the hips stay at
+//   their rest height: the game moves the body along clip.userData.rootPath itself) | 'jump' (no travel, hips may dip below
 //   standing height but never rise above it: physics flies the body, and the clip's own lift came on top of it)
 // opts.narrow[name]: 0..1, how much of each leg's sideways spread to keep (the whole leg swings about the hip,
 //   so the knees point forward): UAL's jumps throw the knees out sideways, the "froggy" jump
 // opts.mirror[name]: play it mirrored left-right (each bone takes its opposite twin's motion, reflected)
 export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
   const sGet = (n) => src.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n)), tGet = (n) => tgt.getObjectByName(n);
-  const rig = src.getObjectByName('mixamorigHips') ? RIG.mixamo : src.getObjectByName('pelvis') ? RIG.ue : RIG.def, MAPR = rig.map;
+  const rig0 = src.getObjectByName('mixamorigHips') ? RIG.mixamo : src.getObjectByName('pelvis') ? RIG.ue : src.getObjectByName('Hips') ? RIG.bvh : RIG.def;
+  // (CMU names its toes 'LeftToeBase')
+  const rig = rig0 === RIG.bvh && !src.getObjectByName('LeftToe') ? { ...rig0, feet: ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'] } : rig0;
+  // (BVH: only the bones this skeleton has, so LaFAN's 'LeftToe' and CMU's 'LeftToeBase' don't shadow each other)
+  const MAPR = rig0 === RIG.bvh ? Object.fromEntries(Object.entries(rig.map).filter(([s]) => sGet(s))) : rig.map;
   const pairs = Object.entries(MAPR).map(([s, t]) => [sGet(s), tGet(t), t]).filter(([s, t]) => s && t);
   const missing = Object.entries(MAPR).filter(([s, t]) => !sGet(s) || !tGet(t)).map(([s, t]) => `${s}->${t}`);
   if (missing.length) console.warn('retarget: unmapped', missing);
@@ -105,6 +120,7 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
   const tPelvis = tGet('Bip01_Pelvis'), tRoot = tGet('Bip01');
   const tHip0 = wp(tPelvis);
   const tFoot0 = Math.min(wp(tGet('Bip01_L_Foot')).y, wp(tGet('Bip01_R_Foot')).y);
+  const tToe0 = Math.min(wp(tGet('Bip01_L_Toe0')).y, wp(tGet('Bip01_R_Toe0')).y);
   const hScale = (tHip0.y - tFoot0) / Math.max(1e-3, sHip0.y - sFoot0);
   // root bone's parent frame (to express the hip offset as a Bip01 local position)
   const rootParentInv = new THREE.Matrix4().copy(tRoot.parent.matrixWorld).invert();
@@ -132,6 +148,10 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
     const times = new Float32Array(n);
     const qv = new Map(pairs.map(([, t]) => [t, new Float32Array(n * 4)]));
     const pv = new Float32Array(n * 3); let this0 = null;
+    // the hips' own path (target scale, before the root mode strips it) and the lower foot's height over the rest
+    // feet in the pose as stored: what a game needs to move the body along the clip itself ('still' clips)
+    let turn0 = 0;
+    const pathH = new Float32Array(n * 2), pathY = new Float32Array(n), feetY = new Float32Array(n), handF = new Float32Array(n), handY = new Float32Array(n), footF = new Float32Array(n * 2), footY = new Float32Array(n * 2);
     for (let k = 0; k < n; k++) {
       const t = Math.min(clip.duration, k / fps); times[k] = t;
       // Just inside the end (a looping action wraps t = duration to 0: the clip's last key was its first pose,
@@ -145,7 +165,9 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
       const mirror = !!opts.mirror?.[name];
       if (mirror) dh.addScaledVector(side, -2 * dh.dot(side));
       const mode = opts.root?.[name] || 'full';
-      if (mode !== 'full') { if (k === 0) { this0 = dh.clone(); } dh.x = this0.x; dh.z = this0.z; if (mode === 'jump') dh.y = Math.min(dh.y, 0); }
+      pathH.set([dh.x, dh.z], k * 2); const dhY = dh.y;
+      if (mode !== 'full') { if (k === 0) { this0 = dh.clone(); } dh.x = this0.x; dh.z = this0.z; if (mode === 'jump') dh.y = Math.min(dh.y, 0); if (mode === 'still') { dh.x = 0; dh.z = 0; dh.y = this0.y; } }   // ('still': horizontally on the rest spot, a clip cut from a long take started metres from its T-pose)
+      pathY[k] = dhY;
       // Legs pulled in toward the body's forward plane (see opts.narrow): one swing per leg, about the hip.
       const keep = opts.narrow?.[name];
       const legSwing = new Map();
@@ -175,10 +197,34 @@ export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
         tb.updateMatrixWorld(true);
         qv.get(tb).set([tb.quaternion.x, tb.quaternion.y, tb.quaternion.z, tb.quaternion.w], k * 4);
       }
+      // (the lower of the ankles over their rest height and the toes over theirs: crouched on the balls of the feet the
+      // ankles lift while the toes stay down)
+      // height of the feet over the ground the model stands on (its origin), the sole taken as ~3 cm under the ball of
+      // the foot and the ankle as high over it as in the rest pose: 0 = standing on the ground. (Not relative to the
+      // rest pose's feet: the Rocketbox bind pose stands 0.44 m below its origin.)
+      feetY[k] = Math.min(Math.min(wp(tGet('Bip01_L_Foot')).y, wp(tGet('Bip01_R_Foot')).y) - (tFoot0 - tToe0) - 0.03, Math.min(wp(tGet('Bip01_L_Toe0')).y, wp(tGet('Bip01_R_Toe0')).y) - 0.03);
+      // which way the body faces on the first frame, from the rest facing (a clip cut out of a long mocap take
+      // faces wherever the actor faced): the game turns it back by this
+      if (k === 0) turn0 = facingYaw(tGet, 'Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0') - tYaw;
+      {  // the hands (mean of both wrists): ahead of the hips along the body's facing, and height over the ground
+        const hm = wp(tGet('Bip01_L_Hand')).add(wp(tGet('Bip01_R_Hand'))).multiplyScalar(0.5), pe = wp(tPelvis);
+        handF[k] = (hm.x - pe.x) * Math.sin(tYaw) + (hm.z - pe.z) * Math.cos(tYaw); handY[k] = hm.y;
+        // each foot (L, R): ahead of the hips along the facing, height over the rest feet
+        ['Bip01_L_Foot', 'Bip01_R_Foot'].forEach((bn, j) => { const f = wp(tGet(bn)); footF[k * 2 + j] = (f.x - pe.x) * Math.sin(tYaw) + (f.z - pe.z) * Math.cos(tYaw); footY[k * 2 + j] = f.y - (tFoot0 - tToe0) - 0.03; });
+      }
     }
     const tracks = [new THREE.VectorKeyframeTrack('Bip01.position', times, pv)];
     for (const [, tb] of pairs) tracks.push(new THREE.QuaternionKeyframeTrack(`${tb.name}.quaternion`, times, qv.get(tb)));
     out[name] = new THREE.AnimationClip(name, clip.duration, tracks);
+    // rootPath: per sample, how far the hips have travelled forward (along the clip's overall horizontal travel, so
+    // the rigs' facing alignment can't turn it) and risen since the first frame; feet = the lower foot over the rest
+    // feet, in the pose as stored. All in metres at our character's scale.
+    {
+      const ex = pathH[(n - 1) * 2] - pathH[0], ez = pathH[(n - 1) * 2 + 1] - pathH[1], el = Math.hypot(ex, ez) || 1;
+      const fwd = new Float32Array(n), up = new Float32Array(n);
+      for (let k = 0; k < n; k++) { fwd[k] = ((pathH[k * 2] - pathH[0]) * ex + (pathH[k * 2 + 1] - pathH[1]) * ez) / el; up[k] = pathY[k] - pathY[0]; }
+      out[name].userData = { rootPath: { times, fwd, up, feet: feetY, handF, handY, footF, footY, turn: Math.atan2(Math.sin(turn0), Math.cos(turn0)) } };
+    }
   }
   sMix.stopAllAction();
   for (const [b, p, q] of saved) { b.position.copy(p); b.quaternion.copy(q); }

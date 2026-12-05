@@ -16,6 +16,11 @@ import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { retargetClips } from './vrsa/retarget.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -87,6 +92,14 @@ async function boot() {
   hump(phys, scene, concrete, 160, 40, 36, 8, (u) => 0.45 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2 * 6)));   // whoops: 6 bumps
   for (let i = 0; i < 6; i++) block(phys, scene, concrete, 0, 0, -40 - i * 12, 14, 0.15, 0.35);   // kerbs, 15 cm
   block(phys, scene, new THREE.MeshStandardMaterial({ color: 0x8a3b32, roughness: 0.8 }), 0, 0, -160, 40, 4, 1);   // the wall
+  // climb park (Space at the face, on foot): a 0.9 m step-up, a 1.0 m vault, a 1.6 m mantle, 2.2 / 2.5 / 2.75 m blocks to climb onto, a 2.4 m thin
+  // wall to climb over, a 3.2 m wall too tall to climb. Near faces at z = -12.5, 6 m apart along -x.
+  const brick = new THREE.MeshStandardMaterial({ color: 0x9a6b55, roughness: 0.85 });
+  for (const [x, h] of [[-16, 1.6], [-22, 2.2], [-28, 2.5], [-34, 2.75], [-46, 3.2]]) block(phys, scene, brick, x, 0, -14, 4, h, 3);
+  block(phys, scene, brick, -40, 0, -12.625, 4, 2.4, 0.25);
+  block(phys, scene, brick, -52, 0, -14, 4, 0.9, 3);            // waist-high block to step up onto
+  block(phys, scene, brick, -58, 0, -12.625, 4, 1.0, 0.25);     // waist-high wall to vault
+  block(phys, scene, brick, -64, 0, -14, 4, 1.0, 3);            // 1 m block (animation previews: tools/anim-preview.mjs)
 
   // ---- character, bikes ----
   const player = new Player(phys, new THREE.Vector3(2.2, 0, 0)); scene.add(player.mesh);
@@ -261,6 +274,8 @@ async function boot() {
       }
     }
     camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
+    (window as unknown as { __frameHook?: (dt: number) => void }).__frameHook?.(dt);   // QA tools: animation previews
+    (window as unknown as { __camHook?: (c: THREE.Camera) => void }).__camHook?.(camera);   // QA tools (tools/climb-qa.mjs) aim the camera
     renderer.render(scene, camera);
     input.endFrame();
     pacer.done(performance.now() - t0);
@@ -276,7 +291,7 @@ async function boot() {
     for (const o of hidden) o.visible = false;
   }
   $('loading').remove();
-  (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, V3: THREE.Vector3 };
+  (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); $('loading').textContent = 'Erro: ' + (e instanceof Error ? e.message : String(e)); });

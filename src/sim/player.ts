@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Physics } from './physics';
 import { Locomotion, prepareClips } from '../vrsa/locomotion.js';
 import { retargetClips } from '../vrsa/retarget.js';
@@ -139,6 +141,9 @@ async function loadCharacter() {
     raw[clip.name] = clip;
   });
   const arms = buildArms(model);   // measured on the bind pose, before any clip touches the bones
+  // an untouched copy of the rig in this bind pose, for retargets later on (the climbs): retargetClips takes its
+  // target's current pose as the rest, and from here on the live model is always posed by something
+  const rig = SkeletonUtils.clone(model); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
   const { clips, meta } = prepareClips(model, raw, KINDS);
   model.position.set(0, 0, 0); model.rotation.set(0, 0, 0);
   let ual: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null;
@@ -159,7 +164,7 @@ async function loadCharacter() {
     const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch', Punch_Cross: 'PunchCross' };
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
-  return { model, clips, meta, arms, ual };
+  return { model, clips, meta, arms, ual, rig };
 }
 
 /** The face was refitted to Diogo's reference (tools/hero/build.py): the eyes are hooded, the opening about half as tall
@@ -569,12 +574,40 @@ interface TravK {
   tuck: Record<'L' | 'R', number[]>; side: Record<'L' | 'R', number>; hand: number[]; release: Record<'L' | 'R', number>; lead: 'L' | 'R'; exitU: number;
 }
 interface Trav {
-  kind: 'vault' | 'step' | 'mantle'; t: number; S: THREE.Vector3; top: number; g: number; gE: number; F: THREE.Vector3; Rt: THREE.Vector3;
+  kind: 'vault' | 'step' | 'mantle' | 'climb' | 'climbOver'; t: number; S: THREE.Vector3; top: number; g: number; gE: number; F: THREE.Vector3; Rt: THREE.Vector3;
   dh: number; D: number; speed: number; started: boolean; faded: boolean; hands?: TravHand[]; K?: TravK; ta: number; p0?: THREE.Vector3;
+  /** Played as a Mixamo clip (see ClimbClip) instead of the hand-keyed path. */
+  clip?: ClimbClip; cf?: ClipFit;
+}
+/**
+ * A Mixamo climb (public/assets/chars/climb.glb, Diogo's downloads, packed by tools/mixamo-pack.py), retargeted 'still':
+ * the rig is posed in place and the body is moved along the clip's own hips path (rootPath from src/vrsa/retarget.js).
+ */
+interface ClimbClip {
+  name: string; dur: number; fwd: Float32Array; up: Float32Array; feet: Float32Array; hf: Float32Array; hy: Float32Array;
+  /** when the hands land on the edge (s), and where that edge is in the clip: ahead of the start hips, over the start ground */
+  tc: number; eF: number; eY: number;
+  /** starts on its feet (a run-in) rather than already hanging */
+  ground: boolean;
+  /** what lines it up with the obstacle: the hands on the edge (Mixamo climbs), the feet clearing it at their highest
+   *  (vault: eF = hips over the obstacle, eY = feet clearance) or the lead foot landing on top (step: eF = that foot,
+   *  eY = the platform height in the clip) */
+  key?: 'hands' | 'vault' | 'step';
+  /** the feet's ground level in the clip (BVH takes stand at any height); exit speed (m/s); facing offset (rad) */
+  base?: number; exitV?: number; turn?: number;
+}
+/** How a ClimbClip is fitted to the real ledge: clip start time, lead-in, and the offsets that put its edge on ours. */
+interface ClipFit { t0: number; lead: number; xs: number; ys: number; k: number; end?: number; endY?: number; endU?: number; hang?: boolean }
+/** Sample a per-frame (30 fps) curve at t seconds, linearly. */
+function at30(v: Float32Array, t: number) {
+  const x = Math.max(0, Math.min(v.length - 1, t * 30)), i = Math.min(v.length - 2, Math.floor(x));
+  return v[i] + (v[i + 1] - v[i]) * (x - i);
 }
 /** Where each move takes off from (m before the near face); the wrist above a flat palm. */
-const PRE = { vault: 0.5, step: 0.42, mantle: 0.4 } as const;
+const PRE = { vault: 0.5, step: 0.42, mantle: 0.4, climb: 0.55, climbOver: 0.55 } as const;
 const WRIST_UP = 0.04;
+/** The tallest ledge he can jump up and catch (GTA V climbs about this high). */
+const CLIMB_MAX = 2.8;
 /** Fingers nearly straight: a palm flat on a wall top. */
 const C_FLAT: Curl = [[0.12, 0.1, 0.05], [0.12, 0.1, 0.05], [0.14, 0.1, 0.05], [0.16, 0.1, 0.05]];
 const s2arm = (ik: Arms, s: 'L' | 'R') => (s === 'L' ? ik.L : ik.R);
@@ -703,7 +736,7 @@ export class Player {
     this.kcc.setApplyImpulsesToDynamicBodies(true);
     this.body.setEnabled(false);
     this.mesh.visible = false;
-    this.ready = Promise.all([loadCharacter(), loadPistol().catch((e) => { console.warn('pistol model failed', e); return null; })]).then(([{ model, clips, meta, arms, ual }, gun]) => {
+    this.ready = Promise.all([loadCharacter(), loadPistol().catch((e) => { console.warn('pistol model failed', e); return null; })]).then(([{ model, clips, meta, arms, ual, rig }, gun]) => {
       // The get-up's crouch is retargeted after the game has started (it isn't needed until the first knockdown),
       // so it adds nothing to the load.
       if (ual) setTimeout(() => {
@@ -736,6 +769,11 @@ export class Player {
           else console.warn('pistol aim stance: unexpected clips', N?.pitch, U?.pitch, D?.pitch);
         } catch (e) { console.warn('late pistol aim', e); }
       }, 7000);
+      // the climbs and vaults: a few seconds in; until then a 2-2.8 m ledge is just a jump. Retargeted onto the
+      // bind-pose copy from loadCharacter (onto the live model the result depended on what it was doing at that
+      // moment: the same clip came out up to 0.4 m lower from one load to the next); the clips play on the live model
+      (this as unknown as { climbRig: THREE.Object3D }).climbRig = rig;   // (QA tools inspect it)
+      setTimeout(() => { this.loadClimbs(rig).catch((e) => console.warn('climb clips', e)); }, 3000);
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);
@@ -1218,7 +1256,8 @@ export class Player {
     // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
     if (this.jumpBuf > 0 && this.grounded && loco && this.blow < 0 && !this.aimingNow) {
       const tv = this.probeTraversal(has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
-      if (tv) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
+      if (tv) tv.clip = this.pickClip(tv) ?? undefined;
+      if (tv && (tv.clip || (tv.kind !== 'climb' && tv.kind !== 'climbOver'))) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
     }
     // (the vault and cover pose the legs themselves: a foot held from before would be let go of somewhere else)
     if (this.trav) { this.tickTrav(dt, loco!, gait, has); this.resetFootLock(); return; }
@@ -1514,6 +1553,73 @@ export class Player {
   //   mantle 1.1-2.0 m and deep: a hop, hands on the edge, a foot on the wall, pull and push up, a knee onto the top,
   //          stand up
   private trav: Trav | null = null;
+  private climbClips: Record<string, ClimbClip> = {};
+  /** Load + retarget the Mixamo climbs (onto `model`: an untouched copy of the character's rig) and find, in each, the moment and place the hands land on the edge. */
+  private async loadClimbs(model: THREE.Object3D) {
+    const g = await new GLTFLoader().loadAsync('/assets/chars/climb.glb');
+    const names = g.animations.map((a) => a.name);
+    const out = retargetClips(g.scene, g.animations, model, names, 30, { root: Object.fromEntries(names.map((n) => [n, 'still'])) });
+    for (const name of names) {
+      const c = out[name], rp = c?.userData?.rootPath as { fwd: Float32Array; up: Float32Array; feet: Float32Array; handF: Float32Array; handY: Float32Array } | undefined;
+      if (!c || !rp || !this.loco) continue;
+      const n = rp.fwd.length, hf = new Float32Array(n), hy = new Float32Array(n);
+      for (let k = 0; k < n; k++) { hf[k] = rp.fwd[k] + rp.handF[k]; hy[k] = rp.up[k] + rp.handY[k]; }
+      // the hands are on the edge: high (over 75% of their top height) and as still as they get there (the first
+      // 4-frame window within 0.15 m/s of the stillest one)
+      let maxY = 0; for (let k = 0; k < n; k++) maxY = Math.max(maxY, hy[k]);
+      const sp = (k: number) => { let v = 0; for (let j = k; j < k + 4; j++) v += Math.hypot(hf[j + 1] - hf[j], hy[j + 1] - hy[j]) * 30 / 4; return v; };
+      let best = Infinity;
+      for (let k = 0; k + 4 < n; k++) if (hy[k] > 0.75 * maxY) best = Math.min(best, sp(k));
+      let k0 = -1;
+      for (let k = 0; k + 4 < n && k0 < 0; k++) if (hy[k] > 0.75 * maxY && sp(k) < best + 0.15) k0 = k;
+      if (k0 < 0 || best > 1.5) { console.warn('climb clip: no edge contact found', name, best); continue; }
+      let eF = 0, eY = 0; for (let j = k0; j < k0 + 4; j++) { eF += hf[j] / 4; eY += hy[j] / 4; }
+      const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
+      this.loco.act[name] = a; this.loco.w.set(a, 0);
+      this.climbClips[name] = { name, dur: c.duration, fwd: rp.fwd, up: rp.up, feet: rp.feet, hf, hy, tc: k0 / 30, eF, eY, ground: name === 'Climb_Run', base: name === 'Climb_Run' ? Math.min(...Array.from(rp.feet.slice(0, 6))) : 0 };
+    }
+    // the waist-high moves: real parkour mocap, Ubisoft LaFAN1 (obstacle-course takes; Diogo's call to use them,
+    // CC BY-NC-ND, credited in README), cut to small BVH files by tools/bvh-cut.mjs: the take's T-pose (the rest) twice,
+    // then the move
+    // (the walking takes dragged the legs through the wall top / face: the running ones serve at any pace)
+    const lafan: [string, string, 'vault' | 'step'][] = [['Vault_Run', 'vault_run', 'vault'], ['Step_Run', 'step_run', 'step']];
+    for (const [name, file, key] of lafan) {
+      try {
+        const r = await new BVHLoader().loadAsync('/assets/chars/lafan/' + file + '.bvh');
+        const src = new THREE.Group(); src.add(r.skeleton.bones[0]);
+        const AU = THREE.AnimationUtils, nF = Math.round(r.clip.duration * 30) + 1;
+        const clips = [AU.subclip(r.clip, 'A_TPose', 0, 2, 30), AU.subclip(r.clip, name, 2, nF, 30)];
+        const c = retargetClips(src, clips, model, [name], 30, { root: { [name]: 'still' } })[name];
+        const rp = c?.userData?.rootPath as { fwd: Float32Array; up: Float32Array; feet: Float32Array; footF: Float32Array; footY: Float32Array; turn: number } | undefined;
+        if (!c || !rp || !this.loco) continue;
+        const n = rp.fwd.length, base = Math.min(...Array.from(rp.feet.slice(0, 6)));
+        const wy = (k: number, j: number) => rp.up[k] + rp.footY[k * 2 + j] - base;
+        let tk = 0, eF = 0, eY = 0;
+        if (key === 'vault') {
+          for (let k = 0; k < n; k++) { const lo = Math.min(wy(k, 0), wy(k, 1)); if (lo > eY) { eY = lo; tk = k; } }
+          eF = rp.fwd[tk];
+        } else {
+          eY = rp.up[n - 1] + rp.feet[n - 1] - base;
+          for (let k = 0; k < n; k++) { const j = wy(k, 0) > wy(k, 1) ? 0 : 1; if (wy(k, j) >= 0.9 * eY) { tk = k; eF = rp.fwd[k] + rp.footF[k * 2 + j]; break; } }
+        }
+        const exitV = Math.max(0, rp.fwd[n - 1] - rp.fwd[Math.max(0, n - 7)]) * 5;
+        const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
+        this.loco.act[name] = a; this.loco.w.set(a, 0);
+        this.climbClips[name] = { name, dur: c.duration, fwd: rp.fwd, up: rp.up, feet: rp.feet, hf: new Float32Array(0), hy: new Float32Array(0), tc: tk / 30, eF, eY, ground: true, key, base, exitV, turn: rp.turn };
+      } catch (e) { console.warn('lafan clip', name, e); }
+    }
+  }
+  /** Which clip a traversal plays (null: hand-keyed, or none yet for a climb). */
+  private pickClip(T: Trav): ClimbClip | null {
+    const C = this.climbClips, h = T.top - T.g;
+    if (T.kind === 'mantle') return C.Mantle_Braced ?? null;
+    if (T.kind === 'vault') return C.Vault_Run ?? null;
+    if (T.kind === 'step') return C.Step_Run ?? null;
+    // GTA-style: at a run into a wall up to 2.5 m he runs up it; otherwise a jump to a braced hang and the quick
+    // (1.1 s) climb-up to a crouch. (Climb_Hang, the free-hang climb, is 3.9 s: too slow for this game.)
+    if (T.kind === 'climb' || T.kind === 'climbOver') return (T.speed > 3 && h <= 2.5 ? C.Climb_Run : null) ?? C.Mantle_Braced ?? null;
+    return null;
+  }
   /** Rig sizes and rest orientations the traversal poses are built from (measured on the loaded model). */
   private trig: { hipH: number; leg: number; ankle: number; rel: Record<string, THREE.Quaternion> } | null = null;
   private measureRig() {
@@ -1548,10 +1654,17 @@ export class Player {
     if (!isFinite(dh) || dh < 0.15) return null;
     const over = feet.clone().addScaledVector(F, dh + 0.12);
     const down = new THREE.Vector3(0, -1, 0);
-    const th = ray(over.clone().setY(feet.y + 2.3), down, 2.4);
+    let th = ray(over.clone().setY(feet.y + 2.3), down, 2.4);
     if (!th) return null;
-    const top = feet.y + 2.3 - th.timeOfImpact, h = top - feet.y;
-    if (h < 0.45 || h > 2.0) return null;
+    let top = feet.y + 2.3 - th.timeOfImpact, h = top - feet.y;
+    // taller than a mantle (the ray started inside it): look again from higher up for a ledge to climb (2.0-2.8 m)
+    if (h > 2.0) {
+      const th2 = ray(over.clone().setY(feet.y + 3.3), down, 3.4);
+      if (!th2) return null;
+      th = th2; top = feet.y + 3.3 - th2.timeOfImpact; h = top - feet.y;
+      if (h <= 2.0 || h > CLIMB_MAX) return null;
+    }
+    if (h < 0.45) return null;
     // the near face exactly (the waist rays can hit a lower step): a ray just under the top
     // the face just under the top (where the hands go) and the nearest part of the face lower down (a sloped
     // bin, a plinth: where the feet and knees must stay out of)
@@ -1585,6 +1698,20 @@ export class Player {
       return null;
     };
     const base = { t: 0, ta: 0, S: feet, top, g: feet.y, F, Rt, dh, speed: this.speed, started: false, faded: false };
+    if (h > 2.0) {
+      const hL = handAt(0.05, -0.2), hR = handAt(0.05, 0.2);
+      if (!hL || !hR) return null;
+      if (deep) return { ...base, kind: 'climb', D: 1, gE: top, hands: this.travHands(hL, hR) };
+      // a tall thin wall: its thickness, then ground on the far side to drop to (a real drop, not a ledge)
+      let D = 0; for (let k = 1; k <= 8; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); if (!ray(q.setY(top + 0.4), down, 0.5)) { D = 0.1 * k; break; } }
+      if (!D) return null;
+      const lh = ray(O.clone().addScaledVector(F, D + 0.6).setY(top + 0.3), down, 4.0);
+      if (!lh) return null;
+      const gE = top + 0.3 - lh.timeOfImpact;
+      if (gE > top - 1.2 || gE < top - 3.6) return null;
+      if (ray(O.clone().addScaledVector(F, D + 0.02).setY(gE + 1.0), F, 0.6)) return null;   // room to drop down the far face
+      return { ...base, kind: 'climbOver', D, gE, hands: this.travHands(hL, hR) };
+    }
     if (!deep && h <= 1.2) {
       // vault: the far face, then the landing ground ~0.8 m past it (not a long drop)
       let D = 0.2; for (let k = 1; k <= 10; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { D = 0.1 * k; break; } if (k === 10) return null; }
@@ -1684,7 +1811,125 @@ export class Player {
     };
   }
   /** The traversal: run-up to the take-off spot, the authored move, then a short blend back into the gait. */
+  /**
+   * A traversal played as a Mixamo clip: the rig is posed by the clip in place, the body follows the clip's hips
+   * path, shifted so the clip's hands-on-edge moment lands on the real edge (forward + height). A run-in clip starts
+   * part-way in when he's already close and takes up the rest of the shift before the catch; a clip that starts
+   * hanging gets a short lead-in from where he stands. Then a short blend into idle on top (climb-over: a step off
+   * the far side into a normal fall).
+   */
+  private tickClipTrav(dt: number, loco: Locomotion, gait: 'walk' | 'sprint', has: boolean) {
+    const T = this.trav!, C = T.clip!, V = this.vis, F = T.F;
+    if (!this.trig) this.trig = this.measureRig();
+    const act = loco.act[C.name];
+    if (!act) { this.trav = null; return; }
+    const key = C.key ?? 'hands', h = T.top - T.g;
+    if (!T.cf) {
+      let xs: number, ys = 0, k = 1;
+      if (key === 'vault') {
+        // the hips pass over the middle of the wall at the feet's highest; that clearance scaled to this wall
+        xs = T.dh + T.D * 0.5 - C.eF - 0.08; k = THREE.MathUtils.clamp((h + 0.12) / Math.max(0.2, C.eY), 0.6, 1.3);
+      } else if (key === 'step') {
+        // the lead foot lands ~15 cm onto the top; the height difference to the clip's platform is lifted in before
+        // that foot lands (stretching the rise instead left the foot short: it went into the face)
+        xs = T.dh + 0.15 - C.eF; ys = h - C.eY;
+      } else {
+        // (both sit a little back from the edge the hands give: their feet press into the face otherwise; hands 3 cm up)
+        xs = T.dh + 0.05 - C.eF - (C.ground ? 0.18 : 0.06); ys = T.top - T.g + WRIST_UP + 0.03 - C.eY;
+      }
+      let t0 = 0, lead = 0;
+      if (C.ground) {
+        // already closer than the clip's run-in: start later in it (never past ~0.25 s before the catch)
+        const want = -xs; let k = 0;
+        while (k + 1 < C.fwd.length && k / 30 < C.tc - 0.25 && C.fwd[k + 1] <= want) k++;
+        t0 = k / 30;
+      } else lead = 0.3;
+      T.cf = { t0, lead, xs, ys, k };
+      // a hang clip: first the jump (the game's own take-off), then into the hang as he reaches the edge
+      loco.setTarget(C.ground || !loco.act.JumpStart ? { [C.name]: 1 } : { JumpStart: 1 }, C.ground ? 0.15 : 0.1);
+      this.resetMoves();
+    }
+    const fit = T.cf;
+    T.t += dt;
+    this.facing += wrap(Math.atan2(F.x, F.z) - this.facing) * Math.min(1, dt * 20);
+    const c = Math.min(C.dur, fit.t0 + Math.max(0, T.t - fit.lead));
+    // where the body is along the clip: forward from the start spot S, height over its ground
+    const rampAt = (cc: number) => (C.ground ? THREE.MathUtils.smoothstep(cc, fit.t0, Math.max(fit.t0 + 0.05, C.tc)) : 1);
+    const f0 = at30(C.fwd, fit.t0), u0 = at30(C.up, fit.t0), base = C.base ?? 0;
+    const stepLift = (cc: number) => THREE.MathUtils.smoothstep(cc, fit.t0, Math.max(fit.t0 + 0.05, C.tc - 0.25));   // (done well before the foot lands: it caught the edge)
+    // (a run-in starts with its feet on the ground: - base; a hands clip then shifts onto the edge by the catch)
+    const yAt = (cc: number) => (at30(C.up, cc) - u0) * fit.k - base + (key === 'hands' ? (fit.ys + u0 + base) * rampAt(cc) : key === 'step' ? fit.ys * stepLift(cc) : 0);
+    let u = at30(C.fwd, c) - f0 + (fit.xs + f0) * rampAt(c), y = yAt(c);
+    // after the key moment the fit hands over to 'feet on the ground he ends on' by the end (the clip's own obstacle
+    // and ours never match exactly: the feet ended up to 0.3 m above the top, or a few cm in it)
+    const n = C.up.length - 1;
+    // (over a thin wall the clip ends crouched ON it, before he steps off: the top, not the far ground)
+    const endLevel = (T.kind === 'climbOver' ? T.top : T.gE) - T.g;
+    y += (endLevel - (yAt(C.dur) + C.feet[n])) * THREE.MathUtils.smoothstep(c, C.tc + 0.15, C.dur);
+    if (!C.ground && T.t < fit.lead) {
+      // lead-in: from where he stands to the clip's first (hanging) frame, rising like a jump to it
+      const a = T.t / fit.lead, e = a * a * (3 - 2 * a);
+      u *= e; y *= Math.sin(e * Math.PI / 2);
+    }
+    act.time = Math.min(c, C.dur - 1e-3);
+    if (!C.ground && loco.act.JumpStart && T.t < fit.lead) {
+      loco.act.JumpStart.time = Math.min(T.t * 1.3, 0.5);
+      if (T.t >= fit.lead * 0.45 && !fit.hang) { fit.hang = true; loco.setTarget({ [C.name]: 1 }, fit.lead * 0.55); }
+    }
+    // done: a blend into idle on top (or, over a thin wall, a step off the far side into a normal fall)
+    const EXIT = 0.45;
+    if (T.kind === 'climbOver' && (u > T.dh + T.D + 0.25 || c >= C.dur)) {
+      const p = T.S.clone().addScaledVector(F, T.dh + T.D + 0.4).setY(Math.max(T.top + 0.05, T.g + y));
+      this.mesh.position.copy(p);
+      this.body.setNextKinematicTranslation({ x: p.x, y: p.y + HALF + 0.02, z: p.z });
+      this.trav = null; this.grounded = false; this.vy = 0; this.airT = 0.3; this.speed = 1.2;
+      loco.state = 'air'; loco.airPhase = 'loop'; loco.t = 0; loco.setTarget({ JumpLoop: 1 }, 0.2);
+      loco.applyWeights(dt); loco.mixer.update(0);
+      return;
+    }
+    if (key !== 'hands' && c >= C.dur - 1 / 30) {
+      // a vault / step ends on its feet, moving: into the walk / run if he's still pushing on, else into idle
+      const p = T.S.clone().addScaledVector(F, u).setY(T.gE);
+      this.mesh.position.copy(p); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
+      this.body.setNextKinematicTranslation({ x: p.x, y: T.gE + HALF + 0.02, z: p.z });
+      this.trav = null; this.grounded = true; this.vy = 0; this.airT = 0; this.footY = T.gE; this.holdFrames = 0;
+      const v = has ? Math.max(1.2, C.exitV ?? 2) : 0;
+      if (has) (loco as unknown as { toMove(I: unknown, s: number, f: number): void }).toMove({ dir: F.clone(), gait, facing: this.facing, speed: v, grounded: true, air: 0, jumpNow: false }, v, 0.25);
+      else { loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.35); }
+      this.speed = v;
+      loco.applyWeights(dt); loco.mixer.update(0);
+      for (const b of this.posed) b.q.copy(b.bone.quaternion);
+      return;
+    }
+    if (c >= C.dur && fit.end === undefined) {
+      fit.end = T.t; fit.endY = T.g + y; fit.endU = u;
+      loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, EXIT);
+    }
+    if (fit.end !== undefined) { u = fit.endU!; y = fit.endY! - T.g; }
+    loco.applyWeights(dt); loco.mixer.update(0);
+    // keep the cached pose current: three.js only rewrites a bone whose animated value changed, and each step starts
+    // by restoring this cache (held on one frame, as in the lead-in, a stale running pose flashed through)
+    for (const b of this.posed) b.q.copy(b.bone.quaternion);
+    this.poseOk = this.posed.length > 0;
+    this.model!.position.y = 0;
+    // easing out, the clip's crouch fades into standing: the body rises onto the top with it
+    const wc = fit.end !== undefined ? (loco.w.get(act) ?? 0) : 1;
+    const yy = fit.end !== undefined ? T.gE + (fit.endY! - T.gE) * wc : T.g + y;
+    // (a move cut from a long mocap take can face a little off its travel: turned back)
+    this.mesh.position.copy(T.S).addScaledVector(F, u).setY(yy); this.mesh.rotation.set(0, this.facing - (C.turn ?? 0), 0, 'YXZ');
+    this.mesh.updateMatrixWorld(true);
+    this.speed = 0; this.vy = 0;
+    this.body.setNextKinematicTranslation({ x: this.mesh.position.x, y: Math.max(yy, Math.min(T.g, T.gE)) + HALF + 0.02, z: this.mesh.position.z });
+    if (this.gunM) this.gunM.root.visible = false;
+    V.p1.copy(this.mesh.position); V.f1 = this.facing; V.x1 = 0; V.z1 = 0; V.p0.copy(V.p1); V.f0 = V.f1; V.x0 = 0; V.z0 = 0;
+    if (fit.end !== undefined && T.t - fit.end >= EXIT) {
+      this.trav = null; this.grounded = true; this.vy = 0; this.airT = 0; this.footY = T.gE; this.holdFrames = 0;
+      this.mesh.position.setY(T.gE);
+      this.body.setNextKinematicTranslation({ x: this.mesh.position.x, y: T.gE + HALF + 0.02, z: this.mesh.position.z });
+    }
+  }
   private tickTrav(dt: number, loco: Locomotion, gait: 'walk' | 'sprint', has: boolean) {
+    if (this.trav!.clip) { this.tickClipTrav(dt, loco, gait, has); return; }
     const T = this.trav!, V = this.vis;
     if (!this.trig) this.trig = this.measureRig();
     const rig = this.trig;
@@ -1828,7 +2073,7 @@ export class Player {
     // the body in physics follows (kinematic: no collisions while it's on its path)
     this.speed = tc > K.dur ? exitSpeed : 0;
     const feetPos = this.mesh.position.clone();
-    this.body.setNextKinematicTranslation({ x: feetPos.x, y: Math.max(feetPos.y, T.g) + HALF + 0.02, z: feetPos.z });
+    this.body.setNextKinematicTranslation({ x: feetPos.x, y: Math.max(feetPos.y, Math.min(T.g, T.gE)) + HALF + 0.02, z: feetPos.z });
     this.vy = 0;
     this.applyPoseBlend(dt);
     if (!this.allBones.length && this.model) this.model.traverse((o) => { if ((o as THREE.Bone).isBone) this.allBones.push(o); });
