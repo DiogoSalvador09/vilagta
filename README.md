@@ -168,6 +168,7 @@ Known issues / next:
   `tools/bake-facade-textures.mjs` (public/assets/textures/facade/)
 - Escola de Hotelaria: "White Stucco", "Clay Roof Tiles 02", "Plastered Wall 03" textures and the "Modular Street Seating" bench, Poly Haven (CC0)
 - Quiosque O Farol: "Exterior Aircon Unit", "Security Camera 02", Poly Haven (CC0); lettering in Righteous (Astigmatic, SIL OFL 1.1, public/assets/fonts)
+- Banco Montepio: "Modern Arm Chair 01", "Pachira Aquatica 01", "Modern Ceiling Lamp 01", "Industrial Storage Cart", "Drawer Cabinet", "Korean Fire Extinguisher 01", "Projector Screen", "Fancy Picture Frame 01"; textures marble_01, granite_tile, white_plaster_02; Poly Haven (CC0)
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
   understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas

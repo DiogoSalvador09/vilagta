@@ -21,6 +21,7 @@ import { buildCivic } from './landmarks/civic';
 import { buildCivic3 } from './landmarks/civic3';
 import { buildHotelaria } from './landmarks/hotelaria';
 import { buildQuiosqueFarol } from './landmarks/quiosqueFarol';
+import { buildMontepio } from './landmarks/montepio';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
@@ -81,6 +82,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (eh) group.add(eh);
   const qf = safe('quiosque-farol', () => buildQuiosqueFarol(terrain, phys));   // Quiosque O Farol, from Ricardo's photos (landmarks/quiosqueFarol.ts)
   if (qf) group.add(qf);
+  const mp = safe('montepio', () => buildMontepio(terrain, phys));   // Banco Montepio, walkable, from Ricardo's photos and plan (landmarks/montepio.ts)
+  if (mp) { group.add(mp); parts.push({ update: (t, cam, ctx) => mp.userData.update?.(t, cam, ctx) }); }
   const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
   const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
