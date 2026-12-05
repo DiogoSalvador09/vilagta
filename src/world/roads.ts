@@ -14,9 +14,13 @@ import { CROSSINGS, GIVE_WAYS } from './ground/osmNodes';
 const SETT = /^(sett|cobblestone|unhewn_cobblestone|paving_stones)$/;
 const ZEBRA_CLS = new Set(['residential', 'tertiary', 'secondary', 'primary', 'unclassified', 'trunk']);
 
-let sharedNet: Network | null = null;
-/** The road network analysis (computed once, shared with the kerbs). */
-export function roadNetwork(world: World): Network { return (sharedNet ??= analyseNetwork(world)); }
+const nets = new WeakMap<World, Network>();
+/** The road network analysis (computed once per world, shared with the kerbs; world/norte.ts has a second world). */
+export function roadNetwork(world: World): Network {
+  let n = nets.get(world);
+  if (!n) nets.set(world, (n = analyseNetwork(world)));
+  return n;
+}
 
 export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
   const net = roadNetwork(world);
@@ -173,7 +177,8 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
   if (n < 2) return;
   const half = r.width / 2;
   const lift = LIFT[r.cls] ?? 0.04;
-  const marking = r.roundabout ? 3 : r.oneway !== 0 || r.lanes < 2 || r.cls === 'service' || r.cls === 'living_street' ? 0 : r.cls === 'residential' || r.cls === 'unclassified' ? 1 : 2;
+  const marking = r.motorway ? 4 : r.roundabout ? 3 : r.oneway !== 0 || r.lanes < 2 || r.cls === 'service' || r.cls === 'living_street' ? 0 : r.cls === 'residential' || r.cls === 'unclassified' ? 1 : 2;
+  const sec = r.motorway;
   const urban = net.urban[ri];
   const sett = r.surface !== null && SETT.test(r.surface);
   const mt = mitres(p);
@@ -202,13 +207,17 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
     // Rows every <= 2 m (the terrain is a 2 m grid), three vertices across (edges + crown).
     let dist = 0, rows = 0;
     const row = (x: number, z: number, ox: number, oz: number) => {
+      // a motorway: its own section here, lat in metres (its lanes' and ribbon's edges take the mid-block crossing
+      // slots and the width: it has no crossings)
+      const S = sec ? sec(x, z) : null;
       for (const s of [-1, 0, 1]) {
-        const vx = x + ox * half * s, vz = z + oz * half * s;
-        pos.push(vx, terrain.heightAt(vx, vz) + lift, vz);
-        uv.push(s, dist);
-        info.push(r.width, marking, total, r.lanes);
+        const lat = S ? (s < 0 ? S[0] : s > 0 ? S[3] : 0) : half * s;
+        const vx = x + ox * lat, vz = z + oz * lat;
+        pos.push(vx, (r.deck ? r.deck(vx, vz) : terrain.heightAt(vx, vz)) + lift, vz);
+        uv.push(S ? lat : s, dist);
+        info.push(S ? S[3] : r.width, marking, total, S ? S[4] : r.lanes);
         info2.push(cs, ce, flags, seed);
-        info3.push(m0, m1, m2, gw);
+        if (S) info3.push(S[1], S[2], S[0], gw); else info3.push(m0, m1, m2, gw);
       }
       rows++;
     };
@@ -295,6 +304,8 @@ void surface() {
   float lat = vRuv.x * hw;                 // metres from the centre line (left +)
   float along = vRuv.y;
   float edgeD = hw - abs(lat);
+  // a motorway carriageway (kind 4, world/motorway.ts): lat comes in metres, its ribbon from vRoad3.z to width
+  if (kind > 3.5) { lat = vRuv.x; edgeD = min(lat - vRoad3.z, width - lat); }
   // Direction of increasing 'along' in world xz, from screen derivatives (top level only).
   float dax = dFdx(along), day = dFdy(along);
   float det = gDx.x * gDy.y - gDx.y * gDy.x;
@@ -303,8 +314,11 @@ void surface() {
 
   vec3 alb; vec2 nrm; float rough; float metal = 0.0;
   float macro = fbm3(p * 0.05);
-  float laneW = width / lanes;
-  float lp = mod(lat + hw, laneW) - laneW * 0.5;     // position within lane
+  // the lanes' span across the ribbon: all of it, but a motorway's (kind 4) between its shoulders
+  float lane0 = -hw, lane1 = hw;
+  if (kind > 3.5) { lane0 = vRoad3.x; lane1 = vRoad3.y; }
+  float laneW = (lane1 - lane0) / lanes;
+  float lp = mod(lat - lane0, laneW) - laneW * 0.5;     // position within lane
   float track = exp(-pow((abs(lp) - 0.82) / 0.32, 2.0));
   float centreLane = exp(-pow(lp / 0.45, 2.0));
 
@@ -348,11 +362,11 @@ void surface() {
 
     // Patch repairs: rectangles of fresher, darker asphalt with sealed seams.
     float cell = floor(along / 9.0);
-    float hp = h12(vec2(cell, seed * 53.0 + floor((lat + hw) / laneW)));
+    float hp = h12(vec2(cell, seed * 53.0 + floor((lat - lane0) / laneW)));
     if (hp < 0.16) {
-      float lane = floor((lat + hw) / laneW);
+      float lane = floor((lat - lane0) / laneW);
       float pl = 1.5 + 5.0 * h12(vec2(cell, seed + 3.0));
-      vec2 c = vec2((lane + 0.5) * laneW - hw + (hp - 0.08) * 4.0, cell * 9.0 + 1.0 + pl * 0.5);
+      vec2 c = vec2((lane + 0.5) * laneW + lane0 + (hp - 0.08) * 4.0, cell * 9.0 + 1.0 + pl * 0.5);
       vec2 hsz = vec2(laneW * (0.25 + 0.2 * h12(vec2(cell, 9.0 + seed))), pl * 0.5);
       vec2 dd = vec2(lat, along) - c;
       float m = boxMask(dd, hsz, aa);
@@ -408,6 +422,17 @@ void surface() {
     float e = abs(abs(lat) - (hw - 0.3));
     line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, e)) * runM);
   }
+  if (kind > 3.5) {
+    // a motorway carriageway (as on the Ponte's deck): solid edge lines centred on the lanes' sides, 0.15 m by the
+    // median and 0.2 m by the hard shoulder; dashed 0.15 m lines between the lanes, 4 m of every 14
+    line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, abs(lat - lane0))) * runM);
+    line = max(line, (1.0 - smoothstep(0.1, 0.1 + aa, abs(lat - lane1))) * runM);
+    float k = (lat - lane0) / laneW, kb = floor(k + 0.5);
+    float dk = abs(k - kb) * laneW;
+    float f = fract(along / 14.0) * 14.0;
+    float dash = smoothstep(-aa, aa, f) * (1.0 - smoothstep(4.0 - aa, 4.0 + aa, f));
+    if (kb > 0.5 && kb < lanes - 0.5) line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, dk)) * dash * runM);
+  }
   // Zebra crossings: 0.5 m bars across the road, 3.5 m long, just outside the junction box.
   float zebra = 0.0;
   if (zs || ze) {
@@ -419,10 +444,10 @@ void surface() {
     zebra = inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat)));
     line = max(line, zebra);
   }
-  // Mid-block crossings at their OSM position (4 m deep, centred on the node).
+  // Mid-block crossings at their OSM position (4 m deep, centred on the node). (Not on a motorway: its shoulders.)
   for (int i = 0; i < 3; i++) {
     float m = i == 0 ? vRoad3.x : i == 1 ? vRoad3.y : vRoad3.z;
-    if (m < 0.0) continue;
+    if (m < 0.0 || kind > 3.5) continue;
     float inZ = 1.0 - smoothstep(2.0 - aa, 2.0 + aa, abs(along - m));
     float bars = smoothstep(0.25 + aa, 0.25 - aa, abs(fract(lat / 1.0) - 0.5));
     line = max(line, inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat))));
@@ -449,8 +474,8 @@ void surface() {
   alb = mix(alb, paint, line);
   rough = mix(rough, 0.62, line);
 
-  // ---- street furniture in the asphalt ----
-  if (!sett) {
+  // ---- street furniture in the asphalt (none on a motorway) ----
+  if (!sett && kind < 3.5) {
     // Manholes: one per ~23 m cell for some cells, in a lane.
     float mc = floor(along / 23.0);
     float hm = h12(vec2(mc, seed * 77.0 + 1.0));

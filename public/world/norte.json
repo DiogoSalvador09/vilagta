@@ -1,0 +1,35 @@
+{
+ "note": "North region (tools/bake-norte.mjs): heights = Int16 centimetres of game y, row-major, row 0 = minz. IGN MDT05 (CNIG, CC BY 4.0), DGT OrtoSat 2023 (CC BY 4.0), OpenStreetMap (ODbL).",
+ "box": {
+  "minx": -3600,
+  "minz": -5400,
+  "maxx": 2300,
+  "maxz": -150
+ },
+ "step": 6,
+ "nx": 984,
+ "nz": 876,
+ "photo": {
+  "mpp": 2,
+  "w": 2950,
+  "h": 2625
+ },
+ "mask": {
+  "mpp": 3,
+  "w": 1967,
+  "h": 1750
+ },
+ "min": -5.1,
+ "max": 65.8,
+ "far": {
+  "box": {
+   "minx": -6131,
+   "minz": -7913,
+   "maxx": 4826,
+   "maxz": 367
+  },
+  "step": 40,
+  "nx": 274,
+  "nz": 208
+ }
+}

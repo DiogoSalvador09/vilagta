@@ -279,10 +279,13 @@ export class Terrain {
     return this.water[i] > 0.01 ? WATER_LEVEL + 0.45 : this.h[i];
   }
 
+  /** The ground outside this grid (the near box's: the north region's then the far ring's, world/norte.ts); 0 without. */
+  fallback: ((x: number, z: number) => number) | null = null;
+
   /** Height on the mesh surface (same triangle split as the mesh: diagonal b-c). */
   heightAt(x: number, z: number): number {
     const fx = (x - this.box.minx) / this.step, fz = (z - this.box.minz) / this.step;
-    if (fx < 0 || fz < 0 || fx >= this.nx - 1 || fz >= this.nz - 1) return 0;
+    if (fx < 0 || fz < 0 || fx >= this.nx - 1 || fz >= this.nz - 1) return this.fallback ? this.fallback(x, z) : 0;
     const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
     const i = iz * this.nx + ix;
     const a = this.h[i], b = this.h[i + 1], c = this.h[i + this.nx], d = this.h[i + this.nx + 1];

@@ -59,6 +59,7 @@ import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
 import { buildShrubs } from './world/vegetation/shrubs';
 import { loadPonta, fitFar, farCollider } from './world/ponta';
+import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
 import { physWalls, snapWallLamps } from './world/wallSnap';
@@ -72,6 +73,7 @@ import { Inventory, FOOD_SLOTS, type FoodSlot } from './game/inventory';
 import { buildFood, buildBinoculars, renderThumbs } from './world/food/foodModels';
 import { BURGER_SITE } from './world/landmarks/burgerRanch';
 import { buildStadium, flattenStadium, stadiumHardSD, stadiumHardBounds } from './world/landmarks/stadium';
+import { buildPonteGuadiana, type Ponte } from './world/landmarks/ponteGuadiana';
 import { flattenNautico } from './world/landmarks/nautico';
 import { buildRoundaboutMonuments } from './world/landmarks/statues';
 import { buildSchoolFence } from './world/landmarks/fence';
@@ -123,7 +125,11 @@ async function boot() {
   await tick();
   const near = { minx: world.play.minx - 200, minz: world.play.minz - 200, maxx: world.play.maxx + 200, maxz: world.play.maxz + 200 };
   const terrain = new Terrain(world, near, 4);
-  const far = new Terrain(world, world.wide, 40);
+  // The north (world/norte.ts): Castro Marim, the A22 to the Ponte Internacional, Ayamonte. Its OSM world's water and
+  // land areas join the town's for the far ring (and the river's surface) beyond the town's wide box.
+  const norteWorld = await loadNorteWorld();
+  const farWorld = norteWorld ? { ...world, areas: world.areas.concat(norteWorld.areas), roads: world.roads.concat(norteWorld.roads) } : world;
+  const far = new Terrain(farWorld, world.wide, 40);
   // Hide the far ground under the near ground (it only fills the horizon).
   for (let iz = 0; iz < far.nz; iz++) for (let ix = 0; ix < far.nx; ix++) {
     const x = far.box.minx + ix * far.step, z = far.box.minz + iz * far.step;
@@ -150,7 +156,10 @@ async function boot() {
   far.follow(terrain, { minx: near.minx + 40, minz: near.minz + 40, maxx: near.maxx - 40, maxz: near.maxz - 40 });
   const nearMat = await nearGroundMaterial(world, near, maxAniso);
   const nearMesh = terrain.meshTiles(nearMat, 100);
-  const farMesh = far.mesh(groundMaterial(texFrom(paintSurface(world, world.wide, 6, true))));
+  // (before the far ring's mesh: it puts the far ring on the north's real heights; and the near terrain's fallback)
+  const norte = norteWorld ? await loadNorte(norteWorld, farWorld, terrain, far, maxAniso) : null;
+  if (norte) scene.add(norte.group);
+  const farMesh = far.mesh(groundMaterial(texFrom(paintSurface(farWorld, world.wide, 6, true))));
   farMesh.receiveShadow = false;
   scene.add(farMesh, nearMesh);
   const { groundExtras } = await import('./world/ground/extras');
@@ -177,6 +186,8 @@ async function boot() {
   const roads = buildRoads(world, terrain);
   scene.add(roads);
   solidify(roads);
+  // the north's roads (on its ground through the near terrain's fallback; its bridges carry their decks)
+  if (norte) { const nr = buildRoads(norte.world, terrain); nr.name = 'norte-roads'; scene.add(nr); solidify(nr); }
   solidify(extras.find((o) => o.name === 'kerbs'));
   // SULDRIVE, the owner's car dealership (src/world/suldrive.ts): walls, showroom and annex; its roof stays generic.
   const suldrive = await buildSuldrive(world, terrain, phys).catch((e) => { console.error('suldrive failed', e); return null; });
@@ -189,6 +200,16 @@ async function boot() {
   for (const m of built.meshes) if ((m as THREE.InstancedMesh).isInstancedMesh && m.name.startsWith('balconies'))
     distanceCull(m as THREE.InstancedMesh, (m as THREE.InstancedMesh).geometry.index && (m as THREE.InstancedMesh).geometry.index!.count > 400 ? 160 : 350);
   scene.add(built.relief.group);
+  // the north's houses, sheds and warehouses (Castro Marim, Ayamonte's north, the farms): generic, as OSM has them
+  if (norte) {
+    const nb = await buildBuildings(norte.world, terrain, { minGround: WATER_LEVEL + 0.45, secondary: true });
+    for (const m of nb.meshes) {
+      m.name = `norte-${m.name}`; scene.add(m);
+      if ((m as THREE.InstancedMesh).isInstancedMesh && m.name.startsWith('norte-balconies')) distanceCull(m as THREE.InstancedMesh, 160);
+    }
+    phys.addStaticMesh(nb.colliderVerts, nb.colliderIdx);
+    scene.add(nb.relief.group);
+  }
   // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
   // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
   const coast = await loadCoast();
@@ -199,7 +220,9 @@ async function boot() {
   const waterExtra = [...(coast ? seaPolygons(coast) : []), ...(ponta ? ponta.pools : [])];
   // and over the ground under its level next to it that the polygons miss (the molhe's foot, along the quays)
   const waterPolys = [...world.areas.filter((a) => a.kind === 'water').map((a) => ({ outer: a.pts, holes: a.holes })), ...waterExtra.map((p) => ({ outer: p, holes: [] }))];
-  const water = buildWater(world, [...waterExtra, ...[terrain, ...(ponta ? [ponta.terrain] : [])].flatMap((t) => spreadWater(t, waterPolys))]);
+  // (the north's river, creeks and salt pans too: farWorld has its areas)
+  const norteWater = norte ? norte.world.areas.filter((a) => a.kind === 'water').map((a) => ({ outer: a.pts, holes: a.holes })) : [];
+  const water = buildWater(farWorld, [...waterExtra, ...[terrain, ...(ponta ? [ponta.terrain] : [])].flatMap((t) => spreadWater(t, waterPolys)), ...(norte ? spreadWater(norte.terrain, [...waterPolys, ...norteWater]) : [])]);
   scene.add(water);
   const shore = coast ? buildShore(coast, far, ponta ? (x, z) => (ponta.inside(x, z) ? ponta.heightAt(x, z) : far.heightAt(x, z)) : undefined, ponta ? (x, z) => (ponta.inside(x, z) ? 0 : 1) : undefined) : null;
   if (shore) scene.add(shore.mesh);
@@ -227,12 +250,15 @@ async function boot() {
   // Its sports complex (pavilion, courts, tennis club, training field): same, outside the mirror.
   let complexo: THREE.Group | null = null;
   try { complexo = buildComplexo(terrain, phys); scene.add(complexo); } catch (e) { console.error('landmark complexo failed', e); }
+  // The Ponte Internacional do Guadiana, 4.8 km up the river (world/landmarks/ponteGuadiana.ts).
+  let ponte: Ponte | null = null;
+  try { ponte = buildPonteGuadiana(phys); scene.add(ponte.group); } catch (e) { console.error('landmark ponte failed', e); }
   // What stands on the roundabouts (sculptures, a fountain, a sundial, a compass rose): inland, kept out of the mirror.
   const monuments = buildRoundaboutMonuments(world, terrain, phys);
   scene.add(monuments);
   setLoading(0.55, 'A plantar as árvores');
   await tick();
-  const trees = await buildTrees(world, terrain, nearMat.userData.masks);
+  const trees = await buildTrees(world, terrain, nearMat.userData.masks, norte?.verge);
   scene.add(trees.group);
   // The Escola Secundária's fence (it bends round the trunks on its line); inland, so it rides in the monuments' group.
   try { monuments.add(buildSchoolFence(world, terrain, phys, trees.trunks)); } catch (e) { console.error('school fence failed', e); }
@@ -246,7 +272,11 @@ async function boot() {
   const grass = green ? buildGrass(green, terrain) : null;
   if (grass) scene.add(grass.group);
   // Shrubs (Poly Haven, CC0): the Mata's understory and the town's garden beds, where the infrared sees them.
-  const shrubs = green ? await buildShrubs(world, terrain, green, trees, ponta ? { box: ponta.meta.box, veg: ponta.vegAt, ground: ponta.heightAt } : null) : null;
+  // (and the dune scrub of Ponta da Areia, the north's hill scrub)
+  const shrubs = green ? await buildShrubs(world, terrain, green, trees, [
+    ...(ponta ? [{ box: ponta.meta.box, veg: ponta.vegAt, ground: ponta.heightAt }] : []),
+    ...(norte?.shrubLand ? [norte.shrubLand] : []),
+  ]) : null;
   if (shrubs) scene.add(shrubs.group);
   // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
@@ -272,7 +302,8 @@ async function boot() {
   phys.addTerrain(terrain);
   // Ponta da Areia's ground, rocks and boardwalks, and the far ring beyond both: nowhere to fall out of the world.
   if (ponta) ponta.addColliders(phys);
-  { const fc = farCollider(far, ponta ? [terrain, ponta.terrain] : [terrain]); phys.addStaticMesh(fc.verts, fc.idx); }
+  if (norte) norte.addColliders(phys);
+  { const fc = farCollider(far, [terrain, ...(ponta ? [ponta.terrain] : []), ...(norte ? [norte.terrain] : [])]); phys.addStaticMesh(fc.verts, fc.idx); }
 
   setLoading(0.82, 'A ligar o motor');
   const loader = new GLTFLoader();
@@ -1237,13 +1268,13 @@ async function boot() {
 
     // Into the river: sink, then put the car back where it last was on a road.
     const p = car.position;
-    if ((terrain.isWater(p.x, p.z) || ponta?.isWater(p.x, p.z)) && p.y < WATER_LEVEL + 0.4) {
+    if ((terrain.isWater(p.x, p.z) || ponta?.isWater(p.x, p.z) || norte?.terrain.isWater(p.x, p.z)) && p.y < WATER_LEVEL + 0.4) {
       if ((sinkTimer += dt) > 1.6) { car.teleport(lastSafe.pos, lastSafe.heading); sinkTimer = 0; hud.say('Ao Guadiana. Carro de volta à estrada.'); }
     } else sinkTimer = 0;
     // The motorbike into the river: back to where it last was on a street.
     if (riding) {
       const bp = riding.pos;
-      if ((terrain.isWater(bp.x, bp.z) || ponta?.isWater(bp.x, bp.z)) && bp.y < WATER_LEVEL + 0.5) {
+      if ((terrain.isWater(bp.x, bp.z) || ponta?.isWater(bp.x, bp.z) || norte?.terrain.isWater(bp.x, bp.z)) && bp.y < WATER_LEVEL + 0.5) {
         if (bikeSafe) { riding.place(bikeSafe.pos, bikeSafe.h); hud.say('Ao Guadiana. Mota de volta à estrada.'); }
       } else if (safeTimer + dt > 1.5 && Math.abs(riding.speed()) > 2 && riding.crash <= 0 && streets.nearest(bp.x, bp.z, 4)) bikeSafe = { pos: bp.clone().setY(bp.y + 0.3), h: riding.h };
     }
@@ -1360,6 +1391,7 @@ async function boot() {
     if ((singlePassT -= dt) <= 0) { singlePassT = 10; singlePass(); }
     syncSplitMaterials();
     lamps.update(camera, sky.preset.night);
+    ponte?.update(camera, sky.preset.night);
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
     cullShadows(now / 1000, activePos);
     mark(4);

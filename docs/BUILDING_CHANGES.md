@@ -23,3 +23,18 @@ How to add one:
 ---
 
 <!-- New entries go here, newest first. -->
+
+### 2026-12-05 · Ponte Internacional do Guadiana, the A22 to it, the north's buildings
+- **Changed:** New: the Ponte Internacional do Guadiana (its deck, pylons, 128 stays, viaduct and lamps), and the
+  north up to it: the A22 (median barrier, guardrails, the "algarve" welcome arch, exit 18's sign) and Castro Marim's
+  road. The north's OSM buildings are left generic: we have no photos of them.
+- **Files:** `src/world/landmarks/ponteGuadiana.ts`, `src/world/norte.ts`, `src/world/a22.ts`, `src/world/motorway.ts`,
+  `src/world/buildings.ts` (a `secondary` option for the north's world; no town building changes)
+- **Built from:**
+  - the bridge: OSM, the KartaView 2021 sequence 3854741 and Wikimedia Commons photos, measured on Google 3D tiles
+    before the no-Google rule (nothing shipped);
+  - the arch and the sign: KartaView 2021;
+  - the north's buildings: OSM footprints only.
+- **Commit:** North to the Ponte: the A22, Castro Marim's road, the Ponte Internacional do Guadiana
+
+![Ponte Internacional do Guadiana and the A22](building-changes/2026-12-05-ponte-guadiana-a22.jpg)

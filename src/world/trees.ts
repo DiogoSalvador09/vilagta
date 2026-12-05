@@ -56,7 +56,7 @@ interface Placed {
   rows: string[];
 }
 
-export async function buildTrees(world: World, terrain: Terrain, masks?: GroundMasks): Promise<Trees> {
+export async function buildTrees(world: World, terrain: Terrain, masks?: GroundMasks, northClear?: (x: number, z: number) => boolean): Promise<Trees> {
   const group = new THREE.Group();
   group.name = 'trees';
   const res = await fetch('/world/trees.json');
@@ -71,6 +71,13 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
   try {
     const s = await fetch('/world/ponta-trees.json');
     if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push(t);
+  } catch { /* optional */ }
+  // The north (world/norte.ts) from its photo (tools/bake-norte-trees.mjs; optional file): the carob and olive
+  // orchards and scattered trees of the hills round Castro Marim and Ayamonte, the pines on the A22's verges.
+  try {
+    // (`northClear`: where it keeps clear, its motorways' verges)
+    const s = await fetch('/world/norte-trees.json');
+    if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) if (!northClear?.(t[0] / 10, t[1] / 10)) raw.trees.push(t);
   } catch { /* optional */ }
   // Not trees: crowns the photo review found to be structures built as landmarks (findings_outer fixes[1]:
   // the old railway water tower at Rotunda Norte, landmarks/waterTower.ts).
@@ -353,7 +360,7 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     return n / 9;
   };
   const nearPines = (x: number, z: number) => forestNear(x, z) >= 6;
-  const rows: StreetRows = streetRows(world, rawTrees, nearPines);
+  const rows: StreetRows = streetRows(world, rawTrees.filter((t) => !(t.length > 5 && t[5])), nearPines);   // (not the north's)
   // Asphalt SDF of the near ground (metres beyond the drivable ribbons' edges; negative on the asphalt) and
   // the calçada / lawn weights: where a trunk may stand, and whether it stands in a pit.
   const sdfAt = masks ? (x: number, z: number) => sampleField(masks.sdf, masks.w, masks.h, masks.box, x, z) : null;
@@ -388,23 +395,31 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     const h1 = hash2(x, z, 1), h2 = hash2(x, z, 2), h3 = hash2(x, z, 3), h4 = hash2(x, z, 4);
     if (terrain.isWater(x, z)) continue;
     const forest = inForest === 1;
+    // 6th field: the north's countryside (2) and its pines (3), from norte-trees.json: none of the town's rules
+    const north = t.length > 5 ? t[5] : 0;
     let kind: number;
     let onAvenue = false;
-    for (const s of avQuery(x, z)) if (segDist(s, x, z)[0] < 25) { onAvenue = true; break; }
+    if (!north) for (const s of avQuery(x, z)) if (segDist(s, x, z)[0] < 25) { onAvenue = true; break; }
     // LiDAR 0 = nothing above 1.5 m: a lawn/bush false positive, except the planted palm row on the
     // riverfront, whose narrow crowns LiDAR often misses.
     const palmRow = onAvenue && r < 4 && !forest;
     if (!palmRow && (lidar === 0 || (lidar > 0 && lidar < 1.8))) continue;
-    const town = isTown(x, z);
+    const town = !north && isTown(x, z);
     // tall and thin in town = a palm, except along the Mata, where tall narrow crowns are young pines
     const tallThin = lidar >= 7 && r <= 2.4 && lidar / Math.max(r, 0.6) > 3.4 && (forest || forestNear(x, z) < 3);
-    const inPraca = !forest && !!praca && inPoly(praca.pts, x, z);
-    const byPines = !forest && !palmRow && !inPraca && nearPines(x, z) && !inAreas(parks, parkB, x, z);
+    const inPraca = !forest && !north && !!praca && inPoly(praca.pts, x, z);
+    const byPines = !forest && !north && !palmRow && !inPraca && nearPines(x, z) && !inAreas(parks, parkB, x, z);
     const row = !forest && !palmRow && !inPraca && !byPines && town ? rows.rowOf(x, z, lidar) : null;
     // a tall narrow crown stays a palm unless its street's row was checked by eye
     const rowMember = !!row && (row.checked || !tallThin) && !inAreas(parks, parkB, x, z);
     let pit = 0;
-    if (forest) {
+    if (north === 3) {
+      kind = r <= 2.4 ? Kind.StoneYoung : pickW(h1, [[Kind.StoneA, 0.4], [Kind.StoneB, 0.35], [Kind.Maritime, 0.25]]);
+    } else if (north === 2) {
+      // one species per orchard (~140 m patches), a few strays; the odd almond / fig (broadleaf) and young pine
+      const main = hash2(Math.floor(x / 140), Math.floor(z / 140), 7) < 0.5 ? Kind.Carob : Kind.Olive;
+      kind = h1 < 0.82 ? main : pickW(h2, [[Kind.Carob, 0.3], [Kind.Olive, 0.3], [Kind.Broad, 0.25], [Kind.StoneYoung, 0.15]]);
+    } else if (forest) {
       kind = (r <= 2.4 || (lidar > 0 && lidar < 6)) ? Kind.StoneYoung : pickW(h1, [[Kind.StoneA, 0.38], [Kind.StoneB, 0.34], [Kind.Maritime, 0.28]]);
     } else if (palmRow) {
       kind = lidar > 10 ? Kind.Washingtonia : lidar > 0 && lidar < 8.5 ? Kind.Phoenix : (h1 < 0.55 ? Kind.Washingtonia : Kind.Phoenix);
@@ -438,7 +453,8 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
 
     // Street trees: crown centres often hang over the road; their trunks stand on the pavement, clear of
     // the asphalt the game draws (its exact SDF in the near box, the street centrelines beyond it).
-    if (!forest) {
+    // (The north's were kept off its roads and roofs by their bake.)
+    if (!forest && !north) {
       const palm = kind === Kind.Phoenix || kind === Kind.Washingtonia;
       const NEED = palm ? 0.85 : 0.7;
       if (sdfAt && inMasks(x, z)) {

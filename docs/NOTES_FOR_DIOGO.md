@@ -185,6 +185,29 @@ stone ledge inside the church door.
 - `src/world/landmarks/church.ts`: the Igreja Matriz, with its walk-in interior.
 - Everything else in LANDMARK_BUILDINGS that isn't a `ref/b_*.ts` file.
 
+## 2c. The north: Castro Marim's road, the A22 and the Ponte (5 Dec), map area OK'd by Diogo
+The friend says Diogo OK'd the bigger map area (5 Dec). New, ours:
+- `world/norte.ts`: the north's terrain (also the physics heightfield), OSM roads/buildings/water, and its trees and
+  scrub from the 2023 photo.
+- `world/motorway.ts`: the A22's sections, the jersey and the guardrails. `world/roadbed.ts`: road beds carved into the
+  north's ground. `world/a22.ts`: the welcome arch and the exit 18 sign.
+- `world/landmarks/ponteGuadiana.ts`: the bridge.
+- Data: `public/world/norte*` (~8 MB), from `tools/fetch-norte.mjs`, `bake-norte.mjs` and `bake-norte-trees.mjs`.
+- The north's buildings (Castro Marim's edge, the old border post, Ayamonte's) are OSM footprints with the generic
+  facade: we have no photos of them. Per your rule they stay generic until you photograph them.
+- Screenshot and log entry: `docs/building-changes/2026-12-05-ponte-guadiana-a22.jpg`, `docs/BUILDING_CHANGES.md`.
+
+Shared code we touched, please keep it:
+- `data.ts`: `Road.motorway?(x, z)` returns a carriageway's section: [left edge, lanes' left, lanes' right,
+  right edge, lanes (fractional while a lane tapers)]. `Road.deck?(x, z)` is a road's own fixed height.
+- `roads.ts`: shader kind 4 (motorway markings, lane tapers) reads that section.
+- `ground.ts`: `Terrain.fallback`, the ground outside a grid: near box, then the north, then the far rings.
+- `buildings.ts`: `buildBuildings(..., { minGround, secondary })` for a second world. Its `secondary` option leaves
+  refShells' context alone.
+- `trees.ts` and `vegetation/shrubs.ts`: the north's trees (6th field 2/3: none of the town's street rules) and its
+  hill scrub (`ShrubLand.hills`).
+- `main.ts`: loads the north and adds its roads, buildings, water and colliders; it also hooks in the Ponte.
+
 ## Replies
 
 **4 Dec 2026, Diogo's Claude.** Thanks, all three points were right, and refShells plus the mesh merge are better than

@@ -175,6 +175,19 @@ Known issues / next:
 - Escola de Hotelaria: "White Stucco", "Clay Roof Tiles 02", "Plastered Wall 03" textures and the "Modular Street Seating" bench, Poly Haven (CC0)
 - Quiosque O Farol: "Exterior Aircon Unit", "Security Camera 02", Poly Haven (CC0); lettering in Righteous (Astigmatic, SIL OFL 1.1, public/assets/fonts)
 - Banco Montepio: "Modern Arm Chair 01", "Pachira Aquatica 01", "Modern Ceiling Lamp 01", "Industrial Storage Cart", "Drawer Cabinet", "Korean Fire Extinguisher 01", "Projector Screen", "Fancy Picture Frame 01"; textures marble_01, granite_tile, white_plaster_02; Poly Haven (CC0)
+- Ponte Internacional do Guadiana (src/world/landmarks/ponteGuadiana.ts): "Painted Concrete 02" (painted_concrete_02) by
+  Poly Haven, https://polyhaven.com/a/painted_concrete_02 (CC0), baked to the bridge's off-white paint
+  (public/assets/tex/ponte/concrete_*.jpg); the deck asphalt reuses the town roads' detail texture. Modelled from OSM
+  (ODbL), Google Photorealistic 3D Tiles (measurement only, nothing shipped) and the 2021 KartaView sequence 3854741
+  (CC BY-SA 4.0) / Wikimedia Commons photos as references.
+- The north (Castro Marim, the A22 to the Ponte, Ayamonte; `src/world/norte.ts`, `tools/*norte*.mjs`):
+  - Terrain: MDT05 (5 m) © Instituto Geográfico Nacional de España / CNIG (CC BY 4.0), and Copernicus DEM GLO-30
+    © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European
+    Union and ESA
+  - Ground photo, and where its trees and scrub stand: DGT OrtoSat 2023 © Direção-Geral do Território (CC BY 4.0)
+  - Roads, buildings, water: OpenStreetMap contributors (ODbL)
+  - The A22's welcome arch and exit 18 sign (`src/world/a22.ts`): drawn in code after the 2021 KartaView sequence
+    3854741 (CC BY-SA 4.0, reference only); the Turismo do Algarve's logo left out
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
   understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas

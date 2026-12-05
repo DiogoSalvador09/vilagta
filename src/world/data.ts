@@ -46,6 +46,13 @@ export interface Road {
   bridge: boolean;
   surface: string | null;
   pts: Float32Array; // x,z pairs in metres
+  /** A bridge's deck height (world/norte.ts): the ribbon lies on it instead of the ground. */
+  deck?: (x: number, z: number) => number;
+  /** A motorway carriageway (world/motorway.ts): its cross-section at (x, z), metres across its points' line
+   *  (+ = right of their direction): [ribbon's left edge, lanes' left edge, lanes' right edge, ribbon's right edge,
+   *  lanes there (fractional where one tapers in or out)]. Drawn with edge lines along the lanes and dashed lines
+   *  between them; shoulders beyond. */
+  motorway?: (x: number, z: number) => [number, number, number, number, number];
 }
 
 export interface Building {

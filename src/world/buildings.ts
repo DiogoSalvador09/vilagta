@@ -44,7 +44,9 @@ async function json<T>(url: string): Promise<T | null> {
   try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : null; } catch { return null; }
 }
 
-export async function buildBuildings(world: World, terrain: Terrain): Promise<Built> {
+/** `opts` (a second world, world/norte.ts): `minGround`, the lowest ground a footprint stands on (the town's -0.5
+ *  keeps quay houses out of the river; the marsh up north is lower); `secondary`, leaves refShells' context alone. */
+export async function buildBuildings(world: World, terrain: Terrain, opts: { minGround?: number; secondary?: boolean } = {}): Promise<Built> {
   const scans = loadFacadeTextures();   // the photo-scanned wall materials, in parallel with the data
   const [roofs, heights] = await Promise.all([
     json<Record<string, RoofInfo>>('/world/roofs.json'),
@@ -112,7 +114,8 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
 
     let ground = Infinity;
     for (let i = 0; i < n; i++) ground = Math.min(ground, terrain.heightAt(b.pts[i * 2], b.pts[i * 2 + 1]));
-    if (ground < -0.5) ground = Math.max(ground, -0.5);
+    const minGround = opts.minGround ?? -0.5;
+    if (ground < minGround) ground = Math.max(ground, minGround);
     // LiDAR (eaves / terrace height and ridge) when measured; OSM floor counts otherwise.
     const ridgeRise = lidar ? lidar[1] - lidar[0] : NaN;
     const y0 = ground - 0.4 + b.minHeight;
@@ -264,7 +267,7 @@ export async function buildBuildings(world: World, terrain: Terrain): Promise<Bu
   }
   const arc = arcade.finish();
   if (arc) meshes.push(arc);
-  SHELL_CTX = { material, roofs, heights, index };
+  if (!opts.secondary) SHELL_CTX = { material, roofs, heights, index };
   const rel = relief.finish();
   console.info('facade relief', rel.counts);
   await scans;

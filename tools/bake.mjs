@@ -2,7 +2,12 @@
 // Axes: x = east, z = south (three.js convention: north is -z). Coordinates stored in decimetres (ints).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const raw = JSON.parse(readFileSync('data/raw/osm.json', 'utf8'));
+// Also bakes other regions the same way (tools/bake-norte.mjs runs it for the north), from the environment:
+//   BAKE_IN / BAKE_OUT: the raw OSM and the output (defaults: the town's, above)
+//   BAKE_PLAY: the region's box in metres as JSON {minx, minz, maxx, maxz} (default: the town's OSM box)
+//   BAKE_EXCLUDE: another raw OSM file whose roads and buildings are left out here (they're baked there already)
+const IN = process.env.BAKE_IN || 'data/raw/osm.json', OUT = process.env.BAKE_OUT || 'public/world/world.json';
+const raw = JSON.parse(readFileSync(IN, 'utf8'));
 const ORIGIN = { lat: 37.19463, lon: -7.41563 };
 
 const phi = (ORIGIN.lat * Math.PI) / 180;
@@ -11,8 +16,26 @@ const M_LON = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
 const proj = (lat, lon) => [(lon - ORIGIN.lon) * M_LON, -(lat - ORIGIN.lat) * M_LAT];
 
 // Playable town (metres) and the wider backdrop that water/land polygons are clipped to.
-const PLAY = bboxM(raw.boxes.town);
+const PLAY = process.env.BAKE_PLAY ? JSON.parse(process.env.BAKE_PLAY) : bboxM(raw.boxes.town);
 const WIDE = { minx: PLAY.minx - 2500, minz: PLAY.minz - 2500, maxx: PLAY.maxx + 2500, maxz: PLAY.maxz + 2500 };
+const EXCLUDED = new Set(), EXCLUDED_NODES = new Set();
+// areas both regions have (the river, the big marshes) are drawn by the other region inside its wide box: here they
+// are clipped to what lies outside it (up to four boxes), so the two worlds' areas never overlap
+let SHARED_BOXES = [WIDE];
+if (process.env.BAKE_EXCLUDE) {
+  const other = JSON.parse(readFileSync(process.env.BAKE_EXCLUDE, 'utf8'));
+  for (const e of other.elements) { if (e.type === 'node') { if (e.tags) EXCLUDED_NODES.add(e.id); } else EXCLUDED.add(`${e.type}/${e.id}`); }
+  const op = bboxM(other.boxes.town), T = { minx: op.minx - 2500, minz: op.minz - 2500, maxx: op.maxx + 2500, maxz: op.maxz + 2500 }, W = WIDE;
+  const zLo = Math.max(W.minz, T.minz), zHi = Math.min(W.maxz, T.maxz);
+  SHARED_BOXES = [
+    T.minz > W.minz && { minx: W.minx, maxx: W.maxx, minz: W.minz, maxz: Math.min(W.maxz, T.minz) },
+    T.maxz < W.maxz && { minx: W.minx, maxx: W.maxx, minz: Math.max(W.minz, T.maxz), maxz: W.maxz },
+    T.minx > W.minx && zHi > zLo && { minx: W.minx, maxx: Math.min(W.maxx, T.minx), minz: zLo, maxz: zHi },
+    T.maxx < W.maxx && zHi > zLo && { minx: Math.max(W.minx, T.maxx), maxx: W.maxx, minz: zLo, maxz: zHi },
+  ].filter(Boolean);
+}
+/** The boxes an area is clipped to: the whole wide box, or (shared with the other region) only what's outside its. */
+const areaBoxes = (key) => (EXCLUDED.has(key) ? SHARED_BOXES : [WIDE]);
 function bboxM([minLon, minLat, maxLon, maxLat]) {
   const [x0, z0] = proj(maxLat, minLon);
   const [x1, z1] = proj(minLat, maxLon);
@@ -177,6 +200,7 @@ for (const r of rels) {
   const outers = rings(outerWays);
   const inners = rings(innerWays);
   if (t.building) {
+    if (EXCLUDED.has(`relation/${r.id}`)) { for (const w of outerWays) usedAsBuildingOuter.add(w.id); continue; }
     for (const o of outers) {
       if (!o.some((p) => inside(p, WIDE))) continue;
       const info = buildingInfo(t, r.id, o);
@@ -187,10 +211,10 @@ for (const r of rels) {
   }
   const kind = areaKind(t);
   if (!kind) continue;
-  for (const o of outers) {
-    const c = clip(o, WIDE);
+  for (const B of areaBoxes(`relation/${r.id}`)) for (const o of outers) {
+    const c = clip(o, B);
     if (c.length < 3) continue;
-    const holes = inners.filter((h) => h.some((p) => inside(p, WIDE))).map((h) => clip(h, WIDE)).filter((h) => h.length >= 3);
+    const holes = inners.filter((h) => h.some((p) => inside(p, B))).map((h) => clip(h, B)).filter((h) => h.length >= 3);
     areas.push({ k: kind, p: flat(c), h: holes.map(flat) });
   }
 }
@@ -206,6 +230,8 @@ for (const w of ways.values()) {
   const pts = wayPts(w);
   if (!pts || pts.length < 2) continue;
   const closed = w.nodes[0] === w.nodes[w.nodes.length - 1];
+  // baked in the other region already: its roads and buildings only (areas are clipped per region anyway)
+  if (EXCLUDED.has(`way/${w.id}`) && (t.building || t.highway || t.route === 'ferry')) continue;
 
   if (t.building && closed && !usedAsBuildingOuter.has(w.id)) {
     const p = open(pts);
@@ -231,8 +257,8 @@ for (const w of ways.values()) {
   }
   if (t.highway === 'pedestrian' || t.place === 'square' || !t.highway) {
     const kind = areaKind(t);
-    if (kind && closed) {
-      const c = clip(open(pts), WIDE);
+    if (kind && closed) for (const B of areaBoxes(`way/${w.id}`)) {
+      const c = clip(open(pts), B);
       if (c.length >= 3) areas.push({ k: kind, p: flat(c), h: [] });
     }
   }
@@ -247,7 +273,7 @@ for (const w of ways.values()) {
   if (t.waterway === 'river' || t.waterway === 'stream' || t.waterway === 'canal') {
     // line features only used for the map; water surfaces come from polygons
   }
-  if ((t.name && (t.amenity || t.tourism || t.leisure || t.historic || t.man_made)) && closed) {
+  if ((t.name && (t.amenity || t.tourism || t.leisure || t.historic || t.man_made)) && closed && !EXCLUDED.has(`way/${w.id}`)) {
     const c = open(pts).reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]).map((v) => v / (pts.length - 1));
     if (inside(c, WIDE)) pois.push({ name: t.name, k: t.amenity || t.tourism || t.leisure || t.historic || t.man_made, x: dm(c[0]), z: dm(c[1]) });
   }
@@ -257,7 +283,7 @@ for (const w of ways.values()) {
 const PROP_NODES = { bench: 'bench', waste_basket: 'bin', recycling: 'recycling', street_lamp: 'lamp', tree: 'tree', bicycle_parking: 'bikerack', fountain: 'fountain', telephone: 'phone', post_box: 'postbox', bollard: 'bollard', traffic_signals: 'signal', bus_stop: 'busstop' };
 for (const n of nodes.values()) {
   const t = n.tags;
-  if (!t) continue;
+  if (!t || EXCLUDED_NODES.has(n.id)) continue;
   const p = MOVED_NODES.get(n.id) || proj(n.lat, n.lon);
   if (!inside(p, WIDE)) continue;
   const pk = PROP_NODES[t.amenity] || PROP_NODES[t.highway] || PROP_NODES[t.natural] || PROP_NODES[t.barrier];
@@ -292,9 +318,9 @@ const world = {
 };
 mkdirSync('public/world', { recursive: true });
 const json = JSON.stringify(world);
-writeFileSync('public/world/world.json', json);
+writeFileSync(OUT, json);
 const count = (arr, key) => arr.reduce((m, x) => ((m[x[key]] = (m[x[key]] || 0) + 1), m), {});
-console.log(`world.json ${(json.length / 1e6).toFixed(2)} MB`);
+console.log(`${OUT} ${(json.length / 1e6).toFixed(2)} MB`);
 console.log('play box (m):', world.play, 'wide:', world.wide);
 console.log('roads', roads.length, 'buildings', buildings.length, 'areas', areas.length, count(areas, 'k'));
 console.log('pois', pois.length, 'shops', shops.length, 'props', props.length, count(props.map((p) => ({ k: p[0] })), 'k'));
