@@ -149,8 +149,55 @@ export function offsetLine(pts: P[], d: number): P[] {
   });
 }
 
+/** The Bombeiros roundabout (Combatentes da Grande Guerra x Francisco Sá Carneiro, built 2021-03): OSM draws its ring
+ *  5.1 m round at 6.5 m wide, which left a 1.9 m island; the 2023 ortho and the Postal photos (2021-03-16) show a flat
+ *  calçada island ~5.3 m round inside a ~5 m carriageway. The ring is redrawn round the ortho's centre, and the ends of
+ *  the streets that met the old ring are carried out onto the new one. */
+const BOMBEIROS_RA = { x: -421.0, z: 283.5, r: 7.75, w: 5.0 };
+function bombeirosRoundabout(r: RawWorld): void {
+  const C = BOMBEIROS_RA;
+  const ring = r.roads.find((rd) => rd.ra === 1 && rd.p.length >= 12 && Math.hypot(rd.p[0] / 10 - C.x, rd.p[1] / 10 - C.z) < 8);
+  if (!ring) return;
+  const old: P[] = [];
+  for (let k = 0; k < ring.p.length; k += 2) old.push([ring.p[k] / 10, ring.p[k + 1] / 10]);
+  const out = (x: number, z: number): [number, number] => {
+    const a = Math.atan2(z - C.z, x - C.x);
+    return [Math.round((C.x + Math.cos(a) * C.r) * 10), Math.round((C.z + Math.sin(a) * C.r) * 10)];
+  };
+  for (let k = 0; k < ring.p.length; k += 2) [ring.p[k], ring.p[k + 1]] = out(ring.p[k] / 10, ring.p[k + 1] / 10);
+  ring.w = C.w;
+  for (const rd of r.roads) {
+    if (rd === ring) continue;
+    for (const k of [0, rd.p.length - 2]) {
+      const x = rd.p[k] / 10, z = rd.p[k + 1] / 10;
+      if (old.some(([ox, oz]) => Math.hypot(ox - x, oz - z) < 0.3)) [rd.p[k], rd.p[k + 1]] = out(x, z);
+    }
+  }
+}
+
+/** Signs the bake misses: [x*10, z*10, facing yaw deg, codes]. The Bombeiros roundabout's island: two posts, each
+ *  with the D4 disc over the yellow chevron board, facing all four arms (Postal 2021-03, Street View 2024-09 / 2026-05). */
+export const SIGN_ADDS: [number, number, number, string][] = [
+  [-4213, 2835, 0, 'D4+CHV'], [-4213, 2835, 90, 'D4+CHV'],
+  [-4207, 2835, 180, 'D4+CHV'], [-4207, 2835, -90, 'D4+CHV'],
+];
+
+/** Kerbs with no parked cars: [ax, az, bx, bz, reach]: a car within `reach` m in front of the wall line a->b (on its
+ *  left, looking from a to b) isn't parked. The Bombeiros garage (OSM 686639718) and HQ fronts on Combatentes: the engines need the
+ *  street clear (Ricardo, 5 Dec). */
+const NO_PARK: [number, number, number, number, number][] = [[-556.0, 330.0, -428.8, 299.1, 10.5]];
+export function noParkHere(x: number, z: number): boolean {
+  for (const [ax, az, bx, bz, reach] of NO_PARK) {
+    const L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
+    const u = (x - ax) * tx + (z - az) * tz, v = (x - ax) * tz - (z - az) * tx;
+    if (u > -2 && u < L + 2 && v > 0 && v < reach) return true;
+  }
+  return false;
+}
+
 export function applyRoadFixes(r: RawWorld): void {
-  pavementsFromWalls(r);   // first: the photo fixes below then work on the right widths
+  pavementsFromWalls(r);
+  bombeirosRoundabout(r);   // first: the photo fixes below then work on the right widths
   ramirezFactoryCorner(r);
   aleixoSchoolLoop(r);
   // Teófilo Braga's drivable way that ends at the avenue: cut it where the curve starts, add the curve as its own way

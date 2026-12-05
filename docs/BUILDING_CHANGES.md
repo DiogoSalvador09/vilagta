@@ -24,6 +24,24 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Bombeiros: monument and flags at the roundabout corner, the roundabout, the engine garage (OSM 686639720, 686639718)
+- **Changed:** The eagle monument moved from the north-west corner to in front of the east front's corner tower by the
+  roundabout, and the three flags to the north front just past that corner (Ricardo's marks). The roundabout's ring
+  is redrawn round its real centre, giving a ~5.3 m calçada island in place of the 1.9 m one. Its centre now has two
+  posts with the D4 disc over the chevron board, facing all four arms. The long block west of the yard (686639718)
+  is now the engine garage: 12 red sectional doors with two rows of panes, set between grey pilasters with red lines,
+  under a white band, a recessed red-framed clerestory and a white fascia. Its east bay stands open with the door
+  tilted out as a canopy and the ambulance inside. Fire engines and ambulances stand behind the other doors. No cars
+  are parked along the kerb in front of the garage and the HQ.
+- **Files:** `src/world/landmarks/civic.ts`, `src/world/landmarks/ref/b_bombeiros_garage.ts`, `src/world/roadFixes.ts`,
+  `src/world/signs.ts`, `src/world/streetFurniture.ts`
+- **Built from:** Ricardo's Street View shots (2020-08, 2024-09, 2026-05), the Postal photos of the new roundabout
+  (2021-03-16), the 2023 ortho (references not committed)
+- **Commit:** Bombeiros corner, roundabout and garage …
+
+![Bombeiros corner and roundabout](building-changes/2026-12-05-bombeiros-corner-rotunda.jpg)
+![Bombeiros garage](building-changes/2026-12-05-bombeiros-garagem.jpg)
+
 ### 2026-12-05 · Rua Francisco Sá Carneiro, QWERTY corner block (OSM 263129375)
 - **Changed:** The generic corner block is now part of the Sá Carneiro row (white render, marble dado, green X-railed
   balconies, the round bay) with the QWERTY shop at its south corner: dark fascia with the white logo over a wide

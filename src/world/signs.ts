@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import type { World } from './data';
 import type { Terrain } from './ground';
 import { bindNight, LAMP_GLSL } from './lighting';
-import { PLATE_MOVES, SIGN_DROPS } from './roadFixes';
+import { PLATE_MOVES, SIGN_ADDS, SIGN_DROPS } from './roadFixes';
 import { REF_BUILDINGS } from './landmarks/ref';
 import { REF_WALLS } from './landmarks/ref/kit';
 import { nearestWall, type WallFinder } from './wallSnap';
@@ -442,7 +442,7 @@ export async function buildSigns(world: World, terrain: Terrain, wall?: WallFind
   const poles: { x: number; y0: number; z: number; top: number }[] = [];
   const poleAt = new Map<string, number>();
   const brackets: { x: number; y: number; z: number; dx: number; dz: number; len: number }[] = [];
-  for (const p of data.posts) {
+  for (const p of [...data.posts, ...SIGN_ADDS]) {
     const [xd, zd, yawDeg0, codes] = p;
     const wall = p.length > 4 ? (p[4] as number) : null;
     let x = xd / 10, z = zd / 10, yawDeg = yawDeg0;

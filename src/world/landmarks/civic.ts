@@ -655,9 +655,11 @@ function bombeiros(cb: CB) {
   for (const [Fe, len] of [[S2, Math.hypot(H5[0] - H4[0], H5[1] - H4[1])], [S3, Math.hypot(H4[0] - H3[0], H4[1] - H3[1])]] as [Fr, number][]) {
     for (let s = 1.0; s < len - 0.5; s += 1.3) { cb.win(Fe, s, g + 1.4, 0.9, 1.4, wm); cb.win(Fe, s, g + 5.0, 0.9, 1.6, wm); cb.win(Fe, s, g + 8.5, 0.9, 1.6, wm); }
   }
-  // eagle relief monument on its grey pedestal at the north-west corner, and three flags
+  // eagle relief monument on its grey pedestal in front of the east front's corner tower by the roundabout (Postal
+  // 2021-03 photo, Street View 2024-09 / 2026-05, Ricardo's marks 5 Dec), facing east; three flags along the north
+  // front just past the same corner (Ricardo's marks). N runs from the north-east corner, E towards it.
   {
-    const Mf = Fr.on(F.W(-1.0, -2.6), F.W(-2.6, -1.0));          // diagonal, facing north-west
+    const Mf = E.sub(lenE - 3.0, 2.2);
     const mg = (a: number, b: number, o0: number, o1: number, y0: number, y1: number) => cb.box(grey, Mf, a, b, o0, o1, y0, y1);
     const yy = cb.ground(Mf.W(0, 0));
     mg(-1.5, 1.5, -0.6, 0.6, yy - 0.3, yy + 0.35); mg(-1.3, 1.3, -0.45, 0.45, yy + 0.35, yy + 1.9);
@@ -675,8 +677,8 @@ function bombeiros(cb: CB) {
     const txt = textTex(512, 128, (x) => { x.fillStyle = '#2a2c2e'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c9c3b2'; x.font = '600 30px Georgia'; x.textAlign = 'center'; x.fillText('AOS BOMBEIROS VOLUNTÁRIOS', 256, 56); x.fillText('DE VILA REAL DE SANTO ANTÓNIO', 256, 96); });
     cb.plane(txt, Mf, 0, 0.46, yy + 1.0, 1.9, 0.48);
     cb.solid(Mf, -1.3, 1.3, -0.6, 0.6, yy, yy + 4.1);
-    flagpole(cb, steel, N, lenN - 3.2, 1.6, g, 9.5, 'pt');
-    flagpole(cb, steel, N, lenN - 4.8, 1.6, g, 9.0, 'red-white');
-    flagpole(cb, steel, N, lenN - 6.4, 1.6, g, 9.0, 'white');
+    flagpole(cb, steel, N, 4.1, 1.6, g, 9.5, 'pt');
+    flagpole(cb, steel, N, 6.4, 1.6, g, 9.0, 'red-white');
+    flagpole(cb, steel, N, 8.7, 1.6, g, 9.0, 'white');
   }
 }
