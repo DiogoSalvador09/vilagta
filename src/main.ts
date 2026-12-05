@@ -956,10 +956,10 @@ async function boot() {
       if (riding) leaveBike(riding, false);
       else if (bikeWalk) { /* already walking up to a bike */ }
       else if (near && nd < pp.distanceTo(car.position) && player.rig) {
-        // walk up to the bike's left side first (beside the left footpeg); the get-on starts once there
-        const spot = bikeSpot(near);
-        if (Math.hypot(spot.x - pp.x, spot.z - pp.z) > 0.3) bikeWalk = { b: near, spot, t: 0, best: 1e9, stall: 0 };
-        else getOnBike(near);
+        // Diogo 5 Dec: no get-on animation for now, straight onto the seat (the walk-up + mount come back later:
+        // bikeWalk / Rider.mountBike(b, true) are kept). bikeSpot still picks the side he gets off on.
+        bikeSpot(near);
+        getOnBike(near);
       } else if (player.inCarSeq || rider?.busy) {
         // getting in / out already: F does nothing until it's done
       } else if (!player.active) {
@@ -1144,7 +1144,7 @@ async function boot() {
     else hud.weaponHudOff();
     for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera); } }   // engine sound: wind / tyres by speed, heard from where the bike is
     if (riding && rider) {
-      if (rider.mounted !== riding) rider.mountBike(riding);
+      if (rider.mounted !== riding) rider.mountBike(riding, false);   // no get-on animation for now (Diogo 5 Dec)
       riding.root.updateMatrixWorld(true);
       rider.animateRider(riding, dt, bikeIn);
     } else if (offBike && rider) {
