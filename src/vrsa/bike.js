@@ -95,7 +95,8 @@ export const PROFILES = {
     gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00070,   // 0.00078 balanced the power at 296 km/h: this lets it reach the 303 km/h limiter (Diogo: 300)
     susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 12.5, dive: 0.09,   // brake ~1.27 g, a real superbike's (Diogo 5 Dec: 'should stop you a lot faster'; 8.2 was ~0.84 g): ~31 m from 100
-    liftFast: 1.2, turnFast: 0.14,   // Shift+W wheelies still lift at speed (Diogo: 'pull a wheelie at higher speeds'); a slightly tighter line at speed
+    liftFast: 1.2, turnFast: 0.14,
+    topLoose: true,   // the top of a wheelie is live (Diogo 5 Dec: 'it holds the wheelie by itself, should be harder at the top'): off the gas the front carries on up a moment instead of stopping dead, and less damping   // Shift+W wheelies still lift at speed (Diogo: 'pull a wheelie at higher speeds'); a slightly tighter line at speed
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
@@ -535,8 +536,8 @@ export class Bike {
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? 4 : 0.5) * dt);   // a stoppie is ridden on the lever: well damped
-        if (!thr && this.pitch > 0 && this.pv > 0) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
+        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? 4 : this.P.topLoose ? 0.25 : 0.5) * dt);   // a stoppie is ridden on the lever: well damped
+        if (!thr && this.pitch > 0 && this.pv > 0 && !this.P.topLoose) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
          this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
