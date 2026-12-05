@@ -34,6 +34,8 @@ const OVERCAST_FILL = 1.4, NIGHT_TINT = [1.08, 0.98, 0.88] as const;
 /** What the rain needs of the sky (sky.ts SkySystem). */
 export interface RainSky {
   preset: { skyGain: number; fogDensity: number };
+  /** The dry sky's fog density this frame (sky.ts), and 1 by day .. 0 from the sunset on. */
+  fogBase: number; dayK: number;
   sun: THREE.DirectionalLight;
   bounce: THREE.HemisphereLight;
   setOvercast(k: number): void;
@@ -280,8 +282,13 @@ export class Rain {
     lampFog.ext = 0.0001 * k + 0.0035 * r * r;
     const fog = scene.fog as THREE.FogExp2 | null;
     if (fog?.isFogExp2) {
-      // the storm's downpour: half hazed at ~145 m by day; a drizzle only softens the distance
-      fog.density = sky.preset.fogDensity * (1 + rainLook.haze * (0.15 * k + 0.85 * Math.pow(r, 1.2)));
+      // Céu limpo is clean air: with no cloud deck and no rain the haze drops to a third by day (two thirds at night,
+      // where it carries the lamps' glow). It used to stay at the preset's full density, more than the sky's own
+      // day haze even ("when i put ceu limpo it never really removes fog", the user 5 Dec). On top, the rain's haze
+      // as tuned: the storm's downpour half hazed at ~145 m by day; a drizzle only softens the distance.
+      const clean = (1 - k) * (1 - r);
+      const air = sky.fogBase * THREE.MathUtils.lerp(1, THREE.MathUtils.lerp(0.65, 0.33, sky.dayK), clean);
+      fog.density = air + sky.preset.fogDensity * rainLook.haze * (0.15 * k + 0.85 * Math.pow(r, 1.2));
       rainLid(this.v, 0.15, g, night);
       this.col.setRGB(this.v.x + flash * 0.05, this.v.y + flash * 0.052, this.v.z + flash * 0.058);
       fog.color.lerp(this.col, k * 0.85);

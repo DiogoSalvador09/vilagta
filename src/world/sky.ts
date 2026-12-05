@@ -250,6 +250,8 @@ export class SkySystem {
   }
 
   get preset(): SkyPreset { return this.cur; }
+  /** The dry sky's fog density this frame (the preset's, with the day's haze look): rain.ts builds the weather's on it. */
+  fogBase = 0.0003;
 
   private load(file: string): Promise<Loaded> {
     let pr = this.cache.get(file);
@@ -442,7 +444,7 @@ export class SkySystem {
     // Fog and haze matched to the horizon of the photographed skies.
     const fogC = (LA && LB ? LA.fog.clone().lerp(LB.fog, mix) : (LA?.fog.clone() ?? new THREE.Color(0.75, 0.8, 0.85))).multiplyScalar(Math.min(1, c.skyGain * 1.6) * THREE.MathUtils.lerp(1, this.look.fog, dayK));
     const fog = this.scene.fog as THREE.FogExp2;
-    fog.color.copy(fogC); fog.density = c.fogDensity * THREE.MathUtils.lerp(1, this.look.haze, dayK);
+    fog.color.copy(fogC); fog.density = this.fogBase = c.fogDensity * THREE.MathUtils.lerp(1, this.look.haze, dayK);
     u.uHaze.value.copy(fogC);
     // By day the presets' exposure blew the whitewash out to flat white (its weathering and plaster grain sat
     // in the top of the tone curve, invisible); a stop-quarter lower keeps the walls white but shows the wear.

@@ -93,7 +93,7 @@ const MAP_EXTRA: World['buildings'] = [
 
 export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' | 'bank' }
 
-type Layer = 'water' | 'parks' | 'fields' | 'sand' | 'blocks' | 'paths' | 'streets' | 'mains';
+type Layer = 'water' | 'parks' | 'fields' | 'sand' | 'blocks' | 'paths' | 'streets' | 'mains' | 'bridges';
 const TILE = 250;
 const tileKey = (tx: number, tz: number) => (tx + 1000) * 4096 + (tz + 1000);
 
@@ -223,6 +223,9 @@ export class GtaMap {
       if (r.cls === 'ferry') continue;
       const layer: Layer | null = !r.drivable ? 'paths' : MAIN.has(r.cls) ? 'mains' : r.cls !== 'track' ? 'streets' : null;
       if (layer) put(layer, r.pts, (p) => line(p, r.pts));
+      // road bridges once more on top, cased, so they read over the water (the Ponte was a hairline across the
+      // Guadiana: "dont see the bridge on map", the user 5 Dec)
+      if (r.bridge && layer && layer !== 'paths') put('bridges', r.pts, (p) => line(p, r.pts));
     }
     // Blips from the real points of interest.
     for (const p of world.pois) {
@@ -374,6 +377,10 @@ export class GtaMap {
     const streets = () => {
       g.strokeStyle = C.road; g.lineWidth = px(6.5, 1.3); stroke('streets');
       g.strokeStyle = C.roadMain; g.lineWidth = px(10, 2.2); stroke('mains');
+      g.lineCap = 'butt';
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = px(18, 5.5); stroke('bridges');
+      g.strokeStyle = C.roadMain; g.lineWidth = px(12, 3.2); stroke('bridges');
+      g.lineCap = 'round';
     };
     if (look?.extrude) {
       streets();   // under the buildings: at a tilt the blocks stand over the street edges
