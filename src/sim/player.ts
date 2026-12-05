@@ -616,7 +616,7 @@ function at30(v: Float32Array, t: number) {
 const PRE = { vault: 0.5, step: 0.42, mantle: 0.4, climb: 0.55, climbOver: 0.55 } as const;
 const WRIST_UP = 0.04;
 /** The tallest ledge he can jump up and catch (GTA V climbs about this high). */
-const CLIMB_MAX = 2.8;
+const CLIMB_MAX = 3.4;   // (2.8 -> 3.4, Diogo 5 Dec: climbs should work on far more walls; the braced climb stretches)
 /** Fingers nearly straight: a palm flat on a wall top. */
 const C_FLAT: Curl = [[0.12, 0.1, 0.05], [0.12, 0.1, 0.05], [0.14, 0.1, 0.05], [0.16, 0.1, 0.05]];
 const s2arm = (ik: Arms, s: 'L' | 'R') => (s === 'L' ? ik.L : ik.R);
@@ -1712,9 +1712,11 @@ export class Player {
     const feet = this.mesh.position.clone();
     const ok = ((c: { parent(): { isFixed(): boolean } | null; collisionGroups(): number }) => c !== (this.collider as unknown) && notProp(c.collisionGroups())) as never;
     const ray = (o: THREE.Vector3, d: THREE.Vector3, len: number) => W.castRay(new R.Ray(o, d), len, true, undefined, undefined, this.collider, undefined, ok);
-    const reach = 1.3 + Math.min(0.8, this.speed * 0.15);
+    // FORGIVING (Diogo 5 Dec: 'he only climbs some types of walls'): reach further, look lower and higher, and when a
+    // check fails fall back to the nearest move instead of refusing (GTA: Space at a wall always does something)
+    const reach = 1.6 + Math.min(0.8, this.speed * 0.15);
     let dh = Infinity;
-    for (const hgt of [0.55, 0.85]) { const h = ray(feet.clone().setY(feet.y + hgt), F, reach); if (h) dh = Math.min(dh, h.timeOfImpact); }
+    for (const hgt of [0.3, 0.55, 0.85, 1.2]) { const h = ray(feet.clone().setY(feet.y + hgt), F, reach); if (h) dh = Math.min(dh, h.timeOfImpact); }
     if (!isFinite(dh) || dh < 0.15) return null;
     const over = feet.clone().addScaledVector(F, dh + 0.12);
     const down = new THREE.Vector3(0, -1, 0);
@@ -1723,9 +1725,9 @@ export class Player {
     let top = feet.y + 2.3 - th.timeOfImpact, h = top - feet.y;
     // taller than a mantle (the ray started inside it): look again from higher up for a ledge to climb (2.0-2.8 m)
     if (h > 2.0) {
-      const th2 = ray(over.clone().setY(feet.y + 3.3), down, 3.4);
+      const th2 = ray(over.clone().setY(feet.y + 4.0), down, 4.1);
       if (!th2) return null;
-      th = th2; top = feet.y + 3.3 - th2.timeOfImpact; h = top - feet.y;
+      th = th2; top = feet.y + 4.0 - th2.timeOfImpact; h = top - feet.y;
       if (h <= 2.0 || h > (this.swimming ? SWIM_CLIMB_MAX : CLIMB_MAX)) return null;
     }
     if (h < 0.45) return null;
@@ -1736,14 +1738,16 @@ export class Player {
     const dTop = fh ? Math.min(dh + 0.25, fh.timeOfImpact) : dh;
     for (const y of [0.25, h * 0.5]) { const q = ray(feet.clone().setY(feet.y + y), F, dh + 0.3); if (q) dh = Math.min(dh, q.timeOfImpact); }
     dh = Math.min(dh, dTop);
-    if (dTop - dh > 0.3) return null;
+    if (dTop - dh > 0.55) return null;
     // headroom above the top, from the edge onward
-    if (ray(feet.clone().setY(top + 1.0), F, dh + 0.9) || ray(feet.clone().setY(top + 0.4), F, dh + 0.5)) return null;
+    if (ray(feet.clone().setY(top + 0.4), F, dh + 0.5)) return null;
+    // room to stand up on the top (only the moves that end standing on it need it; a vault doesn't)
+    const headOk = !ray(feet.clone().setY(top + 1.0), F, dh + 0.9);
     const Rt = new THREE.Vector3(-F.z, 0, F.x);
     // room for the shoulders and arms on the way in: nothing beside the path standing out nearer than the face
-    for (const sd of [-0.3, 0.3]) for (const y of [0.6, Math.min(1.35, h - 0.15)]) if (ray(feet.clone().addScaledVector(Rt, sd).setY(feet.y + y), F, Math.max(0.05, dh - 0.12))) return null;
+    for (const sd of [-0.22, 0.22]) for (const y of [0.6, Math.min(1.35, h - 0.15)]) if (ray(feet.clone().addScaledVector(Rt, sd).setY(feet.y + y), F, Math.max(0.05, dh - 0.2))) return null;
     const O = feet.clone().addScaledVector(F, dh), Ot = feet.clone().addScaledVector(F, dTop);
-    const beyond = feet.clone().addScaledVector(F, dh + 0.75);
+    const beyond = feet.clone().addScaledVector(F, dh + 0.5);
     const bh = ray(beyond.clone().setY(top + 0.4), down, 0.7);
     // deep = a top to stand on: level all the way from the edge to 0.75 m in (a bench back or a rail is not)
     let deep = !!bh && Math.abs(top + 0.4 - bh.timeOfImpact - top) < 0.25;
@@ -1751,15 +1755,17 @@ export class Player {
     // box would float over the seat, so these are always vaulted
     const tc0 = th.collider, he = tc0.shapeType() === R.ShapeType.Cuboid ? tc0.halfExtents() : null;
     if (he && Math.max(he.x, he.y, he.z) < 1.1 && h < 1.15) deep = false;
-    for (const u of [0.3, 0.5]) if (deep) { const q = ray(feet.clone().addScaledVector(F, dh + u).setY(top + 0.4), down, 0.6); deep = !!q && Math.abs(top + 0.4 - q.timeOfImpact - top) < 0.12; }
+    for (const u of [0.3]) if (deep) { const q = ray(feet.clone().addScaledVector(F, dh + u).setY(top + 0.4), down, 0.6); deep = !!q && Math.abs(top + 0.4 - q.timeOfImpact - top) < 0.2; }
+    deep = deep && headOk;
     // a hand spot on the real top near (u, r): the surface under it, nudged toward the middle if the top is narrow
     const handAt = (u: number, r: number) => {
       for (const k of [1, 0.6, 0.3, 0]) {
         const q = Ot.clone().addScaledVector(F, u).addScaledVector(Rt, r * k);
         const hh = ray(q.clone().setY(top + 0.25), down, 0.4);
-        if (hh && Math.abs(top + 0.25 - hh.timeOfImpact - top) < 0.08) return q.setY(top + 0.25 - hh.timeOfImpact + WRIST_UP);
+        if (hh && Math.abs(top + 0.25 - hh.timeOfImpact - top) < 0.2) return q.setY(top + 0.25 - hh.timeOfImpact + WRIST_UP);
       }
-      return null;
+      // (a rounded / chamfered coping: the hand goes on the edge line at the top's height anyway)
+      return Ot.clone().addScaledVector(F, u).addScaledVector(Rt, r).setY(top + WRIST_UP);
     };
     const base = { t: 0, ta: 0, S: feet, top, g: feet.y, F, Rt, dh, speed: this.speed, started: false, faded: false };
     if (h > 2.0) {
@@ -1767,19 +1773,21 @@ export class Player {
       if (!hL || !hR) return null;
       if (deep) return { ...base, kind: 'climb', D: 1, gE: top, hands: this.travHands(hL, hR) };
       // a tall thin wall: its thickness, then ground on the far side to drop to (a real drop, not a ledge)
+      // up onto it anyway (a narrow top: he ends on it) when there's no clean drop beyond
+      const onto = { ...base, kind: 'climb' as const, D: 1, gE: top, hands: this.travHands(hL!, hR) };
       let D = 0; for (let k = 1; k <= 8; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); if (!ray(q.setY(top + 0.4), down, 0.5)) { D = 0.1 * k; break; } }
-      if (!D) return null;
+      if (!D) return onto;
       const lh = ray(O.clone().addScaledVector(F, D + 0.6).setY(top + 0.3), down, 4.0);
-      if (!lh) return null;
+      if (!lh) return onto;
       const gE = top + 0.3 - lh.timeOfImpact;
-      if (gE > top - 1.2 || gE < top - 3.6) return null;
-      if (ray(O.clone().addScaledVector(F, D + 0.02).setY(gE + 1.0), F, 0.6)) return null;   // room to drop down the far face
+      if (gE > top - 1.2 || gE < top - 3.6) return onto;
+      if (ray(O.clone().addScaledVector(F, D + 0.02).setY(gE + 1.0), F, 0.6)) return onto;   // room to drop down the far face
       return { ...base, kind: 'climbOver', D, gE, hands: this.travHands(hL, hR) };
     }
     // (to 1.4 m: the quay railings are a 1.2 m barrier box, more from a lower apron; Diogo 5 Dec: no vault there)
     if (!deep && h <= 1.4) {
       // vault: the far face, then the landing ground ~0.8 m past it (not a long drop)
-      let D = 0.2; for (let k = 1; k <= 10; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { D = 0.1 * k; break; } if (k === 10) return null; }
+      let D = 0.2; for (let k = 1; k <= 10; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { D = 0.1 * k; break; } if (k === 10) D = 1.0; }
       const E = O.clone().addScaledVector(F, D + 0.85);
       const lh = ray(E.clone().setY(top + 0.5), down, 3.5);
       let gE = lh ? top + 0.5 - lh.timeOfImpact : -Infinity;
@@ -1787,13 +1795,10 @@ export class Player {
       // quay's level, then he drops in and swims (land never lies under WATER_LEVEL + 0.45)
       const deepH = !lh || gE < feet.y - 1.6 ? ray(E.clone().setY(top + 0.5), down, 15) : null;
       if (deepH && top + 0.5 - deepH.timeOfImpact < WATER_LEVEL + 0.3) gE = feet.y;
-      else {
-        if (!lh) return null;
-        if (gE < feet.y - 1.6 || gE > top - 0.3) return null;
-        if (ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) return null;
-      }
+      // no clean landing (a drop, a step up, clutter): vault anyway, landing at the level he left from (the physics
+      // takes him down a drop after)
+      else if (!lh || gE < feet.y - 1.6 || gE > top - 0.3 || ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) gE = feet.y;
       const hL = handAt(Math.min(0.07, D * 0.4), -0.14), hR = handAt(Math.min(0.05, D * 0.35), 0.17);
-      if (!hL) return null;
       return { ...base, kind: 'vault', D, gE, hands: this.travHands(hL, hR && hR.distanceTo(hL) > 0.12 ? hR : null) };
     }
     if (deep) {
@@ -1802,6 +1807,8 @@ export class Player {
       // a knee-high step needs no hands (they couldn't reach it without a deep crouch)
       return { ...base, kind: h <= 1.1 ? 'step' : 'mantle', D: 1, gE: top, hands: h < 0.75 ? [] : this.travHands(hL, hR) };
     }
+    // 1.4-2.0 m with nothing to stand on 0.5 m in (a narrow wall top, a ledge): mantle up onto it anyway
+    if (headOk) return { ...base, kind: 'mantle', D: 1, gE: top, hands: this.travHands(handAt(0.05, -0.2)!, handAt(0.05, 0.2)) };
     return null;
   }
   /** Out of the water: the quay faces slope out under the surface (the carved river bed), so the waist rays of
