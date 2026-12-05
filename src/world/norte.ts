@@ -73,6 +73,28 @@ export interface Norte {
   addColliders(phys: Physics): void;
   /** The Ponte Internacional's own ways (out of `world`: its landmark carries them), for the map and the GPS. */
   ponteRoads: Road[];
+  /** A far ring's mesh (Terrain.mesh) without its cells across this ground's baked edge (its padding covers them). */
+  trimFar(mesh: THREE.Mesh, t: Terrain): void;
+}
+
+/**
+ * A far ring's grid mesh without its cells across the box `e` (the north's baked grid): neither out of it nor wholly in
+ * it (sunk under it). The north's ground is padded out over them to the ring's next line, its rim on the ring's own;
+ * where the two meet, coplanar, the north's wins (the ring's pushed back a hair in depth).
+ */
+function trimUnder(mesh: THREE.Mesh, t: Terrain, e: Box) {
+  const { nx, nz, step, box } = t, idx: number[] = [];
+  for (let iz = 0; iz < nz - 1; iz++) for (let ix = 0; ix < nx - 1; ix++) {
+    const x0 = box.minx + ix * step, x1 = x0 + step, z0 = box.minz + iz * step, z1 = z0 + step;
+    const out = x1 <= e.minx || x0 >= e.maxx || z1 <= e.minz || z0 >= e.maxz;
+    const deep = x0 > e.minx && x1 < e.maxx && z0 > e.minz && z1 < e.maxz;
+    if (!out && !deep) continue;
+    const a = iz * nx + ix, c = a + nx;
+    idx.push(a, c, a + 1, a + 1, c, c + 1);
+  }
+  mesh.geometry.setIndex(idx);
+  const m = mesh.material as THREE.Material;
+  m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2;
 }
 
 // ------------------------------------------------------------------------------------------------ the world
@@ -241,7 +263,8 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
     const p = r.pts, last = p.length - 2;
     const { L } = along(p, p[last], p[last + 1]);
     if (L < 4) continue;
-    const lo = need.get(r) ?? -Infinity, y0 = Math.max(lo, ground(p[0], p[1])), y1 = Math.max(lo, ground(p[last], p[last + 1]));
+    // (never from the water: a way's end OSM's river reaches under)
+    const lo = Math.max(need.get(r) ?? -Infinity, WATER_LEVEL + 0.45), y0 = Math.max(lo, ground(p[0], p[1])), y1 = Math.max(lo, ground(p[last], p[last + 1]));
     const rise = L > 20 ? Math.min(1.2, L / 60) : 0;
     const deckAt = (s: number) => { const t = clamp(s / L, 0, 1); return y0 + (y1 - y0) * t + rise * 4 * t * (1 - t); };
     r.deck = (x, z) => deckAt(along(p, x, z).s);
@@ -474,17 +497,45 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
     console.warn('[norte] not baked, no north', e);
     return null;
   }
-  const box = meta.box;
-  const terrain = new Terrain(farWorld, box, meta.step);
+  const box = meta.box, step = meta.step;
+  // the far rings' land (Copernicus, 40 m: norte-far.bin), the water carved as the Terrain does
+  const F = meta.far, fh = new Int16Array(fb);
+  const farLand = (x: number, z: number) => {
+    const fx = (x - F.box.minx) / F.step, fz = (z - F.box.minz) / F.step;
+    const i = clamp(Math.floor(fx), 0, F.nx - 2), j = clamp(Math.floor(fz), 0, F.nz - 2), tx = clamp(fx - i, 0, 1), tz = clamp(fz - j, 0, 1), k = j * F.nx + i;
+    return ((fh[k] * (1 - tx) + fh[k + 1] * tx) * (1 - tz) + (fh[k + F.nx] * (1 - tx) + fh[k + F.nx + 1] * tx) * tz) / 100;
+  };
+  // ---- the baked grid, padded out past its edges to the far rings' next grid line (both rings are on F's 40 m
+  // lattice). Their cells across its edge used to slope down from its rim into the ground they sank under it, so it
+  // stood over them in a step of metres (14 m where the N122 leaves it, 2 m on Isla Canela's road, 5 Dec): those cells
+  // are left out of their meshes now (trimFar), this ground reaches over the gap, and its rim lies on theirs.
+  const ext0: Box = { minx: box.minx, minz: box.minz, maxx: box.minx + (meta.nx - 1) * step, maxz: box.minz + (meta.nz - 1) * step };
+  const lattice = (v: number, o: number, up: boolean) => o + F.step * (up ? Math.ceil((v - o) / F.step - 1e-6) : Math.floor((v - o) / F.step + 1e-6));
+  const pad = (d: number) => Math.ceil((d + 0.5) / step);
+  const pW = pad(ext0.minx - lattice(ext0.minx, F.box.minx, false)), pE = pad(lattice(ext0.maxx, F.box.minx, true) - ext0.maxx);
+  const pN = pad(ext0.minz - lattice(ext0.minz, F.box.minz, false)), pS = pad(lattice(ext0.maxz, F.box.minz, true) - ext0.maxz);
+  const pbox: Box = { minx: ext0.minx - pW * step, minz: ext0.minz - pN * step, maxx: ext0.maxx + pE * step + 0.01, maxz: ext0.maxz + pS * step + 0.01 };
+  const terrain = new Terrain(farWorld, pbox, step);
   const hi = new Int16Array(hb);
-  if (terrain.nx !== meta.nx || terrain.nz !== meta.nz || hi.length !== meta.nx * meta.nz) { console.warn('[norte] grid mismatch'); return null; }
-  for (let i = 0; i < hi.length; i++) terrain.h[i] = hi[i] / 100;
+  if (terrain.nx !== meta.nx + pW + pE || terrain.nz !== meta.nz + pN + pS || hi.length !== meta.nx * meta.nz) { console.warn('[norte] grid mismatch'); return null; }
+  for (let iz = 0; iz < meta.nz; iz++) for (let ix = 0; ix < meta.nx; ix++) terrain.h[(iz + pN) * terrain.nx + ix + pW] = hi[iz * meta.nx + ix] / 100;
   const nb = extent(near), ext = extent(terrain);
+  // (past it, till the rings are fitted: the far land. The beds' rows out there read it; they read 0 and pulled the
+  // roads down into the ground where they leave the grid.)
+  terrain.fallback = farLand;
+  // the padding: from the baked rim out onto the far land (its own rim set onto the rings once they're fitted, below)
+  for (let iz = 0; iz < terrain.nz; iz++) for (let ix = 0; ix < terrain.nx; ix++) {
+    const x = pbox.minx + ix * step, z = pbox.minz + iz * step, d = distOut(ext0, x, z);
+    if (d <= 0) continue;
+    const i = iz * terrain.nx + ix, ye = terrain.heightAt(clamp(x, ext0.minx + 0.01, ext0.maxx - 0.01), clamp(z, ext0.minz + 0.01, ext0.maxz - 0.01));
+    const L = farLand(x, z), y = L + (BED - L) * terrain.water[i];
+    terrain.h[i] = ye + (y - ye) * smooth(0, 45, d);
+  }
 
   // ---- the near box: its LiDAR wins where they overlap (this ground just under it), and round it this ground comes
   // onto its edges over 40 m
   for (let iz = 0; iz < terrain.nz; iz++) for (let ix = 0; ix < terrain.nx; ix++) {
-    const x = box.minx + ix * terrain.step, z = box.minz + iz * terrain.step, i = iz * terrain.nx + ix;
+    const x = pbox.minx + ix * step, z = pbox.minz + iz * step, i = iz * terrain.nx + ix;
     const dIn = depthIn(nb, x, z);
     if (dIn > 0) { terrain.h[i] = near.heightAt(x, z) - (dIn < 12 ? 0.3 : Math.min(2.5, 0.3 + (dIn - 12) * 0.1)); continue; }
     const d = distOut(nb, x, z);
@@ -513,11 +564,16 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   const kept = new Set(nworld.roads);
   const leaves = (r: Road) => { for (let i = 0; i < r.pts.length; i += 2) if (depthIn(nb, r.pts[i], r.pts[i + 1]) < 30) return true; return false; };
   const bedded = farWorld.roads.filter((r) => kept.has(r) || (!north0.has(r) && leaves(r)));
+  // the town's bridges out here (Ayamonte's south is in world.json: Avenida de Ramón y Cajal's and its neighbours' over
+  // the Ribera) get decks like the north's own; they lay on the ground with it coming up through them
+  const outOfTown = (r: Road) => { for (let i = 0; i < r.pts.length; i += 2) if (depthIn(nb, r.pts[i], r.pts[i + 1]) > -2) return false; return true; };
+  const townBridges = farWorld.roads.filter((r) => r.bridge && !north0.has(r) && r.pts.length >= 4 && outOfTown(r));
   const land = (x: number, z: number) => (depthIn(nb, x, z) > 0 ? near.heightAt(x, z) : terrain.heightAt(x, z));
-  const overpasses = overpassPins(nworld.roads, bedded, land);
+  const overpasses = overpassPins([...nworld.roads, ...townBridges], bedded, land);
   const land0 = bedRoads(bedded, terrain, {
     land,
-    keep: (x, z) => depthIn(nb, x, z) > -1,
+    // (and the padding's rim: it's set onto the far rings below)
+    keep: (x, z) => depthIn(nb, x, z) > -1 || depthIn(ext, x, z) < 0.5,
     median: motorways.median,
     // (0.04: the ribbons' lift over their bed)
     deck: (x, z) => (x > -815.5 && x < -751.4 && Math.abs(z + 4773.5) < 14 ? embankY(x) - 0.04 : null),
@@ -527,20 +583,15 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   });
 
   // ---- the far rings: the north's real land (Copernicus, 40 m), the water carved as the Terrain does, under this
-  // ground inside it and onto its edges round it (45 m)
-  const F = meta.far, fh = new Int16Array(fb);
-  const farLand = (x: number, z: number) => {
-    const fx = (x - F.box.minx) / F.step, fz = (z - F.box.minz) / F.step;
-    const i = clamp(Math.floor(fx), 0, F.nx - 2), j = clamp(Math.floor(fz), 0, F.nz - 2), tx = clamp(fx - i, 0, 1), tz = clamp(fz - j, 0, 1), k = j * F.nx + i;
-    return ((fh[k] * (1 - tx) + fh[k + 1] * tx) * (1 - tz) + (fh[k + F.nx] * (1 - tx) + fh[k + F.nx + 1] * tx) * tz) / 100;
-  };
+  // ground inside the baked grid, on it in the padding (the line each reaches past it) and onto its rim round it (45 m)
   const fit = (t: Terrain, weight: (x: number, z: number) => number) => {
     for (let iz = 0; iz < t.nz; iz++) for (let ix = 0; ix < t.nx; ix++) {
       const x = t.box.minx + ix * t.step, z = t.box.minz + iz * t.step, i = iz * t.nx + ix;
       const w = weight(x, z);
       if (w > 0) { const L = farLand(x, z), y = L + (BED - L) * t.water[i]; t.h[i] += (y - t.h[i]) * w; }
-      if (depthIn(ext, x, z) > 0) { t.h[i] = Math.min(t.h[i], heightAt(x, z) - 2.5); continue; }
+      if (depthIn(ext0, x, z) > 0) { t.h[i] = Math.min(t.h[i], heightAt(x, z) - 2.5); continue; }
       if (distOut(nb, x, z) < 1) continue;   // under the near box: follow() keeps it there
+      if (depthIn(ext, x, z) >= 0) { t.h[i] = heightAt(x, z); continue; }
       const d = distOut(ext, x, z);
       if (d < 45) {
         const ye = heightAt(clamp(x, ext.minx + 0.5, ext.maxx - 0.5), clamp(z, ext.minz + 0.5, ext.maxz - 0.5));
@@ -559,16 +610,55 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
       for (let ix = 0; ix < far.nx && off + ix < farN.nx; ix++) farN.h[row + off + ix] = far.h[ix];
     else console.warn('[norte] far rings not aligned: a seam at z', far.box.minz);
   }
-  const farExt = extent(far);
+  const farExt = extent(far), farNExt = extent(farN);
+  const inB = (b: Box, x: number, z: number) => x >= b.minx && x < b.maxx && z >= b.minz && z < b.maxz;
+  const farAt = (x: number, z: number) => (inB(farExt, x, z) ? far.heightAt(x, z) : farN.heightAt(x, z));
+  // the padding's rim onto the rings' ground, the rings' points in the padding back onto it (twice: each moves the
+  // other a hair). Round the near box its own blend holds both.
+  for (let pass = 0; pass < 2; pass++) {
+    const { nx, nz } = terrain;
+    for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix += iz === 0 || iz === nz - 1 ? 1 : nx - 1) {
+      const x = pbox.minx + ix * step, z = pbox.minz + iz * step;
+      if (distOut(nb, x, z) >= 40) terrain.h[iz * nx + ix] = farAt(x, z);
+    }
+    for (const t of [far, farN]) for (let iz = 0; iz < t.nz; iz++) for (let ix = 0; ix < t.nx; ix++) {
+      const x = t.box.minx + ix * t.step, z = t.box.minz + iz * t.step;
+      if (depthIn(ext0, x, z) <= 0 && depthIn(ext, x, z) >= 0 && distOut(nb, x, z) >= 1) t.h[iz * t.nx + ix] = heightAt(x, z);
+    }
+  }
+  // the rings' points under the baked grid: a metre under its lowest ground round them (their cells' 40 m planes stood
+  // over this 6 m ground's hollows and the beds' cuts, in flat sand-coloured wedges across Ayamonte's streets and over
+  // the roads' lines: the user, 5 Dec, "the ground is going up the road")
+  {
+    const { nx, nz, h } = terrain;
+    const lowest = (x: number, z: number, r: number) => {
+      const i0 = Math.max(0, Math.floor((x - r - pbox.minx) / step)), i1 = Math.min(nx - 1, Math.ceil((x + r - pbox.minx) / step));
+      const j0 = Math.max(0, Math.floor((z - r - pbox.minz) / step)), j1 = Math.min(nz - 1, Math.ceil((z + r - pbox.minz) / step));
+      let m = Infinity;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) m = Math.min(m, h[j * nx + i]);
+      return m;
+    };
+    for (const t of [far, farN]) for (let iz = 0; iz < t.nz; iz++) for (let ix = 0; ix < t.nx; ix++) {
+      const x = t.box.minx + ix * t.step, z = t.box.minz + iz * t.step, k = iz * t.nx + ix;
+      if (depthIn(ext0, x, z) > 0) t.h[k] = Math.min(t.h[k], lowest(x, z, t.step) - 1);
+    }
+  }
+  terrain.fallback = farAt;
   near.fallback = (x, z) => {
     if (inside(x, z)) return castleFloorAt(x, z) ?? terrain.heightAt(x, z);
-    if (x >= farExt.minx && x < farExt.maxx && z >= farExt.minz && z < farExt.maxz) return far.heightAt(x, z);
-    return farN.heightAt(x, z);
+    if (inB(farExt, x, z)) return far.heightAt(x, z);
+    if (inB(farNExt, x, z)) return farN.heightAt(x, z);
+    // past both rings (the A22 and the A-49 run on off the map): the ring's rim there, plus the real land's rise and
+    // fall from it as far as the ring itself follows that land (fit above). It was 0 there, and the A22 west of the
+    // castle dropped 43 m off the ring's edge.
+    const [t, b] = z >= farExt.minz ? [far, farExt] : [farN, farNExt];
+    const cx = clamp(x, b.minx, b.maxx - 0.01), cz = clamp(z, b.minz, b.maxz - 0.01);
+    return t.heightAt(cx, cz) + (farLand(x, z) - farLand(cx, cz)) * (1 - smooth(-150, F.box.maxz, z));
   };
   const ground = (x: number, z: number) => near.heightAt(x, z);
 
   // ---- decks under the other bridges, then the motorways' median, guardrails and delineators
-  const bridges = buildBridges(nworld.roads, ground, overpasses.need);
+  const bridges = buildBridges([...nworld.roads, ...townBridges], ground, overpasses.need);
   const barriers = buildMotorwayBarriers(motorways.cw, (r, x, z) => (r.deck ? r.deck(x, z) : ground(x, z)), ground,
     (x, z) => (inside(x, z) && depthIn(nb, x, z) <= 0 ? land0(x, z) : ground(x, z)), PONTE_JOINTS, nworld.roads);
   // (no roadblocks where a road leaves the corridor: the user, 6 Dec, "these blockades look ugly": the map's edges get
@@ -603,6 +693,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   ft.colorSpace = THREE.SRGBColorSpace; ft.anisotropy = maxAniso; ft.generateMipmaps = true; ft.minFilter = THREE.LinearMipmapLinearFilter;
   const farNMesh = farN.mesh(groundMaterial(ft));
   farNMesh.name = 'norte-far'; farNMesh.receiveShadow = false;
+  trimUnder(farNMesh, farN, ext0);
   group.add(farNMesh);
   if (bridges.mesh) group.add(bridges.mesh);
   group.add(barriers.group);
@@ -649,6 +740,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
 
   return {
     world: nworld, ponteRoads, terrain, farN, group, inside, heightAt, verge,
+    trimFar: (mesh, t) => trimUnder(mesh, t, ext0),
     shrubLand: clumps.length ? { box: ext, veg: (x, z) => (verge(x, z) || inCastleZone(x, z) ? 0 : scrub(x, z)), ground, hills: true } : null,
     addColliders(phys) {
       phys.addTerrain(terrain);

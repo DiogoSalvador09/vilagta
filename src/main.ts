@@ -168,6 +168,7 @@ async function boot() {
   if (norte) scene.add(norte.group);
   const farMesh = far.mesh(groundMaterial(texFrom(paintSurface(farWorld, world.wide, 6, true))));
   farMesh.receiveShadow = false;
+  if (norte) norte.trimFar(farMesh, far);
   scene.add(farMesh, nearMesh, nearFar);
   const { groundExtras } = await import('./world/ground/extras');
   const extras = groundExtras(world, terrain, nearMat);
@@ -1531,7 +1532,7 @@ async function boot() {
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life, cockpit,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
-    shadowCull, memoryTrim, farTown, norte,
+    shadowCull, memoryTrim, farTown, norte, far,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),

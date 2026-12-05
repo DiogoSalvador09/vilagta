@@ -342,7 +342,10 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
       for (const s of [-1, 0, 1]) {
         const lat = S ? (s < 0 ? S[0] : s > 0 ? S[3] : 0) : hw * s;
         const vx = x + ox * lat, vz = z + oz * lat;
-        pos.push(vx, (r.deck ? r.deck(vx, vz) : terrain.heightAt(vx, vz)) + lift, vz);
+        // (out north, never under its bed: where the ground beside drops away under its edge, a quay's bank or a slip
+        // road's beside the motorway below, the edge sagged down the slope and the ground came up through the asphalt)
+        const g = terrain.heightAt(vx, vz), b = r.bed ? r.bed(vx, vz) : null;
+        pos.push(vx, (r.deck ? r.deck(vx, vz) : b === null ? g : Math.max(g, b - 0.04)) + lift, vz);
         uv.push(S ? lat : s, dist);
         info.push(S ? S[3] : w, marking, total, S ? S[4] : r.lanes);
         info2.push(cs, ce, flags, seed);
