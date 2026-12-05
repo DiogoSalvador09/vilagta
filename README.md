@@ -205,6 +205,10 @@ Known issues / next:
   "20200409.passing.swifts.13" by dobroide (CC BY 4.0, https://freesound.org/s/512467/)
 - Thunder (src/audio/thunder.ts, Freesound, all CC0): "Thunder, Close", "Thunderclap" and "Distant Thunder" 2-4 by
   Fission9, "Closeup Thunder Strike 01" by loganzsound, "Thunder med crack roll" by TRP
+- Wipers (src/audio/cabin.ts, Freesound, cut into single strokes at runtime): "Windshield Wiper In Car.mp3" by
+  RutgerMuller (CC0, https://freesound.org/s/50768/) and "Car Internal Wiper Mechanism" by d.n.audio.uk
+  (CC BY 4.0, https://freesound.org/s/460392/). The wipers themselves and the rain on the windscreen
+  (src/sim/car/wipers.ts, src/core/windscreen.ts) are built in code
 - Weather (src/world/weather.ts): clear, cloudy, drizzle, rain, heavy rain and thunderstorm, changing by themselves
   on a schedule that is the same for every player at the same moment; Y steps through them. Lightning bolts are
   grown per strike (src/world/lightning.ts).

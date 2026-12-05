@@ -12,6 +12,7 @@
 import { channelBus } from '../game/settings';
 import * as THREE from 'three';
 import { audioCtx } from './rain';
+import { firstPerson } from '../sim/firstPerson';
 import type { Terrain } from '../world/ground';
 
 type Bed = 'breeze' | 'crickets' | 'gulls' | 'wind';
@@ -64,6 +65,7 @@ export class Ambience {
 
   /** Every frame: where you hear from, and the world's state. */
   update(dt: number, eye: THREE.Vector3, s: AmbienceState) {
+    if (s.muffle > 0 && firstPerson.k > 0.5) s = { ...s, muffle: 1 };   // first person in the car: the town through the glass
     void this.build();
     const c = audioCtx();
     if (!c || !this.out || !this.glass) return;

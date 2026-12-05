@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { TAAPass } from './taa';
 import { BeamPass } from './beams';
+import { WindscreenPass } from './windscreen';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { N8AOPass } from 'n8ao';
@@ -180,6 +181,8 @@ export class Post {
   readonly beams: BeamPass;
   /** Temporal anti-aliasing (A/B: post.taa.enabled). */
   readonly taa: TAAPass;
+  /** Rain on the windscreen in first person (windscreen.ts; right after TAA, so the drops stay crisp). */
+  readonly windscreen: WindscreenPass;
   private smaa: SMAAPass;
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
@@ -266,6 +269,9 @@ export class Post {
     this.taa.enabled = new URLSearchParams(location.search).get('taa') !== '0';   // ?taa=0: back to SMAA
     this.taa.movers = () => this.skipInAO;   // crowds and traffic; main.ts adds the player, the car, the bikes
     this.composer.addPass(this.taa);
+    this.windscreen = new WindscreenPass(depth);
+    this.windscreen.enabled = false;   // FpGlass turns it on in first person
+    this.composer.addPass(this.windscreen);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.28, 0.45, 5.0);
@@ -327,6 +333,7 @@ export class Post {
     // reproject, so SMAA stands in.
     const taa = this.taa, want = taa.enabled, on = want && this.ao.enabled;
     taa.enabled = on; this.smaa.enabled = !on;
+    this.windscreen.prepare(this.camera);   // (the view before the jitter)
     if (on) taa.begin(this.camera); else taa.reset();
     try { this.composer.render(); } finally { taa.end(this.camera); taa.enabled = want; }
   }

@@ -8,6 +8,7 @@
 // On foot or on a bike: the street, open. In a car: some roof drumming and a duller street; from the bonnet view
 // mostly the roof, the street muffled through the glass. Volume follows the rain's intensity (fades with it).
 import { channelBus } from '../game/settings';
+import { firstPerson } from '../sim/firstPerson';
 
 type Layer = 'street' | 'near' | 'roof' | 'light';
 const FILES: Record<Layer, string> = { street: 'rain_street', near: 'rain_near', roof: 'rain_car_roof', light: 'rain_light' };
@@ -49,6 +50,7 @@ export class RainSound {
 
   /** Every frame. intensity 0..1 (the rain's, eased); inCar: driving a car; inside: from the bonnet view. */
   update(dt: number, intensity: number, inCar: boolean, inside: boolean) {
+    inside ||= inCar && firstPerson.k > 0.5;   // first person: the drumming on the roof, the street through the glass
     if (intensity > 0.001) void this.build();
     const c = ctx;
     if (!c || !this.out || !this.glass) return;

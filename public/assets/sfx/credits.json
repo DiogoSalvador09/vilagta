@@ -269,5 +269,21 @@
     "license": "MIT",
     "url": "https://github.com/ange-yaghi/engine-sim",
     "part": "YZ450F-style 450 single (tools/engine-sim/vila_yz450.mr, re-tuned from its Honda TRX520 script), sharp exhaust: steady loops 3,000-12,000 rpm on / off throttle + 2,000 idle"
+  },
+  "wiper_in_car": {
+    "id": 50768,
+    "name": "Windshield Wiper In Car.mp3",
+    "author": "RutgerMuller",
+    "license": "CC0",
+    "url": "https://freesound.org/people/RutgerMuller/sounds/50768/",
+    "seconds": 13.75
+  },
+  "wiper_motor": {
+    "id": 460392,
+    "name": "Car Internal Wiper Mechanism",
+    "author": "d.n.audio.uk",
+    "license": "CC-BY",
+    "url": "https://freesound.org/people/d.n.audio.uk/sounds/460392/",
+    "seconds": 11.73
   }
 }

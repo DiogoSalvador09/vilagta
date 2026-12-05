@@ -45,6 +45,7 @@ import { Skids } from './sim/skids';
 import { Spray } from './sim/spray';
 import { Rain } from './world/rain';
 import { Weather } from './world/weather';
+import { FpGlass } from './core/windscreen';
 import { Ambience } from './audio/ambience';
 import { buildSkyLight, skyLightMaterials, skyLightUniforms, updateSkyLight } from './world/skyLight';
 import { distanceCull, updateDistanceCull } from './world/instanceCull';
@@ -330,6 +331,7 @@ async function boot() {
   rain.attach({ renderer, scene, camera, terrain, sky, post, spots: lamps.group.userData.spots, beams: [car.root], occluders });
   // The weather (world/weather.ts): clear .. thunderstorm, the same for everyone at the same time; Y by hand.
   const weather = new Weather(rain, sky, scene, renderer, camera);
+  const fpGlass = new FpGlass(post.windscreen, car);   // the car's wipers; in first person the rain on the windscreen and the cabin sound (core/windscreen.ts)
   // The town's constant background sound (audio/ambience.ts): street life by day, a quiet night, crickets, gulls.
   const ambience = new Ambience(terrain);
   // Sky light from the real buildings (world/skyLight.ts): every lit material, then the town's sky-visibility volume.
@@ -1163,6 +1165,7 @@ async function boot() {
       rain.tails.forEach((t, i) => { car.tailLight(i ? -1 : 1, t.p); t.c.set(1, 0.035, 0.015).multiplyScalar(k * tailGain); });
     }
     rain.update(dt, camera.position);
+    fpGlass.update(dt, rain, !player.active && !riding, sky.preset.night);
     needs.update(dt);
     statsHud.update(dt, input.held('Tab'));   // hold Tab: health, hunger, thirst
     moneyHud.update(dt, input.held('Tab'));   // and the money
@@ -1458,6 +1461,7 @@ async function boot() {
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
+  (window as unknown as { __vila: Record<string, unknown> }).__vila.fpGlass = fpGlass;   // (tests: fpGlass.fp is the first-person flag)
 }
 
 boot().catch((e) => {
