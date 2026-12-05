@@ -20,6 +20,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addDoor } from '../doors';
 import { nightUniforms } from '../lighting';
 import { CB, Fr, type P, glassMat, paintMat, plasterMat, textTex, tileMat } from './civicKit';
+import { phMat } from './ref/phTex';
 
 /** OSM ways drawn here instead of by the generic building pass. */
 export const REINALDO_BUILDINGS = [377019537, 377019536];
@@ -193,8 +194,11 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   const F0 = G + 0.3, FL = [F0, F0 + 3.0, F0 + 5.85, F0 + 8.7], ROOF = F0 + 11.55, EAVE = G + 12.0;
 
   // ---------- materials ----------
-  const yellow = plasterMat('#efc46c'), band = plasterMat('#b7bfb2'), white = plasterMat('#f4f2ec');
-  const plinth = std({ map: marbleTex('#a4abaf', '#4c5458', 3), roughness: 0.45 });
+  // (walls: Poly Haven's sprayed render, plastered_wall, neutralised so the paint colours stay as they were; the plinth
+  // the grey veined marble of the Street View photo, marble_01)
+  const yellow = phMat('plastered_wall', 1, { color: '#f2c66c' }), band = phMat('plastered_wall', 1, { color: '#c4c6b8' }), white = phMat('plastered_wall', 1, { color: '#f7f5ef' });
+  const plinth = phMat('marble_01', 0.6, { color: '#b4b3ad', rough: 0.5 });
+  for (const m of [yellow, band, white]) m.normalScale.set(0.45, 0.45);
   const marbleL = std({ map: marbleTex('#ebe8e1', '#9a958b', 5, '#c9c4b8', 2), roughness: 0.35 });
   const marbleD = std({ map: marbleTex('#5b6266', '#c9cfd2', 7), roughness: 0.4 });
   const skirt = std({ color: '#8a6a4c', map: marbleTex('#d8c3a5', '#6b4d34', 9), roughness: 0.45 });

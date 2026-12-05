@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Reinaldo Manuel dos Santos nº 15: real wall textures
+
+- **Changed:** the walls of nº 15 were flat paint. Now they use Poly Haven's sprayed render (plastered_wall, its colour neutralised so the yellow, the grey band and the white keep their old colours). The plinth is the grey veined marble from the Street View photo (marble_01). Nothing else in the building moved.
+- **Files:** `src/world/landmarks/reinaldo.ts`, `public/assets/tex/ph_plastered_wall/`, `public/assets/tex/ph_marble_01/`
+- **Built from:** Street View 2026-05 of the ground floor, Poly Haven CC0 textures.
+- **Commit:** this commit
+
+![nº 15 textures](building-changes/2026-12-05-reinaldo-15-textures.jpg)
+
 ### 2026-12-05 · Forte de São Sebastião, Castro Marim (first version)
 
 - **Changed:** the fort was a generic OSM box on a smooth dome. Now its ramparts follow OSM way 113598514: battered walls, a cordon, a parapet with embrasures over every face that drops to the hillside, and the terreplein on top. The hill is reshaped (a level yard; the ground brought down 8.5 m at the walls' foot, never raised). The barrack range and the gate block with its bell gable are traced off the Esri photo. No trees or scrub inside. The left half of the image is the satellite photo (Esri), the reference, not a game shot.
