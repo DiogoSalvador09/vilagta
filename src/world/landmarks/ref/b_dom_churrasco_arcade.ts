@@ -3,7 +3,7 @@
 // w376064967, the 25 de Abril prédio w263129382, Avenida da República 39 and the Rua de Angola prédio w701286156, from
 // Diogo's photos (Street View 2023-08 to 2026-05), on the align.json fronts. Openings in the order the photos show them.
 //  - Dom Churrasco (377271867), west front (its south side is w377271875's wall): pink, an arcade of round pink columns over cream-tiled shop fronts
-//    (the restaurant's sign comes from the shop-sign layer); white-railed balconies and white-framed windows above.
+//    (the restaurant's black-and-gold sign over its door, a menu board); white-railed balconies and white-framed windows above.
 //  - João de Deus 46 (377271864), west front (s from the north): white over dark grey: small windows, a roller window, the
 //    dark-clad entrance; a black-railed balcony above.
 //  - São Gonçalo de Lagos 16 (377271865), east front (s from the south): white over a weathered stone dado: roller
@@ -24,7 +24,7 @@
 //    under a grey slab.
 //  - w701286156, west front (s from the north): white over a burgundy dado: white aluminium windows with red-brown sills.
 import * as THREE from 'three';
-import { paintMat, rangeRoof, type P } from './kit';
+import { paintMat, rangeRoof, textTex, type P } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, insetRing, mats, type Opening } from './facade';
@@ -34,7 +34,7 @@ function build(cb: CB) {
   const sf = { c: '#e2d8c4', w: 0.2, stone: true };
   // ---- Dom Churrasco (west + south fronts, an arcade) ----
   const rd: P[] = [[-166.2, 360.7], [-163.0, 373.3], [-164.5, 373.6], [-163.9, 376.0], [-179.0, 379.8], [-182.8, 364.7]];
-  const pk = '#f0c4b4', col = paintMat('#e8b0a0', 0.6, 0);
+  const pk = '#f7d8ca', col = paintMat('#f3cdbd', 0.6, 0);
   const arc = (a: P, b: P) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const o: Opening[] = [];
@@ -45,10 +45,13 @@ function build(cb: CB) {
     }
     const h = house(cb, { a, b, ring: rd, mass: false, eave: 13.6, wall: mats.plaster(pk), base: { y: 3.2, m: mats.tiles('#e8dcc4', 0.6) }, plinth: { y: 0.05, c: '#b8ac98' }, openings: o, balconies: [3.9, 6.8, 9.7].flatMap((y) => [3.5, 10.3].map((s) => ({ s0: s - 1.6, s1: s + 1.6, y, d: 0.7, rail: '#f2f2ee', edge: '#ecebe6' }))) });
     for (let s = 0.3; s <= h.L - 0.2; s += 3.4) { cb.geo(col, new THREE.CylinderGeometry(0.24, 0.24, 3.0, 14), h.F, s, 0.32, h.g + 1.5); cb.box(paintMat('#d8cbb8', 0.8, 0), h.F, s - 0.3, s + 0.3, 0.02, 0.62, h.g, h.g + 0.3); }
-    cb.box(paintMat('#e8b0a0', 0.8, 0), h.F, 0, h.L, 0, 0.7, h.g + 3.0, h.g + 3.4);
+    cb.box(paintMat('#f1e4cf', 0.8, 0), h.F, 0, h.L, 0, 0.7, h.g + 3.0, h.g + 3.4);
     return h;
   };
   const hd = arc([-182.8, 364.7], [-179.0, 379.8]);
+  // the restaurant's black sign over its door and the black menu board on the pavement
+  cb.plane(textTex(256, 64, (x) => { x.fillStyle = '#141414'; x.fillRect(0, 0, 256, 64); x.strokeStyle = '#c9a24a'; x.lineWidth = 2; x.strokeRect(3, 3, 250, 58); x.fillStyle = '#d9b45a'; x.font = 'bold 24px Georgia, serif'; x.textAlign = 'center'; x.fillText('DOM CHURRASCO', 118, 32); x.font = '11px Arial'; x.fillText('Restaurante · Grelhados', 118, 50); x.beginPath(); x.arc(228, 32, 18, 0, 7); x.stroke(); }), hd.F, 5.2, 0.06, hd.g + 2.85, 1.9, 0.48);
+  cb.box(paintMat('#1a1a1a', 0.6, 0), hd.F, 7.4, 8.0, 0.9, 0.95, hd.g + 0.05, hd.g + 1.6);
   cb.mass(paintMat(pk, 0.9, 0), insetRing(rd, 0.3), hd.g - 0.5, hd.g + 13.6);
   // ---- João de Deus 46 (west front, s from the north) ----
   const h46 = house(cb, {
