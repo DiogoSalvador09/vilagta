@@ -585,6 +585,8 @@ interface Trav {
   dh: number; D: number; speed: number; started: boolean; faded: boolean; hands?: TravHand[]; K?: TravK; ta: number; p0?: THREE.Vector3;
   /** Played as a Mixamo clip (see ClimbClip) instead of the hand-keyed path. */
   clip?: ClimbClip; cf?: ClipFit;
+  /** vault: how far the body is lifted so the legs clear the top (eased) */
+  lift?: number;
 }
 /**
  * A Mixamo climb (public/assets/chars/climb.glb, Diogo's downloads, packed by tools/mixamo-pack.py), retargeted 'still':
@@ -1440,8 +1442,16 @@ export class Player {
     // A long fall (GTA: off a roof, a wall, the quay): past ~4 m of free fall the body goes limp-ish and flails
     // (the ragdoll's thrown mode), lands, and stays down longer the harder it hit.
     // (not into deep water: he splashes in and swims; land never lies under WATER_LEVEL + 0.45, and groundY there answers the surface)
-    const fallG = !this.grounded && this.vy < -8.8 && !this.swimming ? this.phys.groundY(this.mesh.position.x, this.mesh.position.z, this.mesh.position.y + 0.5) : null;
-    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down && !this.swimming && !(fallG !== null && fallG < WATER_LEVEL + 0.3)) {
+    // (what's below: a ray at the solid world. Water, or nothing found right by a quay face, = he falls in and swims;
+    // groundY answered null there and the ragdoll fired on the way into the marina)
+    let fallG: number | null = null, intoWater = false;
+    if (!this.grounded && this.vy < -8.8 && !this.swimming) {
+      const me = this.mesh.position, RR = this.phys.R;
+      const fh = this.phys.world.castRay(new RR.Ray({ x: me.x, y: me.y + 0.5, z: me.z }, { x: 0, y: -1, z: 0 }), 40, true, undefined, undefined, this.collider);
+      fallG = fh ? me.y + 0.5 - fh.timeOfImpact : null;
+      intoWater = fallG === null || fallG < WATER_LEVEL + 0.3;
+    }
+    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down && !this.swimming && !intoWater) {
       const v = this.vel.clone().setY(this.vy);
       // how far is still left to fall (ground under the body): a 6 m drop stays down ~0.6 s longer, 14 m+ ~3 s
       const me = this.mesh.position, g = fallG;
@@ -2050,6 +2060,31 @@ export class Player {
         const uf = tgt.clone().sub(T.S).dot(F);
         if (tgt.y < T.top - 0.05 + AH && uf > T.dh - 0.17) tgt.addScaledVector(F, T.dh - 0.17 - uf);
         if (tgt.distanceToSquared(a) < 1e-6) continue;
+        const fq = Fo.getWorldQuaternion(new THREE.Quaternion());
+        const hip = Th.getWorldPosition(new THREE.Vector3()), pole = Ca.getWorldPosition(new THREE.Vector3()).sub(hip.lerp(a, 0.5));
+        solveLeg(Th, Ca, Fo, tgt, pole.lengthSq() > 1e-6 ? pole : F.clone());
+        const pq = Fo.parent!.getWorldQuaternion(new THREE.Quaternion()); Fo.quaternion.copy(pq.invert().multiply(fq)); Fo.updateMatrixWorld(true);
+      }
+    }
+    if (key === 'vault' && this.legs.LT && this.legs.RT) {
+      // A foot passing over the obstacle (between its near face and its far side) never goes below its top: the clip is
+      // scaled as a whole, so on a taller / deeper top than the take's the trailing leg swept through the edge
+      // (Diogo's clips 5 Dec: the roundabout's lettered wall, the marina railing). The knee bends to lift it.
+      const CLR = 0.1, AH = 0.09;
+      // the body first: up by however much the lowest knee / ankle over the obstacle would sink into its top (a folded
+      // trailing knee hung 0.18 m into the roundabout wall), eased so it never pops
+      let need = 0;
+      for (const sd of ['L', 'R'] as const) for (const bn of [this.legs[sd + 'C']!, this.legs[sd + 'Foot']!]) {
+        const q = bn.getWorldPosition(new THREE.Vector3()), uq = q.clone().sub(T.S).dot(F);
+        if (uq > T.dh - 0.1 && uq < T.dh + T.D + 0.1) need = Math.max(need, T.top + 0.06 - q.y);
+      }
+      T.lift = Math.max(need, (T.lift ?? 0) * Math.exp(-dt * 6));
+      if (T.lift > 1e-3) { this.mesh.position.y += T.lift; this.mesh.updateMatrixWorld(true); }
+      for (const sd of ['L', 'R'] as const) {
+        const Th = this.legs[sd + 'T']!, Ca = this.legs[sd + 'C']!, Fo = this.legs[sd + 'Foot']!;
+        const a = Fo.getWorldPosition(new THREE.Vector3()), uf = a.clone().sub(T.S).dot(F);
+        if (uf < T.dh - 0.12 || uf > T.dh + T.D + 0.12 || a.y >= T.top + AH + CLR) continue;
+        const tgt = a.clone().setY(T.top + AH + CLR);
         const fq = Fo.getWorldQuaternion(new THREE.Quaternion());
         const hip = Th.getWorldPosition(new THREE.Vector3()), pole = Ca.getWorldPosition(new THREE.Vector3()).sub(hip.lerp(a, 0.5));
         solveLeg(Th, Ca, Fo, tgt, pole.lengthSq() > 1e-6 ? pole : F.clone());
