@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Professor Egas Moniz, the derelict shed 377956929
+- **Changed:** Was a clean generic house; now the real grimy single-storey shed: damp-streaked grey-white render, dark
+  plinth, blue-grey steel door with a plate, a long slot high up and a small vent, thin coping.
+- **Files:** `src/world/landmarks/ref/b_egasmoniz_derelict_929.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua Professor Egas Moniz: the derelict shed 377956929 …
+
+![Rua Professor Egas Moniz 377956929](building-changes/2026-12-05-egas-moniz-derelict-929.jpg)
+
 ### 2026-12-05 · Rua Professor Egas Moniz: the Robbialac shop and the garage block
 - **Changed:** 1030997382: the Robbialac / Positive World fascia and shop front, the real estate sign's edge, the stair
   door and mailboxes, on beige cladding. 376049124: three garage doors (two worn blue-grey steel, one white sectional)
