@@ -2,7 +2,7 @@
 // from Ricardo's drive video IMG_8671 (3:30-4:00) and Diogo's photos (Street View 2026-05), on the align.json fronts:
 //  - nº 1 (374420905, with its stair cores 1-A/B/C): the corner block on the roundabout: four storeys, white with
 //    yellow stair bands and yellow-fronted balconies; the ground floor clad in beige stone: Valores (green, on the
-//    roundabout front), Móveis, King Kebab, the kebab café with its red awning.
+//    roundabout front), the gold-buying / exchange shop (was Móveis), King Kebab, the kebab café with its red awning.
 //  - nº 3 / 5: the coral one-storey shop (white trim, a terrace of white parasols).
 //  - nº 7 / 9: Real Pão: white, two storeys, the glazed balcony over the black awning, a tiled-roof room on top.
 //  - nº 11: the white house with the tiled attic and the cream house with the green door.
@@ -58,7 +58,9 @@ function build(cb: CB) {
     ],
     balconies: fl.flatMap((y): Balcony[] => [1.2, 8.2, 12.8, 18.8].map((s0) => ({ s0, s1: s0 + 2.1, y, d: 0.9, front: yellow, solid: 0.55, rail: '#d9d9d4' }))),
   });
-  sign(cb, e1.F, 2.6, e1.g + 2.95, 2.6, 0.5, '#d62a24', '#ffffff', 'MÓVEIS');
+  // the gold-buying and exchange shop (Street View 2026-05; the furniture shop of the 2019 video is gone)
+  sign(cb, e1.F, 2.6, e1.g + 2.95, 2.6, 0.5, '#e8d81f', '#2b8a2e', 'COMPRAMOS OURO');
+  cb.plane(textTex(128, 128, (x) => { x.fillStyle = '#5fbf2a'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#fff'; x.font = 'bold 16px sans-serif'; x.textAlign = 'center'; x.fillText('CÂMBIOS', 64, 40); x.fillText('EXCHANGE', 64, 60); x.fillStyle = '#ffd400'; x.fillRect(14, 78, 100, 26); x.fillStyle = '#111'; x.font = 'bold 14px sans-serif'; x.fillText('Western Union', 64, 96); }), e1.F, 2.0, 0.07, e1.g + 1.4, 1.1, 1.1);
   sign(cb, e1.F, 9.6, e1.g + 2.95, 2.6, 0.5, '#1c1c1c', '#ffcf2e', 'KING KEBAB');
   sign(cb, e1.F, 20.6, e1.g + 2.95, 2.6, 0.5, '#f3efe6', '#a51e1e', 'KEBAB · CAFÉ');
   cb.box(paintMat('#b3261e', 0.7, 0), e1.F, 19.2, 22.0, 0.05, 1.3, e1.g + 2.55, e1.g + 2.65);   // the café's awning
