@@ -1431,6 +1431,7 @@ async function boot() {
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => peds.startLate(), 3000);
+  setTimeout(() => cockpit.preload((root) => compileOffscreen(root, camera, scene)), 9000);   // the first Z without a stall
   scheduleTrim(scene, renderer);   // frees the CPU copies of the static town once the GPU has them (~2 GB of RAM; core/memoryTrim.ts)
   // The scene root and the people's container never move: with their own matrices auto-updated every frame, three.js
   // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let

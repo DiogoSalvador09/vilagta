@@ -159,6 +159,16 @@ stone ledge inside the church door.
     water 8-10 m out that poked through the rocks.
   - Seen while checking, not touched: a 4 m deep trench in the beach at (-49, 2478), where a boardwalk path reaches
     the sea (ponta.bin). Is it meant to be there?
+- **First person, new key Z (5 Dec).** Z in a car gives the driver's-seat view; Z on a bike gives a helmet view. It's a
+  new key; no existing control changed.
+  - The car: `sim/cockpit.ts` holds a real interior (`assets/cockpit/interior.glb`, cut by `tools/bake-cockpit.mjs`
+    from a CC BY Sketchfab car). It has live gauges, the wheel turning in the driver's hands and a rear-view mirror.
+  - The windscreen: `core/windscreen.ts` is a post pass for rain on the glass. `sim/car/wipers.ts` adds wipers, which
+    also show in third person. `audio/cabin.ts` adds wiper strokes, roof drumming and a muffled town.
+  - Touched in shared code: `sim/camera.ts`, `sim/carModel.ts` (the inner lining is named `car-lining` and hidden in
+    first person), `sim/vehicle.ts`, `core/post.ts`, and one line each in `audio/rain.ts`, `ambience.ts` and
+    `thunder.ts`. The shared flag is `sim/firstPerson.ts`.
+  - Nothing runs while first person is off.
 
 ## 3. Hand-built places that must not be rebuilt from photos
 - `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).

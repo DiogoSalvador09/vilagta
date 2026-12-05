@@ -2,7 +2,7 @@
 // Toyota Corolla E180 EU (with interior)" by armoredwave, CC-BY 4.0) and fitted into the hatchback's cabin, inside an
 // inner shell made from the body's own field (carModel.buildCabinShell: roof lining, pillars, door tops; the glass cut
 // out). The wheel turns with the steering and the driver's hands hold it; the speedo and rev needles are live and the
-// cluster is backlit at night; the rear-view mirror shows the road behind (a small render target, every other frame).
+// cluster is backlit at night; the rear-view mirror shows the road behind (a small render target, every third frame).
 // Loaded on the first Z; nothing of it is drawn or updated while you're not in it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -95,6 +95,13 @@ export class Cockpit {
     if (this.car.cabin) this.car.cabin.visible = !fp;
     // the body: seated and hidden while driving in third person; drawn (head off) in first person
     if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = fp;
+  }
+
+  /** Load and build the cabin ahead of the first Z (main.ts, a few seconds into play) and compile its shaders with
+   *  `warm`: loaded on the key press, the 4 MB interior and its programs stalled that first switch. */
+  preload(warm?: (root: THREE.Object3D) => Promise<unknown>) {
+    this.load();
+    void this.loading?.then(() => (this.root && warm ? warm(this.root) : undefined)).catch(() => {});
   }
 
   private load() {
@@ -443,11 +450,12 @@ export class Cockpit {
     this.camera.near = this.prevNear; this.camera.updateProjectionMatrix();
   }
 
-  /** The mirror's view, before the frame's main render (main.ts, beside the river mirror): every other frame. */
+  /** The mirror's view, before the frame's main render (main.ts, beside the river mirror): every third frame (a whole
+   *  scene pass, ~4 ms; every other frame cost 2 ms a frame, and 20 Hz reads the same in a mirror this small). */
   prerender(renderer: THREE.WebGLRenderer) {
     const m = this.mirror;
     if (!m || !this.on || !this.root?.visible || firstPerson.k < 0.5) return;
-    if ((m.n++ & 1) === 1) return;
+    if (m.n++ % 3 !== 0) return;
     m.mesh.updateWorldMatrix(true, false);
     const c = m.mesh.getWorldPosition(_v);
     const q = this.car.visualBody!.getWorldQuaternion(_q);
