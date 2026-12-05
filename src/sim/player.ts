@@ -1830,9 +1830,9 @@ export class Player {
         // the hips pass over the middle of the wall at the feet's highest; that clearance scaled to this wall
         xs = T.dh + T.D * 0.5 - C.eF - 0.08; k = THREE.MathUtils.clamp((h + 0.12) / Math.max(0.2, C.eY), 0.6, 1.3);
       } else if (key === 'step') {
-        // the lead foot lands ~15 cm onto the top; the height difference to the clip's platform is lifted in before
-        // that foot lands (stretching the rise instead left the foot short: it went into the face)
-        xs = T.dh + 0.15 - C.eF; ys = h - C.eY;
+        // the lead foot lands ~15 cm onto the top; the rise scaled to this height, and each foot put on our ground /
+        // our top by leg IK below (lifting the whole body instead floated the foot still on the ground)
+        xs = T.dh + 0.15 - C.eF; k = THREE.MathUtils.clamp(h / Math.max(0.2, C.eY), 0.5, 1.7);
       } else {
         // (both sit a little back from the edge the hands give: their feet press into the face otherwise; hands 3 cm up)
         xs = T.dh + 0.05 - C.eF - (C.ground ? 0.18 : 0.06); ys = T.top - T.g + WRIST_UP + 0.03 - C.eY;
@@ -1856,9 +1856,8 @@ export class Player {
     // where the body is along the clip: forward from the start spot S, height over its ground
     const rampAt = (cc: number) => (C.ground ? THREE.MathUtils.smoothstep(cc, fit.t0, Math.max(fit.t0 + 0.05, C.tc)) : 1);
     const f0 = at30(C.fwd, fit.t0), u0 = at30(C.up, fit.t0), base = C.base ?? 0;
-    const stepLift = (cc: number) => THREE.MathUtils.smoothstep(cc, fit.t0, Math.max(fit.t0 + 0.05, C.tc - 0.25));   // (done well before the foot lands: it caught the edge)
     // (a run-in starts with its feet on the ground: - base; a hands clip then shifts onto the edge by the catch)
-    const yAt = (cc: number) => (at30(C.up, cc) - u0) * fit.k - base + (key === 'hands' ? (fit.ys + u0 + base) * rampAt(cc) : key === 'step' ? fit.ys * stepLift(cc) : 0);
+    const yAt = (cc: number) => (at30(C.up, cc) - u0) * fit.k - base + (key === 'hands' ? (fit.ys + u0 + base) * rampAt(cc) : 0);
     let u = at30(C.fwd, c) - f0 + (fit.xs + f0) * rampAt(c), y = yAt(c);
     // after the key moment the fit hands over to 'feet on the ground he ends on' by the end (the clip's own obstacle
     // and ours never match exactly: the feet ended up to 0.3 m above the top, or a few cm in it)
@@ -1918,6 +1917,26 @@ export class Player {
     // (a move cut from a long mocap take can face a little off its travel: turned back)
     this.mesh.position.copy(T.S).addScaledVector(F, u).setY(yy); this.mesh.rotation.set(0, this.facing - (C.turn ?? 0), 0, 'YXZ');
     this.mesh.updateMatrixWorld(true);
+    if (key === 'step' && fit.end === undefined && this.legs.LT && this.legs.RT) {
+      // Each foot on OUR surfaces: on the ground in the clip -> on our ground, on the clip's platform -> on our top,
+      // in between scaled with the height (the scaled rise alone floated the foot still on the ground and sank the
+      // trailing one into the face); a foot below the top stays clear of the face (heel 17 cm back). The foot keeps
+      // its own angle from the clip.
+      const yb1 = at30(C.up, c) - u0 - base, AH = 0.09;
+      for (const sd of ['L', 'R'] as const) {
+        const Th = this.legs[sd + 'T']!, Ca = this.legs[sd + 'C']!, Fo = this.legs[sd + 'Foot']!;
+        const a = Fo.getWorldPosition(new THREE.Vector3());
+        const clipA = a.y - yy + yb1;                                  // this ankle's height over the ground in the clip
+        const tgt = a.clone().setY(T.g + AH + Math.max(0, clipA - AH) * fit.k);
+        const uf = tgt.clone().sub(T.S).dot(F);
+        if (tgt.y < T.top - 0.05 + AH && uf > T.dh - 0.17) tgt.addScaledVector(F, T.dh - 0.17 - uf);
+        if (tgt.distanceToSquared(a) < 1e-6) continue;
+        const fq = Fo.getWorldQuaternion(new THREE.Quaternion());
+        const hip = Th.getWorldPosition(new THREE.Vector3()), pole = Ca.getWorldPosition(new THREE.Vector3()).sub(hip.lerp(a, 0.5));
+        solveLeg(Th, Ca, Fo, tgt, pole.lengthSq() > 1e-6 ? pole : F.clone());
+        const pq = Fo.parent!.getWorldQuaternion(new THREE.Quaternion()); Fo.quaternion.copy(pq.invert().multiply(fq)); Fo.updateMatrixWorld(true);
+      }
+    }
     this.speed = 0; this.vy = 0;
     this.body.setNextKinematicTranslation({ x: this.mesh.position.x, y: Math.max(yy, Math.min(T.g, T.gE)) + HALF + 0.02, z: this.mesh.position.z });
     if (this.gunM) this.gunM.root.visible = false;
