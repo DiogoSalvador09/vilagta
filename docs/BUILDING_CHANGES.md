@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua António Fernando Santos, the derelict store 1300728547: its sign completed
+- **Changed:** A second, closer photo (taken from Rua das Marinhas) shows the whole lettering: now "COMERCIALIZAÇÃO DE
+  LOTES  TM.969 825 892" on a pale band, larger, still high at the east end.
+- **Files:** `src/world/landmarks/ref/b_camarata_tossan.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Derelict store 1300728547: complete the COMERCIALIZAÇÃO DE LOTES sign …
+
+![Tossan lotes sign](building-changes/2026-12-05-tossan-lotes-sign.jpg)
+
 ### 2026-12-05 · Rua da Estação Velha, the Intermarché filling station canopy 304656421
 - **Changed:** Was a generic grey canopy; now the white-soffited deck with its red fascia on dark grey pillars, two pump
   islands with red-and-grey dispensers, and the red Intermarché "Bem-Vindo" pylon in the flower bed.

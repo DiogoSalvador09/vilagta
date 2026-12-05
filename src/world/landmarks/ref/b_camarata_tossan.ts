@@ -4,7 +4,7 @@
 //    half-moon fanlight at the west end, the white "CAMARATA ROOM · Guest House · Bed & Breakfast" panel in a grey frame,
 //    then two pale doors; upstairs green louvred shutters with small iron balconies.
 //  - OSM 1300728547, Rua António Fernando Santos (Tossan): a derelict white store, the render streaked and falling away,
-//    barred windows, a silver-and-blue graffiti piece, and the red "COMERCIALIZAÇÃO DE LOTES" lettering high at the east end.
+//    barred windows, a silver-and-blue graffiti piece, and the red "COMERCIALIZAÇÃO DE LOTES  TM.969 825 892" lettering on a pale band high at the east end.
 //  - OSM 1300728542: the long low pink shed in the field, doors along its west side, one window in the south end.
 import * as THREE from 'three';
 import { paintMat, glassMat, textTex, front } from './kit';
@@ -82,8 +82,9 @@ function build(cb: CB) {
       x.clearRect(0, 0, W, Hh); x.lineJoin = 'round'; x.font = `bold italic ${Hh * 0.8}px Impact, Arial`; x.textBaseline = 'middle';
       x.strokeStyle = '#2a3a7a'; x.lineWidth = 10; x.strokeText('KA', W * 0.08, Hh * 0.55); x.fillStyle = '#c8ccd8'; x.fillText('KA', W * 0.08, Hh * 0.55);
     });
-    sign(cb, F, S(L - 3.6), 0.05, Y(3.65), 5.6, 0.45, (x, W, Hh) => {
-      x.clearRect(0, 0, W, Hh); x.fillStyle = '#d03a3a'; x.font = `bold ${Hh * 0.62}px Arial Narrow, Arial`; x.textBaseline = 'middle'; x.fillText('COMERCIALIZAÇÃO DE LOTES', W * 0.02, Hh * 0.5);
+    sign(cb, F, S(L - 3.5), 0.05, Y(3.55), 6.4, 0.55, (x, W, Hh) => {
+      x.fillStyle = '#ece9e2'; x.fillRect(0, Hh * 0.1, W, Hh * 0.8); x.fillStyle = '#d03a3a'; x.font = `bold ${Hh * 0.6}px Arial Narrow, Arial`; x.textBaseline = 'middle'; x.scale(0.55, 1);
+      x.fillText('COMERCIALIZAÇÃO DE LOTES', W * 0.01 / 0.55, Hh * 0.52); x.textAlign = 'right'; x.fillText('TM.969 825 892', W * 0.99 / 0.55, Hh * 0.52);
     });
   }
   // ---- 542 ----
