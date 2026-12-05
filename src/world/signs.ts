@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import type { World } from './data';
 import type { Terrain } from './ground';
 import { bindNight, LAMP_GLSL } from './lighting';
-import { PLATE_MOVES, SIGN_ADDS, SIGN_DROPS } from './roadFixes';
+import { PLATE_MOVES, SIGN_ADDS, SIGN_DROPS, SIGN_SCALE } from './roadFixes';
 import { REF_BUILDINGS } from './landmarks/ref';
 import { REF_WALLS } from './landmarks/ref/kit';
 import { nearestWall, type WallFinder } from './wallSnap';
@@ -459,7 +459,8 @@ export async function buildSigns(world: World, terrain: Terrain, wall?: WallFind
     const yaw = (yawDeg * Math.PI) / 180;
     const nx = Math.sin(yaw), nz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const [front, back] = codes.split('/');
-    const list = front.split('+').map((c) => FACES[c]).filter((f): f is Face => !!f);
+    const sc = SIGN_SCALE.get(xd + ',' + zd) ?? 1;
+    const list = front.split('+').map((c) => FACES[c]).filter((f): f is Face => !!f).map((f) => (sc === 1 ? f : { ...f, w: f.w * sc, h: f.h * sc }));
     if (!list.length) continue;
     stats.posts++;
     const gap = 0.035;
@@ -468,7 +469,7 @@ export async function buildSigns(world: World, terrain: Terrain, wall?: WallFind
     // A second stack on the same pole (facing another street) goes above the first one.
     const base = shared !== undefined ? poles[shared].top - y0 + 0.05
       : wall !== null ? 2.35 : list[0].panel ? 2.15 : front.includes('N1') ? 1.2 // town-name plate: low, as seen
-      : front.includes('CHV') ? 0.6 : 2.0; // central-island sign + chevron board: low, at the drivers' eye line
+      : front.includes('CHV') ? 0.6 * sc + 0.15 * (sc < 1 ? 1 : 0) : 2.0; // central-island sign + chevron board: low, at the drivers' eye line
     const total = list.reduce((s, f) => s + f.h, 0) + gap * (list.length - 1);
     const off = wall !== null ? 0 : POLE_R + 0.012;
     const yTop = base + total;

@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { hipRoof } from './kit';
+import { eagleMonument } from './bombeirosEagle';
 import { CB, Fr, type P, glassMat, letters, panelMat, textTex, flagpole, paintMat, plasterMat, stoneMat, tileMat } from './civicKit';
 import { CIVIC2_PARTS, CIVIC2_BUILDINGS } from './civic2';
 import { CIVIC3_BUILDINGS, CIVIC3_DROPPED_EXTRAS } from './civic3';
@@ -659,24 +660,8 @@ function bombeiros(cb: CB) {
   // 2021-03 photo, Street View 2024-09 / 2026-05, Ricardo's marks 5 Dec), facing east; three flags along the north
   // front just past the same corner (Ricardo's marks). N runs from the north-east corner, E towards it.
   {
-    const Mf = E.sub(lenE - 3.0, 2.2);
-    const mg = (a: number, b: number, o0: number, o1: number, y0: number, y1: number) => cb.box(grey, Mf, a, b, o0, o1, y0, y1);
-    const yy = cb.ground(Mf.W(0, 0));
-    mg(-1.5, 1.5, -0.6, 0.6, yy - 0.3, yy + 0.35); mg(-1.3, 1.3, -0.45, 0.45, yy + 0.35, yy + 1.9);
-    const plaque = textTex(512, 512, (x) => {
-      const gr = x.createLinearGradient(0, 0, 512, 512); gr.addColorStop(0, '#3f6b58'); gr.addColorStop(1, '#2a4a3c'); x.fillStyle = gr; x.fillRect(0, 0, 512, 512);
-      x.fillStyle = '#5e8f78'; x.strokeStyle = '#1e352b'; x.lineWidth = 6;
-      x.beginPath(); x.moveTo(256, 120); x.lineTo(300, 170); x.lineTo(470, 90); x.lineTo(420, 210); x.lineTo(470, 230); x.lineTo(330, 280);
-      x.lineTo(300, 420); x.lineTo(256, 470); x.lineTo(212, 420); x.lineTo(182, 280); x.lineTo(42, 230); x.lineTo(92, 210); x.lineTo(42, 90); x.lineTo(212, 170); x.closePath(); x.fill(); x.stroke();
-      x.beginPath(); x.arc(256, 110, 34, 0, Math.PI * 2); x.fill(); x.stroke();
-      for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(100 + i * 20, 120 + i * 18); x.lineTo(230, 230); x.moveTo(412 - i * 20, 120 + i * 18); x.lineTo(282, 230); x.stroke(); }
-      x.fillStyle = '#7fb39a'; x.fillRect(222, 300, 68, 90);
-    });
-    cb.box(paintMat('#2f5446', 0.4, 0.6), Mf, -1.15, 1.15, 0.45, 0.5, yy + 1.9, yy + 4.1);
-    cb.plane(plaque, Mf, 0, 0.51, yy + 3.0, 2.25, 2.15);
-    const txt = textTex(512, 128, (x) => { x.fillStyle = '#2a2c2e'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#c9c3b2'; x.font = '600 30px Georgia'; x.textAlign = 'center'; x.fillText('AOS BOMBEIROS VOLUNTÁRIOS', 256, 56); x.fillText('DE VILA REAL DE SANTO ANTÓNIO', 256, 96); });
-    cb.plane(txt, Mf, 0, 0.46, yy + 1.0, 1.9, 0.48);
-    cb.solid(Mf, -1.3, 1.3, -0.6, 0.6, yy, yy + 4.1);
+    const Mf = E.sub(lenE - 3.0, 3.0);
+    eagleMonument(cb, Mf, cb.ground(Mf.W(0, 0)));
     flagpole(cb, steel, N, 4.1, 1.6, g, 9.5, 'pt');
     flagpole(cb, steel, N, 6.4, 1.6, g, 9.0, 'red-white');
     flagpole(cb, steel, N, 8.7, 1.6, g, 9.0, 'white');

@@ -175,12 +175,16 @@ function bombeirosRoundabout(r: RawWorld): void {
   }
 }
 
-/** Signs the bake misses: [x*10, z*10, facing yaw deg, codes]. The Bombeiros roundabout's island: two posts, each
- *  with the D4 disc over the yellow chevron board, facing all four arms (Postal 2021-03, Street View 2024-09 / 2026-05). */
+/** Signs the bake misses: [x*10, z*10, facing yaw deg, codes]. The Bombeiros roundabout's centre: four small posts
+ *  close together on the raised disc, each with a small D4 disc over a small chevron board facing one of the four arms
+ *  (Postal 2021-03, Street View 2024-09 / 2026-05, Ricardo 5 Dec). SIGN_SCALE shrinks these faces. */
 export const SIGN_ADDS: [number, number, number, string][] = [
-  [-4213, 2835, 0, 'D4+CHV'], [-4213, 2835, 90, 'D4+CHV'],
-  [-4207, 2835, 180, 'D4+CHV'], [-4207, 2835, -90, 'D4+CHV'],
+  [-4206.6, 2834.3, 102, 'D4+CHV'],    // east arm (Combatentes)
+  [-4213.4, 2835.7, -71, 'D4+CHV'],    // west arm (Combatentes)
+  [-4210.6, 2831.6, -170, 'D4+CHV'],   // north arm (Sá Carneiro)
+  [-4209.4, 2838.4, 11, 'D4+CHV'],     // south arm (Sá Carneiro)
 ];
+export const SIGN_SCALE = new Map<string, number>(SIGN_ADDS.map((p) => [p[0] + ',' + p[1], 0.6]));
 
 /** Kerbs with no parked cars: [ax, az, bx, bz, reach]: a car within `reach` m in front of the wall line a->b (on its
  *  left, looking from a to b) isn't parked. The Bombeiros garage (OSM 686639718) and HQ fronts on Combatentes: the engines need the

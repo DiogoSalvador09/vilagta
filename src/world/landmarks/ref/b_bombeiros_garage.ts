@@ -9,6 +9,7 @@ import { paintMat, glassMat, textTex, front } from './kit';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { mats } from './facade';
+import { phMat } from './phTex';
 
 const RING: P[] = [[-555.2, 329.7], [-475.7, 309.5], [-470.9, 327.1], [-551.0, 345.7]];
 
@@ -83,14 +84,14 @@ function build(cb: CB) {
       wheels(e, oc, 0.8, len); solid(e - 0.95, e + 0.95, nose - len, nose, 0, 2.1);
     }
   };
-  const VEH: ('amb' | 'engine')[] = ['engine', 'amb', 'engine', 'engine', 'amb', 'engine', 'amb', 'engine', 'engine', 'amb', 'engine'];
+  const VEH: ('amb' | 'engine')[] = ['amb', 'engine', 'amb', 'engine', 'engine', 'amb', 'engine', 'amb', 'engine', 'engine', 'amb', 'engine'];
   for (let i = 0; i < NB; i++) {
     const e0 = PW + i * BW, e1 = e0 + BW - PW, c = (e0 + e1) / 2;
     // the pilaster to its left (east), grey with a red line down each edge
     const p0 = e0 - PW;
     box(conc, p0, e0, 0, 0.18, -0.3, H - 0.05); solid(p0, e0, -0.3, 0.18, -0.3, DH);
     for (const pe of [p0 + 0.08, e0 - 0.16]) box(red, pe, pe + 0.08, 0.18, 0.2, 0.3, H - 0.3);
-    if (i === 0) {
+    if (i === 1) {
       // open: the up-and-over door tilted out over the apron as a canopy; the ambulance and the command car inside
       const w = e1 - e0, [x, z] = F.W(S(c), 1.0);
       cb.b.add(red, new THREE.BoxGeometry(w, 0.06, 2.3), new THREE.Matrix4().makeRotationY(F.rot).multiply(new THREE.Matrix4().makeRotationX(0.32)).setPosition(x, Y(DH - 0.75), z));
@@ -106,7 +107,32 @@ function build(cb: CB) {
     for (const y of [2.45, 3.1]) for (let k = 0; k < np; k++) {
       box(gl, e0 + 0.2 + k * pw + 0.06, e0 + 0.2 + (k + 1) * pw - 0.06, 0.0, 0.04, y, y + 0.5);
     }
-    vehicle(VEH[i - 1], c, -0.6);
+    vehicle(VEH[i === 0 ? 0 : i - 1], c, -0.6);
+  }
+  // the roof: a shallow corrugated-iron gable along the block, ridge mid-depth (Esri imagery), behind the fascia
+  {
+    const roof = phMat('corrugated_iron_02', 1, { color: '#ffffff' });
+    const RD = 16.4, rise = 1.4, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    const quad = (o0: number, y0: number, o1: number, y1: number) => {
+      const b = pos.length / 3, sl = Math.hypot(o1 - o0, y1 - y0);
+      for (const [e, o, y, u, v] of [[0, o0, y0, 0, 0], [L, o0, y0, L / 2, 0], [0, o1, y1, 0, sl / 2], [L, o1, y1, L / 2, sl / 2]]) { const [x, z] = F.W(S(e), o); pos.push(x, Y(y), z); uv.push(u, v); }
+      idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2, b, b + 2, b + 1, b + 1, b + 2, b + 3);
+    };
+    quad(-0.3, H - 0.3, -RD / 2, H - 0.3 + rise);
+    quad(-RD, H - 0.3, -RD / 2, H - 0.3 + rise);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    cb.b.add(roof, geo);
+  }
+  // the emergency sign on the east corner pilaster: red cross over EMERGÊNCIA, an arrow pointing in (2020-08)
+  {
+    const sg = new THREE.MeshStandardMaterial({ roughness: 0.5, map: textTex(128, 192, (x) => {
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 192); x.strokeStyle = '#c4161c'; x.lineWidth = 6; x.strokeRect(3, 3, 122, 122);
+      x.fillStyle = '#c4161c'; x.fillRect(49, 18, 30, 92); x.fillRect(18, 49, 92, 30);
+      x.fillRect(0, 128, 128, 26); x.fillStyle = '#ffffff'; x.font = 'bold 15px Arial'; x.textAlign = 'center'; x.fillText('EMERGÊNCIA', 64, 147);
+      x.fillStyle = '#c4161c'; x.beginPath(); x.moveTo(96, 160); x.lineTo(40, 186); x.lineTo(60, 166); x.closePath(); x.fill();
+    }) });
+    cb.b.setUV(sg, 1, true);
+    panel(sg, 0.45, 0.28, 3.3, 0.75, 1.1);
   }
   // the west end pilaster
   box(conc, L - PW, L, 0, 0.18, -0.3, H - 0.05);

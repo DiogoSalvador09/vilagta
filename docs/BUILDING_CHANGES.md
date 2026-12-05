@@ -24,6 +24,28 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Bombeiros: the wing between HQ and garage, the eagle monument, the roundabout centre, the garage roof
+- **Changed:**
+  - **The wing (nº 62):** the open gap between the HQ and the garage is now the two-storey wing the Street View and
+    the Esri imagery show there. It has sixteen bays between grey pilasters, red-framed windows upstairs and short
+    ones on the ground floor, grey bands, a white parapet and red downpipes.
+  - **The eagle monument:** rebuilt as in the 2026-05 photo. A white pillar on a base step with concave buttresses
+    carries a verdigris bronze panel with the eagle in relief (displaced and normal-mapped) and a dark plaque below.
+    It now stands further out from the east front.
+  - **The roundabout centre:** a darker, slightly raised disc of grey setts (Poly Haven cobblestone_05). On it are
+    four small posts with the D4 disc and chevron, one facing each street.
+  - **The garage:** a shallow corrugated-iron gable roof (Poly Haven corrugated_iron_02). The red-cross
+    "EMERGÊNCIA" sign is on the east corner pilaster. The first door is closed and the second bay is open.
+- **Files:** `src/world/landmarks/ref/b_bombeiros_annex.ts`, `src/world/landmarks/bombeirosEagle.ts`,
+  `src/world/landmarks/civic.ts`, `src/world/landmarks/ref/b_bombeiros_rotunda.ts`, `src/world/landmarks/ref/phTex.ts`,
+  `src/world/landmarks/ref/b_bombeiros_garage.ts`, `src/world/roadFixes.ts`, `src/world/signs.ts`,
+  `public/assets/tex/ph_cobblestone_05/`, `public/assets/tex/ph_corrugated_iron_02/`
+- **Built from:** Ricardo's Street View shots (2020-08 nº 62, 2026-05 nº 55), the Postal roundabout photos (2021-03),
+  Esri World Imagery (references not committed)
+- **Commit:** Bombeiros wing, eagle monument, roundabout centre, garage roof …
+
+![Bombeiros wing, monument, roundabout, roof](building-changes/2026-12-05-bombeiros-ala-aguia-rotunda.jpg)
+
 ### 2026-12-05 · Bombeiros: monument and flags at the roundabout corner, the roundabout, the engine garage (OSM 686639720, 686639718)
 - **Changed:** The eagle monument moved from the north-west corner to in front of the east front's corner tower by the
   roundabout, and the three flags to the north front just past that corner (Ricardo's marks). The roundabout's ring
