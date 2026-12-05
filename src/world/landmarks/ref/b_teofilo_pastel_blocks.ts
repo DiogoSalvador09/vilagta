@@ -1,6 +1,6 @@
 // Rua Doutor Teófilo Braga: the pastel apartment blocks with red pilaster strips, from Ricardo's photo folder (Street
 // View 2026-05): OSM 1537677064 (peach), 1537677065 (cream over a pinkish ground floor), 1537677067 (yellow, with the
-// Centro Médico Cidade Real and the "O Metro e Meia" haberdashery), 263129378 and 263129379 (yellow). Each: a marble
+// Centro Médico Cidade Real and the "O Metro e Meia" haberdashery), 263129378, 263129379 and 263129380 (yellow). Each: a marble
 // dado; a cream band over the ground floor; white-framed windows with white roller shutters in stone surrounds; a
 // pair of narrow red pilaster strips running up the facade; small balconies with dark-green railings on cream slabs;
 // an arched stair entrance with a glazed white door.
@@ -16,6 +16,7 @@ const BLKS: Blk[] = [
   { id: 1537677065, a: [-423.4, 225.9], b: [-417.4, 249.7], ring: [[-408.2, 234.4], [-407.6, 237.1], [-405.2, 246.6], [-407.8, 247.3], [-417.4, 249.7], [-423.4, 225.9], [-411.1, 222.9]], col: '#f2e6cc', nf: 3, ent: 0.45, strips: [] },
   { id: 1537677067, a: [-362.1, 235.7], b: [-357.1, 252.9], ring: [[-362.1, 235.7], [-357.1, 252.9], [-369.5, 256.0], [-372.9, 244.3], [-374.2, 238.2], [-374.2, 238.0]], col: '#f0d898', nf: 3, ent: 0.55, strips: [0.2, 0.88], shops: 'med' },
   { id: 263129378, a: [-432.5, 188.3], b: [-428.1, 205.5], ring: [[-420.5, 185.2], [-419.5, 189.0], [-416.1, 202.5], [-428.1, 205.5], [-432.5, 188.3]], col: '#f2e2b4', nf: 4, ent: 0.3, strips: [0.62, 0.86] },
+  { id: 263129380, a: [-438.9, 164.0], b: [-426.4, 161.0], ring: [[-434.2, 182.7], [-438.9, 164.0], [-426.4, 161.0], [-422.9, 175.2], [-422.0, 179.7]], col: '#f2e2b4', nf: 4, ent: 0.22, strips: [0.0] },
   { id: 263129379, a: [-365.7, 222.7], b: [-362.1, 235.7], ring: [[-394.4, 217.7], [-378.2, 213.7], [-365.7, 222.7], [-362.1, 235.7], [-374.2, 238.0], [-374.9, 238.2], [-377.0, 231.3], [-382.3, 228.3], [-390.7, 230.2], [-390.9, 229.7]], col: '#f0d49a', nf: 3, ent: 0.5, strips: [0.6, 0.8] },
 ];
 function fr(a: P, b: P, r: P[]) { try { return front(a, b, r); } catch { return front(b, a, r); } }
