@@ -31,6 +31,9 @@ const AGE_W = 384, AGE_H = 248;
 /** Never cleared (s): the age map's ceiling. */
 const AGE_MAX = 600;
 const MAX_DROPS = 900, MAX_SPLATS = 256;
+/** The drops' neighbour grid over the glass map's extent (12 mm cells). */
+const GCELL = 0.012, GC_U = Math.ceil((U1 - U0) / GCELL), GC_V = Math.ceil((V1 - V0) / GCELL);
+const cellOf = (u: number, v: number) => Math.min(GC_V - 1, Math.max(0, Math.floor((v - V0) / GCELL))) * GC_U + Math.min(GC_U - 1, Math.max(0, Math.floor((u - U0) / GCELL)));
 /** Drop radius (m) at which a drop slides down the glass on a parked car; drop evaporation when dry (m/s). */
 const RC = 0.0032, EVAP = 0.000016;
 
@@ -95,7 +98,7 @@ const COMPOSITE = /* glsl */ `
   uniform mat4 uVP; uniform mat4 uInvVP; uniform mat4 uW2S; uniform mat4 uS2W;
   uniform vec3 uEye; uniform vec3 uFwd; uniform vec2 uNearFar; uniform float uHasDepth; uniform vec2 uRes; uniform float uPxA;
   uniform float uK; uniform vec2 uBeads; uniform float uFilm; uniform float uTime; uniform float uFlow; uniform float uNight;
-  uniform float uGlint; uniform vec4 uMap;
+  uniform float uGlint; uniform vec4 uMap; uniform vec4 uPivC[2]; uniform float uWetK;
   varying vec2 vUv;
 
   const float GA = ${GLASS.A}, GB = ${GLASS.B}, GC = ${GLASS.C}, GD = ${GLASS.D}, ZB = ${GLASS.zBot}, ZT = ${GLASS.zTop}, VK = ${GLASS.vk};
@@ -150,7 +153,9 @@ const COMPOSITE = /* glsl */ `
     slope = -1.15 * q * (0.8 + 0.3 * h2.y);
     return smoothstep(0.5, 1.8, rp) * smoothstep(1.0, 1.0 - min(1.0, 1.2 / max(rp, 0.1)), sqrt(d2));
   }
-  vec3 soft(vec3 c) { float l = luma(c), cap = mix(2.2, 0.9, uNight) * uGlint; return c / (1.0 + l / cap); }
+  // highlights seen through water are soft-clipped (by night below the bloom's threshold: lamps glint, never sparkle);
+  // ordinary light passes as it is
+  vec3 soft(vec3 c) { float l = luma(c), cap = mix(8.0, 1.2, uNight) * uGlint; return l > 1e-4 ? c * min(1.0, cap * (1.0 - exp(-l / cap)) / l) : c; }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     float a = hash4(i).x, b = hash4(i + vec2(1, 0)).x, c = hash4(i + vec2(0, 1)).x, d = hash4(i + vec2(1, 1)).x;
@@ -211,6 +216,15 @@ const COMPOSITE = /* glsl */ `
       }
       col = mix(col, fc, min(1.0, film * 1.4));
     }
+    // just wiped: the blade leaves a thin, streaky film along its arc that dries off within a second
+    float fresh = (1.0 - smoothstep(0.0, 0.8, age)) * uWetK * inner;
+    if (fresh > 0.01) {
+      float r0 = length(g - uPivC[0].xy), r1 = length(g - uPivC[1].xy);
+      float rr = (r0 > 0.1 && r0 < 0.7) ? r0 : r1;
+      float st = noise(vec2(rr * 260.0, 0.5)) - 0.5 + 0.6 * (noise(vec2(rr * 70.0, 3.1)) - 0.5);
+      vec2 off = vec2(0.0, st * fresh * 2.4) / uRes;
+      col = mix(col, tex0(tDiffuse, vUv + off).rgb * (1.0 + st * 0.06), fresh * 0.85);
+    }
 
     if (m > 0.002) {
       // a lens: the ray leaves the water bent toward the top of the cap (asin(1.33 sin a) - a), past ~49 deg it
@@ -232,7 +246,7 @@ const COMPOSITE = /* glsl */ `
       vec2 bl = vec2(1.2, 0.9) / uRes;
       vec3 dc = (tex0(tDiffuse, uv2).rgb * 2.0 + tex0(tDiffuse, uv2 + bl).rgb + tex0(tDiffuse, uv2 - bl).rgb
         + tex0(tDiffuse, uv2 + vec2(bl.x, -bl.y)).rgb + tex0(tDiffuse, uv2 - vec2(bl.x, -bl.y)).rgb) / 6.0;
-      dc = soft(dc) * 0.92;
+      dc = soft(dc) * 0.97;
       // the rim: reflection of the dim inside, a little of the sky's grey
       vec3 rimC = col * 0.22 + vec3(luma(col) * 0.06);
       dc = mix(dc, rimC, tir);
@@ -313,7 +327,7 @@ export class WindscreenPass extends Pass {
       uEye: { value: new THREE.Vector3() }, uFwd: { value: new THREE.Vector3() }, uNearFar: { value: new THREE.Vector2(0.1, 1000) },
       uHasDepth: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPxA: { value: 0.001 },
       uK: { value: 0 }, uBeads: { value: new THREE.Vector2() }, uFilm: { value: 0 }, uTime: { value: 0 }, uFlow: { value: 0 }, uNight: { value: 0 },
-      uGlint: { value: 1 }, uMap: { value: map },
+      uGlint: { value: 1 }, uMap: { value: map }, uPivC: { value: this.pivots }, uWetK: { value: 0 },
     };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VS, fragmentShader: COMPOSITE, depthTest: false, depthWrite: false }));
   }
@@ -414,7 +428,10 @@ export class FpGlass {
   private time = 0;
   private flow = 0;
   private active = false;
-  private grid = new Map<number, number[]>();
+  /** Drops bucketed by 12 mm glass cells (counting sort, rebuilt twice a frame): cellAt -> [start, start + count). */
+  private gStart = new Int32Array(GC_U * GC_V + 1);
+  private gItems = new Int32Array(MAX_DROPS);
+  private gCount = 0;
   private layers: { u: THREE.Vector4; z: number; w: number }[] | null = null;
 
   constructor(readonly pass: WindscreenPass, private car: GlassCar) {
@@ -456,7 +473,7 @@ export class FpGlass {
 
   /** Into first person in the rain: the glass already as wet as it would be. */
   private warm(r: number) {
-    this.drops.length = 0; this.grid.clear();
+    this.drops.length = 0; this.gCount = 0; this.gStart.fill(0);
     const n = Math.round(260 * Math.pow(r, 1.1) * this.wet);
     for (let i = 0; i < n; i++) this.land(Math.pow(Math.random(), 2) * 0.0024 + 0.0008);
   }
@@ -465,22 +482,38 @@ export class FpGlass {
   private land(rad: number) {
     let u = 0, v = 0;
     for (let k = 0; k < 6; k++) { u = (Math.random() * 2 - 1) * 0.7; v = Math.random() * GLASS_VTOP; if (glassEdge(u, v) < -0.004) break; }
-    for (const d of this.near(u, v)) {
-      const e = this.drops[d];
-      if (e && Math.hypot(e.u - u, e.v - v) < (e.r + rad) * 0.9) { e.r = Math.cbrt(e.r ** 3 + rad ** 3); return; }
-    }
+    const j = this.touching(u, v, rad, -1, 0.9);
+    if (j >= 0) { const e = this.drops[j]; e.r = Math.cbrt(e.r ** 3 + rad ** 3); return; }
     if (this.drops.length >= MAX_DROPS) return;
     this.drops.push({ u, v, r: rad, vu: 0, vv: 0, trail: 0, wander: Math.random() * 6.28, stick: Math.random() * 0.5 });
   }
 
-  private key(u: number, v: number) { return (Math.floor((u + 1) / 0.012) << 8) | Math.floor((v + 0.1) / 0.012); }
   private rebuildGrid() {
-    const g = this.grid; g.clear();
-    this.drops.forEach((d, i) => { const k = this.key(d.u, d.v); const a = g.get(k); if (a) a.push(i); else g.set(k, [i]); });
+    const S = this.gStart, I = this.gItems, drops = this.drops, n = Math.min(drops.length, MAX_DROPS);
+    S.fill(0);
+    for (let i = 0; i < n; i++) S[cellOf(drops[i].u, drops[i].v) + 1]++;
+    for (let c = 0; c < GC_U * GC_V; c++) S[c + 1] += S[c];
+    const fill = this.gFill.length === S.length ? this.gFill : (this.gFill = new Int32Array(S.length));
+    fill.set(S);
+    for (let i = 0; i < n; i++) I[fill[cellOf(drops[i].u, drops[i].v)]++] = i;
+    this.gCount = n;
   }
-  private *near(u: number, v: number) {
-    const cu = Math.floor((u + 1) / 0.012), cv = Math.floor((v + 0.1) / 0.012);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = this.grid.get(((cu + a) << 8) | (cv + b)); if (l) yield* l; }
+  private gFill = new Int32Array(0);
+  /** The first drop (index) within the grid's 3 x 3 cells round (u, v) that a drop of radius r there touches. */
+  private touching(u: number, v: number, r: number, skip: number, k: number, dead?: Uint8Array) {
+    if (!this.gCount) return -1;
+    const cu = Math.min(GC_U - 1, Math.max(0, Math.floor((u - U0) / GCELL))), cv = Math.min(GC_V - 1, Math.max(0, Math.floor((v - V0) / GCELL)));
+    const S = this.gStart, I = this.gItems, drops = this.drops;
+    for (let b = Math.max(0, cv - 1); b <= Math.min(GC_V - 1, cv + 1); b++) {
+      const c0 = b * GC_U + Math.max(0, cu - 1), c1 = b * GC_U + Math.min(GC_U - 1, cu + 1);
+      for (let q = S[c0]; q < S[c1 + 1]; q++) {
+        const j = I[q];
+        if (j === skip || (dead && dead[j])) continue;
+        const e = drops[j];
+        if (e && Math.hypot(e.u - u, e.v - v) < (e.r + r) * k) return j;
+      }
+    }
+    return -1;
   }
 
   private step(dt: number, rain: number, speed: number) {
@@ -529,15 +562,14 @@ export class FpGlass {
     for (let i = 0; i < drops.length; i++) {
       if (dead[i]) continue;
       const a = drops[i];
-      for (const j of this.near(a.u, a.v)) {
-        if (j === i || dead[j]) continue;
-        const b = drops[j];
-        if (Math.hypot(a.u - b.u, a.v - b.v) > (a.r + b.r) * 0.85) continue;
-        const [big, small, si] = a.r >= b.r ? [a, b, j] : [b, a, i];
+      for (let guard = 0; guard < 6; guard++) {
+        const j = this.touching(a.u, a.v, a.r, i, 0.85, dead);
+        if (j < 0) break;
+        const b = drops[j], aBig = a.r >= b.r, big = aBig ? a : b, small = aBig ? b : a;
         const vb = big.r ** 3, vs = small.r ** 3, t = vs / (vb + vs);
         big.u += (small.u - big.u) * t; big.v += (small.v - big.v) * t; big.r = Math.cbrt(vb + vs);
-        dead[si] = 1;
-        if (si === i) break;
+        dead[aBig ? j : i] = 1;
+        if (!aBig) break;
       }
     }
     // off the glass, dried up, or under a blade this frame
@@ -573,6 +605,7 @@ export class FpGlass {
     const u = p.u, rm = this.rainMem * this.wet, ss = THREE.MathUtils.smoothstep;
     (u.uBeads.value as THREE.Vector2).set(rm > 0.002 ? 0.18 + 0.6 * ss(rm, 0.05, 0.7) : 0, 0.55 * ss(rm, 0.3, 0.95) * this.wet);
     u.uFilm.value = 0.85 * ss(this.filmMem, 0.4, 0.95);
+    u.uWetK.value = Math.min(1, rm * 3);
     u.uTime.value = this.time; u.uFlow.value = this.flow;
     u.uNight.value = night; u.uK.value = firstPerson.k;
   }
