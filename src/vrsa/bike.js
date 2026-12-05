@@ -828,7 +828,7 @@ export class Bike {
     if (!thr && vF > 1) a -= 0.5 + 2.6 * (GV[0] / GV[this.gear - 1]) * r;     // engine braking: ~0.2-0.35 g in 1st/2nd at mid-high revs (big four / 450 single on a shut throttle), ~0.1-0.2 g in top
     a -= Math.sign(vF) * (this.P.drag * vF * vF + 0.15) * (frontLean ? 0.92 : 1);  // aero (tuck helps a bit) + rolling
     if (vF < 0) { if (thr || !brk) a = 0, vF = Math.min(0, vF + (thr ? 6 : 2.5) * dt); }
-    if (revOK) vF = Math.max(-0.7, vF - 1.2 * dt);                             // paddling back: ~2.5 km/h, gentle
+    if (revOK) vF = Math.max(-1.05, vF - 1.8 * dt);                            // paddling back: ~3.8 km/h (50% faster, Diogo 5 Dec)
     vF += a * dt;
     if (!thr && !brk && Math.abs(vF) < 0.35) vF = 0;
     if (brk && vF > 0 && vF < 0.4 && !thr) vF = 0;
