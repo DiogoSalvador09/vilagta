@@ -92,6 +92,13 @@ const TILE = 250;
 const tileKey = (tx: number, tz: number) => (tx + 1000) * 4096 + (tz + 1000);
 
 const MAIN = new Set(['trunk', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link']);
+/** The layer an area kind is drawn on (null: not drawn). */
+const areaLayer = (k: string): Layer | null => (k === 'water' ? 'water'
+  : ['park', 'forest', 'scrub', 'pitch', 'marsh', 'track', 'court'].includes(k) ? 'parks'
+  : ['field', 'mud'].includes(k) ? 'fields'
+  : k === 'sand' ? 'sand' : null);
+/** The cells (m) of the grid of where the map has something drawn (GtaMap.nearestDrawn). */
+const DRAWN_CELL = 50;
 
 export class GtaMap {
   readonly box: Box;
@@ -118,9 +125,26 @@ export class GtaMap {
   private stampN = 0;
   private wm: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
 
+  /** Where the map has land drawn on it (buildings, fields, forest, marsh: not the water, whose Guadiana runs on 1.2 km
+   *  out to sea, nor the roads leading off the region), inside the data box. The pause map never shows past it. */
+  readonly extent: Box;
+  /** Per DRAWN_CELL cell of the extent, the index of the nearest cell on the map (land, water or a building drawn on
+   *  it or around it; built on first use). */
+  private drawn: Int32Array | null = null;
+  private drawnW = 0;
+
   constructor(world: World) {
     this.box = world.wide;
     this.bs = world.buildings;
+    {
+      const e = { minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity }, w = world.wide;
+      const grow = (p: Float32Array) => { for (let i = 0; i < p.length; i += 2) { e.minx = Math.min(e.minx, p[i]); e.maxx = Math.max(e.maxx, p[i]); e.minz = Math.min(e.minz, p[i + 1]); e.maxz = Math.max(e.maxz, p[i + 1]); } };
+      for (const b of world.buildings) grow(b.pts);
+      for (const a of world.areas) { const l = areaLayer(a.kind); if (l && l !== 'water') grow(a.pts); }
+      this.extent = Number.isFinite(e.minx)
+        ? { minx: Math.max(w.minx, e.minx), minz: Math.max(w.minz, e.minz), maxx: Math.min(w.maxx, e.maxx), maxz: Math.min(w.maxz, e.maxz) }
+        : w;
+    }
     // the LiDAR heights for the raised blocks (75 kB; buildings.ts loads it too, so it comes from the cache)
     fetch('/world/heights.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
       if (!j) return;
@@ -149,10 +173,7 @@ export class GtaMap {
       return Math.abs(a) / (per || 1) < 3;
     };
     for (const a of world.areas) {
-      const layer: Layer | null = a.kind === 'water' ? 'water'
-        : ['park', 'forest', 'scrub', 'pitch', 'marsh', 'track', 'court'].includes(a.kind) ? 'parks'
-        : ['field', 'mud'].includes(a.kind) ? 'fields'
-        : a.kind === 'sand' ? 'sand' : null;
+      const layer = areaLayer(a.kind);
       if (!layer) continue;
       put(layer, a.pts, (p) => { poly(p, a.pts); for (const h of a.holes) if (!sliver(h)) poly(p, h); });
     }
@@ -172,6 +193,53 @@ export class GtaMap {
     this.blips.push({ x: -57, z: 865, kind: 'lighthouse' }, { x: 6, z: 4, kind: 'monument' });
     fetch('/world/labels.json').then((r) => (r.ok ? r.json() : [])).then((l: Label[]) => { this.labels = l; }).catch(() => {});
     this.router = new Router(world.roads);
+  }
+
+  /** The nearest spot (a cell's centre) on the map, or null if (x, z) is: the pause map keeps its centre near one, so
+   *  it can't be zoomed in on a screenful of nothing in the data box's empty corners. */
+  nearestDrawn(x: number, z: number): [number, number] | null {
+    const e = this.extent, C = DRAWN_CELL;
+    if (!this.drawn) {
+      // the drawn layers' own paths, rasterised one pixel per cell (any coverage counts: a lone house marks its cell)
+      const W = Math.ceil((e.maxx - e.minx) / C), H = Math.ceil((e.maxz - e.minz) / C);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d', { willReadFrequently: true })!;
+      g.setTransform(1 / C, 0, 0, 1 / C, -e.minx / C, -e.minz / C);
+      g.fillStyle = '#fff';
+      const fill = (t: Partial<Record<Layer, Path2D>>) => { for (const l of ['water', 'parks', 'fields', 'sand', 'blocks'] as const) { const p = t[l]; if (p) g.fill(p); } };
+      fill(this.big);
+      for (const t of this.tiles.values()) fill(t);
+      const px = g.getImageData(0, 0, W, H).data, near = new Int32Array(W * H).fill(-1), q = new Int32Array(W * H);
+      // on the map: the drawn cells and the gaps among them (a fifth of the cells within 250 m drawn: the strip
+      // between a river and its quays, a town's squares), so panning close in never hits a wall; not the data box's
+      // empty corners. S: the drawn cells' summed-area table.
+      const R = 5, S = new Int32Array((W + 1) * (H + 1)), on = (i: number) => px[i * 4 + 3] > 0;
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++)
+        S[(z + 1) * (W + 1) + x + 1] = (on(z * W + x) ? 1 : 0) + S[z * (W + 1) + x + 1] + S[(z + 1) * (W + 1) + x] - S[z * (W + 1) + x];
+      let qh = 0, qt = 0;
+      for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), z0 = Math.max(0, z - R), z1 = Math.min(H, z + R + 1), i = z * W + x;
+        const n = S[z1 * (W + 1) + x1] - S[z0 * (W + 1) + x1] - S[z1 * (W + 1) + x0] + S[z0 * (W + 1) + x0];
+        if (on(i) || n >= 0.2 * (x1 - x0) * (z1 - z0)) { near[i] = i; q[qt++] = i; }
+      }
+      // every cell off the map learns its nearest one on it, spreading out from them all at once
+      while (qh < qt) {
+        const i = q[qh++], ix = i % W, iz = (i - ix) / W;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const jx = ix + dx, jz = iz + dz;
+          if (jx < 0 || jz < 0 || jx >= W || jz >= H) continue;
+          const j = jz * W + jx;
+          if (near[j] < 0) { near[j] = near[i]; q[qt++] = j; }
+        }
+      }
+      this.drawn = near; this.drawnW = W;
+    }
+    const W = this.drawnW, H = this.drawn.length / W;
+    const ix = Math.min(W - 1, Math.max(0, Math.floor((x - e.minx) / C))), iz = Math.min(H - 1, Math.max(0, Math.floor((z - e.minz) / C)));
+    const i = iz * W + ix, n = this.drawn[i];
+    if (n === i || n < 0) return null;
+    const nx = n % W;
+    return [e.minx + (nx + 0.5) * C, e.minz + ((n - nx) / W + 0.5) * C];
   }
 
   /**

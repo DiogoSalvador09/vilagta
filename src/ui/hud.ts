@@ -35,6 +35,10 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const TILT = (38 * Math.PI) / 180, PERSP_H = 1500 / 900, TILT_Y = 0.56;
 const TSIN = Math.sin(TILT), TCOS = Math.cos(TILT);
 const persp = () => PERSP_H * innerHeight;
+/** The closest the pause map zooms in (CSS px per metre); the farthest out is the whole map (hud.clampView). */
+const PPM_MAX = 6;
+/** How far (CSS px) the pause map's centre may stray off the map (GtaMap.nearestDrawn). */
+const NEAR_PX = 60;
 /** Screen point (CSS px from the top left) -> offset (CSS px) on the tilted plane from the view centre: u east, v south. */
 function planeAt(X: number, Y: number): { u: number; v: number } | null {
   const P = persp(), Yo = Y - innerHeight * TILT_Y, den = P * TCOS + Yo * TSIN;
@@ -519,6 +523,7 @@ export class Hud {
     document.exitPointerLock?.();
     this.showPauseTab('map');
     this.view = { cx: x, cz: z, ppm: 0.9 };
+    this.clampView();
     this.drawPause();
   }
 
@@ -541,7 +546,30 @@ export class Hud {
   }
   /** Screen point (CSS px) of a world spot on the tilted map. */
   private screenOf(x: number, z: number) { return screenAt((x - this.view.cx) * this.view.ppm, (z - this.view.cz) * this.view.ppm); }
-  centrePause() { this.view.cx = this.me.x; this.view.cz = this.me.z; this.redrawPause(); }
+  centrePause() { this.view.cx = this.me.x; this.view.cz = this.me.z; this.clampView(); this.redrawPause(); }
+  /** What the screen shows of the tilted plane (CSS px from the view centre): its far (top) and near (bottom) edges,
+   *  and its half-width along the top, the widest (the far end is foreshortened). */
+  private planeSpan() {
+    const vw = innerWidth, vh = innerHeight, P = persp(), y0 = planeAt(vw / 2, 0)!.v, y1 = planeAt(vw / 2, vh)!.v;
+    return { y0, y1, hw: vw / 2 / (P / (P - y0 * TSIN)) };
+  }
+  /** Keep the pause map on the map (the friend, 5 Dec: "cant zoom out where theres no map bro, gotta lock that zoom"):
+   *  the screen never shows past the land the map has (map.extent: no void, no empty sea), zoomed all the way out the
+   *  whole region spans it, and its centre stays near something drawn (the extent's corners are empty). */
+  private clampView() {
+    const v = this.view, e = this.map.extent, { y0, y1, hw } = this.planeSpan();
+    const most = Math.max((2 * hw) / (e.maxx - e.minx), (y1 - y0) / (e.maxz - e.minz));
+    v.ppm = Math.min(PPM_MAX, Math.max(most, v.ppm));
+    const near = this.map.nearestDrawn(v.cx, v.cz);
+    if (near) {
+      const dx = v.cx - near[0], dz = v.cz - near[1], d = Math.hypot(dx, dz), D = NEAR_PX / v.ppm;
+      if (d > D) { v.cx = near[0] + (dx * D) / d; v.cz = near[1] + (dz * D) / d; }
+    }
+    // the widest part of the screen's view is its far (top) edge; its near (bottom) edge sits y1 below the centre
+    const hx = hw / v.ppm, clamp = (lo: number, hi: number, c: number) => (lo < hi ? Math.min(hi, Math.max(lo, c)) : (lo + hi) / 2);
+    v.cx = clamp(e.minx + hx, e.maxx - hx, v.cx);
+    v.cz = clamp(e.minz - y0 / v.ppm, e.maxz - y1 / v.ppm, v.cz);
+  }
   /** A warning on the map (no street there, no room for the car...). */
   pauseSay(text: string) {
     const el = $('pause-msg'); el.textContent = text; el.classList.add('on');
@@ -575,6 +603,9 @@ export class Hud {
       const p = planeAt(e.clientX, e.clientY);
       if (!p) return;
       this.view.cx = drag.wx - p.u / this.view.ppm; this.view.cz = drag.wz - p.v / this.view.ppm;
+      this.clampView();
+      // held at an edge: hold the spot now under the mouse instead, so dragging back moves the map at once
+      drag.wx = this.view.cx + p.u / this.view.ppm; drag.wz = this.view.cz + p.v / this.view.ppm;
       this.redrawPause();
     });
     cv.addEventListener('wheel', (e) => {
@@ -582,11 +613,13 @@ export class Hud {
       const p = planeAt(e.clientX, e.clientY);
       if (!p) return;
       const wx = this.view.cx + p.u / this.view.ppm, wz = this.view.cz + p.v / this.view.ppm;
-      this.view.ppm = Math.min(6, Math.max(0.12, this.view.ppm * Math.pow(0.85, Math.sign(e.deltaY))));
+      this.view.ppm = Math.min(PPM_MAX, this.view.ppm * Math.pow(0.85, Math.sign(e.deltaY)));
+      this.clampView();   // (the zoom stops where the whole map fills the screen)
       this.view.cx = wx - p.u / this.view.ppm; this.view.cz = wz - p.v / this.view.ppm;
+      this.clampView();
       this.redrawPause();
     }, { passive: false });
-    addEventListener('resize', () => { if (this.paused) this.redrawPause(); });
+    addEventListener('resize', () => { if (this.paused) { this.clampView(); this.redrawPause(); } });
   }
   /** Redraw the pause map on the next frame, once, however many drags and wheel steps come before it. */
   private redrawPause() {
@@ -601,8 +634,8 @@ export class Hud {
    *  tilted plane (wide at the far top, the bottom corners off screen). */
   private drawPause() {
     const cv = this.pauseCanvas, top = this.pauseTop, dpr = Math.min(2, devicePixelRatio || 1);
-    const vw = innerWidth, vh = innerHeight, P = persp(), y0 = planeAt(vw / 2, 0)!.v, y1 = planeAt(vw / 2, vh)!.v;
-    const half = vw / 2 / (P / (P - y0 * TSIN)) + 24, w = Math.ceil(2 * half), h = Math.ceil(y1 - y0);
+    const vw = innerWidth, vh = innerHeight, P = persp(), { y0, y1, hw } = this.planeSpan();
+    const half = hw + 24, w = Math.ceil(2 * half), h = Math.ceil(y1 - y0);
     Object.assign(cv.style, { left: `${vw / 2 - half}px`, top: `${vh * TILT_Y + y0}px`, width: `${w}px`, height: `${h}px`, transformOrigin: `${half}px ${-y0}px`, transform: `perspective(${P}px) rotateX(${TILT}rad)` });
     // at most 1.25 canvas px per CSS px: the canvas is ~2.5x the screen's area, and its far half is shrunk by the tilt
     const k = Math.min(1.25, dpr), W = Math.round(w * k), H = Math.round(h * k);
