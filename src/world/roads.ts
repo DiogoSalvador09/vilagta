@@ -22,16 +22,25 @@ export function roadNetwork(world: World): Network {
   return n;
 }
 
-export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
+/** `rural`: the north's roads (world/norte.ts). Out there the ways overlap at every junction, merge and fork, so each
+ *  road's markings give way where a bigger road's asphalt covers them, its rows wholly under one aren't drawn, and its
+ *  edge lines break (or go dashed, along a ramp's acceleration lane) where a smaller road comes onto it; one-way roads
+ *  (ramps, dual carriageways, roundabout flares) get edge lines and lane lines (they had none: "u cant even tell which
+ *  road to stay on", the user 6 Dec), two-way ones a dashed centre line; no town furniture (patches, manholes). */
+export function buildRoads(world: World, terrain: Terrain, opts: { rural?: boolean } = {}): THREE.Mesh {
   const net = roadNetwork(world);
-  const pos: number[] = [], uv: number[] = [], info: number[] = [], info2: number[] = [], info3: number[] = [], idx: number[] = [];
-  net.roads.forEach((r, ri) => ribbon(r, ri, net, terrain, pos, uv, info, info2, info3, idx));
+  const ov = opts.rural ? overlapModel(net) : null;
+  const pos: number[] = [], uv: number[] = [], info: number[] = [], info2: number[] = [], info3: number[] = [], sup: number[] = [], edge: number[] = [], idx: number[] = [];
+  net.roads.forEach((r, ri) => ribbon(r, ri, net, terrain, pos, uv, info, info2, info3, idx, sup, edge, ov));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('roadInfo', new THREE.Float32BufferAttribute(info, 4));
   geo.setAttribute('roadInfo2', new THREE.Float32BufferAttribute(info2, 4));
   geo.setAttribute('roadInfo3', new THREE.Float32BufferAttribute(info3, 4));
+  // (0 / 1 flags: bytes, normalised; the town's roads carry zeros and share the program)
+  geo.setAttribute('roadSup', new THREE.Uint8BufferAttribute(sup, 4, true));
+  geo.setAttribute('roadEdge', new THREE.Uint8BufferAttribute(edge, 4, true));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, roadMaterial());
@@ -40,6 +49,106 @@ export function buildRoads(world: World, terrain: Terrain): THREE.Mesh {
   const zebras = buildZebras(net, terrain);
   if (zebras) mesh.add(zebras);
   return mesh;
+}
+
+// ---- the north's overlaps (buildRoads' `rural`) ----
+// Which road wins where two overlap: the bigger class, a roundabout's ring over everything entering it, then the
+// longer. Lifts follow the same order, so the winner's asphalt is the one on top.
+const RANK: Record<string, number> = { motorway: 60, trunk: 50, primary: 40, secondary: 30, tertiary: 20, motorway_link: 15, trunk_link: 14, primary_link: 13, secondary_link: 12, tertiary_link: 11, unclassified: 10, residential: 9, living_street: 8, service: 7 };
+const COS_PAR = Math.cos((25 * Math.PI) / 180), COS_CONT = Math.cos((30 * Math.PI) / 180);
+/** code bits from probe(): 1 under a bigger road's asphalt, 2 a smaller road alongside over this edge, 4 one across it */
+interface Overlaps {
+  rank: Float32Array;
+  lift(ri: number): number;
+  /** the width at `a` m along a road `L` long: tapering to its continuation's where the next way is wider/narrower */
+  width(ri: number, a: number, L: number): number;
+  probe(ri: number, x: number, z: number, tx: number, tz: number, edge: boolean): number;
+}
+function overlapModel(net: Network): Overlaps {
+  const roads = net.roads, n = roads.length;
+  const len = roads.map((r) => { let s = 0; for (let i = 2; i < r.pts.length; i += 2) s += Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]); return s; });
+  const rank = new Float32Array(n);
+  roads.forEach((r, i) => { rank[i] = (RANK[r.cls] ?? 5) + (r.roundabout ? 40 : 0) + Math.min(len[i], 5000) / 1e5; });
+  // continuations: a way going on as another at a shared end (no turn > 30 deg), each other's asphalt there is one road
+  const endKey = (x: number, z: number) => `${Math.round(x * 3)},${Math.round(z * 3)}`;
+  const ends = new Map<string, { ri: number; ax: number; az: number }[]>();
+  roads.forEach((r, ri) => {
+    const p = r.pts, m = p.length;
+    if (m < 4) return;
+    for (const [x, z, nx, nz] of [[p[0], p[1], p[2], p[3]], [p[m - 2], p[m - 1], p[m - 4], p[m - 3]]]) {
+      const L = Math.hypot(nx - x, nz - z) || 1, k = endKey(x, z);
+      let l = ends.get(k); if (!l) ends.set(k, (l = []));
+      l.push({ ri, ax: (nx - x) / L, az: (nz - z) / L });
+    }
+  });
+  const cont: Set<number>[] = roads.map(() => new Set());
+  const taper: [number, number][] = roads.map((r) => [r.width, r.width]);   // [width at the start, at the end]
+  roads.forEach((r, ri) => {
+    const p = r.pts, m = p.length;
+    if (m < 4) return;
+    [[p[0], p[1], 0], [p[m - 2], p[m - 1], 1]].forEach(([x, z, e]) => {
+      const here = ends.get(endKey(x, z)) ?? [], me = here.find((o) => o.ri === ri);
+      if (!me) return;
+      let best: { ri: number } | null = null, bd = -COS_CONT;
+      for (const o of here) if (o.ri !== ri) { const d = me.ax * o.ax + me.az * o.az; if (d < bd) { bd = d; best = o; } }
+      if (!best) return;
+      cont[ri].add(best.ri);
+      const o = roads[best.ri];
+      if (!r.motorway && !o.motorway && Math.abs(o.width - r.width) > 0.2) taper[ri][e] = (o.width + r.width) / 2;
+    });
+  });
+  // the ways' segments in 16 m cells
+  const CELL = 16, grid = new Map<number, number[]>(), seg: number[] = [];   // ri ax az bx bz capA capB
+  const ck = (cx: number, cz: number) => cx * 100003 + cz;
+  roads.forEach((r, ri) => {
+    const p = r.pts, m = p.length / 2;
+    for (let i = 0; i < m - 1; i++) {
+      const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2], bz = p[i * 2 + 3], s = seg.length / 7, pad = r.motorway ? 18 : r.width / 2 + 1;
+      seg.push(ri, ax, az, bx, bz, i === 0 ? 1 : 0, i === m - 2 ? 1 : 0);
+      for (let cx = Math.floor((Math.min(ax, bx) - pad) / CELL); cx <= Math.floor((Math.max(ax, bx) + pad) / CELL); cx++)
+        for (let cz = Math.floor((Math.min(az, bz) - pad) / CELL); cz <= Math.floor((Math.max(az, bz) + pad) / CELL); cz++) {
+          const k = ck(cx, cz); let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(s);
+        }
+    }
+  });
+  return {
+    rank,
+    // (the motorways at 4.8 cm as before, give or take: the Ponte's decks meet them)
+    lift: (ri) => 0.03 + 0.0003 * Math.min(rank[ri], 100),
+    width: (ri, a, L) => {
+      const w = roads[ri].width, [w0, w1] = taper[ri];
+      const sm = (v: number) => { const t = Math.min(1, Math.max(0, v / 20)); return t * t * (3 - 2 * t); };
+      return w + (w0 - w) * (1 - sm(a)) + (w1 - w) * (1 - sm(L - a));
+    },
+    probe: (ri, x, z, tx, tz, edge) => {
+      const l = grid.get(ck(Math.floor(x / CELL), Math.floor(z / CELL)));
+      if (!l) return 0;
+      const me = roads[ri];
+      let code = 0;
+      for (const s of l) {
+        const o = s * 7, rj = seg[o];
+        if (rj === ri || cont[ri].has(rj)) continue;
+        const r = roads[rj];
+        if (!r.bridge !== !me.bridge) continue;   // a deck over it, or under it: not the same asphalt
+        const ax = seg[o + 1], az = seg[o + 2], dx = seg[o + 3] - ax, dz = seg[o + 4] - az, L = Math.hypot(dx, dz);
+        if (L < 1e-3) continue;
+        const ux = dx / L, uz = dz / L, t = (x - ax) * ux + (z - az) * uz;
+        if ((t < 0 && seg[o + 5]) || (t > L && seg[o + 6])) continue;   // past a road's end: off it
+        const tt = Math.min(L, Math.max(0, t)), qx = ax + ux * tt, qz = az + uz * tt;
+        let inside: boolean;
+        if (r.motorway) {
+          const lat = -(x - qx) * uz + (z - qz) * ux;
+          if (Math.abs(lat) > 18) continue;
+          const S = r.motorway(qx, qz);
+          inside = lat > S[0] + 0.15 && lat < S[3] - 0.15;
+        } else inside = Math.hypot(x - qx, z - qz) < r.width / 2 - 0.15;
+        if (!inside) continue;
+        if (rank[rj] > rank[ri]) code |= 1;
+        else if (edge) code |= Math.abs(ux * tx + uz * tz) > COS_PAR ? 2 : 4;
+      }
+      return code;
+    },
+  };
 }
 
 // Zebra crossings are their own painted geometry (like the pitch lines in ground/decals.ts), not paint in the road
@@ -172,16 +281,24 @@ void surface() {
   return mesh;
 }
 
-function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number[], uv: number[], info: number[], info2: number[], info3: number[], idx: number[]) {
+function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number[], uv: number[], info: number[], info2: number[], info3: number[], idx: number[],
+  sup: number[], edge: number[], ov: Overlaps | null) {
   const p = r.pts, n = p.length / 2;
   if (n < 2) return;
   const half = r.width / 2;
-  const lift = LIFT[r.cls] ?? 0.04;
-  const marking = r.motorway ? 4 : r.roundabout ? 3 : r.oneway !== 0 || r.lanes < 2 || r.cls === 'service' || r.cls === 'living_street' ? 0 : r.cls === 'residential' || r.cls === 'unclassified' ? 1 : 2;
+  const lift = ov ? ov.lift(ri) : LIFT[r.cls] ?? 0.04;
+  const minor = r.cls === 'service' || r.cls === 'living_street';
+  // (out north, kind 5: a one-way carriageway's edge and lane lines; kind 6: a two-way road's dashed centre and edges)
+  const marking = ov
+    ? (r.motorway ? 4 : minor ? 0 : r.roundabout || r.oneway !== 0 ? 5 : r.lanes < 2 ? 0 : r.cls === 'residential' || r.cls === 'unclassified' ? 1 : 6)
+    : r.motorway ? 4 : r.roundabout ? 3 : r.oneway !== 0 || r.lanes < 2 || minor ? 0 : r.cls === 'residential' || r.cls === 'unclassified' ? 1 : 2;
   const sec = r.motorway;
   const urban = net.urban[ri];
   const sett = r.surface !== null && SETT.test(r.surface);
   const mt = mitres(p);
+  let Ltot = 0;
+  for (let i = 1; i < n; i++) Ltot += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
+  let g0 = 0;   // the strip's start, m along the whole way
   // Split points: road ends + interior junction vertices.
   const cuts = stripCuts(p, net);
   for (let c = 0; c < cuts.length - 1; c++) {
@@ -190,7 +307,7 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
     for (let i = i0 + 1; i <= i1; i++) total += Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]);
     const js = net.junctionAt(p[i0 * 2], p[i0 * 2 + 1]), je = net.junctionAt(p[i1 * 2], p[i1 * 2 + 1]);
     const seed = hash01(ri * 131 + c * 7 + 1);
-    let flags = (urban ? 1 : 0) + (sett ? 8 : 0);
+    let flags = (urban ? 1 : 0) + (sett ? 8 : 0) + (ov ? 16 : 0);
     const cs = js ? js.maxHalf + 0.6 : 0, ce = je ? je.maxHalf + 0.6 : 0;
     // Zebras are geometry now (buildZebras): the shader's zebra slots stay empty. Give-way teeth only where OSM maps
     // give_way/stop.
@@ -206,18 +323,32 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
     const base = pos.length / 3;
     // Rows every <= 2 m (the terrain is a 2 m grid), three vertices across (edges + crown).
     let dist = 0, rows = 0;
+    const dropped: boolean[] = [];
     const row = (x: number, z: number, ox: number, oz: number) => {
       // a motorway: its own section here, lat in metres (its lanes' and ribbon's edges take the mid-block crossing
       // slots and the width: it has no crossings)
       const S = sec ? sec(x, z) : null;
+      const w = ov && !S ? ov.width(ri, g0 + dist, Ltot) : r.width, hw = w / 2;
+      // out north: what covers this row's edges (0.35 m in, where the edge lines run) and its middle
+      let cN = 0, cM = 0, cP = 0;
+      if (ov) {
+        const tl = Math.hypot(ox, oz) || 1, tx = oz / tl, tz = -ox / tl;
+        const lN = (S ? S[0] : -hw) + 0.35, lP = (S ? S[3] : hw) - 0.35;
+        cN = ov.probe(ri, x + ox * lN, z + oz * lN, tx, tz, true);
+        cM = ov.probe(ri, x, z, tx, tz, false);
+        cP = ov.probe(ri, x + ox * lP, z + oz * lP, tx, tz, true);
+      }
+      dropped.push((cN & cM & cP & 1) === 1);
       for (const s of [-1, 0, 1]) {
-        const lat = S ? (s < 0 ? S[0] : s > 0 ? S[3] : 0) : half * s;
+        const lat = S ? (s < 0 ? S[0] : s > 0 ? S[3] : 0) : hw * s;
         const vx = x + ox * lat, vz = z + oz * lat;
         pos.push(vx, (r.deck ? r.deck(vx, vz) : terrain.heightAt(vx, vz)) + lift, vz);
         uv.push(S ? lat : s, dist);
-        info.push(S ? S[3] : r.width, marking, total, S ? S[4] : r.lanes);
+        info.push(S ? S[3] : w, marking, total, S ? S[4] : r.lanes);
         info2.push(cs, ce, flags, seed);
         if (S) info3.push(S[1], S[2], S[0], gw); else info3.push(m0, m1, m2, gw);
+        sup.push(cN & 1 ? 255 : 0, cM & 1 ? 255 : 0, cP & 1 ? 255 : 0, 0);
+        edge.push(cN & 2 ? 255 : 0, cN & 4 ? 255 : 0, cP & 2 ? 255 : 0, cP & 4 ? 255 : 0);
       }
       rows++;
     };
@@ -236,10 +367,14 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
       }
       row(x, z, m.nx * m.k, m.nz * m.k);
     }
-    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < 2; j++) {
-      const a = base + i * 3 + j, b = a + 1, cc = a + 3, d = a + 4;
-      idx.push(a, b, cc, b, d, cc);
+    for (let i = 0; i < rows - 1; i++) {
+      if (dropped[i] && dropped[i + 1]) continue;   // wholly under a bigger road's asphalt (out north)
+      for (let j = 0; j < 2; j++) {
+        const a = base + i * 3 + j, b = a + 1, cc = a + 3, d = a + 4;
+        idx.push(a, b, cc, b, d, cc);
+      }
     }
+    g0 += total;
   }
 }
 
@@ -285,7 +420,7 @@ function nodesOnStrip(nodes: readonly number[], p: ArrayLike<number>, i0: number
 }
 
 const ROAD_SURFACE = /* glsl */ `
-varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vRoad3; varying vec2 vRuv;
+varying vec4 vRoad; varying vec4 vRoad2; varying vec4 vRoad3; varying vec2 vRuv; varying vec4 vSup; varying vec4 vEdge;
 
 float boxMask(vec2 d, vec2 h, float aa) { vec2 q = abs(d) - h; return 1.0 - smoothstep(-aa, aa, max(q.x, q.y)); }
 
@@ -295,17 +430,27 @@ void surface() {
   float aa = gFp;
   vec3 Ng = normalize(vNw);
   float width = vRoad.x, kind = vRoad.y, total = vRoad.z, lanes = max(vRoad.w, 1.0);
-  float cs = vRoad2.x, ce = vRoad2.y, flags = vRoad2.z, seed = vRoad2.w;
+  // (flags rounded first: a varying arrives a few float steps off, and 15.9999 for 16 flips every bit below it: zebras
+  // and setts in patches all over the north's roads)
+  float cs = vRoad2.x, ce = vRoad2.y, flags = floor(vRoad2.z + 0.5), seed = vRoad2.w;
   bool kerbed = mod(flags, 2.0) > 0.5;
   bool zs = mod(floor(flags / 2.0), 2.0) > 0.5;
   bool ze = mod(floor(flags / 4.0), 2.0) > 0.5;
   bool sett = mod(floor(flags / 8.0), 2.0) > 0.5;
+  bool rural = mod(floor(flags / 16.0), 2.0) > 0.5;   // the north (buildRoads' rural): vSup / vEdge are its overlaps
+  bool mway = kind > 3.5 && kind < 4.5;
   float hw = width * 0.5;
   float lat = vRuv.x * hw;                 // metres from the centre line (left +)
   float along = vRuv.y;
   float edgeD = hw - abs(lat);
   // a motorway carriageway (kind 4, world/motorway.ts): lat comes in metres, its ribbon from vRoad3.z to width
-  if (kind > 3.5) { lat = vRuv.x; edgeD = min(lat - vRoad3.z, width - lat); }
+  if (mway) { lat = vRuv.x; edgeD = min(lat - vRoad3.z, width - lat); }
+  // under a bigger road's asphalt here (0 / 1, across from the row's -side edge, middle and +side edge): no markings,
+  // tyre paths or cracks of this one; and each edge's own: a smaller road alongside (dashed line) or across it (none)
+  float sLo = mway ? vRoad3.z : -hw, sHi = mway ? width : hw;
+  float supK = smoothstep(0.3, 0.7, lat < 0.0 ? mix(vSup.y, vSup.x, clamp(lat / min(sLo, -0.01), 0.0, 1.0)) : mix(vSup.y, vSup.z, clamp(lat / max(sHi, 0.01), 0.0, 1.0)));
+  float eDash = smoothstep(0.3, 0.7, lat < 0.0 ? vEdge.x : vEdge.z), eGone = smoothstep(0.3, 0.7, lat < 0.0 ? vEdge.y : vEdge.w);
+  float edgeFree = 1.0 - max(smoothstep(0.3, 0.7, lat < 0.0 ? vSup.x : vSup.z), max(eDash, eGone));
   // Direction of increasing 'along' in world xz, from screen derivatives (top level only).
   float dax = dFdx(along), day = dFdy(along);
   float det = gDx.x * gDy.y - gDx.y * gDy.x;
@@ -316,11 +461,11 @@ void surface() {
   float macro = fbm3(p * 0.05);
   // the lanes' span across the ribbon: all of it, but a motorway's (kind 4) between its shoulders
   float lane0 = -hw, lane1 = hw;
-  if (kind > 3.5) { lane0 = vRoad3.x; lane1 = vRoad3.y; }
+  if (mway) { lane0 = vRoad3.x; lane1 = vRoad3.y; }
   float laneW = (lane1 - lane0) / lanes;
   float lp = mod(lat - lane0, laneW) - laneW * 0.5;     // position within lane
-  float track = exp(-pow((abs(lp) - 0.82) / 0.32, 2.0));
-  float centreLane = exp(-pow(lp / 0.45, 2.0));
+  float track = exp(-pow((abs(lp) - 0.82) / 0.32, 2.0)) * (1.0 - supK);
+  float centreLane = exp(-pow(lp / 0.45, 2.0)) * (1.0 - supK);
 
   if (sett) {
     // Granite setts (~10 cm) in rows across the street, running bond.
@@ -351,7 +496,7 @@ void surface() {
     // Sun-bleached Algarve asphalt, darker and smoother in the wheel paths.
     vec3 base = vec3(0.088, 0.087, 0.085) * (0.82 + 0.36 * macro);
     // Older surfaces between resurfacings: broad blotches of greyer, more open aggregate.
-    float aged = smoothstep(0.45, 0.75, fbm3(p * 0.11 + seed * 7.0));
+    float aged = smoothstep(0.45, 0.75, fbm3(p * 0.11 + (rural ? 0.0 : seed) * 7.0));   // (out north the same on every way)
     base = mix(base, base * vec3(1.12, 1.1, 1.06), aged);
     alb = base * d.rel;
     rough = mix(0.78, 0.96, d.rough);
@@ -363,7 +508,7 @@ void surface() {
     // Patch repairs: rectangles of fresher, darker asphalt with sealed seams.
     float cell = floor(along / 9.0);
     float hp = h12(vec2(cell, seed * 53.0 + floor((lat - lane0) / laneW)));
-    if (hp < 0.16) {
+    if (hp < 0.16 && !rural) {
       float lane = floor((lat - lane0) / laneW);
       float pl = 1.5 + 5.0 * h12(vec2(cell, seed + 3.0));
       vec2 c = vec2((lane + 0.5) * laneW + lane0 + (hp - 0.08) * 4.0, cell * 9.0 + 1.0 + pl * 0.5);
@@ -389,7 +534,7 @@ void surface() {
       float ta = tc * 6.5 + 3.25 + (vn(vec2(lat * 0.9, tc)) - 0.5) * 0.5 + (ht - 0.5) * 2.0;
       float tlen = hw * (0.4 + 0.6 * h12(vec2(tc, seed + 8.0)));
       float seamT = (1.0 - smoothstep(0.01, 0.01 + aa, abs(along - ta))) * step(ht, 0.22) * (1.0 - smoothstep(tlen - 0.3, tlen, abs(lat)));
-      float cr = max(seamL * cz, seamT) * crFade;
+      float cr = max(seamL * cz, seamT) * crFade * (1.0 - supK);
       alb = mix(alb, alb * 0.45, cr * 0.8);
       rough = mix(rough, 0.55, cr);
     }
@@ -398,11 +543,12 @@ void surface() {
     alb *= 1.0 - 0.45 * oil; rough -= 0.3 * oil;
     // Kerbed edges: a gutter band of dust and rubber; open roads crumble into the verge.
     if (kerbed) {
-      float g = 1.0 - smoothstep(0.05, 0.5, edgeD);
+      float g = (1.0 - smoothstep(0.05, 0.5, edgeD)) * edgeFree;
       alb = mix(alb, alb * 0.75 + vec3(0.03, 0.027, 0.022), g);
       gPuddleBias = 1.0 - smoothstep(0.1, 0.9, edgeD);   // rain runs to the kerb (ground/wet.ts)
     } else {
-      float g = 1.0 - smoothstep(0.0, 0.35, edgeD + (vn(p * 2.3) - 0.5) * 0.35);
+      // (not where the edge runs on over another road's asphalt: a strip of dirt across it, out north)
+      float g = (1.0 - smoothstep(0.0, 0.35, edgeD + (vn(p * 2.3) - 0.5) * 0.35)) * edgeFree;
       alb = mix(alb, vec3(0.16, 0.14, 0.11), g * 0.8);
       rough = mix(rough, 1.0, g);
     }
@@ -413,20 +559,43 @@ void surface() {
   float line = 0.0;
   float a0 = cs > 0.0 ? cs + 4.6 : -1.0;
   float a1 = ce > 0.0 ? total - ce - 4.6 : total + 1.0;
-  float runM = smoothstep(a0, a0 + 0.3, along) * (1.0 - smoothstep(a1 - 0.3, a1, along));
+  // (out north the overlaps say where lines stop, not a fixed run-out at every junction vertex: the A22's and the
+  // roundabouts' lines stopped short of every way's end)
+  float runM = rural ? 1.0 : smoothstep(a0, a0 + 0.3, along) * (1.0 - smoothstep(a1 - 0.3, a1, along));
+  // each edge line's own: broken where a smaller road comes across it, dashed (2 m on, 2 off) along a ramp beside it
+  float fd = fract(along / 4.0) * 4.0, dashE = smoothstep(-aa, aa, fd) * (1.0 - smoothstep(2.0 - aa, 2.0 + aa, fd));
+  float edgeK = (1.0 - eGone) * mix(1.0, dashE, eDash);
   if (kind > 0.5 && kind < 2.5 && !sett) {
     float dash = kind < 1.5 ? step(fract(along / 9.0), 0.36) : 1.0;
     line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, abs(lat))) * dash * runM);
   }
   if (kind > 1.5 && kind < 2.5 && !sett) {
     float e = abs(abs(lat) - (hw - 0.3));
-    line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, e)) * runM);
+    line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, e)) * runM * edgeK);
   }
-  if (kind > 3.5) {
+  if (kind > 4.5 && kind < 5.5) {
+    // a one-way carriageway out north (a ramp, one side of a dual carriageway, a roundabout and its flares): solid
+    // 0.15 m edge lines 0.35 m in, dashed lines between its lanes, 4 m of every 14
+    float e0 = -hw + 0.35, e1 = hw - 0.35, lw = (e1 - e0) / lanes;
+    line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, abs(lat - e0))) * edgeK);
+    line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, abs(lat - e1))) * edgeK);
+    float k = (lat - e0) / lw, kb = floor(k + 0.5), dk = abs(k - kb) * lw;
+    float f = fract(along / 14.0) * 14.0;
+    float dash = smoothstep(-aa, aa, f) * (1.0 - smoothstep(4.0 - aa, 4.0 + aa, f));
+    if (kb > 0.5 && kb < lanes - 0.5) line = max(line, (1.0 - smoothstep(0.065, 0.065 + aa, dk)) * dash);
+  }
+  if (kind > 5.5) {
+    // a two-way road out north: a dashed centre line (3 m of every 12) and solid edge lines
+    float f = fract(along / 12.0) * 12.0;
+    float dash = smoothstep(-aa, aa, f) * (1.0 - smoothstep(3.0 - aa, 3.0 + aa, f));
+    line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, abs(lat))) * dash);
+    line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, abs(abs(lat) - (hw - 0.35)))) * edgeK);
+  }
+  if (mway) {
     // a motorway carriageway (as on the Ponte's deck): solid edge lines centred on the lanes' sides, 0.15 m by the
     // median and 0.2 m by the hard shoulder; dashed 0.15 m lines between the lanes, 4 m of every 14
-    line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, abs(lat - lane0))) * runM);
-    line = max(line, (1.0 - smoothstep(0.1, 0.1 + aa, abs(lat - lane1))) * runM);
+    line = max(line, (1.0 - smoothstep(0.075, 0.075 + aa, abs(lat - lane0))) * runM * edgeK);
+    line = max(line, (1.0 - smoothstep(0.1, 0.1 + aa, abs(lat - lane1))) * runM * edgeK);
     float k = (lat - lane0) / laneW, kb = floor(k + 0.5);
     float dk = abs(k - kb) * laneW;
     float f = fract(along / 14.0) * 14.0;
@@ -447,7 +616,7 @@ void surface() {
   // Mid-block crossings at their OSM position (4 m deep, centred on the node). (Not on a motorway: its shoulders.)
   for (int i = 0; i < 3; i++) {
     float m = i == 0 ? vRoad3.x : i == 1 ? vRoad3.y : vRoad3.z;
-    if (m < 0.0 || kind > 3.5) continue;
+    if (m < 0.0 || mway) continue;
     float inZ = 1.0 - smoothstep(2.0 - aa, 2.0 + aa, abs(along - m));
     float bars = smoothstep(0.25 + aa, 0.25 - aa, abs(fract(lat / 1.0) - 0.5));
     line = max(line, inZ * bars * (1.0 - smoothstep(hw - 0.55, hw - 0.45, abs(lat))));
@@ -466,16 +635,16 @@ void surface() {
     float tooth = smoothstep(-aa, aa, d) * (1.0 - smoothstep(0.65 * (1.0 - tq) - aa, 0.65 * (1.0 - tq) + aa, d));
     line = max(line, tooth * onLane * (1.0 - smoothstep(hw - 0.35, hw - 0.25, abs(lat))));
   }
-  // Worn paint: eroded speckle, gone in the wheel paths.
+  // Worn paint: eroded speckle, gone in the wheel paths. (None of this road's under a bigger road's asphalt.)
   float wear = smoothstep(0.22, 0.62, vn(p * 2.2) * 0.55 + vn(p * 9.0) * 0.3 + 0.25 + h12(floor(p * 40.0)) * 0.12);
-  line *= wear * (1.0 - 0.55 * track) * mix(0.85, 1.0, macro);
+  line *= wear * (1.0 - 0.55 * track) * mix(0.85, 1.0, macro) * (1.0 - supK);
   // Fade with distance a bit so thin lines do not shimmer.
   line *= 1.0 - smoothstep(0.12, 0.5, gFp) * 0.4;
   alb = mix(alb, paint, line);
   rough = mix(rough, 0.62, line);
 
   // ---- street furniture in the asphalt (none on a motorway) ----
-  if (!sett && kind < 3.5) {
+  if (!sett && kind < 3.5 && !rural) {
     // Manholes: one per ~23 m cell for some cells, in a lane.
     float mc = floor(along / 23.0);
     float hm = h12(vec2(mc, seed * 77.0 + 1.0));
@@ -530,8 +699,8 @@ function roadMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (s) => {
     patchStandard(s, ROAD_SURFACE,
-      'attribute vec4 roadInfo;\nattribute vec4 roadInfo2;\nattribute vec4 roadInfo3;\nvarying vec4 vRoad; varying vec4 vRoad2; varying vec4 vRoad3; varying vec2 vRuv;\n',
-      'vRoad = roadInfo; vRoad2 = roadInfo2; vRoad3 = roadInfo3; vRuv = uv;\n');
+      'attribute vec4 roadInfo;\nattribute vec4 roadInfo2;\nattribute vec4 roadInfo3;\nattribute vec4 roadSup;\nattribute vec4 roadEdge;\nvarying vec4 vRoad; varying vec4 vRoad2; varying vec4 vRoad3; varying vec2 vRuv; varying vec4 vSup; varying vec4 vEdge;\n',
+      'vRoad = roadInfo; vRoad2 = roadInfo2; vRoad3 = roadInfo3; vRuv = uv; vSup = roadSup; vEdge = roadEdge;\n');
   };
   return m;
 }

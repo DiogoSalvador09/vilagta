@@ -17,6 +17,7 @@ const VERGE: Record<string, number> = { motorway: 8.5, trunk: 8.5 };
 const VERGE_DEF = 6.5, SLOPE = 1.5, SLOPE_MAX = 24, BLEND_END = 30;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const THREE_DEG = Math.PI / 180;
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** A height the beds of one class of road (`cls`, motorways by default) must reach at a point (a bridge deck's end),
@@ -136,12 +137,83 @@ export function bedRoads(roads: Road[], terrain: Terrain, o: BedOpts): (x: numbe
     }
   }
 
-  // ---- the ground: every grid point within reach takes the bed of the ribbon it's deepest in (or nearest the edge of)
+  // ---- a road running alongside one it joins (an on-ramp's acceleration lane, a slip road, a fork): level with it
+  // while their ground meets (within both verges of each other), then away from it no steeper than the side slope.
+  // Each bed had followed its own land, so the A22's on-ramp at exit 18 ran up beside the carriageway 8 m below it
+  // behind a wall of ground, and merged over a ridge (the user, 6 Dec: "a not so smooth mountain that's gonna make the
+  // bike jump"). Bigger roads first; each takes the ones it's joined to that rank above it (or a longer one alike).
+  {
+    const RANK: Record<string, number> = { motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5, unclassified: 3, motorway_link: 4, trunk_link: 4, primary_link: 4, secondary_link: 4, tertiary_link: 4 };
+    const rank = (r: Road) => RANK[r.cls] ?? 2;
+    // which beds share a point (a junction) with which
+    const vk = (x: number, z: number) => `${Math.round(x)},${Math.round(z)}`;
+    const byVert = new Map<string, Set<number>>();
+    beds.forEach(({ r }, bi) => { for (let i = 0; i < r.pts.length; i += 2) for (const dx of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+      const k = vk(r.pts[i] + dx, r.pts[i + 1] + dz); let s = byVert.get(k); if (!s) byVert.set(k, (s = new Set())); s.add(bi);
+    } });
+    const joinedTo = (a: number) => { const out = new Set<number>(), r = beds[a].r; for (let i = 0; i < r.pts.length; i += 2) for (const b of byVert.get(vk(r.pts[i], r.pts[i + 1])) ?? []) if (b !== a) out.add(b); return out; };
+    const length = beds.map(({ R }) => R[R.length - 1].s);
+    const above = (a: number, b: number) => rank(beds[b].r) > rank(beds[a].r) || (rank(beds[b].r) === rank(beds[a].r) && length[b] > length[a] + 1);
+    // the rows in 12 m cells
+    const C = 12, cell = new Map<number, [number, number][]>(), ck = (x: number, z: number) => Math.floor(x / C) * 100003 + Math.floor(z / C);
+    beds.forEach(({ R }, bi) => R.forEach((w, i) => { const k = ck(w.x, w.z); let l = cell.get(k); if (!l) cell.set(k, (l = [])); l.push([bi, i]); }));
+    const order = beds.map((_, i) => i).sort((a, b) => rank(beds[b].r) - rank(beds[a].r) || length[b] - length[a]);
+    const COS = Math.cos(THREE_DEG * 35);
+    let moved = 0;
+    for (const a of order) {
+      const { R, verge: va } = beds[a];
+      const parents = new Set<number>();
+      for (const b of joinedTo(a)) if (above(a, b)) parents.add(b);
+      if (!parents.size) continue;
+      const dy = new Float32Array(R.length), hit = new Uint8Array(R.length);
+      R.forEach((w, i) => {
+        if (w.built) return;
+        const ha = Math.max(w.hl, w.hr);
+        let best: { y: number; lim: number } | null = null, bd = Infinity;
+        for (let cx = -2; cx <= 2; cx++) for (let cz = -2; cz <= 2; cz++) {
+          const l = cell.get(ck(w.x + cx * C, w.z + cz * C)); if (!l) continue;
+          for (const [b, j] of l) {
+            if (!parents.has(b)) continue;
+            const q = beds[b].R[j], d = Math.hypot(w.x - q.x, w.z - q.z);
+            if (d >= bd || d > 40 || Math.abs(w.tx * q.tx + w.tz * q.tz) < COS) continue;
+            // beside it, not on past its end (a way that goes on as the other keeps its own grade)
+            if (Math.abs((w.x - q.x) * q.tx + (w.z - q.z) * q.tz) > 2.5) continue;
+            const lat = (w.z - q.z) * q.tx - (w.x - q.x) * q.tz;
+            const gap = Math.abs(lat) - (lat >= 0 ? q.hr : q.hl) - ha;
+            bd = d; best = { y: q.y, lim: Math.max(0, gap - va - beds[b].verge) / SLOPE };
+          }
+        }
+        if (!best) return;
+        const want = clamp(w.y, best.y - best.lim, best.y + best.lim);
+        if (want !== w.y) { dy[i] = want - w.y; hit[i] = 1; }
+      });
+      if (!hit.some((h) => h)) continue;
+      // the correction smoothed along the road (sigma 6 m), so it eases in and out of the level stretch
+      const sm = new Float32Array(R.length);
+      for (let i = 0; i < R.length; i++) {
+        let sw = 0, s = 0;
+        for (let j = i; j >= 0 && R[i].s - R[j].s < 15; j--) { const d = R[i].s - R[j].s, wt = Math.exp(-(d * d) / 72); sw += wt; s += wt * dy[j]; }
+        for (let j = i + 1; j < R.length && R[j].s - R[i].s < 15; j++) { const d = R[j].s - R[i].s, wt = Math.exp(-(d * d) / 72); sw += wt; s += wt * dy[j]; }
+        sm[i] = s / sw;
+      }
+      // where it must be level, exactly level
+      for (let i = 0; i < R.length; i++) { if (R[i].built) continue; R[i].y += hit[i] && Math.abs(dy[i]) > Math.abs(sm[i]) ? dy[i] : sm[i]; }
+      moved++;
+    }
+    console.info(`[roadbed] ${moved} roads levelled with the roads they join alongside`);
+  }
+
+  // ---- the ground: every grid point within reach takes the bed of the ribbon it's deepest in (or nearest the edge of),
+  // at its own place along it: the row's height plus the grade times how far ahead of the row it is. (The row's height
+  // alone made the ground a 2 m staircase under the asphalt: on the A22's 8 % climbs a grid point a metre off its row
+  // stood 8 cm proud, through the 5 cm the asphalt lies above it, in blotches all along: the user, 6 Dec.)
   const n = nx * nz, bestE = new Float32Array(n).fill(Infinity), bestY = new Float32Array(n), bestV = new Float32Array(n), bestB = new Uint8Array(n);
   for (const { R, verge } of beds) {
-    for (const w of R) {
+    R.forEach((w, i) => {
+      const a = R[Math.max(0, i - 1)], b = R[Math.min(R.length - 1, i + 1)];
+      const grade = b.s - a.s > 1e-3 && !w.built ? clamp((b.y - a.y) / (b.s - a.s), -0.3, 0.3) : 0;
       const ext = Math.max(w.hl, w.hr) + verge + SLOPE_MAX;
-      if (!inGrid(w.x, w.z, ext)) continue;
+      if (!inGrid(w.x, w.z, ext)) return;
       const ix0 = Math.max(0, Math.ceil((w.x - ext - box.minx) / step)), ix1 = Math.min(nx - 1, Math.floor((w.x + ext - box.minx) / step));
       const iz0 = Math.max(0, Math.ceil((w.z - ext - box.minz) / step)), iz1 = Math.min(nz - 1, Math.floor((w.z + ext - box.minz) / step));
       for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
@@ -149,9 +221,9 @@ export function bedRoads(roads: Road[], terrain: Terrain, o: BedOpts): (x: numbe
         const along = vx * w.tx + vz * w.tz, lat = vz * w.tx - vx * w.tz;   // + = right of the points' direction
         const e = Math.max(Math.abs(lat) - (lat >= 0 ? w.hr : w.hl), Math.abs(along) - 1.2);
         const v = iz * nx + ix;
-        if (e < bestE[v]) { bestE[v] = e; bestY[v] = w.y; bestV[v] = verge; bestB[v] = w.built ? 1 : 0; }
+        if (e < bestE[v]) { bestE[v] = e; bestY[v] = w.y + grade * clamp(along, -1.5, 1.5); bestV[v] = verge; bestB[v] = w.built ? 1 : 0; }
       }
-    }
+    });
   }
   let carved = 0;
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {

@@ -16,7 +16,7 @@ import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
 import { Cockpit } from './sim/cockpit';
 import { findSpawn } from './world/spawn';
-import { Player, FootCam, type CarSeqHost } from './sim/player';
+import { Player, FootCam, PLAYER_NEAR_CUT, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { BikeSim } from './vrsa/bikeSim.js';
 // The bikes are real rigid bodies (vrsa/bikeSim.js: physical crashes, bike-shaped hitbox, real suspension / tyres);
@@ -194,7 +194,7 @@ async function boot() {
   scene.add(roads);
   solidify(roads);
   // the north's roads (on its ground through the near terrain's fallback; its bridges carry their decks)
-  if (norte) { const nr = buildRoads(norte.world, terrain); nr.name = 'norte-roads'; scene.add(nr); solidify(nr); }
+  if (norte) { const nr = buildRoads(norte.world, terrain, { rural: true }); nr.name = 'norte-roads'; scene.add(nr); solidify(nr); }
   solidify(extras.find((o) => o.name === 'kerbs'));
   // SULDRIVE, the owner's car dealership (src/world/suldrive.ts): walls, showroom and annex; its roof stays generic.
   const suldrive = await buildSuldrive(world, terrain, phys).catch((e) => { console.error('suldrive failed', e); return null; });
@@ -498,6 +498,7 @@ async function boot() {
 
   const input = new Input(canvas);
   const map = new GtaMap(world);
+  if (norte) map.addWorld(norte.world);   // the map and the GPS reach Castro Marim, the A22, the Ponte and Ayamonte
   const streets = new StreetIndex(world);
   const hud = new Hud(map);
   game.onToast = (msg) => hud.say(msg);
@@ -1347,6 +1348,8 @@ async function boot() {
       else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC') && !cockpit.on, !player.active && !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     }
     cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: hud.wheelOpen ? 0 : input.mouseDX, mouseDY: hud.wheelOpen ? 0 : input.mouseDY }, !debug.cam && !fly.on && !riding);
+    // (first person: the stretched neck under the hidden head, dithered away round the camera)
+    PLAYER_NEAR_CUT.value = cockpit.headOff ? 0.26 : 0;
     // DEFINIÇÕES > Campo de visão: a zoom on top of the outside cameras' lenses (62° = as designed); not in the
     // binoculars, and not in first person (car, helmet: their own lens, › Campo de visão (1.ª pessoa), sim/cockpit.ts;
     // zoomed out they showed past the cabin, zoomed in only the dash). Straight there on a cut (Z), eased in a glide.
@@ -1519,7 +1522,7 @@ async function boot() {
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life, cockpit,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
-    shadowCull, memoryTrim, farTown,
+    shadowCull, memoryTrim, farTown, norte,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),

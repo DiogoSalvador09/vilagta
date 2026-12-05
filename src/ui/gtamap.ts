@@ -107,7 +107,8 @@ const areaLayer = (k: string): Layer | null => (k === 'water' ? 'water'
 const DRAWN_CELL = 50;
 
 export class GtaMap {
-  readonly box: Box;
+  /** The data box (the land colour's rectangle): the town's, grown by addWorld's. */
+  box: Box;
   /**
    * Geometry is bucketed into 250 m tiles (plus a 'big' bucket for areas wider than ~2 tiles, drawn once), so a
    * frame only strokes what is on screen: the minimap went from ~12 ms per redraw (whole 7x8 km region) to <1 ms.
@@ -116,7 +117,8 @@ export class GtaMap {
   private big: Partial<Record<Layer, Path2D>> = {};
   labels: Label[] = [];
   blips: Blip[] = [];
-  readonly router: Router;
+  router: Router;
+  private roads: Road[];
   /** Set by the HUD: called when the LiDAR heights have come in, to redraw. */
   onData: (() => void) | null = null;
   private bs: World['buildings'];
@@ -133,24 +135,28 @@ export class GtaMap {
 
   /** Where the map has land drawn on it (buildings, fields, forest, marsh: not the water, whose Guadiana runs on 1.2 km
    *  out to sea, nor the roads leading off the region), inside the data box. The pause map never shows past it. */
-  readonly extent: Box;
+  extent: Box;
   /** Per DRAWN_CELL cell of the extent, the index of the nearest cell on the map (land, water or a building drawn on
    *  it or around it; built on first use). */
   private drawn: Int32Array | null = null;
   private drawnW = 0;
 
+  /** Where a world's land is drawn (buildings, fields, forest...: not water), clipped to its data box. */
+  private static landOf(world: World): Box {
+    const e = { minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity }, w = world.wide;
+    const grow = (p: Float32Array) => { for (let i = 0; i < p.length; i += 2) { e.minx = Math.min(e.minx, p[i]); e.maxx = Math.max(e.maxx, p[i]); e.minz = Math.min(e.minz, p[i + 1]); e.maxz = Math.max(e.maxz, p[i + 1]); } };
+    for (const b of world.buildings) grow(b.pts);
+    for (const a of world.areas) { const l = areaLayer(a.kind); if (l && l !== 'water') grow(a.pts); }
+    return Number.isFinite(e.minx)
+      ? { minx: Math.max(w.minx, e.minx), minz: Math.max(w.minz, e.minz), maxx: Math.min(w.maxx, e.maxx), maxz: Math.min(w.maxz, e.maxz) }
+      : w;
+  }
+
   constructor(world: World) {
     this.box = world.wide;
     this.bs = [...world.buildings, ...MAP_EXTRA];
-    {
-      const e = { minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity }, w = world.wide;
-      const grow = (p: Float32Array) => { for (let i = 0; i < p.length; i += 2) { e.minx = Math.min(e.minx, p[i]); e.maxx = Math.max(e.maxx, p[i]); e.minz = Math.min(e.minz, p[i + 1]); e.maxz = Math.max(e.maxz, p[i + 1]); } };
-      for (const b of world.buildings) grow(b.pts);
-      for (const a of world.areas) { const l = areaLayer(a.kind); if (l && l !== 'water') grow(a.pts); }
-      this.extent = Number.isFinite(e.minx)
-        ? { minx: Math.max(w.minx, e.minx), minz: Math.max(w.minz, e.minz), maxx: Math.min(w.maxx, e.maxx), maxz: Math.min(w.maxz, e.maxz) }
-        : w;
-    }
+    this.roads = world.roads;
+    this.extent = GtaMap.landOf(world);
     // the LiDAR heights for the raised blocks (75 kB; buildings.ts loads it too, so it comes from the cache)
     fetch('/world/heights.json').then((r) => (r.ok ? r.json() : null)).then((j) => {
       if (!j) return;
@@ -158,6 +164,33 @@ export class GtaMap {
       this.bWalls = []; this.bLift = null;   // rebuilt with the real heights
       this.onData?.();
     }).catch(() => {});
+    this.addShapes(world, this.bs);
+    this.blips.push({ x: -57, z: 865, kind: 'lighthouse' }, { x: 6, z: 4, kind: 'monument' }, { x: -163, z: 416, kind: 'bank' });   // the Banco Montepio
+    fetch('/world/labels.json').then((r) => (r.ok ? r.json() : [])).then((l: Label[]) => { this.labels = l; }).catch(() => {});
+    this.router = new Router(world.roads);
+  }
+
+  /**
+   * Another world on the same map: the north (world/norte.ts: the A22, the Ponte, Castro Marim, Ayamonte). Drawn,
+   * its land in the extent (the pause map pans and zooms out over it), its blips, and the GPS routes over its roads
+   * (the user, 6 Dec: "also update map").
+   */
+  addWorld(world: World) {
+    const u = (a: Box, b: Box): Box => ({ minx: Math.min(a.minx, b.minx), minz: Math.min(a.minz, b.minz), maxx: Math.max(a.maxx, b.maxx), maxz: Math.max(a.maxz, b.maxz) });
+    this.box = u(this.box, world.wide);
+    this.extent = u(this.extent, GtaMap.landOf(world));
+    this.drawn = null;
+    this.bs = this.bs.concat(world.buildings);
+    this.bTiles = null; this.bSouth = null; this.bBox = null; this.bRoof = []; this.bWalls = []; this.bLift = null; this.stamp = null;
+    this.addShapes(world, world.buildings);
+    this.roads = this.roads.concat(world.roads);
+    this.router = new Router(this.roads);
+    this.onData?.();
+  }
+
+  /** A world's areas, `buildings` (its own, plus MAP_EXTRA for the town) and roads into the tiles; its points of
+   *  interest as blips. */
+  private addShapes(world: World, buildings: World['buildings']) {
     const poly = (p: Path2D, pts: Float32Array) => { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); p.closePath(); };
     const line = (p: Path2D, pts: Float32Array) => { p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); };
     // Put one shape into every tile its bounding box touches (or the big bucket); `add` writes its path.
@@ -183,7 +216,7 @@ export class GtaMap {
       if (!layer) continue;
       put(layer, a.pts, (p) => { poly(p, a.pts); for (const h of a.holes) if (!sliver(h)) poly(p, h); });
     }
-    for (const b of this.bs) if (b.pts.length >= 6) put('blocks', b.pts, (p) => poly(p, b.pts));
+    for (const b of buildings) if (b.pts.length >= 6) put('blocks', b.pts, (p) => poly(p, b.pts));
     for (const r of world.roads) {
       if (r.cls === 'ferry') continue;
       const layer: Layer | null = !r.drivable ? 'paths' : MAIN.has(r.cls) ? 'mains' : r.cls !== 'track' ? 'streets' : null;
@@ -196,9 +229,6 @@ export class GtaMap {
         : k === 'stadium' ? 'stadium' : k === 'police' ? 'police' : k === 'hospital' || k === 'clinic' ? 'health' : null;
       if (blip && !this.blips.some((b) => b.kind === blip && Math.hypot(b.x - p.x, b.z - p.z) < 120)) this.blips.push({ x: p.x, z: p.z, kind: blip });
     }
-    this.blips.push({ x: -57, z: 865, kind: 'lighthouse' }, { x: 6, z: 4, kind: 'monument' }, { x: -163, z: 416, kind: 'bank' });   // the Banco Montepio
-    fetch('/world/labels.json').then((r) => (r.ok ? r.json() : [])).then((l: Label[]) => { this.labels = l; }).catch(() => {});
-    this.router = new Router(world.roads);
   }
 
   /** The nearest spot (a cell's centre) on the map, or null if (x, z) is: the pause map keeps its centre near one, so

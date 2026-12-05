@@ -284,6 +284,38 @@ function rows(p: Float32Array, sg: number): RowPt[] {
   return out;
 }
 
+/** Distance (m) from a point to the nearest asphalt of `roads` (negative inside; flat ends), 99 past 30 m. */
+export function asphaltDistance(roads: Road[]): (x: number, z: number) => number {
+  const CELL = 16, grid = new Map<number, number[]>(), segs: number[] = [];   // ax az bx bz half capA capB
+  const ck = (cx: number, cz: number) => cx * 100003 + cz;
+  for (const r of roads) for (let i = 0; i + 3 < r.pts.length; i += 2) {
+    const s = segs.length / 7, ax = r.pts[i], az = r.pts[i + 1], bx = r.pts[i + 2], bz = r.pts[i + 3], pad = r.width / 2 + 30;
+    segs.push(ax, az, bx, bz, r.width / 2, i === 0 ? 1 : 0, i + 4 >= r.pts.length ? 1 : 0);
+    for (let cx = Math.floor((Math.min(ax, bx) - pad) / CELL); cx <= Math.floor((Math.max(ax, bx) + pad) / CELL); cx++)
+      for (let cz = Math.floor((Math.min(az, bz) - pad) / CELL); cz <= Math.floor((Math.max(az, bz) + pad) / CELL); cz++) {
+        const k = ck(cx, cz); let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(s);
+      }
+  }
+  return (x, z) => {
+    const l = grid.get(ck(Math.floor(x / CELL), Math.floor(z / CELL)));
+    let best = 99;
+    if (l) for (const s of l) {
+      const o = s * 7, ax = segs[o], az = segs[o + 1], dx = segs[o + 2] - ax, dz = segs[o + 3] - az, len = Math.hypot(dx, dz);
+      if (len < 1e-3) continue;
+      const ux = dx / len, uz = dz / len, px = x - ax, pz = z - az, t = px * ux + pz * uz;
+      const lat = Math.abs(-px * uz + pz * ux) - segs[o + 4];
+      let d: number;
+      if (t < 0 && segs[o + 5]) d = lat > 0 ? Math.hypot(-t, lat) : Math.max(-t, lat);
+      else if (t > len && segs[o + 6]) d = lat > 0 ? Math.hypot(t - len, lat) : Math.max(t - len, lat);
+      else if (t < 0) d = Math.hypot(px, pz) - segs[o + 4];
+      else if (t > len) d = Math.hypot(px - dx, pz - dz) - segs[o + 4];
+      else d = lat;
+      if (d < best) best = d;
+    }
+    return best;
+  };
+}
+
 export interface MotorwayBarriers { group: THREE.Group; collider: { verts: Float32Array; idx: Uint32Array } | null }
 
 /**
@@ -293,9 +325,12 @@ export interface MotorwayBarriers { group: THREE.Group; collider: { verts: Float
  * deck (with its own barriers) takes over: guardrails run right up to them.
  */
 export function buildMotorwayBarriers(cw: Road[], roadY: (r: Road, x: number, z: number) => number, ground: (x: number, z: number) => number,
-  land: (x: number, z: number) => number, joints: Joint[]): MotorwayBarriers {
+  land: (x: number, z: number) => number, joints: Joint[], others: Road[] = []): MotorwayBarriers {
   const conc = new Acc(), steel = new Acc(), white = new Acc(), black = new Acc(), walls = new Acc();
   const near = partners(cw);
+  // the other roads' asphalt at grade (ramps joining and leaving, side roads): no guardrail or post on it or within
+  // 2 m of it. They ran straight across the on-ramps' merges (the user, 6 Dec: "theres this fence").
+  const offRoad = asphaltDistance(others.filter((o) => o.drivable && !o.bridge && !cw.includes(o)));
   const nearJoint = (x: number, z: number) => { let d = Infinity; for (const j of joints) d = Math.min(d, Math.hypot(x - j.x, z - j.z)); return d; };
   // the ends of the OSM bridges' decks (their own parapets): guardrails lead onto them
   const bridgeEnds: Joint[] = [];
@@ -349,7 +384,9 @@ export function buildMotorwayBarriers(cw: Road[], roadY: (r: Road, x: number, z:
       const S = sec(w.x, w.z), e = sg > 0 ? S[3] : -S[0];   // the ribbon's edge on the right of travel
       const ex = w.x + w.nx * e, ez = w.z + w.nz * e;
       const yR = roadY(r, ex, ez), yO = Math.min(land(w.x + w.nx * (e + 6), w.z + w.nz * (e + 6)), land(w.x + w.nx * (e + 10), w.z + w.nz * (e + 10)));
-      return yR - yO > 1.5 || nearJoint(w.x, w.z) < 90 || nearBridge(w.x, w.z) < 40;
+      // (no embankment where a ramp's asphalt lies within 8 m out: the ground there is its bed, level with this one)
+      const bank = yR - yO > 1.5 && offRoad(ex + w.nx * 4, ez + w.nz * 4) > 4;
+      return bank || nearJoint(w.x, w.z) < 90 || nearBridge(w.x, w.z) < 40;
     });
     // close gaps under 30 m, drop runs under 24 m
     const step = R.length > 1 ? (R[R.length - 1].s - R[0].s) / (R.length - 1) : 2;
@@ -360,6 +397,12 @@ export function buildMotorwayBarriers(cw: Road[], roadY: (r: Road, x: number, z:
       if (i > 0 && j < need.length && j - i < fill) for (let k = i; k < j; k++) need[k] = true;
       i = j;
     }
+    // (after the gaps are closed: a merge's opening stays open)
+    const blocked = R.map((w) => {
+      const S = sec(w.x, w.z), e = (sg > 0 ? S[3] : -S[0]) + 0.5;
+      return offRoad(w.x + w.nx * e, w.z + w.nz * e) < 2;
+    });
+    for (let k = 0; k < need.length; k++) if (blocked[k]) need[k] = false;
     for (let i = 0; i < need.length;) {
       if (!need[i]) { i++; continue; }
       let j = i; while (j < need.length && need[j]) j++;
@@ -371,7 +414,7 @@ export function buildMotorwayBarriers(cw: Road[], roadY: (r: Road, x: number, z:
       if (!need[i]) {
         // no guardrail: a standalone delineator post on the verge every 50 m
         const w = R[i];
-        if (w.s - lastDelin >= 50) {
+        if (w.s - lastDelin >= 50 && !blocked[i]) {
           lastDelin = w.s;
           const S = sec(w.x, w.z), e = (sg > 0 ? S[3] : -S[0]) + 0.7;
           const f: Frame = { x: w.x, z: w.z, ox: w.nx, oz: w.nz, y: ground(w.x + w.nx * e, w.z + w.nz * e) - 0.05, s: w.s };

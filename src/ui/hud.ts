@@ -613,7 +613,8 @@ export class Hud {
       const p = planeAt(e.clientX, e.clientY);
       if (!p) return;
       const wx = this.view.cx + p.u / this.view.ppm, wz = this.view.cz + p.v / this.view.ppm;
-      this.view.ppm = Math.min(PPM_MAX, this.view.ppm * Math.pow(0.85, Math.sign(e.deltaY)));
+      // (0.75 a notch: out over the whole region from the town in ~8 of them: "proper scroll out to check faster")
+      this.view.ppm = Math.min(PPM_MAX, this.view.ppm * Math.pow(0.75, Math.sign(e.deltaY)));
       this.clampView();   // (the zoom stops where the whole map fills the screen)
       this.view.cx = wx - p.u / this.view.ppm; this.view.cz = wz - p.v / this.view.ppm;
       this.clampView();

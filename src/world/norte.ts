@@ -20,7 +20,6 @@ import type { ShrubLand } from './vegetation/shrubs';
 import { buildMotorwayBarriers, dressMotorways } from './motorway';
 import { bedRoads, type Pin } from './roadbed';
 import { buildA22Props } from './a22';
-import { buildRoadblocks } from './roadblocks';
 import { ponteDeckY } from './landmarks/ponteGuadiana';
 
 /** Under the Ponte's decks (its viaduct, its main bridge), 12 m either side of its axis. */
@@ -211,6 +210,28 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
     }
     return false;
   });
+  // a bridge way's twin alongside (OSM draws a dual carriageway's bridge as two ways, one per direction): one deck
+  // between them, no parapet down its middle (the user, 6 Dec: a wall dividing the bridge, "this is confusing"); a
+  // motorway's or trunk road's pair keeps a low median wall there instead
+  const twins = roads.filter((u) => u.bridge && u.drivable && u.cls !== 'track' && u.pts.length >= 4);
+  const ribbonHalf = (u: Road, x: number, z: number, side: number) => { if (!u.motorway) return u.width / 2; const S = u.motorway(x, z); return side > 0 ? S[3] : -S[0]; };
+  /** Beside (x, z) heading (dx, dz), on `side` (+1 = to (-dz, dx)): a twin whose ribbon's within 4 m of this one's. */
+  const twinAt = (r: Road, x: number, z: number, dx: number, dz: number, side: number, myHalf: number) => {
+    let best: { lat: number; u: Road } | null = null;
+    for (const u of twins) {
+      if (u === r) continue;
+      const q = u.pts;
+      for (let j = 0; j + 3 < q.length; j += 2) {
+        const ax = q[j], az = q[j + 1], ex = q[j + 2] - ax, ez = q[j + 3] - az, L = Math.hypot(ex, ez);
+        if (L < 1e-3 || Math.abs((ex * dx + ez * dz) / L) < 0.85) continue;
+        const t = clamp(((x - ax) * ex + (z - az) * ez) / (L * L), 0, 1), qx = ax + ex * t, qz = az + ez * t;
+        const along = (qx - x) * dx + (qz - z) * dz, lat = ((qx - x) * -dz + (qz - z) * dx) * side;
+        if (Math.abs(along) > 2 || lat <= 0) continue;
+        if (lat - myHalf - ribbonHalf(u, qx, qz, -side * Math.sign((ex * dx + ez * dz) || 1)) < 4 && (!best || lat < best.lat)) best = { lat, u };
+      }
+    }
+    return best;
+  };
   let n = 0;
   for (const r of roads) {
     if (!r.bridge || r.pts.length < 4) continue;
@@ -227,14 +248,21 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
     // along the way every <= 2 m: the deck's edges, its underside, the parapets (a motorway's section is lopsided: its
     // hard shoulder on the right, world/motorway.ts)
     let acc = 0;
-    const rows: { x: number; z: number; ox: number; oz: number; dx: number; dz: number; y: number; s: number; hl: number; hr: number }[] = [];
+    const rows: { x: number; z: number; ox: number; oz: number; dx: number; dz: number; y: number; s: number; hl: number; hr: number; twL: Road | null; twR: Road | null }[] = [];
     for (let i = 0; i + 3 < p.length; i += 2) {
       const ax = p[i], az = p[i + 1], bx2 = p[i + 2], bz = p[i + 3], seg = Math.hypot(bx2 - ax, bz - az) || 1e-6;
       const dx = (bx2 - ax) / seg, dz = (bz - az) / seg, k = Math.max(1, Math.ceil(seg / 2));
       for (let j = i === 0 ? 0 : 1; j <= k; j++) {
         const t = j / k, s = acc + seg * t, x = ax + (bx2 - ax) * t, z = az + (bz - az) * t;
         const S = r.motorway ? r.motorway(x, z) : null;
-        rows.push({ x, z, ox: -dz, oz: dx, dx, dz, y: deckAt(s) - 0.02, s, hl: S ? -S[0] + 0.7 : half, hr: S ? S[3] + 0.7 : half });
+        let hl = S ? -S[0] + 0.7 : half, hr = S ? S[3] + 0.7 : half, twL: Road | null = null, twR: Road | null = null;
+        if (road) {
+          // a twin alongside: this deck reaches the middle between them
+          const tl = twinAt(r, x, z, dx, dz, -1, S ? -S[0] : r.width / 2), tr = twinAt(r, x, z, dx, dz, 1, S ? S[3] : r.width / 2);
+          if (tl) { hl = tl.lat / 2; twL = tl.u; }
+          if (tr) { hr = tr.lat / 2; twR = tr.u; }
+        }
+        rows.push({ x, z, ox: -dz, oz: dx, dx, dz, y: deckAt(s) - 0.02, s, hl, hr, twL, twR });
       }
       acc += seg;
     }
@@ -248,6 +276,23 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
       const C = (R: typeof A, y: number) => [R.x, y, R.z];
       for (const side of [-1, 1]) {
         const on = [A.ox * side, 0, A.oz * side], hw = side < 0 ? A.hl : A.hr;
+        const tw = side < 0 ? A.twL ?? B.twL : A.twR ?? B.twR;
+        if (tw) {
+          // the deck on to the middle between the twins; a motorway's / trunk road's: a low median wall there, from one
+          // of the two (the one first in the list)
+          quad(g, E(A, side, 0, A.y), E(B, side, 0, B.y), C(B, B.y), C(A, A.y), [0, 1, 0], u0, u1, 0, hw / 3);
+          // (solid: no parapet holds a wheel out of the strip between the two ribbons any more)
+          quad(col, E(A, side, 0, A.y), E(B, side, 0, B.y), C(B, B.y), C(A, A.y), [0, 1, 0], 0, 0, 0, 0);
+          if ((r.cls === 'motorway' || r.cls === 'trunk') && roads.indexOf(r) < roads.indexOf(tw)) {
+            const mh = 0.85;
+            for (const [i0, f] of [[0.22, 1], [-0.22, -1]] as const) {
+              quad(g, E(A, side, i0, A.y), E(B, side, i0, B.y), E(B, side, i0, B.y + mh), E(A, side, i0, A.y + mh), [-on[0] * f, 0, -on[2] * f], u0, u1, 0, mh / 3);
+              quad(col, E(A, side, i0, A.y), E(B, side, i0, B.y), E(B, side, i0, B.y + mh), E(A, side, i0, A.y + mh), [-on[0] * f, 0, -on[2] * f], 0, 0, 0, 0);
+            }
+            quad(g, E(A, side, 0.22, A.y + mh), E(B, side, 0.22, B.y + mh), E(B, side, -0.22, B.y + mh), E(A, side, -0.22, A.y + mh), [0, 1, 0], u0, u1, 0, 0.15);
+          }
+          continue;
+        }
         // the deck's outer face, its underside's strip on this side, the parapet's faces and top
         quad(g, E(A, side, 0, A.y - thick), E(B, side, 0, B.y - thick), E(B, side, 0, B.y + wallH), E(A, side, 0, A.y + wallH), on, u0, u1, 0, (thick + wallH) / 3);
         quad(g, E(A, side, wallW, A.y + wallH), E(B, side, wallW, B.y + wallH), E(B, side, wallW, B.y), E(A, side, wallW, A.y), [-on[0], 0, -on[2]], u0, u1, 0, wallH / 3);
@@ -519,9 +564,9 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   // ---- decks under the other bridges, then the motorways' median, guardrails and delineators
   const bridges = buildBridges(nworld.roads, ground, overpasses.need);
   const barriers = buildMotorwayBarriers(motorways.cw, (r, x, z) => (r.deck ? r.deck(x, z) : ground(x, z)), ground,
-    (x, z) => (inside(x, z) && depthIn(nb, x, z) <= 0 ? land0(x, z) : ground(x, z)), PONTE_JOINTS);
-  // ---- roadblocks where a road leaves the road to Spain (tools/norte-corridor.mjs)
-  const roadblocks = await buildRoadblocks(nworld.roads, (r, x, z) => (r.deck ? r.deck(x, z) : ground(x, z)));
+    (x, z) => (inside(x, z) && depthIn(nb, x, z) <= 0 ? land0(x, z) : ground(x, z)), PONTE_JOINTS, nworld.roads);
+  // (no roadblocks where a road leaves the corridor: the user, 6 Dec, "these blockades look ugly": the map's edges get
+  // a proper treatment later; where the roads leave it is in norte-world.json, each road's `blocks`)
 
   // ---- textures
   const photo = new THREE.Texture(photoBm as unknown as HTMLImageElement);
@@ -554,7 +599,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   farNMesh.name = 'norte-far'; farNMesh.receiveShadow = false;
   group.add(farNMesh);
   if (bridges.mesh) group.add(bridges.mesh);
-  group.add(barriers.group, roadblocks.group);
+  group.add(barriers.group);
   const a22 = buildA22Props(motorways.cw, ground);
   group.add(a22.group);
 
@@ -604,7 +649,6 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
       if (bridges.collider) phys.addStaticMesh(bridges.collider.verts, bridges.collider.idx);
       if (barriers.collider) phys.addStaticMesh(barriers.collider.verts, barriers.collider.idx);
       if (a22.collider) phys.addStaticMesh(a22.collider.verts, a22.collider.idx);
-      if (roadblocks.collider) phys.addStaticMesh(roadblocks.collider.verts, roadblocks.collider.idx);
     },
   };
 }

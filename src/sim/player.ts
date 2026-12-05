@@ -40,6 +40,9 @@ const BASE = '/assets/chars/rocketbox/';
 // The VILA hero: Rocketbox Male_Adult_02 (MIT) reshaped and repainted in Blender (tools/hero/: uvs.py, paint.py,
 // build.py). Same Bip01 skeleton, so every clip below still fits. Old avatar: { fbx: 'Male_Adult_03', tex: 'm004' }.
 const AVATAR = { fbx: 'Hero_Vila', tex: 'hero' };
+/** The player's body is dithered away within this many metres of the camera (0 = off): main.ts sets it while the
+ *  first-person views hide the head. */
+export const PLAYER_NEAR_CUT = { value: 0 };
 // Rocketbox male mocap set (same Bip01 skeleton as the avatar: no retargeting needed).
 const ANIMS: Record<string, string> = {
   Idle: 'm_idle_neutral_01', IdleBreathe: 'm_idle_breathe_01', IdleLook: 'm_idle_look_around_01',
@@ -96,10 +99,27 @@ async function loadCharacter() {
     map: tex(`${AVATAR.tex}_${part}_color.jpg`, true), normalMap: tex(`${AVATAR.tex}_${part}_normal.jpg`, false), roughness: 0.72, metalness: 0,
   });
   const body = mk('body'), head = mk('head');
+  // First person (sim/cockpit.ts) hides the head by collapsing its bone, which stretches the neck's skin into a cone
+  // right under the camera ("if i look back i still get this texture bug", the user 6 Dec): whatever of the body is
+  // within PLAYER_NEAR_CUT m of the camera is dithered away (TAA smooths the dither).
+  const nearCut = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    sh.uniforms.uNearCut = PLAYER_NEAR_CUT;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNearCut;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (uNearCut > 0.0) {
+          float ncD = length(vViewPosition);
+          float ncN = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (ncD < uNearCut && smoothstep(uNearCut * 0.7, uNearCut, ncD) < ncN) discard;
+        }`);
+  };
+  body.onBeforeCompile = nearCut;
+  body.customProgramCacheKey = () => 'hero-body-nearcut-v1';
   // The hair cap is part of the head mesh (head material), so the hair is found by colour: its texels are near
   // black, skin never is. On those: rough (no wet/plastic look) and almost no sky reflection, which otherwise
   // tinted the whole cap blue-grey; a soft warm sheen keeps it reading as hair, not a flat black shape.
   head.onBeforeCompile = (sh) => {
+    nearCut(sh);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         float hairMask = 1.0 - smoothstep(0.10, 0.24, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));`)
@@ -110,7 +130,7 @@ async function loadCharacter() {
         reflectedLight.directSpecular *= 1.0 - 0.45 * hairMask;
         reflectedLight.directDiffuse += hairMask * vec3(0.035, 0.026, 0.018) * reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));`);
   };
-  head.customProgramCacheKey = () => 'hero-head-hair-v2';
+  head.customProgramCacheKey = () => 'hero-head-hair-v3';
   // Hair: an opaque sculpted volume (head material) carries the shape; this is only the thin layer of strand cards
   // combed onto it. Alpha-BLENDED so their edges fade: the post-processing targets have no MSAA, so a cut-out or
   // alpha-to-coverage edge comes out as hard 1-bit jaggies. The opaque volume underneath hides any sort order issues.

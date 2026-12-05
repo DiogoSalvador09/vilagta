@@ -675,6 +675,8 @@ export class Cockpit {
   private helmetFrame = false;
   /** The helmet view is the camera this frame (main.ts: no outside-camera zoom on it). */
   get helmetLive() { return this.helmetOn; }
+  /** The player's head is hidden for a first-person view right now (main.ts: the body's near cut). */
+  get headOff() { return this.headHidden !== null; }
   /** Z on the motorbike: the helmet view (main.ts calls helmet() after the bike camera while it's set). */
   bike = false;
   /** Off the bike or Z again: the helmet view ends (the head comes back once the camera is out of it); the bike
