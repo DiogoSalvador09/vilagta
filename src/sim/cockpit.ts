@@ -12,7 +12,9 @@ import { CockpitCam } from './camera';
 import { buildCabinShell } from './carModel';
 import { Car } from './vehicle';
 import { nightUniforms } from '../world/lighting';
-import { twoBone, rotW, wpos } from './seqKit';
+import { setting } from '../game/settings';
+import { twoBone, rotW, wpos, aimBone, setWorldQ } from './seqKit';
+import { GearLever } from './gearLever';
 
 /** The seated player as the cockpit needs it (sim/player.ts). */
 export interface CockpitSeat {
@@ -27,8 +29,7 @@ const FIT = { s: 1.03, x: 0, y: 0, z: -0.63 };
 const SRC = {
   /** The steering wheel's rim centre and its column axis (forward and down, ~18° below level). */
   wheel: new THREE.Vector3(0.359, 0.835, 0.566), tilt: 0.31, rim: 0.178,
-  /** The driver's eye and hips, the feet on the pedals. */
-  eye: new THREE.Vector3(0.36, 1.12, -0.08), hips: new THREE.Vector3(0.36, 0.56, 0.06),
+  /** The driver's feet on the pedals (his eyes: DRV). */
   footL: new THREE.Vector3(0.45, 0.31, 0.86), footR: new THREE.Vector3(0.27, 0.31, 0.88),
 };
 /** The gauges on the cluster texture (M_dashboard.001, 1024 x 512): centre, zero mark, end mark, a mark between. */
@@ -38,6 +39,148 @@ const DIALS = {
 };
 /** Parts of the source interior not used: its roof lining, roof trims and lamps (the shell's own are used). */
 const DROP = /^(fabric_high|car_plastic_grainy_gray|klosz)$/;
+
+/**
+ * The driver at the wheel (shell frame, metres, radians; tuned on renders, `cockpit.drv` while testing).
+ * The eyes (the camera) sit ~15 cm ahead of and ~6 cm above the source car's eye point and the body is put under
+ * them: from the old point the 1.8 m body's shoulders were at eye height and the rim 15 cm out of reach (straight
+ * arms, hands hovering short of it, the sleeves filling the corners of the view).
+ */
+const DRV = {
+  eye: [0.371, 1.17, -0.54],
+  /** the resting view tipped down a little (the wheel and the hands in the lower third, the road above) */
+  tilt: 0.07,
+  /** the back: lumbar and chest lean back, the neck forward (-); the head is turned back level to the road */
+  lumbar: 0.26, chest: 0.02, neck: -0.1,
+  /** the shoulders brought forward round the chest (reaching for the rim) and down */
+  reach: 0.18, drop: 0.05,
+  /** the elbows' way: out, down, back (cabin frame; out is mirrored per side) */
+  pole: [0.45, -1, -0.2],
+  /** the hands' angle above 9 and 3 o'clock; how far each follows the rim down / up before the rim slides through
+   *  it (the hand going up never lets it: the spoke under it would come up through the fingers); the wheel's turn at
+   *  full lock (~80 deg) */
+  grip: 0.17, down: 0.85, up: 1.4, turn: 1.4,
+  /** the hand round the rim: tipped toward 12 o'clock (a diagonal grip), rolled round the rim; the wrist's place
+   *  from the rim tube's centre: back along the hand, out of the palm */
+  diag: 0.45, roll: 0.0, wristF: 0.085, wristN: 0.032,
+  /** share of the hand's turn about the forearm that the forearm takes (the rest at the wrist): the rig has no twist
+   *  bones, and all of it at the wrist pinches the skin there */
+  twist: 0.5,
+  /** the fingers round the rim (index, middle, ring, little: base, middle, tip joint) */
+  curl: [[0.75, 0.95, 0.45], [0.85, 1.0, 0.5], [0.9, 1.0, 0.5], [0.95, 0.95, 0.5]],
+  /** the thumb's two aim points round the rim, in the rim's frame at the hand: ahead (along the column), toward
+   *  12 o'clock, toward the hub */
+  thumb: [-0.026, 0.02, 0.0, -0.012, 0.03, 0.03],
+  /** the chest's turn with the wheel (rad per rad of wheel) */
+  yaw: 0.06,
+  /** a reach past this share of the arm's length brings the shoulder forward to it (the clavicle, at most `clav` rad) */
+  comfy: 0.94, clav: 0.4,
+};
+
+/** The gear lever's gate on the console (source frame: the middle of the automatic selector's slot, which its bezel
+ *  covers), and the box round the selector's own handle (taken out; it stood 15 cm over the slot at P). */
+const GEAR = { at: new THREE.Vector3(-0.018, 0.52, 0.53), handle: new THREE.Box3(new THREE.Vector3(-0.075, 0.53, 0.55), new THREE.Vector3(0.03, 0.72, 0.66)) };
+/**
+ * The right hand on the gear knob, in the gate's frame (x toward the driver, y up, z forward): the fingers' way
+ * (forward, out to the right, down over the knob), the palm's (down onto its top, a little toward the driver); the
+ * wrist back from the knob's top along the hand and up off it; the elbow's way; the fingers round the knob and the
+ * thumb down its near side (two aim points: toward the driver, up, forward); how far the hand swings back toward the
+ * driver off the rim on its way down.
+ */
+const SHIFT = {
+  F: [-0.45, -0.5, 0.74], palm: [0.22, -1, 0.1],
+  wristF: 0.062, wristN: 0.028,
+  pole: [-0.8, -1, -0.6],
+  curl: [[0.55, 1.0, 0.65], [0.6, 1.05, 0.65], [0.65, 1.05, 0.6], [0.7, 1.0, 0.55]],
+  thumb: [0.03, -0.012, -0.004, 0.028, -0.03, 0.014],
+  arc: 0.07,
+};
+/** The rim tube's centre off the wheel's plane (source metres, toward the driver; the tube is ~1.7 cm in radius). */
+const RIM_Z = -0.013;
+
+/**
+ * The helmet view on the bikes (`cockpit.helm` while testing). The rider is bent over the bars (the sport bike's
+ * crouch, the dirt bike's attack stance): from his own eyes the bars and hands are 75-85 deg below the horizon, under
+ * the frame unless the front comes up in a wheelie (where, tipped down a little, the view is just right). So at rest
+ * the camera rides in his chest, `back` behind and `drop` below the shoulders' midpoint (inside the body: its skin is
+ * one-sided and unseen from in there; the head is hidden). As the front comes up (the bike's pitch from rise[0] to
+ * rise[1] rad) it climbs `climb` of the way to the eyes (the bars then cross the frame above the middle, the front
+ * rising behind them), and all the way as you look round (the view's yaw from look[0] to look[1] rad: no shoulder in
+ * your face). The view rests `pitch` below the horizon and stays level with it in a wheelie (takes `follow` of the
+ * bike's pitch: the bike rises into the view, the road holds still), leaning with the bike by `lean`; held in the
+ * bike's frame and softened (`soft`, 1/s). Lens: the first-person setting plus `lens`, wider with speed (to `spd`).
+ */
+const HELM = { back: 0.12, drop: 0.06, rise: [0.12, 0.7], climb: 1, look: [0.5, 1.3], pitch: 0.22, follow: 0, lean: 0.4, soft: 18, lens: 6, spd: 8 };
+
+/** One arm of the driver, from the rig's bind pose: each bone's own axes, so the solve sets whole rotations. */
+interface DArm {
+  sg: 1 | -1;
+  cl: THREE.Object3D; up: THREE.Object3D; fo: THREE.Object3D; hd: THREE.Object3D;
+  /** upper arm / forearm: the bone's axis and the elbow's hinge in its own frame */
+  axU: THREE.Vector3; hgU: THREE.Vector3; axF: THREE.Vector3; hgF: THREE.Vector3;
+  /** the hand's frame (toward the middle finger, little finger -> index) and its bind rotation in the forearm's */
+  f: THREE.Vector3; u: THREE.Vector3; lb: THREE.Quaternion;
+  fingers: { b: THREE.Object3D; q: THREE.Quaternion; d: number; j: number }[];
+  thumb: { b: THREE.Object3D; q: THREE.Quaternion }[];
+}
+interface DRig { L: DArm; R: DArm; head: THREE.Object3D; eye: THREE.Vector3 }
+
+/** The rig's bind pose read once: arms, hands, fingers, and the eyes' midpoint in the head's frame. */
+function buildDriver(model: THREE.Object3D): DRig | null {
+  let sk: THREE.SkinnedMesh | null = null;
+  model.traverse((o) => { if (!sk && (o as THREE.SkinnedMesh).isSkinnedMesh) sk = o as THREE.SkinnedMesh; });
+  const skm = sk as THREE.SkinnedMesh | null;
+  if (!skm) return null;
+  const bones = skm.skeleton.bones;
+  const B = (n: string) => model.getObjectByName(n);
+  const M = (b: THREE.Object3D | undefined | null) => {
+    const i = b ? bones.indexOf(b as THREE.Bone) : -1;
+    return i < 0 ? null : new THREE.Matrix4().copy(skm.skeleton.boneInverses[i]).invert();
+  };
+  const P = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
+  const Q = (m: THREE.Matrix4) => { const q = new THREE.Quaternion(); m.decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; };
+  const local = (q: THREE.Quaternion, v: THREE.Vector3) => v.clone().applyQuaternion(q.clone().invert()).normalize();
+  /** a bone's bind rotation in its parent's frame */
+  const lq = (b: THREE.Object3D) => { const mb = M(b), mp = M(b.parent); return mb && mp ? Q(mp).invert().multiply(Q(mb)) : b.quaternion.clone(); };
+  const arm = (s: 'L' | 'R'): DArm | null => {
+    const cl = B(`Bip01_${s}_Clavicle`), up = B(`Bip01_${s}_UpperArm`), fo = B(`Bip01_${s}_Forearm`), hd = B(`Bip01_${s}_Hand`);
+    const mU = M(up), mF = M(fo), mH = M(hd), m1 = M(B(`Bip01_${s}_Finger1`)), m2 = M(B(`Bip01_${s}_Finger2`)), m4 = M(B(`Bip01_${s}_Finger4`));
+    if (!cl || !up || !fo || !hd || !mU || !mF || !mH || !m1 || !m2 || !m4) return null;
+    const pU = P(mU), pF = P(mF), pH = P(mH), qU = Q(mU), qF = Q(mF), qH = Q(mH);
+    // the elbow's hinge: the bind pose has it a little bent, forearm forward
+    const hinge = pF.clone().sub(pU).cross(pH.clone().sub(pF)).normalize();
+    const f = P(m2).sub(pH).normalize(), u = P(m1).sub(P(m4));
+    u.addScaledVector(f, -u.dot(f));
+    const fingers: DArm['fingers'] = [];
+    for (let k = 1; k <= 4; k++) ['', '1', '2'].forEach((j, n) => { const b = B(`Bip01_${s}_Finger${k}${j}`); if (b) fingers.push({ b, q: lq(b), d: k - 1, j: n }); });
+    const thumb = ['', '1', '2'].map((j) => B(`Bip01_${s}_Finger0${j}`)).filter((b): b is THREE.Object3D => !!b).map((b) => ({ b, q: lq(b) }));
+    return {
+      sg: s === 'L' ? 1 : -1, cl, up, fo, hd,
+      axU: local(qU, pF.clone().sub(pU)), hgU: local(qU, hinge), axF: local(qF, pH.clone().sub(pF)), hgF: local(qF, hinge),
+      f: local(qH, f), u: local(qH, u), lb: qF.clone().invert().multiply(qH), fingers, thumb,
+    };
+  };
+  const L = arm('L'), R = arm('R'), head = B('Bip01_Head'), mHd = M(head), mL = M(B('Bip01_LEye')), mR = M(B('Bip01_REye'));
+  if (!L || !R || !head || !mHd || !mL || !mR) return null;
+  const eye = P(mL).add(P(mR)).multiplyScalar(0.5).applyMatrix4(mHd.clone().invert());
+  return { L, R, head, eye };
+}
+
+/** The rotation taking a bone's own pair of axes (a, b) onto the wanted world pair (A, B); b, B square to a, A. */
+function frameQ(a: THREE.Vector3, b: THREE.Vector3, A: THREE.Vector3, B: THREE.Vector3): THREE.Quaternion {
+  const b1 = b.clone().addScaledVector(a, -b.dot(a)).normalize(), B1 = B.clone().addScaledVector(A, -B.dot(A)).normalize();
+  const m = new THREE.Matrix4().makeBasis(A, B1, A.clone().cross(B1));
+  m.multiply(new THREE.Matrix4().makeBasis(a, b1, a.clone().cross(b1)).transpose());
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+
+/** Where the eyes are (world) with the head at its own scale `s` (it's hidden at 0.001 in first person). */
+function eyeOf(D: DRig, out: THREE.Vector3, s = 1): THREE.Vector3 {
+  const h = D.head;
+  h.parent!.updateWorldMatrix(true, false);
+  return out.copy(D.eye).applyMatrix4(_m.compose(h.position, h.quaternion, _sc.setScalar(s))).applyMatrix4(h.parent!.matrixWorld);
+}
+const _m = new THREE.Matrix4(), _sc = new THREE.Vector3(1, 1, 1);
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
@@ -55,13 +198,29 @@ export class Cockpit {
   private eye = new THREE.Vector3();
   private prevNear = 0.3;
   private headHidden: THREE.Object3D | null = null;
+  /** the head's own scale, given back when it's shown again (the player's is 0.94, not 1) */
+  private headScale = 1;
   private fold = 0;
   private wheelRot = 0;
+  /** How the driver sits and holds the wheel, and the helmet view (tuning, see DRV / HELM). */
+  readonly drv = DRV;
+  readonly helm = HELM;
+  private drvRig: DRig | null | undefined;
+  private bones: Map<string, THREE.Object3D | null> | undefined;
+  private pivot: THREE.Object3D | null = null;
+  /** The manual gear lever on the console (and the shift the right hand makes with it). */
+  private lever: GearLever | null = null;
+  get gearLever() { return this.lever; }
+  /** Where the helmet view's camera sits (the bike's frame, softened). */
+  private hAt = new THREE.Vector3();
+  /** The helmet view's own lens, and the bike camera's when the helmet view came on (given back after). */
+  private hfov = 0;
+  private chaseFov = 0;
   /** Objects left out of the mirror's view (trees, grass, people... as the river mirror does). */
   mirrorHide: THREE.Object3D[] = [];
   constructor(private car: Car, private camera: THREE.PerspectiveCamera, private seat: CockpitSeat, private scene: THREE.Scene) {
     this.cam = new CockpitCam(camera);
-    this.eye.copy(fit(SRC.eye)).setY(fit(SRC.eye).y + Car.GROUND_Y);
+    this.eye.set(DRV.eye[0], DRV.eye[1] + Car.GROUND_Y, DRV.eye[2]);
   }
 
   /** Z: into / out of the driver's seat view. Only seated in the car (not getting in or out). */
@@ -106,13 +265,17 @@ export class Cockpit {
 
   private load() {
     if (this.loading) return;
-    this.loading = new GLTFLoader().loadAsync('/assets/cockpit/interior.glb').then((g) => {
-      this.build(g.scene);
+    const gl = new GLTFLoader();
+    this.loading = Promise.all([
+      gl.loadAsync('/assets/cockpit/interior.glb'),
+      gl.loadAsync('/assets/cockpit/gearknob.glb').catch((e) => { console.warn('gear knob failed', e); return null; }),
+    ]).then(([g, k]) => {
+      this.build(g.scene, k?.scene ?? null);
       if (this.on) this.show(true);
     }).catch((e) => console.warn('cockpit failed', e));
   }
 
-  private build(src: THREE.Group) {
+  private build(src: THREE.Group, knob: THREE.Object3D | null) {
     const body = this.car.visualBody; if (!body) return;
     const root = new THREE.Group(); root.name = 'cockpit';
     root.position.y = Car.GROUND_Y;   // shell frame: ground at y = 0
@@ -155,11 +318,17 @@ export class Cockpit {
       src.add(pivot); pivot.add(spin);
       pivot.updateMatrixWorld(true);
       spin.attach(wheelNode);
-      this.spin = spin;
+      this.spin = spin; this.pivot = pivot;
     }
     if (cluster) this.makeGauges(src, cluster);
     if (mirrorMesh) this.makeMirror(src, mirrorMesh);
-    mergeStatic(src, [this.spin, cluster, this.mirror?.mesh ?? null, ...this.needles.map((n) => n.obj.parent)]);
+    // the manual gear lever over the source's automatic selector gate (the selector's handle taken out)
+    src.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) clipWhere(m, (p) => GEAR.handle.containsPoint(p)); });
+    const lever = new GearLever(knob);
+    lever.gate.position.copy(GEAR.at);
+    src.add(lever.group);
+    this.lever = lever;
+    mergeStatic(src, [this.spin, cluster, this.mirror?.mesh ?? null, lever.group, ...this.needles.map((n) => n.obj.parent)]);
     src.scale.setScalar(FIT.s); src.position.set(FIT.x, FIT.y, FIT.z);
     root.add(src);
     root.visible = false;
@@ -260,8 +429,9 @@ export class Cockpit {
     mesh.position.set(c.x, c.y, box.min.z - 0.002);
     mesh.rotation.y = Math.PI;   // facing back, at the driver
     mesh.rotation.x = -0.05;
-    // aimed at the driver's eye a little (it's on his side of the car)
-    mesh.rotateY(-Math.atan2(SRC.eye.x - c.x, c.z - SRC.eye.z) * 0.5);
+    // aimed at the driver's eye a little (it's on his side of the car; source frame)
+    const ex = (DRV.eye[0] - FIT.x) / FIT.s, ez = (DRV.eye[2] - FIT.z) / FIT.s;
+    mesh.rotateY(-Math.atan2(ex - c.x, c.z - ez) * 0.5);
     src.add(mesh);
     const cam = new THREE.PerspectiveCamera(16, 320 / 96, 0.25, 220);
     this.mirror = { rt, cam, mesh, n: 0 };
@@ -277,15 +447,17 @@ export class Cockpit {
     if (Math.abs(firstPerson.k - want) < 1e-3) firstPerson.k = want;
     // the head comes back once the view is out of it (the glide out of the car starts inside it)
     if (!this.on && this.headHidden) {
-      if (this.camera.position.distanceToSquared(wpos(this.headHidden, _v)) > 0.5 * 0.5) { this.headHidden.scale.setScalar(1); this.headHidden = null; }
+      if (this.camera.position.distanceToSquared(wpos(this.headHidden, _v)) > 0.5 * 0.5) this.showHead();
     }
     if (!this.on || !this.root) return;
     const car = this.car, body = car.visualBody!;
-    // ---- the wheel: about ±43° at standstill full lock (less at speed, as the lock shrinks), hands on it (more and
-    // the arm coming over the top fills the view, the low hand can't follow) ----
+    // ---- the wheel: about ±90° at standstill full lock (less at speed, as the lock shrinks); the hands go round with
+    // it as far as a wrist goes, then the rim slides through them (poseDriver) ----
     const lock = car.steerAngle / (34.5 * Math.PI / 180);
-    this.wheelRot += (-lock * 0.75 - this.wheelRot) * (1 - Math.exp(-dt * 18));
+    this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
     if (this.spin) this.spin.rotation.z = this.wheelRot;
+    // ---- the gear lever: in the car's gear (R while reversing); the hand does the change while the view is in here ----
+    this.lever?.update(dt, car.speed < -0.3 ? 'R' : String(car.gear), firstPerson.k > 0.5);
     // ---- gauges ----
     const kmh = Math.abs(car.speed) * 3.6;
     for (const n of this.needles) {
@@ -299,155 +471,231 @@ export class Cockpit {
     if (cameraOwned) {
       this.cam.look(input.mouseDX, input.mouseDY);
       let susp = 0; for (let i = 0; i < 4; i++) susp += car.suspension(i) / 4;
+      this.eye.set(this.drv.eye[0], this.drv.eye[1] + Car.GROUND_Y, this.drv.eye[2]);
+      this.cam.lens = setting('fovFp'); this.cam.tilt = this.drv.tilt;
       this.cam.update({ chassis: car.root, body, steer: car.steerAngle, speed: car.speed, acc: car.accel, susp }, this.eye, dt, input.lookBack);
     }
     this.poseDriver(dt);
   }
 
-  /** The player in the seat: hips on the cushion, leaning back, feet on the pedals, hands on the wheel, no head. */
+  /** The player in the seat, under the camera's eye point: the back into the seat, the shoulders reaching, the feet
+   *  on the pedals, the hands round the rim (turning with it, the rim sliding through them past a wrist's turn), no
+   *  head. Each frame from the idle clip, so nothing stacks. */
   private poseDriver(dt: number) {
     const rig = this.seat.rig, cabin = this.root!;
     if (!rig) return;
-    const { model, loco } = rig, mesh = this.seat.mesh;
-    mesh.visible = true;
+    const { model, loco } = rig, mesh = this.seat.mesh, P = this.drv;
+    if (this.drvRig === undefined) this.drvRig = buildDriver(model);
+    const D = this.drvRig;
+    // (a rig without the arm, finger or eye bones isn't drawn: no body beats one floating off the wheel)
+    mesh.visible = !!D;
+    if (!D) return;
+    // the idle clip, playing: it must move (the mixer only writes a track whose value changed since its last frame,
+    // so a held frame would leave this frame's turns below stacked on the last one's)
     const idle = loco.act.Idle;
     loco.setTarget({ Idle: 1 }, 0);
     if (idle) idle.time = (idle.time + dt) % idle.getClip().duration;
     loco.applyWeights(dt); loco.mixer.update(0);
-    const B = (n: string) => model.getObjectByName(n);
-    const pel = B('Bip01_Pelvis'), spine = B('Bip01_Spine'), spine2 = B('Bip01_Spine2'), head = B('Bip01_Head');
+    const bones = this.bones ??= new Map();
+    const B = (n: string) => { let b = bones.get(n); if (b === undefined) { b = model.getObjectByName(n) ?? null; bones.set(n, b); } return b ?? undefined; };
+    const spine = B('Bip01_Spine'), spine2 = B('Bip01_Spine2'), neck = B('Bip01_Neck'), head = B('Bip01_Head');
     cabin.updateWorldMatrix(true, false);
     const cq = cabin.getWorldQuaternion(new THREE.Quaternion());
     mesh.quaternion.copy(cq);
-    const hips = cabin.localToWorld(fit(SRC.hips));
-    mesh.position.copy(hips);
     mesh.updateMatrixWorld(true);
-    if (pel) { mesh.position.add(hips.clone().sub(wpos(pel))); mesh.updateMatrixWorld(true); }
     const side = new THREE.Vector3(1, 0, 0).applyQuaternion(cq), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(cq), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cq);
     if (spine && head && !this.fold) {
       const h0 = wpos(head); rotW(spine, side, 0.1); const h1 = wpos(head); rotW(spine, side, -0.1);
       this.fold = h1.sub(h0).dot(fwd) > 0 ? 1 : -1;
     }
-    // into the backrest (~20°), the head up to the road
-    if (spine) rotW(spine, side, -this.fold * 0.3);
-    if (spine2) rotW(spine2, side, -this.fold * 0.08);
-    if (head) rotW(head, side, this.fold * 0.3);
+    // the back into the seat, the neck forward, the head level to the road
+    if (spine) rotW(spine, side, -this.fold * P.lumbar);
+    if (spine2) rotW(spine2, side, -this.fold * P.chest);
+    if (neck) rotW(neck, side, -this.fold * P.neck);
+    if (head) rotW(head, side, this.fold * (P.lumbar + P.chest + P.neck));
+    // the chest turns a little with the wheel (the shoulder of the hand going up comes forward), the head held
+    if (spine2 && head) { const a = -P.yaw * this.wheelRot; rotW(spine2, up, a); rotW(head, up, -a); }
+    // the shoulders forward round the chest, reaching for the rim
+    for (const A of [D.L, D.R]) { rotW(A.cl, up, -A.sg * P.reach); rotW(A.cl, fwd, -A.sg * P.drop); }
+    // the whole body under the eye point (the camera's, without the head's sway on its spring)
+    const want = cabin.localToWorld(new THREE.Vector3(P.eye[0], P.eye[1], P.eye[2]));
+    mesh.position.add(want.sub(eyeOf(D, new THREE.Vector3(), head && this.headHidden === head ? this.headScale : head?.scale.x ?? 1)));
+    mesh.updateMatrixWorld(true);
     // legs to the pedals, knees up and a little out
     for (const [s, foot] of [['L', SRC.footL], ['R', SRC.footR]] as const) {
       const T = B(`Bip01_${s}_Thigh`), C = B(`Bip01_${s}_Calf`), F = B(`Bip01_${s}_Foot`);
       if (T && C && F) twoBone(T, C, F, cabin.localToWorld(fit(foot)), up.clone().addScaledVector(fwd, 0.6).addScaledVector(side, s === 'L' ? 0.25 : -0.25));
     }
-    // hands on the rim at a quarter to three, turning with it
-    if (this.spin) {
-      for (const [s, sg] of [['L', 1], ['R', -1]] as const) {
-        const U = B(`Bip01_${s}_UpperArm`), Fo = B(`Bip01_${s}_Forearm`), Hd = B(`Bip01_${s}_Hand`);
-        if (!U || !Fo || !Hd) continue;
-        const a = 0.2;
-        // the wrist sits a hand's width short of the grip (the palm and fingers go round the rim)
-        const wq = this.spin.getWorldQuaternion(new THREE.Quaternion());
-        const wx = new THREE.Vector3(1, 0, 0).applyQuaternion(wq), wy = new THREE.Vector3(0, 1, 0).applyQuaternion(wq), wz = new THREE.Vector3(0, 0, 1).applyQuaternion(wq);
-        const rimP = this.spin.localToWorld(_w.set(sg * SRC.rim * Math.cos(a), SRC.rim * Math.sin(a), 0)).clone();
-        // the hand: fingers up round the front of the rim, the palm toward the hub
-        const fing = wy.clone().multiplyScalar(Math.cos(a)).addScaledVector(wx, -sg * Math.sin(a)).addScaledVector(wz, 0.55).normalize();
-        const palm = wx.clone().multiplyScalar(-sg).addScaledVector(wz, 0.35);
-        palm.addScaledVector(fing, -palm.dot(fing)).normalize();
-        const wrist = rimP.clone().addScaledVector(fing, -0.075).addScaledVector(palm, -0.035);
-        twoBone(U, Fo, Hd, wrist, up.clone().negate().addScaledVector(side, sg * 0.7).addScaledVector(fwd, -0.3));
-        this.grip(model, s, Hd, fing, palm);
-      }
-    }
+    if (this.pivot) for (const A of [D.L, D.R]) this.holdRim(A, side, up, fwd);
     // no head in the way of the eyes (the arms and hands stay)
-    if (head && this.headHidden !== head) { head.scale.setScalar(0.001); this.headHidden = head; }
-    else if (head) head.scale.setScalar(0.001);
+    if (head) this.hideHead(head);
     mesh.updateMatrixWorld(true);
   }
 
-  /** Hand bones' own axes for "toward the fingers" and "out of the palm" (from the bind pose: arms out, palms down). */
-  private handAxes = new Map<THREE.Object3D, { f: THREE.Vector3; p: THREE.Vector3; fingers: THREE.Object3D[][] }>();
-  /** The hand turned to hold the rim (fingers `fing`, palm `palm`, world) and the fingers curled round it. */
-  private grip(model: THREE.Object3D, s: 'L' | 'R', hand: THREE.Object3D, fing: THREE.Vector3, palm: THREE.Vector3) {
-    let ax = this.handAxes.get(hand);
-    if (!ax) {
-      let sk: THREE.SkinnedMesh | null = null;
-      model.traverse((o) => { if (!sk && (o as THREE.SkinnedMesh).isSkinnedMesh) sk = o as THREE.SkinnedMesh; });
-      const skm = sk as THREE.SkinnedMesh | null;
-      const i = skm ? skm.skeleton.bones.indexOf(hand as THREE.Bone) : -1;
-      if (!skm || i < 0) return;
-      // the bind pose (bind space): where the hand, the middle finger's root and the index / little finger roots are
-      const bind = (b: THREE.Object3D | undefined) => {
-        const j = b ? skm.skeleton.bones.indexOf(b as THREE.Bone) : -1;
-        if (j < 0) return null;
-        const p = new THREE.Vector3(), q = new THREE.Quaternion();
-        new THREE.Matrix4().copy(skm.skeleton.boneInverses[j]).invert().decompose(p, q, new THREE.Vector3());
-        return { p, q };
-      };
-      const h = bind(hand), mid = bind(model.getObjectByName(`Bip01_${s}_Finger2`)), ix = bind(model.getObjectByName(`Bip01_${s}_Finger1`)), pk = bind(model.getObjectByName(`Bip01_${s}_Finger4`));
-      if (!h || !mid || !ix || !pk) return;
-      // bind space -> the character's own frame (+x its left, +y up, +z ahead)
-      const rel = this.seat.mesh.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(skm.getWorldQuaternion(new THREE.Quaternion()));
-      const fB = mid.p.clone().sub(h.p).applyQuaternion(rel).normalize();
-      const across = pk.p.clone().sub(ix.p).applyQuaternion(rel);
-      const pB = new THREE.Vector3().crossVectors(across, fB);
-      pB.addScaledVector(fB, -pB.dot(fB)).normalize();
-      if (pB.y > 0) pB.negate();   // palms face down in the bind pose
-      const inv = rel.multiply(h.q).invert();
-      const fingers: THREE.Object3D[][] = [];
-      for (let k = 0; k <= 4; k++) {
-        const chain: THREE.Object3D[] = [];
-        let b = model.getObjectByName(`Bip01_${s}_Finger${k}`);
-        while (b) { chain.push(b); b = b.children.find((c) => /Finger/.test(c.name)); }
-        fingers.push(chain);
-      }
-      ax = { f: fB.applyQuaternion(inv), p: pB.applyQuaternion(inv), fingers };
-      this.handAxes.set(hand, ax);
-    }
-    // the rotation taking the bone's (f, p) onto the wanted (fing, palm)
-    const basis = (a: THREE.Vector3, b: THREE.Vector3) => new THREE.Matrix4().makeBasis(a, b, new THREE.Vector3().crossVectors(a, b));
-    const qLocal = new THREE.Quaternion().setFromRotationMatrix(basis(ax.f, ax.p));
-    const qWant = new THREE.Quaternion().setFromRotationMatrix(basis(fing, palm));
-    const q = qWant.multiply(qLocal.invert());
-    const pq = hand.parent!.getWorldQuaternion(new THREE.Quaternion());
-    hand.quaternion.copy(pq.invert().multiply(q)); hand.updateMatrixWorld(true);
-    // fingers curled round the rim (each joint about the knuckle line), the thumb less, over the top
-    const curl = new THREE.Vector3().crossVectors(fing, palm).normalize();
-    ax.fingers.forEach((chain, k) => chain.forEach((b, j) => rotW(b, curl, k === 0 ? (j === 0 ? 0.25 : 0.35) : [0.95, 1.05, 0.7][j] ?? 0.6)));
+  /** The head off (scaled to nothing) for a view from inside it; its own scale kept to give back. */
+  private hideHead(head: THREE.Object3D) {
+    if (this.headHidden !== head) { if (this.headHidden) this.showHead(); this.headScale = head.scale.x > 0.01 ? head.scale.x : 1; this.headHidden = head; }
+    head.scale.setScalar(0.001);
+  }
+  private showHead() {
+    if (!this.headHidden) return;
+    this.headHidden.scale.setScalar(this.headScale);
+    this.headHidden = null;
   }
 
-  /** On the motorbike: the view from inside the helmet (after the bike camera has run). */
+  /** One hand round the rim: where on it (going round with the wheel as far as the wrist turns, then the rim slides
+   *  through the hand), the arm to it, the fingers wrapped round the front of the rim and the thumb round the back
+   *  onto the spoke side. */
+  private holdRim(A: DArm, side: THREE.Vector3, up: THREE.Vector3, fwd: THREE.Vector3) {
+    const P = this.drv, pv = this.pivot!, sg = A.sg;
+    // the hand's angle on the wheel (pivot frame, from the driver: 0 = 9 o'clock, PI / 2 = 12, PI = 3)
+    const rot = sg > 0 ? THREE.MathUtils.clamp(this.wheelRot, -P.down, P.up) : THREE.MathUtils.clamp(this.wheelRot, -P.up, P.down);
+    const th = (sg > 0 ? P.grip : Math.PI - P.grip) + rot, c = Math.cos(th), s = Math.sin(th);
+    pv.updateWorldMatrix(true, false);
+    const pq = pv.getWorldQuaternion(new THREE.Quaternion());
+    const R = new THREE.Vector3(c, s, 0).applyQuaternion(pq);              // out from the hub
+    const T = new THREE.Vector3(-s * sg, c * sg, 0).applyQuaternion(pq);   // along the rim toward 12 o'clock
+    const N = new THREE.Vector3(0, 0, 1).applyQuaternion(pq);              // along the column, away from the driver
+    const C = pv.localToWorld(new THREE.Vector3(c * SRC.rim, s * SRC.rim, RIM_Z));   // the rim tube's centre
+    // the hand: fingers ahead round the front of the rim, the index toward 12, the palm to the hub; tipped diagonal
+    // across the rim (the forearm comes up to it from below) and rolled round it
+    const F = N.clone().multiplyScalar(Math.cos(P.diag)).addScaledVector(T, Math.sin(P.diag));
+    const U = T.clone().multiplyScalar(Math.cos(P.diag)).addScaledVector(N, -Math.sin(P.diag));
+    if (P.roll) { const q = new THREE.Quaternion().setFromAxisAngle(T, P.roll * sg); F.applyQuaternion(q); U.applyQuaternion(q); }
+    const palm = sg > 0 ? F.clone().cross(U) : U.clone().cross(F);
+    const wrist = C.clone().addScaledVector(F, -P.wristF).addScaledVector(palm, -P.wristN);
+    const handQ = frameQ(A.f, A.u, F, U);
+    const pole = side.clone().multiplyScalar(sg * P.pole[0]).addScaledVector(up, P.pole[1]).addScaledVector(fwd, P.pole[2]);
+    // the thumb round the back of the rim toward the spoke (two aim points), the fingers' curl
+    const ta = C.clone().addScaledVector(N, P.thumb[0]).addScaledVector(T, P.thumb[1]).addScaledVector(R, -P.thumb[2]);
+    const tb = C.clone().addScaledVector(N, P.thumb[3]).addScaledVector(T, P.thumb[4]).addScaledVector(R, -P.thumb[5]);
+    let curl = (d: number, j: number) => P.curl[d]?.[j] ?? 0.6;
+    // a gear change: the right hand off the rim to the knob and back (sim/gearLever.ts; handW eased), swinging back
+    // toward the driver on the way
+    const lv = this.lever, e = sg < 0 && lv ? lv.handW : 0;
+    if (e > 0 && lv) {
+      const S = SHIFT, gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3(), top = new THREE.Vector3(), axis = new THREE.Vector3();
+      lv.frame(gx, gy, gz); lv.grip(top, axis);
+      const g = (v: number[], o = 0) => gx.clone().multiplyScalar(v[o]).addScaledVector(gy, v[o + 1]).addScaledVector(gz, v[o + 2]);
+      const Fk = g(S.F).normalize(), Uk = Fk.clone().cross(g(S.palm)).normalize(), Pk = Uk.clone().cross(Fk);
+      wrist.lerp(top.clone().addScaledVector(Fk, -S.wristF).addScaledVector(Pk, -S.wristN), e).addScaledVector(N, -S.arc * Math.sin(Math.PI * e));
+      handQ.slerp(frameQ(A.f, A.u, Fk, Uk), e);
+      pole.lerp(g(S.pole), e);
+      ta.lerp(top.clone().add(g(S.thumb, 0)), e); tb.lerp(top.clone().add(g(S.thumb, 3)), e);
+      curl = (d, j) => THREE.MathUtils.lerp(P.curl[d]?.[j] ?? 0.6, S.curl[d]?.[j] ?? 0.6, e);
+    }
+    this.reachArm(A, wrist, pole, handQ, up);
+    // the fingers round the rim (or the knob), each joint about the knuckle line
+    const K = A.u.clone().applyQuaternion(handQ);
+    for (const g of A.fingers) { g.b.quaternion.copy(g.q); rotW(g.b, K, -sg * curl(g.d, g.j)); }
+    // the thumb: its base toward the first point, its next joint toward the second
+    if (A.thumb.length >= 3) {
+      for (const t of A.thumb) t.b.quaternion.copy(t.q);
+      A.thumb[0].b.updateMatrixWorld(true);
+      const [t0, t1, t2] = A.thumb.map((t) => t.b);
+      const p0 = wpos(t0), p1 = wpos(t1);
+      aimBone(t0, p1.clone().sub(p0), ta.sub(p0));
+      const q1 = wpos(t1), q2 = wpos(t2);
+      aimBone(t1, q2.clone().sub(q1), tb.sub(q1));
+    }
+  }
+
+  /** Two-bone arm on the bones' own axes: the shoulder-elbow-wrist triangle with the elbow toward `pole`, each bone
+   *  turned whole so the elbow's hinge lies square to the bend (it folds the way an elbow folds, no twist in the upper
+   *  arm), the forearm taking a share of the hand's turn about it (no twist bones: all at the wrist pinched it), the
+   *  hand set. Out of reach: the arm straight toward the wrist. */
+  private reachArm(A: DArm, wrist: THREE.Vector3, pole: THREE.Vector3, handQ: THREE.Quaternion, up: THREE.Vector3) {
+    let S = wpos(A.up, new THREE.Vector3());
+    const E0 = wpos(A.fo, new THREE.Vector3()), H0 = wpos(A.hd, new THREE.Vector3());
+    const a = S.distanceTo(E0), b = E0.distanceTo(H0);
+    // a long reach (high on the rim at full lock): the shoulder comes forward round the chest toward it, the clavicle
+    // turned just enough to keep a bend in the arm
+    const L = (a + b) * this.drv.comfy;
+    if (wrist.distanceTo(S) > L) {
+      const Cl = wpos(A.cl, new THREE.Vector3()), v0 = S.clone().sub(Cl), w = wrist.clone().sub(Cl);
+      const c = v0.length(), wl = w.length();
+      const cosT = THREE.MathUtils.clamp((wl * wl + c * c - L * L) / (2 * wl * c), -1, 1);
+      const turn = Math.min(this.drv.clav, v0.angleTo(w) - Math.acos(cosT));
+      if (turn > 1e-4) { rotW(A.cl, v0.clone().cross(w).normalize(), turn); S = wpos(A.up, S); }
+    }
+    const dir = wrist.clone().sub(S);
+    const d = THREE.MathUtils.clamp(dir.length(), Math.abs(a - b) + 0.01, (a + b) * 0.999);
+    dir.normalize();
+    const cosA = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    const perp = pole.clone().addScaledVector(dir, -pole.dot(dir));
+    if (perp.lengthSq() < 1e-8) perp.copy(up).negate().addScaledVector(dir, dir.dot(up));
+    perp.normalize();
+    const E = S.clone().addScaledVector(dir, a * cosA).addScaledVector(perp, a * sinA);
+    const W = S.clone().addScaledVector(dir, d);
+    const d1 = E.clone().sub(S).normalize(), d2 = W.sub(E).normalize();
+    const hinge = perp.clone().cross(dir).normalize();
+    setWorldQ(A.up, frameQ(A.axU, A.hgU, d1, hinge));
+    const qF = frameQ(A.axF, A.hgF, d2, hinge);
+    // the hand's turn about the forearm (against the bind pose's), a share of it into the forearm
+    const Dq = qF.clone().invert().multiply(handQ).multiply(A.lb.clone().invert());
+    const tw = 2 * Math.atan2(Dq.x * A.axF.x + Dq.y * A.axF.y + Dq.z * A.axF.z, Dq.w);
+    qF.premultiply(new THREE.Quaternion().setFromAxisAngle(d2, Math.atan2(Math.sin(tw), Math.cos(tw)) * this.drv.twist));
+    setWorldQ(A.fo, qF);
+    setWorldQ(A.hd, handQ);
+  }
+
+  /** On the motorbike: the helmet view, after the bike camera has run (HELM): in the rider's chest at rest, up at
+   *  his eyes in a wheelie or looking round; resting below the horizon, leaning with the bike by 40% (the rider holds
+   *  his head straighter than the bike); its own lens (the first-person setting), the bike camera's given back after. */
   helmet(dt: number, bike: { root: THREE.Object3D; speed(): number; leanA: number; pitch: number }, input: { mouseDX: number; mouseDY: number }) {
     const rig = this.seat.rig; if (!rig) return;
-    const head = rig.model.getObjectByName('Bip01_Head'); if (!head) return;
-    const cam = this.camera;
-    if (!this.helmetOn) { this.helmetOn = true; this.cam.reset(); this.prevNear = cam.near; cam.near = 0.1; cam.updateProjectionMatrix(); }
+    if (this.drvRig === undefined) this.drvRig = buildDriver(rig.model);
+    const D = this.drvRig, head = D?.head ?? rig.model.getObjectByName('Bip01_Head'); if (!head) return;
+    const cam = this.camera, H = this.helm, enter = !this.helmetOn;
+    if (enter) {
+      this.helmetOn = true; this.cam.reset();
+      this.prevNear = cam.near; cam.near = 0.1;
+      this.chaseFov = cam.fov; this.hfov = setting('fovFp') + H.lens;
+    }
     this.cam.look(input.mouseDX, input.mouseDY);
+    const { yaw, pitch } = this.cam.view(dt);
     bike.root.updateWorldMatrix(true, false);
     const bq = bike.root.getWorldQuaternion(new THREE.Quaternion());
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(bq).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(bq);
-    head.scale.setScalar(1);
-    const hp = wpos(head, new THREE.Vector3());
-    head.scale.setScalar(0.001); this.headHidden = head;
-    // the eyes ahead of and above the head bone; the view leans with the bike by 40% (the rider holds his head
-    // straighter than the bike) and takes half its pitch (wheelies, stoppies), as the bike's own groups nest them
-    cam.position.copy(hp).addScaledVector(up, 0.075).addScaledVector(fwd, 0.1);
+    // the eyes (without the rig's eye bones: a little ahead of and above the head bone)
+    const eye = D ? eyeOf(D, new THREE.Vector3(), this.headHidden === head ? this.headScale : head.scale.x)
+      : wpos(head, new THREE.Vector3()).addScaledVector(up, 0.075).addScaledVector(fwd, 0.1);
+    this.hideHead(head);
+    // in the chest at rest; up to the eyes as the front comes up or the view turns aside
+    let at = eye;
+    if (D) {
+      const chest = wpos(D.L.up, new THREE.Vector3()).add(wpos(D.R.up, _w)).multiplyScalar(0.5).addScaledVector(fwd, -H.back).addScaledVector(up, -H.drop);
+      const k = Math.max(H.climb * THREE.MathUtils.smoothstep(bike.pitch || 0, H.rise[0], H.rise[1]), THREE.MathUtils.smoothstep(Math.abs(yaw), H.look[0], H.look[1]));
+      at = chest.lerp(eye, k);
+    }
+    // held in the bike's frame, softened (a strap, not a bolt: the body's shake and bob come through damped)
+    bike.root.worldToLocal(at);
+    if (enter) this.hAt.copy(at); else this.hAt.lerp(at, 1 - Math.exp(-dt * H.soft));
+    cam.position.copy(this.hAt); bike.root.localToWorld(cam.position);
     const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
-      .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * 0.4))
-      .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -(bike.pitch || 0) * 0.5));
+      .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * H.lean))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -(bike.pitch || 0) * H.follow));
     this.helmetFrame = true;
-    const { yaw, pitch } = this.cam.view(dt);
-    cam.quaternion.copy(frame).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - 0.1, yaw + Math.PI, 0, 'YXZ')));
+    cam.quaternion.copy(frame).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - H.pitch, yaw + Math.PI, 0, 'YXZ')));
+    // the lens: the first-person setting plus a little (a helmet camera is wide), wider with speed
     const kmh = Math.abs(bike.speed()) * 3.6;
-    const fov = 72 + Math.min(10, kmh / 15);
-    cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix();
+    this.hfov += (setting('fovFp') + H.lens + Math.min(H.spd, kmh / 15) - this.hfov) * Math.min(1, dt * 3);
+    cam.fov = this.hfov; cam.updateProjectionMatrix();
   }
   private helmetOn = false;
   private helmetFrame = false;
+  /** The helmet view is the camera this frame (main.ts: no outside-camera zoom on it). */
+  get helmetLive() { return this.helmetOn; }
   /** Z on the motorbike: the helmet view (main.ts calls helmet() after the bike camera while it's set). */
   bike = false;
-  /** Off the bike or Z again: the helmet view ends (the head comes back once the camera is out of it). */
+  /** Off the bike or Z again: the helmet view ends (the head comes back once the camera is out of it); the bike
+   *  camera gets its own lens back. */
   private helmetOff() {
     if (!this.helmetOn) return;
     this.helmetOn = false;
-    this.camera.near = this.prevNear; this.camera.updateProjectionMatrix();
+    this.camera.near = this.prevNear;
+    if (this.chaseFov > 0) this.camera.fov = this.chaseFov;
+    this.camera.updateProjectionMatrix();
   }
 
   /** The mirror's view, before the frame's main render (main.ts, beside the river mirror): every third frame (a whole

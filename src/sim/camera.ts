@@ -89,13 +89,17 @@ export class CockpitCam {
     const bq = car.body.getWorldQuaternion(_q), cq = car.chassis.getWorldQuaternion(_q2);
     cq.slerp(bq, 0.35);
     // (the camera looks down its -z: yaw + PI faces the car's +z; braking nods the view down, a corner tilts it out)
-    _e.set(pitch - this.head.z * 1.2, yaw + Math.PI, this.head.x * 0.6);
+    _e.set(pitch - this.tilt - this.head.z * 1.2, yaw + Math.PI, this.head.x * 0.6);
     cam.quaternion.copy(cq).multiply(new THREE.Quaternion().setFromEuler(_e));
-    // its own lens (the chase camera keeps running underneath, so leaving first person picks up where it is)
-    this.fov += (68 + Math.min(6, kmh / 30) - this.fov) * Math.min(1, dt * 3);
+    // its own lens (the chase camera keeps running underneath, so leaving first person picks up where it is): `lens`
+    // (DEFINIÇÕES › Campo de visão (1.ª pessoa)), a little wider with speed
+    this.fov += (this.lens + Math.min(6, kmh / 30) - this.fov) * Math.min(1, dt * 3);
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }
   private fov = 68;
+  /** The resting lens (vertical degrees), and how far the resting view looks down (rad). */
+  lens = 68;
+  tilt = 0;
 }
 
 // View 0 is the default (the reference chase framing): low and fairly close, the car filling the lower middle,

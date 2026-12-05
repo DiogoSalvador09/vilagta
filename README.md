@@ -144,6 +144,10 @@ Known issues / next:
   https://sketchfab.com/3d-models/36f95efb0585464cae43a25a3b3392e8 (CC BY 4.0), by tools/bake-cockpit.mjs
   (interior nodes only, textures re-encoded; the maker's badge is taken off the wheel in code) into
   public/assets/cockpit/interior.glb. The roof lining, pillars and door tops are the car's own body shell.
+  The manual gear lever's knob (src/sim/gearLever.ts) is "Blitz Gear Shift Knob Stick" by Silver10211,
+  https://sketchfab.com/3d-models/blitz-gear-shift-knob-stick-fd8bf45eafa6429e875ee8bdea2990c7 (CC BY 4.0), baked
+  by tools/bake-gearknob.mjs into public/assets/cockpit/gearknob.glb (scaled to 7.2 cm, the maker's logo on the cap
+  replaced by a plain shift pattern); the leather boot, the bezel and the shift itself are made in code.
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
 - Night sky (src/world/stars.ts, tools/bake-stars.mjs): the Milky Way from NASA/Goddard Space Flight Center

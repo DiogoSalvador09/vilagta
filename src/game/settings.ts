@@ -58,7 +58,8 @@ export const SETTINGS: Setting[] = [
   { id: 'invertY', tab: 'controlos', group: 'Rato', label: 'Inverter vertical', desc: 'Rato para cima olha para baixo, como num avião.', kind: 'toggle', def: 0 },
 
   { id: 'brilho', tab: 'ecra', group: 'Imagem', label: 'Brilho', desc: 'A luz da imagem toda, de dia e de noite. Sobe num ecrã escuro ou com sol na sala, desce numa sala às escuras.', kind: 'range', min: 50, max: 150, step: 5, def: 100, fmt: pct },
-  { id: 'fov', tab: 'ecra', group: 'Imagem', label: 'Campo de visão', desc: 'Quanto se vê para os lados. Mais largo mostra mais rua, mais estreito aproxima.', kind: 'range', min: 50, max: 85, step: 1, def: 62, fmt: (v) => `${Math.round(v)}°` },
+  { id: 'fov', tab: 'ecra', group: 'Imagem', label: 'Campo de visão', desc: 'Quanto se vê para os lados com a câmara por fora. Mais largo mostra mais rua, mais estreito aproxima.', kind: 'range', min: 50, max: 85, step: 1, def: 62, fmt: (v) => `${Math.round(v)}°` },
+  { id: 'fovFp', tab: 'ecra', group: 'Imagem', label: 'Campo de visão (1.ª pessoa)', desc: 'O mesmo de dentro do carro e do capacete, na mota (Z). Mais largo mostra mais do habitáculo e da mota, mais estreito aproxima a estrada.', kind: 'range', min: 60, max: 78, step: 1, def: 68, fmt: (v) => `${Math.round(v)}°` },
   { id: 'minimap', tab: 'ecra', group: 'Interface', label: 'Minimapa', desc: 'O mapa no canto e as indicações do GPS.', kind: 'toggle', def: 1 },
   { id: 'hints', tab: 'ecra', group: 'Interface', label: 'Ajuda de teclas', desc: 'A lista de teclas no canto do ecrã ao começar.', kind: 'toggle', def: 1 },
   { id: 'fpsMeter', tab: 'ecra', group: 'Interface', label: 'Mostrar FPS', desc: 'Um contador no canto: imagens por segundo, a pior imagem dos últimos 2 segundos e o gráfico de cada imagem.', kind: 'toggle', def: 0 },

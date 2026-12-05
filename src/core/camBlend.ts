@@ -12,6 +12,8 @@ export class CamBlend {
   private t = 0;
   private mode = '';
   constructor(private dur = 0.55) {}
+  /** A glide under way, or one about to start this frame (`mode` differs from the last frame's). */
+  gliding(mode: string) { return !!this.from || (this.mode !== '' && mode !== this.mode); }
 
   update(camera: THREE.PerspectiveCamera, mode: string, dt: number) {
     if (mode !== this.mode) {

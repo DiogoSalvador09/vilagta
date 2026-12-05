@@ -840,6 +840,11 @@ async function boot() {
   };
   applyGfx(); onSetting(applyGfx);
   const camBlend = new CamBlend(), crashCam = new CrashCam();
+  /** What drives the camera this frame (camBlend glides when it changes). */
+  const camMode = () => fly.on ? 'fly' : riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : player.active || player.inCarSeq ? 'foot' : 'car';
+  /** The outside cameras' zoom (DEFINIÇÕES › Campo de visão) as it is now: eased while the view glides between a
+   *  first-person camera and an outside one. */
+  let zoomNow = 1;
   const cullShadows = makeShadowCull(scene);
   const mark = (k: number) => { const n = performance.now(); perf.ring[(perf.i & 255) * PERF_N + k] = n - perf.t; perf.t = n; };
   const stamps: Stamp[] = [];
@@ -1173,7 +1178,7 @@ async function boot() {
     wfx.update(dt);
     if (onFoot) hud.weaponHud(dt, { weapon: player.weapon, aiming: player.aimingNow, onPed, ammo: player.ammo, reloading: player.reloading, used: fired });
     else hud.weaponHudOff();
-    for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera); } }   // engine sound: wind / tyres by speed, heard from where the bike is
+    for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera, b === riding && cockpit.bike && !!rider && !rider.busy); } }   // engine sound: wind / tyres by speed, heard from where the bike is (in the helmet view: straight, centred)
     if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding, false);   // no get-on animation for now (Diogo 5 Dec)
       riding.root.updateMatrixWorld(true);
@@ -1329,10 +1334,14 @@ async function boot() {
       else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC') && !cockpit.on, !player.active && !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     }
     cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: hud.wheelOpen ? 0 : input.mouseDX, mouseDY: hud.wheelOpen ? 0 : input.mouseDY }, !debug.cam && !fly.on && !riding);
-    // DEFINIÇÕES > Campo de visão: a zoom on top of whatever lens the camera uses (62° = as designed); not in the binoculars
+    // DEFINIÇÕES > Campo de visão: a zoom on top of the outside cameras' lenses (62° = as designed); not in the
+    // binoculars, and not in first person (car, helmet: their own lens, › Campo de visão (1.ª pessoa), sim/cockpit.ts;
+    // zoomed out they showed past the cabin, zoomed in only the dash). Straight there on a cut (Z), eased in a glide.
     {
-      const zw = player.scopeW >= 0.99 && player.scoping ? 1 : Math.tan(THREE.MathUtils.degToRad(31)) / Math.tan(THREE.MathUtils.degToRad(setting('fov') / 2));
-      if (Math.abs(camera.zoom - zw) > 1e-4) { camera.zoom = zw; camera.updateProjectionMatrix(); }
+      const fp = (cockpit.on && !fly.on && !debug.cam) || cockpit.helmetLive;
+      const zw = (player.scopeW >= 0.99 && player.scoping) || fp ? 1 : Math.tan(THREE.MathUtils.degToRad(31)) / Math.tan(THREE.MathUtils.degToRad(setting('fov') / 2));
+      zoomNow = camBlend.gliding(camMode()) ? zoomNow + (zw - zoomNow) * (1 - Math.exp(-dt * 7)) : zw;
+      if (Math.abs(camera.zoom - zoomNow) > 1e-4) { camera.zoom = zoomNow; camera.updateProjectionMatrix(); }
     }
     if (tele.active) { tele.update(dt, camera); if (!tele.active) document.body.classList.remove('tp-fly'); }
     crashCam.update(camera, !riding && !fly.on && !debug.cam && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);   // thrown off: the crash camera
@@ -1409,7 +1418,7 @@ async function boot() {
     if (scene.matrixWorldAutoUpdate) scene.matrixWorldAutoUpdate = false;
     scene.updateMatrixWorld();
     mark(6);
-    camBlend.update(camera, fly.on ? 'fly' : riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : player.active || player.inCarSeq ? 'foot' : 'car', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
+    camBlend.update(camera, camMode(), dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
     cockpit.prerender(renderer);                     // and the rear-view mirror in first person
     mark(7);
