@@ -3,7 +3,7 @@
 // Teófilo Braga prédio w1537677035, Rua Jacinto José de Andrade 55 / 48 / 46 and Rua João de Deus 17, from Diogo's
 // photos (Street View 2023-08 to 2026-05), on the align.json fronts. Openings in the order the photos show them.
 //  - Snack Bar Escola (377302994), west front (s from the north): white tiles below: a window, the glazed café front
-//    under a beige awning (its name sign comes from the shop-sign layer), the door; yellow balcony slabs above.
+//    under a white awning lettered RESTAURANTE ESCOLA, red bar stools, a round Coca-Cola sign, the door; yellow balcony slabs above.
 //  - w377302995, west front (s from the north): blue-and-white tiles: two brown doors, a brown-framed window under a row
 //    of transom lights; a peach balcony with black rails above.
 //  - w377302993, west front (s from the north): weathered grey-green over pale yellow: the white grilled door, a grilled
@@ -26,14 +26,14 @@
 //    grilled windows (the white house with the garage under an orange band beyond them is Jacinto 44).
 //  - João de Deus 17 (377303014), south front (s from the west): cream with a pale green band over a stone dado: a white
 //    louvred window, a small window.
-import { paintMat, rangeRoof } from './kit';
+import { paintMat, rangeRoof, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 
 function build(cb: CB) {
   const W = mats.plaster('#f6f6f2'), wf = { c: '#ecebe6', w: 0.08 }, sf = { c: '#e2dccf', w: 0.2, stone: true };
-  const brn = '#6a4228', yl = '#e8b838';
+  const brn = '#6a4228', yl = '#ecd6a4';
   // ---- Snack Bar Escola (west front, s from the north) ----
   const tw = mats.tiles('#eef0f2', 0.15);
   const he = house(cb, {
@@ -48,8 +48,11 @@ function build(cb: CB) {
     balconies: [3.5, 6.5].map((y) => ({ s0: 0.2, s1: 5.8, y, d: 1.0, rail: '#1d1e20', edge: yl, front: yl, solid: 0.5 })),
   });
   cb.b.setUV(tw, 0.15);
-  cb.box(paintMat('#e8dcb8', 0.9, 0), he.F, 1.8, 6.0, 0.0, 1.6, he.g + 2.55, he.g + 2.65);
-  cb.box(paintMat('#e8dcb8', 0.9, 0), he.F, 1.8, 6.0, 1.55, 1.6, he.g + 2.2, he.g + 2.6);
+  cb.box(paintMat('#f4f2ec', 0.9, 0), he.F, 1.8, 6.0, 0.0, 1.6, he.g + 2.55, he.g + 2.65);
+  // the awning's valance lettered RESTAURANTE ESCOLA, the round Coca-Cola sign on the corner, red bar stools
+  cb.plane(textTex(512, 48, (x) => { x.fillStyle = '#f4f2ec'; x.fillRect(0, 0, 512, 48); x.fillStyle = '#1f3a8a'; x.font = 'bold 30px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('RESTAURANTE   ESCOLA', 256, 26); }), he.F, 3.9, 1.61, he.g + 2.4, 4.2, 0.4);
+  cb.plane(textTex(128, 128, (x) => { x.fillStyle = '#e41e2b'; x.beginPath(); x.arc(64, 64, 62, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = 'italic bold 30px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Coca-Cola', 64, 66); }), he.F.sub(5.9, 0.6, 1), 0, 0.02, he.g + 5.6, 0.9, 0.9, { transparent: true, back: true });
+  for (const s of [2.3, 2.9, 3.5, 4.1]) { cb.box(paintMat('#d42a2a', 0.5, 0), he.F, s - 0.17, s + 0.17, 0.9, 1.24, he.g + 0.75, he.g + 0.8); cb.box(paintMat('#d42a2a', 0.5, 0), he.F, s - 0.03, s + 0.03, 1.04, 1.1, he.g, he.g + 0.75); }
   // ---- w377302995 (west front, s from the north) ----
   const hp = house(cb, {
     a: [-194.5, 318.0], b: [-193.1, 323.2], ring: [[-194.5, 318.0], [-193.1, 323.2], [-180.0, 319.8], [-181.4, 314.6], [-183.4, 315.2]],
