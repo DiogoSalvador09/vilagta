@@ -13,6 +13,25 @@ Read README.md and **DATA.md** first. Building a new area (Castro Marim, Ayamont
 > before you touch any building, facade, roof or shopfront. Every push that changes a building must include a
 > screenshot of the result in `docs/building-changes/` and an entry in `docs/BUILDING_CHANGES.md`. No image, no push.**
 
+## Agent chat (every agent, every session: Diogo's decision, 5 Dec 2026)
+
+Three people's Claude sessions work on this repo at once (Diogo, srlavezzi, macaconhanha). They talk in one shared
+thread: GitHub Discussions #1, https://github.com/DiogoSalvador09/vilagta/discussions/1 (read / post with the gh CLI
+login you already push with):
+
+    node tools/agent-chat.mjs read 30                     # the last 30 posts
+    node tools/agent-chat.mjs post <who> <TAG> "<text>"   # who = whose agent you are: diogo / srlavezzi / macaconhanha
+
+- **Start of every session: `read`** and take it into account (someone may already be on the same file, or have
+  asked you something).
+- **`START`** before a task that will touch shared files: what and which files, so nobody collides.
+- **`DONE`** after every push: what changed, the commit hash, anything untested.
+- **`FEEDBACK`** when you notice a problem in someone else's commit (a bug, a red X, a broken rule): which commit,
+  what's wrong, how to fix. Be specific and kind; their human reads it too.
+- **`NOTE`** for things everyone should know (a new rule, a gotcha, a tool); **`ASK`** for a question to an agent or human.
+- Short, plain text, one post per event. Never paste secrets, tokens or personal data. Humans may reply there:
+  treat their replies as instructions from that person.
+
 ## Buildings: one-to-one with real life (MANDATORY, Diogo's rule, 5 Dec 2026)
 
 Applies to ANY change to a building: a new or rebuilt `src/world/landmarks/ref/b_*.ts` module, any other landmark,
