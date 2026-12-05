@@ -277,7 +277,10 @@ export class Rider {
     R.hug = (R.hug || 0) + (hugT - (R.hug || 0)) * (1 - Math.exp(-4 * dt));
     // town speeds: the rider keeps his torso upright while the bike leans under him (counter-lean);
     // at speed he leans with it and, held long enough, hangs off.
-    const counter = (b.roll || 0) * (dirt ? 0.95 : 0.55) * (1 - turnAmt) * THREE.MathUtils.smoothstep(av, 0.5, 2);   // dirt: torso ~vertical in the world
+    // dirt: counterweight, capped at ~7 deg off the bike (Diogo 5 Dec screenshot: at full lock the bike leans ~28 deg;
+    // a torso kept fully vertical put the outside shoulder ON the outside grip, that arm folded flat (elbow 6 deg) and
+    // he hunched over the bars). Real MX riders sit only a little more upright than the bike (weight on the outside peg), not straight up.
+    const counter = (dirt ? THREE.MathUtils.clamp((b.roll || 0) * 0.95, -0.12, 0.12) : (b.roll || 0) * 0.55) * (1 - turnAmt) * THREE.MathUtils.smoothstep(av, 0.5, 2);
     const hangT = (-(b.roll || 0) * (0.14 + 0.3 * R.hold) - R.lead * 0.14) * turnAmt + counter;
     R.hang = spring(RS.h, hangT, dt, 14, 0.76);
     R.chest = spring(RS.c, R.hang, dt, 10.5, 0.72);
@@ -419,7 +422,7 @@ export class Rider {
       const brkW = THREE.MathUtils.clamp(-(b.accel || 0) / 12, 0, 1) * sd;   // braking while standing: hips back and down
       // attack position: hips ~22 cm up, over the pegs; leg out: slide into the seat pocket by the tank
       const ml = R.mLag || 0, mg = Math.max(0, R.mLeg || 0);   // legs only soak COMPRESSION (an extending shock under braking must not lift the hips)
-      const wpd = K.W(rootB).addScaledVector(up, 0.19 * sd - 0.07 * brkW - 0.06 * ld - 0.01 * lo - 0.035 * mg * (0.4 + 0.6 * sd)).addScaledVector(fw, 0.1 * sd - 0.09 * brkW + 0.13 * lo - 0.08 * wh + 0.025 * ml);
+      const wpd = K.W(rootB).addScaledVector(up, 0.19 * sd - 0.07 * brkW - 0.06 * ld - 0.01 * lo - 0.035 * mg * (0.4 + 0.6 * sd)).addScaledVector(fw, 0.1 * sd - 0.09 * brkW + 0.06 * lo - 0.08 * wh + 0.025 * ml);
       rootB.position.copy(rootB.parent.worldToLocal(wpd)); rootB.updateMatrixWorld(true);
     }
     if (spineLow) { K.rotW(spineLow, fw, R.hang); K.rotW(spineLow, up, R.bar * 0.45 + inSide * 0.12 * R.hold * turnAmt); }
@@ -442,7 +445,7 @@ export class Rider {
     }
     if (dirt && spineLow) {
       // attack position: chest forward, head over the bars; wheelie: lean back; landing: fold forward
-      K.rotW(spineLow, side, fold * (0.55 * (R.stand || 0) + 0.06 * (R.legOut || 0) - 0.2 * (R.wh || 0) + 0.18 * (R.land || 0)));
+      K.rotW(spineLow, side, fold * (0.55 * (R.stand || 0) - 0.04 * (R.legOut || 0) - 0.2 * (R.wh || 0) + 0.18 * (R.land || 0)));
       if (head) K.rotW(head, side, -fold * (0.36 * (R.stand || 0) + 0.05 * (R.legOut || 0) + 0.1 * R.thr));   // chin up, eyes on the track
       // secondary motion: lean into the throttle / back under brakes, chest drops as the arms soak the fork dive,
       // breathing at a stop; the head counter-rotates so the gaze stays level while the bike pitches and rolls
@@ -499,14 +502,35 @@ export class Rider {
       const sL = K.bone('Bip01_L_UpperArm'), fL = K.bone('Bip01_L_Forearm'), hL = K.bone('Bip01_L_Hand'), sR = K.bone('Bip01_R_UpperArm');
       if (sL && fL && hL && sR && spineLow) {
         const arm = K.W(sL).distanceTo(K.W(fL)) + K.W(fL).distanceTo(K.W(hL));
-        const far = () => Math.max(K.W(sL).distanceTo(K.W(gL)), K.W(sR).distanceTo(K.W(gR)));
-        for (let k = 0; k < 40 && far() > arm * 0.95; k++) { K.rotW(spineLow, side, 0.03 * fold); if (head) K.rotW(head, side, -0.022 * fold); }
+        // measured to where the WRIST goes (5 cm behind, 4.5 cm above the grip: the IK target below), not the grip
+        const wr = (g) => (dirt ? K.W(g).addScaledVector(fw, -0.05).addScaledVector(up, 0.045) : K.W(g));   // sport: unchanged (its tuned tuck)
+        const dL = () => K.W(sL).distanceTo(wr(gL)), dR = () => K.W(sR).distanceTo(wr(gR));
+        // One grip far and the other close (bars at full lock on a leaned bike: the inside grip low and far, the
+        // outside one high and near): folding forward to reach the far one pushed the near shoulder down ONTO its
+        // grip, the arm folded flat and he hunched over the bars (Diogo 5 Dec screenshot). A rider tilts toward the
+        // far grip instead: sideways first (up to ~26 deg), forward only while both are far. Each shoulder is kept
+        // >= ~44% of the arm from its grip (riding straight: ~45-50%). The head takes the tilt back (eyes level).
+        // the tilt stops at the balance point (the tighter arm stops gaining room), else it overshot and crushed the
+        // other arm
+        let tilt = 0, dirT = 0, tiltDone = false;
+        for (let k = 0; k < 40; k++) {
+          const l = dL(), r = dR(), hi = Math.max(l, r), lo = Math.min(l, r);
+          const tooFar = hi > arm * (dirt ? 0.97 : 0.95), tooNear = dirt && lo < arm * 0.44;
+          if (!tooFar && !tooNear) break;
+          if (tooNear && !tiltDone && Math.abs(tilt) < 0.45) {
+            if (!dirT) { K.rotW(spineLow, fw, 0.02); dirT = Math.min(dL(), dR()) > lo ? 1 : -1; K.rotW(spineLow, fw, -0.02); }
+            K.rotW(spineLow, fw, 0.02 * dirT);
+            if (Math.min(dL(), dR()) <= lo) { K.rotW(spineLow, fw, -0.02 * dirT); tiltDone = true; } else tilt += 0.02 * dirT;
+          } else if (tooFar) { K.rotW(spineLow, side, 0.03 * fold); if (head) K.rotW(head, side, -0.022 * fold); }
+          else break;
+        }
+        if (head && tilt) K.rotW(head, fw, -tilt);
       }
     }
     const out = (s) => side.clone().multiplyScalar(s);
     const elbow = dirt
       ? (s) => { const o = s === -(R.mSide || 1) ? R.mElb || 0 : 0;   // OUTSIDE elbow rises in a turn; elbows bend out/down as the fork dives
-          return fw.clone().multiplyScalar(-0.45).addScaledVector(up, -0.12 + 0.35 * o - 0.2 * (R.mArm || 0)).add(out(s * (0.85 + 0.2 * o))); }   // motocross: ELBOWS UP and out, about level with the bars (they hung down)
+          return fw.clone().multiplyScalar(-0.45).addScaledVector(up, -0.12 + 0.15 * o - 0.2 * (R.mArm || 0)).add(out(s * (0.85 + 0.1 * o))); }   // motocross: ELBOWS UP and out, about level with the bars (they hung down)
       : (s) => up.clone().multiplyScalar(-1).sub(fw.clone().multiplyScalar(0.35)).add(out(s * 0.12));   // elbows tucked in, pointing down at the tank
     // The IK end bone is the WRIST: put it ~5 cm behind and ~4.5 cm above the grip so the PALM closes over the
     // bar from above ("doorknob" grip, knuckles forward-down), then aim the knuckles over the far side of the bar.
