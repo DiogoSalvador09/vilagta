@@ -1,0 +1,39 @@
+#!/bin/sh
+# Diogo's rule (CLAUDE.md, "Buildings: one-to-one with real life"): a commit that changes a building must add
+# a game screenshot in docs/building-changes/ and an entry in docs/BUILDING_CHANGES.md in the SAME commit.
+# This hook refuses the push otherwise. Installed by `npm install` (package.json "prepare" sets core.hooksPath).
+# A commit that touches these files but changes no building (refactor, boats, perf) says [no-building-image].
+BUILDING='^(src/world/landmarks/|src/world/landmarks\.ts$|src/world/buildings\.ts$|src/world/facade[^/]*\.ts$|public/world/(facade-specs|facades|roofs)\.json$)'
+ZERO=0000000000000000000000000000000000000000
+bad=""
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$ZERO" ] && continue
+  if [ "$rsha" = "$ZERO" ]; then commits=$(git rev-list --no-merges "$lsha" --not --remotes)
+  else commits=$(git rev-list --no-merges "$rsha..$lsha" 2>/dev/null || git rev-list --no-merges "$lsha" --not --remotes); fi
+  for c in $commits; do
+    files=$(git diff-tree --no-commit-id --name-only -r "$c")
+    echo "$files" | grep -Eq "$BUILDING" || continue
+    git log -1 --format=%B "$c" | grep -q '\[no-building-image\]' && continue
+    if ! echo "$files" | grep -Eq '^docs/building-changes/.+\.(jpg|jpeg|png|webp)$' || ! echo "$files" | grep -q '^docs/BUILDING_CHANGES\.md$'; then
+      bad="$bad
+  $(git log -1 --format='%h %s' "$c" | cut -c1-100)"
+    fi
+  done
+done
+if [ -n "$bad" ]; then
+  cat >&2 <<MSG
+
+PUSH REFUSED: these commits change a building without its image:$bad
+
+Rule (CLAUDE.md, "Buildings: one-to-one with real life"): in the SAME commit as the building change, add
+  1. a game screenshot: docs/building-changes/YYYY-MM-DD-<street-or-building>.jpg
+     (render from the reference photo's camera spot with tools/refphotos-shoot.mjs, crop to the GAME half,
+      never commit the Street View photo; JPG, max 1280 px wide)
+  2. an entry at the top of docs/BUILDING_CHANGES.md with that image embedded.
+Then amend the commit (git commit --amend) and push again.
+No building actually changed (refactor, boats, perf)? Put [no-building-image] in the commit message.
+
+MSG
+  exit 1
+fi
+exit 0
