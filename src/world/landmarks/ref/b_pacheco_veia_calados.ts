@@ -1,5 +1,6 @@
 // Avenida Ministro Duarte Pacheco: the long pink block over a colonnade with the Panificação & Pastelaria Veia &
-// Calados (OSM 377271876 and its northern neighbour 377271874; OSM gives two storeys, the photos show four), from
+// Calados (OSM 377271876; OSM gives two storeys, the photos show four; its southern neighbour 377271874 is the Banco
+// Montepio, landmarks/montepio.ts: never draw it here, the solid block shut the bank), from
 // Ricardo's photo folder (Street View 2026-05). West fronts on the street. The ground floor is set back behind a row of
 // round pink columns carrying the first floor; cream soffit and walls behind, shop glazing; above, salmon-pink render
 // with cream bands at each floor, cream-framed windows with white roller shutters, white-railed balconies here and
@@ -13,7 +14,6 @@ import { mats } from './facade';
 const G = 3.2, FL = 2.9, NF = 3, EAVE = G + NF * FL + 0.4, BACK = 2.4;
 const LOTS: { id: number; a: P; b: P; ring: P[]; shop?: boolean }[] = [
   { id: 377271876, a: [-174.2, 395.8], b: [-170.6, 410.5], ring: [[-157.7, 391.8], [-154.6, 404.0], [-155.9, 404.4], [-155.4, 406.7], [-170.6, 410.5], [-174.2, 395.8]], shop: true },
-  { id: 377271874, a: [-170.6, 410.5], b: [-167.5, 424.1], ring: [[-150.5, 419.8], [-167.5, 424.1], [-170.6, 410.5], [-155.4, 406.7], [-154.6, 409.6], [-153.2, 409.2]] },
 ];
 
 function build(cb: CB) {

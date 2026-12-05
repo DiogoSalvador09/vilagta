@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Banco Montepio, Av. Ministro Duarte Pacheco: open again, ATM in the front, real logo
+
+- **Changed:** the Veia & Calados module also drew OSM 377271874 (the bank) as a solid dark block, so the bank looked black and could not be entered; removed. Arcade front from the left: stone wall, a cash machine set in the stone, the door, the window. Lobby shortened with a glass screen across just past the door (the cash machines stay). The real logo (Wikimedia Commons, public domain) on the bands, screens and signs. The arcade and bank floors now have colliders, so the player stands on them instead of sinking.
+- **Files:** `src/world/landmarks/montepio.ts`, `src/world/landmarks/ref/b_pacheco_veia_calados.ts`, `public/assets/tex/montepio/logo_full.png`
+- **Built from:** Street View 2026-05 (Av. Duarte Pacheco 50), Ricardo's notes 5 Dec.
+- **Commit:** this commit
+
+![Montepio](building-changes/2026-12-05-montepio-fix.jpg)
+
 ### 2026-12-05 · Bombeiros: the wing between HQ and garage, the eagle monument, the roundabout centre, the garage roof
 - **Changed:**
   - **The wing (nº 62):** the open gap between the HQ and the garage is now the two-storey wing the Street View and

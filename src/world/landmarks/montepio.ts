@@ -44,6 +44,7 @@ const FL = 0.12, CEIL = 3.2, SLAB = 3.65, STOREY = 3.0, ROOF = SLAB + 3 * STOREY
 const SN = 0.25, SS = 13.7;                 // inner faces of the north and south walls
 const DF = 2.4;                             // the shop front, behind the arcade
 const DV = 6.4;                             // the glass screen between the lobby and the hall
+const LE = 9.05;                            // the lobby's south end: a glass screen across, just past the door (Ricardo 5 Dec)
 const DR = 13.95;                           // the wall of the back rooms
 const DE = 17.15, DEN = 15.5, SNOTCH = 2.75; // back wall (and the notch north of s = 2.75)
 const YEL = '#ffd000', NAVY = '#1e2a55', BLUE = '#1f4f9f';
@@ -95,7 +96,27 @@ function lit<T extends THREE.Material>(m: T): T {
 }
 
 // ---------- canvas textures ----------
+// The real logo (Wikimedia Commons, "Banco Montepio logo.svg", public domain): the yellow square with the white pelican
+// and the navy "Banco Montepio", 1280 x 217 px, the square is its first 217 px. Canvas textures that draw it are drawn
+// again once it has loaded.
+const LOGO = new Image();
+let logoReady = false;
+const redraws: (() => void)[] = [];
+LOGO.onload = () => { logoReady = true; for (const r of redraws.splice(0)) r(); };
+LOGO.src = `${BASE}assets/tex/montepio/logo_full.png`;
+function textTexL(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const t = textTex(w, h, draw);
+  if (!logoReady) redraws.push(() => { const c = t.image as HTMLCanvasElement, x = c.getContext('2d')!; x.clearRect(0, 0, c.width, c.height); draw(x); t.needsUpdate = true; });
+  return t;
+}
+/** The whole logo (pelican square + name) at height S: returns false while the image is still loading. */
+function fullLogo(x: CanvasRenderingContext2D, X: number, Y: number, S: number): boolean {
+  if (!logoReady) return false;
+  x.drawImage(LOGO, X, Y, S * (1280 / 217), S);
+  return true;
+}
 function logo(x: CanvasRenderingContext2D, X: number, Y: number, S: number) {
+  if (logoReady) { x.drawImage(LOGO, 0, 0, 217, 217, X, Y, S, S); return; }
   // the white square with the yellow folded sail
   const g = x.createLinearGradient(X, Y, X + S, Y + S); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#fff4c4');
   x.fillStyle = g; x.fillRect(X, Y, S, S);
@@ -107,7 +128,7 @@ function logo(x: CanvasRenderingContext2D, X: number, Y: number, S: number) {
 /** The yellow band: `marks` = where the logo + name sit, as fractions of its length. */
 function bandTex(len: number, marks: { at: number; logoLeft: boolean }[]): THREE.CanvasTexture {
   const H = 128, Wd = Math.round(len * 170);
-  return textTex(Wd, H, (x) => {
+  return textTexL(Wd, H, (x) => {
     const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#ffe23a'); g.addColorStop(0.5, YEL); g.addColorStop(1, '#f0c400');
     x.fillStyle = g; x.fillRect(0, 0, Wd, H);
     x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, H - 4, Wd, 4); x.fillStyle = 'rgba(255,255,255,0.35)'; x.fillRect(0, 0, Wd, 3);
@@ -115,6 +136,7 @@ function bandTex(len: number, marks: { at: number; logoLeft: boolean }[]): THREE
       x.font = '600 96px "Segoe UI", "Myriad Pro", Arial, sans-serif'; x.textBaseline = 'middle';
       const tw = x.measureText('Banco Montepio').width, cx = m.at * Wd;
       const lx = m.logoLeft ? cx - (tw + 130) / 2 : cx + (tw + 130) / 2 - 110;
+      if (fullLogo(x, cx - (110 * 1280 / 217) / 2, 9, 110)) continue;
       logo(x, lx, 9, 110);
       x.fillStyle = NAVY; x.textAlign = 'left';
       x.fillText('Banco Montepio', m.logoLeft ? lx + 130 : lx - 20 - tw, H / 2 + 4);
@@ -122,7 +144,7 @@ function bandTex(len: number, marks: { at: number; logoLeft: boolean }[]): THREE
   });
 }
 function atmScreenTex(): THREE.CanvasTexture {
-  return textTex(256, 340, (x) => {
+  return textTexL(256, 340, (x) => {
     x.fillStyle = '#f7f3e2'; x.fillRect(0, 0, 256, 340);
     x.fillStyle = YEL; x.fillRect(0, 0, 256, 34); logo(x, 8, 5, 24); x.fillStyle = NAVY; x.font = '600 15px "Segoe UI", Arial'; x.fillText('Banco Montepio', 40, 23);
     x.fillStyle = NAVY; x.font = '20px "Segoe UI", Arial'; x.textAlign = 'center'; x.fillText('Conheça a nova Chave24', 128, 66);
@@ -161,7 +183,7 @@ function depositTex(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
       }
     }
   };
-  const map = textTex(S, S, (x) => draw(x, false)), bump = textTex(S, S, (x) => draw(x, true));
+  const map = textTexL(S, S, (x) => draw(x, false)), bump = textTexL(S, S, (x) => draw(x, true));
   for (const t of [map, bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
   bump.colorSpace = THREE.NoColorSpace;
   return { map, bump };
@@ -169,7 +191,7 @@ function depositTex(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
 const NOTES: [string, string, string][] = [['50', '#e48a3c', '#f6c79a'], ['20', '#3d6fb5', '#a9c4e8'], ['100', '#3f9a55', '#b5dfb9'], ['10', '#d9534f', '#f1b2ae']];
 /** Euro notes, top view of a banded bundle: one per atlas column. */
 function noteTex(): THREE.CanvasTexture {
-  return textTex(1024, 256, (x) => {
+  return textTexL(1024, 256, (x) => {
     NOTES.forEach(([v, c, l], i) => {
       const X = i * 256;
       const g = x.createLinearGradient(X, 0, X + 256, 256); g.addColorStop(0, l); g.addColorStop(0.5, c); g.addColorStop(1, l);
@@ -184,24 +206,24 @@ function noteTex(): THREE.CanvasTexture {
   });
 }
 function edgeTex(): THREE.CanvasTexture {
-  return textTex(256, 64, (x) => {
+  return textTexL(256, 64, (x) => {
     x.fillStyle = '#e6e0cf'; x.fillRect(0, 0, 256, 64);
     for (let y = 0; y < 64; y += 2) { x.fillStyle = `rgba(90,80,60,${0.15 + Math.random() * 0.2})`; x.fillRect(0, y, 256, 1); }
     x.fillStyle = '#d9cfb4'; x.fillRect(110, 0, 36, 64);
   });
 }
 function shutterTex(): THREE.CanvasTexture {
-  const t = textTex(64, 128, (x) => { x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y += 8) { x.fillStyle = '#b9b8b2'; x.fillRect(0, y, 64, 1); x.fillStyle = '#fbfbf8'; x.fillRect(0, y + 1, 64, 1); } });
+  const t = textTexL(64, 128, (x) => { x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y += 8) { x.fillStyle = '#b9b8b2'; x.fillRect(0, y, 64, 1); x.fillStyle = '#fbfbf8'; x.fillRect(0, y + 1, 64, 1); } });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 function blindTex(): THREE.CanvasTexture {
-  const t = textTex(64, 128, (x) => { x.fillStyle = '#dfe2e2'; x.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y += 6) { x.fillStyle = '#a9aeb0'; x.fillRect(0, y, 64, 1); } });
+  const t = textTexL(64, 128, (x) => { x.fillStyle = '#dfe2e2'; x.fillRect(0, 0, 64, 128); for (let y = 0; y < 128; y += 6) { x.fillStyle = '#a9aeb0'; x.fillRect(0, y, 64, 1); } });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
 function posterTex(kind: number): THREE.CanvasTexture {
-  return textTex(256, 384, (x) => {
+  return textTexL(256, 384, (x) => {
     const g = x.createLinearGradient(0, 0, 0, 384); g.addColorStop(0, kind ? '#1e2a55' : '#ffd000'); g.addColorStop(1, kind ? '#3a5b9c' : '#ffe76a');
     x.fillStyle = g; x.fillRect(0, 0, 256, 384);
     x.fillStyle = kind ? '#fff' : NAVY; x.textAlign = 'left'; x.font = 'bold 30px "Segoe UI", Arial';
@@ -213,7 +235,7 @@ function posterTex(kind: number): THREE.CanvasTexture {
   });
 }
 function screenTex(kind: number): THREE.CanvasTexture {
-  return textTex(256, 160, (x) => {
+  return textTexL(256, 160, (x) => {
     x.fillStyle = kind === 2 ? '#0e1a33' : '#eef2f6'; x.fillRect(0, 0, 256, 160);
     if (kind === 2) { x.fillStyle = YEL; x.font = 'bold 26px "Segoe UI", Arial'; x.fillText('Senha', 20, 50); x.fillStyle = '#fff'; x.font = 'bold 64px Arial'; x.fillText('A 047', 20, 128); return; }
     x.fillStyle = YEL; x.fillRect(0, 0, 256, 18); x.fillStyle = '#c8d3df'; x.fillRect(0, 18, 50, 142);
@@ -287,6 +309,8 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
   // pavement under the arcade, the floor inside
   bx(arcFloor, 0, 13.95, -0.05, DF, -1.2, 0.04);
   bx(floorM, SN - 0.05, SS + 0.05, DF, DE + 0.1, -1.2, FL);
+  // and they carry you: the arcade floor stands a step over the pavement, the bank's floor over that
+  solid(0, 13.95, -0.05, DF, -1.2, 0.04); solid(SN - 0.05, SS + 0.05, DF, DE + 0.1, -1.2, FL);
   bx(vaultFloor, SN, 2.9, 12.45, DE, FL, FL + 0.005); bx(vaultFloor, 2.9, 4.45, 13.95, DE, FL, FL + 0.005);
   // upper storeys: the footprint's mass from the ground-floor slab to the roof
   cb.mass(pink, RING, Y(SLAB), Y(ROOF));
@@ -314,7 +338,22 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
     bx(blue, s0, s0 + t, d, d + 0.1, y0, y1); bx(blue, s1 - t, s1, d, d + 0.1, y0, y1);
     if (pane) { bx(glass, s0 + t, s1 - t, d + 0.045, d + 0.055, y0 + t, y1 - t); solid(s0, s1, d, d + 0.1, y0, y1); }
   };
-  frontFrame(5.6, 7.0, FL, 2.6, true); frontFrame(9.0, 10.4, FL, 2.6, true); frontFrame(11.2, 13.2, 0.9, 2.6, true);
+  // left of the door the cash machine set in the stone (Street View 2026-05: no window there, the ATM, then the door
+  // and the window; Ricardo 5 Dec)
+  wall(stone, 5.6, 7.0, FW0, FW1);
+  {
+    const atmM = mat('#3b3e42', 0.45, 0.4), steelM = mat('#9da2a6', 0.35, 0.7);
+    bx(atmM, 5.8, 6.8, FW0 - 0.05, FW0 + 0.02, 0.75, 2.35);                    // the dark surround
+    bx(steelM, 5.9, 6.7, FW0 - 0.16, FW0 - 0.05, 0.95, 1.12);                  // the shelf and keypad deck
+    bx(black, 6.1, 6.45, FW0 - 0.17, FW0 - 0.15, 1.06, 1.1);                   // keypad
+    bx(black, 6.52, 6.64, FW0 - 0.07, FW0 - 0.05, 1.28, 1.33);                 // card slot
+    bx(black, 6.05, 6.55, FW0 - 0.07, FW0 - 0.05, 0.85, 0.9);                  // cash slot
+    pic(atmScreenTex(), 'W', 6.3, FW0 - 0.06, 1.55, 0.42, 0.5);
+    pic(textTexL(256, 96, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 256, 96); logo(x, 10, 12, 72); x.fillStyle = NAVY; x.font = '600 34px "Segoe UI", Arial'; x.fillText('Chave24', 96, 58); }), 'W', 6.3, FW0 - 0.06, 2.12, 0.8, 0.3);
+    bx(mat('#6d6f72', 0.6, 0.2), 5.8, 6.8, FW1, FW1 + 0.55, FL, 1.9);          // its body, inside the lobby
+    solid(5.8, 6.8, FW1, FW1 + 0.55, FL, 1.9);
+  }
+  frontFrame(9.0, 10.4, FL, 2.6, true); frontFrame(11.2, 13.2, 0.9, 2.6, true);
   bx(blue, 7.0, 9.0, FW0 + 0.06, FW0 + 0.16, 2.53, 2.6);   // the doorway's head
   pic(posterTex(1), 'W', 12.2, FW0 + 0.05, 1.75, 0.6, 0.9);   // a poster behind the window
   pic(posterTex(0), 'W', 3.0, FW0 - 0.01, 1.55, 0.55, 0.82);   // and one on the stone, left of the glass
@@ -420,16 +459,16 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
     bx(plaster, SS - 0.02, SS, d, DE, FL, CEIL - 0.05); }
   bx(plaster, SNOTCH, SS, DE - 0.02, DE, FL, CEIL - 0.05);
   bx(plaster, SN, 13.95 - 0.25, FW1, FW1 + 0.02, CEIL - 0.05, CEIL);   // (hidden: keeps the lobby's top edge clean)
-  bx(yellowW, SN, 5.6, FW1, FW1 + 0.02, FL, CEIL - 0.05); bx(yellowW, 10.4, 11.2, FW1, FW1 + 0.02, FL, CEIL - 0.05); bx(yellowW, 13.2, SS, FW1, FW1 + 0.02, FL, CEIL - 0.05);
+  bx(yellowW, SN, 7.0, FW1, FW1 + 0.02, FL, CEIL - 0.05); bx(yellowW, 10.4, 11.2, FW1, FW1 + 0.02, FL, CEIL - 0.05); bx(yellowW, 13.2, SS, FW1, FW1 + 0.02, FL, CEIL - 0.05);
   // skirting
   for (const [s0, s1, d0, d1] of [[SN, SN + 0.03, DV, 12.15], [SS - 0.03, SS, FW1, DE], [SNOTCH, SS, DE - 0.03, DE]] as const) bx(black, s0, s1, d0, d1, FL, FL + 0.08);
 
   // ---------- lobby ----------
   // the cash machine niche on the left (yellow), the pair of machines against its back wall, the bin on their right
-  wall(yellowW, SN, 1.75, 3.6, 3.72, FL, CEIL); wall(yellowW, SN, 1.75, 5.88, 6.0, FL, CEIL);
-  bx(yellowW, SN, 1.75, 3.6, 6.0, 2.55, CEIL - 0.05);
-  bx(mat('#2a2a2a', 0.6), SN + 0.02, 1.75, 3.72, 5.88, 2.5, 2.55);
-  { const Fa = at(SN, 4.45, 'S');   // s' runs along -d?: frame facing +s; its s' axis = (fz,-fx) of +s dir
+  wall(yellowW, SN, 1.75, DV - 0.25, DV - 0.13, FL, CEIL);
+  bx(yellowW, SN, 1.75, FW1, DV - 0.13, 2.55, CEIL - 0.05);
+  bx(mat('#2a2a2a', 0.6), SN + 0.02, 1.75, FW1 + 0.02, DV - 0.25, 2.5, 2.55);
+  { const ATMD = (FW1 + DV - 0.25) / 2, Fa = at(SN, ATMD, 'S');   // s' runs along -d?: frame facing +s; its s' axis = (fz,-fx) of +s dir
     // Fa: o' out of the wall into the lobby (+s), s' to the right seen from the front (toward -d... any: it is symmetric)
     const scr = atmScreenTex();
     const head = (s0: number, s1: number, deposit: boolean) => {
@@ -447,18 +486,18 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
         for (const sx of [s0 + 0.02, s1 - 0.05]) cb.box(alu, Fa, sx, sx + 0.03, 0.32, 0.38, Y(1.3), Y(1.45));
       } else {
         cb.box(black, Fa, s0 + 0.08, s1 - 0.08, 0.32, 0.33, Y(1.75), Y(1.8));   // cheque slot
-        pic(textTex(256, 64, (x) => { x.fillStyle = '#d9dcdd'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#1e2a55'; x.font = 'bold 30px Arial'; x.fillText('ATEC AP', 70, 42); }), 'S', SN + 0.33, 4.45 - (s0 + s1) / 2, 1.62, 0.3, 0.075);
-        pic(textTex(128, 64, (x) => { x.fillStyle = '#2a2d30'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#fff'; x.font = '12px Arial'; x.fillText('LEVANTAMENTO', 10, 26); x.fillText('MOEDAS', 10, 44); x.fillStyle = '#1f4f9f'; x.fillRect(88, 10, 30, 44); }), 'S', SN + 0.33, 4.45 - (s0 + s1) / 2, 1.2, 0.32, 0.16);
+        pic(textTexL(256, 64, (x) => { x.fillStyle = '#d9dcdd'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#1e2a55'; x.font = 'bold 30px Arial'; x.fillText('ATEC AP', 70, 42); }), 'S', SN + 0.33, ATMD - (s0 + s1) / 2, 1.62, 0.3, 0.075);
+        pic(textTexL(128, 64, (x) => { x.fillStyle = '#2a2d30'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#fff'; x.font = '12px Arial'; x.fillText('LEVANTAMENTO', 10, 26); x.fillText('MOEDAS', 10, 44); x.fillStyle = '#1f4f9f'; x.fillRect(88, 10, 30, 44); }), 'S', SN + 0.33, ATMD - (s0 + s1) / 2, 1.2, 0.32, 0.16);
       }
     };
     head(-0.62, 0.02, false); head(0.06, 0.62, true);
     cb.solid(Fa, -0.65, 0.65, 0, 0.75, Y(0), Y(2.0));
     // the paper bin on their right (seen from the front: toward +d)
-    cb.cyl(darkSteel, F, 0.55, -5.5, 0.16, 0.15, Y(FL), Y(0.55), 20);
-    cb.cyl(black, F, 0.55, -5.5, 0.165, 0.165, Y(0.53), Y(0.56), 20);
+    cb.cyl(darkSteel, F, 2.05, -(DV - 0.45), 0.16, 0.15, Y(FL), Y(0.55), 20);
+    cb.cyl(black, F, 2.05, -(DV - 0.45), 0.165, 0.165, Y(0.53), Y(0.56), 20);
   }
   // Montepio wall graphic and a screen in the lobby
-  pic(textTex(512, 256, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 512, 256); logo(x, 30, 40, 120); x.fillStyle = NAVY; x.font = '600 54px "Segoe UI", Arial'; x.fillText('Chave24', 180, 110); x.font = '28px "Segoe UI", Arial'; x.fillText('Aberto 24 horas', 180, 160); }), 'E', 3.0, FW1 + 0.03, 2.0, 1.4, 0.7);
+  pic(textTexL(512, 256, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 512, 256); logo(x, 30, 40, 120); x.fillStyle = NAVY; x.font = '600 54px "Segoe UI", Arial'; x.fillText('Chave24', 180, 110); x.font = '28px "Segoe UI", Arial'; x.fillText('Aberto 24 horas', 180, 160); }), 'E', 3.0, FW1 + 0.03, 2.0, 1.4, 0.7);
   // the chair and the plant by the south window
   // ---------- the glass screen and its sliding door ----------
   const DVS0 = 7.0, DVS1 = 8.8;
@@ -469,9 +508,15 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
     bx(lit(mat('#ffffff', 0.7, 0, { transparent: true, opacity: 0.75 })), s0 + 0.05, s1 - 0.05, DV - 0.008, DV + 0.008, 1.05, 1.17);   // frosted band
     solid(s0, s1, DV - 0.05, DV + 0.05, 0, CEIL);
   };
-  screenPane(SN, 1.75); screenPane(1.75, 4.2); screenPane(4.2, DVS0); screenPane(DVS1 + 0.05, 11.2); screenPane(11.2, SS);
+  screenPane(SN, 1.75); screenPane(1.75, 4.2); screenPane(4.2, DVS0); screenPane(DVS1 + 0.05, LE);
+  // the screen across the lobby's south end (s = LE, d FW1..DV): beyond it the hall runs up to the front windows
+  for (const d of [FW1 + 0.02, (FW1 + DV) / 2, DV - 0.05]) bx(alu, LE - 0.04, LE + 0.04, d, d + 0.05, FL, CEIL - 0.05);
+  bx(alu, LE - 0.04, LE + 0.04, FW1, DV, CEIL - 0.12, CEIL - 0.05); bx(alu, LE - 0.04, LE + 0.04, FW1, DV, FL, FL + 0.06);
+  bx(glass, LE - 0.006, LE + 0.006, FW1, DV, FL + 0.06, CEIL - 0.12);
+  bx(lit(mat('#ffffff', 0.7, 0, { transparent: true, opacity: 0.75 })), LE - 0.008, LE + 0.008, FW1 + 0.07, DV - 0.05, 1.05, 1.17);
+  solid(LE - 0.05, LE + 0.05, FW1, DV, 0, CEIL);
   bx(alu, DVS0 - 1.9, DVS1 + 0.05, DV - 0.1, DV - 0.04, CEIL - 0.3, CEIL - 0.05);   // the door's track box
-  for (const s of [2.95, 5.6, 10.0, 12.5]) pic(textTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); logo(x, 14, 14, 100); }), 'W', s, DV - 0.01, 1.11, 0.12, 0.12);
+  for (const s of [2.95, 5.6, 10.0, 12.5]) pic(textTexL(128, 128, (x) => { x.clearRect(0, 0, 128, 128); logo(x, 14, 14, 100); }), 'W', s, DV - 0.01, 1.11, 0.12, 0.12);
 
   // ---------- the hall ----------
   // the counter: long marble counter on the left, the tellers' desk behind it, cabinets on the wall, the advisers' desk end
@@ -556,7 +601,7 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
     cb.box(darkSteel, Fd, mid + rr - 0.05, mid + rr + 0.18, 0, 0.2, Y(yc - 0.55), Y(yc + 0.55));   // hinge block
     for (const dy of [-0.35, 0.35]) cb.geo(steel, new THREE.CylinderGeometry(0.06, 0.06, 0.24, 16), Fd, mid + rr + 0.12, 0.2, Y(yc + dy - 0.12));
     cb.box(darkSteel, Fd, mid - rr - 0.32, mid - rr - 0.16, 0, 0.05, Y(1.25), Y(1.55));   // keypad box
-    { const kp = textTex(64, 96, (x) => { x.fillStyle = '#222'; x.fillRect(0, 0, 64, 96); x.fillStyle = '#3f3'; x.fillRect(8, 8, 48, 14); x.fillStyle = '#aaa'; for (let i = 0; i < 12; i++) x.fillRect(8 + (i % 3) * 17, 30 + Math.floor(i / 3) * 16, 13, 12); });
+    { const kp = textTexL(64, 96, (x) => { x.fillStyle = '#222'; x.fillRect(0, 0, 64, 96); x.fillStyle = '#3f3'; x.fillRect(8, 8, 48, 14); x.fillStyle = '#aaa'; for (let i = 0; i < 12; i++) x.fillRect(8 + (i % 3) * 17, 30 + Math.floor(i / 3) * 16, 13, 12); });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.28), lit(new THREE.MeshStandardMaterial({ map: kp, emissive: '#ffffff', emissiveMap: kp, emissiveIntensity: 0.3 })));
       const [x, z] = Fd.W(mid - rr - 0.24, 0.052); m.position.set(x, Y(1.4), z); m.rotation.y = Fd.face; cb.extras.push(m); }
     cb.geo(darkSteel, new THREE.CylinderGeometry(rr, rr, 0.06, 40).rotateX(Math.PI / 2), Fd, mid, -0.38, Y(yc));   // its back, inside
