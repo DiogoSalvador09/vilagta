@@ -602,6 +602,8 @@ interface ClimbClip {
   key?: 'hands' | 'vault' | 'step';
   /** the feet's ground level in the clip (BVH takes stand at any height); exit speed (m/s); facing offset (rad) */
   base?: number; exitV?: number; turn?: number;
+  /** ends here instead of at the clip's end (s): the vault's landing, before the mocap's stumble */
+  cut?: number;
 }
 /** How a ClimbClip is fitted to the real ledge: clip start time, lead-in, and the offsets that put its edge on ours. */
 interface ClipFit { t0: number; lead: number; xs: number; ys: number; k: number; end?: number; endY?: number; endU?: number; hang?: boolean }
@@ -1437,9 +1439,9 @@ export class Player {
     }
     // A long fall (GTA: off a roof, a wall, the quay): past ~4 m of free fall the body goes limp-ish and flails
     // (the ragdoll's thrown mode), lands, and stays down longer the harder it hit.
-    // (not into deep water: he splashes in and swims; the bed there lies ~1.7 m under the surface)
+    // (not into deep water: he splashes in and swims; land never lies under WATER_LEVEL + 0.45, and groundY there answers the surface)
     const fallG = !this.grounded && this.vy < -8.8 && !this.swimming ? this.phys.groundY(this.mesh.position.x, this.mesh.position.z, this.mesh.position.y + 0.5) : null;
-    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down && !this.swimming && !(fallG !== null && fallG < WATER_LEVEL - 1)) {
+    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down && !this.swimming && !(fallG !== null && fallG < WATER_LEVEL + 0.3)) {
       const v = this.vel.clone().setY(this.vy);
       // how far is still left to fall (ground under the body): a 6 m drop stays down ~0.6 s longer, 14 m+ ~3 s
       const me = this.mesh.position, g = fallG;
@@ -1655,10 +1657,19 @@ export class Player {
           eY = rp.up[n - 1] + rp.feet[n - 1] - base;
           for (let k = 0; k < n; k++) { const j = wy(k, 0) > wy(k, 1) ? 0 : 1; if (wy(k, j) >= 0.9 * eY) { tk = k; eF = rp.fwd[k] + rp.footF[k * 2 + j]; break; } }
         }
-        const exitV = Math.max(0, rp.fwd[n - 1] - rp.fwd[Math.max(0, n - 7)]) * 5;
+        let exitV = Math.max(0, rp.fwd[n - 1] - rp.fwd[Math.max(0, n - 7)]) * 5, cut: number | undefined;
+        if (key === 'vault') {
+          // the take stumbles after it lands (Diogo 5 Dec: 'he stumbles when he hits the ground and loses the
+          // momentum'): end ~0.1 s after the first foot is down again and go straight on into the run at that speed
+          for (let k = tk + 3; k < n; k++) if (Math.min(wy(k, 0), wy(k, 1)) < 0.06) {
+            const kc = Math.min(n - 1, k + 3); cut = kc / 30;
+            exitV = Math.max(exitV, (rp.fwd[Math.min(n - 1, kc + 2)] - rp.fwd[Math.max(0, kc - 4)]) * 5);
+            break;
+          }
+        }
         const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
         this.loco.act[name] = a; this.loco.w.set(a, 0);
-        this.climbClips[name] = { name, dur: c.duration, fwd: rp.fwd, up: rp.up, feet: rp.feet, hf: new Float32Array(0), hy: new Float32Array(0), tc: tk / 30, eF, eY, ground: true, key, base, exitV, turn: rp.turn };
+        this.climbClips[name] = { name, dur: c.duration, fwd: rp.fwd, up: rp.up, feet: rp.feet, hf: new Float32Array(0), hy: new Float32Array(0), tc: tk / 30, eF, eY, ground: true, key, base, exitV, turn: rp.turn, cut };
       } catch (e) { console.warn('lafan clip', name, e); }
     }
   }
@@ -1770,10 +1781,16 @@ export class Player {
       let D = 0.2; for (let k = 1; k <= 10; k++) { const q = O.clone().addScaledVector(F, 0.1 * k); const hh = ray(q.setY(top + 0.4), down, 0.5); if (!hh) { D = 0.1 * k; break; } if (k === 10) return null; }
       const E = O.clone().addScaledVector(F, D + 0.85);
       const lh = ray(E.clone().setY(top + 0.5), down, 3.5);
-      if (!lh) return null;
-      const gE = top + 0.5 - lh.timeOfImpact;
-      if (gE < feet.y - 1.6 || gE > top - 0.3) return null;
-      if (ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) return null;
+      let gE = lh ? top + 0.5 - lh.timeOfImpact : -Infinity;
+      // a quay railing with the river behind it (Diogo 5 Dec: 'can't climb this fence in the marina?'): vault it to the
+      // quay's level, then he drops in and swims (land never lies under WATER_LEVEL + 0.45)
+      const deepH = !lh || gE < feet.y - 1.6 ? ray(E.clone().setY(top + 0.5), down, 15) : null;
+      if (deepH && top + 0.5 - deepH.timeOfImpact < WATER_LEVEL + 0.3) gE = feet.y;
+      else {
+        if (!lh) return null;
+        if (gE < feet.y - 1.6 || gE > top - 0.3) return null;
+        if (ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) return null;
+      }
       const hL = handAt(Math.min(0.07, D * 0.4), -0.14), hR = handAt(Math.min(0.05, D * 0.35), 0.17);
       if (!hL) return null;
       return { ...base, kind: 'vault', D, gE, hands: this.travHands(hL, hR && hR.distanceTo(hL) > 0.12 ? hR : null) };
@@ -1935,10 +1952,10 @@ export class Player {
     let u = at30(C.fwd, c) - f0 + (fit.xs + f0) * rampAt(c), y = yAt(c);
     // after the key moment the fit hands over to 'feet on the ground he ends on' by the end (the clip's own obstacle
     // and ours never match exactly: the feet ended up to 0.3 m above the top, or a few cm in it)
-    const n = C.up.length - 1;
+    const cEnd = C.cut ?? C.dur, n = Math.min(C.up.length - 1, Math.round(cEnd * 30));
     // (over a thin wall the clip ends crouched ON it, before he steps off: the top, not the far ground)
     const endLevel = (T.kind === 'climbOver' ? T.top : T.gE) - T.g;
-    y += (endLevel - (yAt(C.dur) + C.feet[n])) * THREE.MathUtils.smoothstep(c, C.tc + 0.15, C.dur);
+    y += (endLevel - (yAt(cEnd) + C.feet[n])) * THREE.MathUtils.smoothstep(c, C.tc + 0.15, cEnd);
     if (!C.ground && T.t < fit.lead) {
       // lead-in: from where he stands to the clip's first (hanging) frame, rising like a jump to it
       const a = T.t / fit.lead, e = a * a * (3 - 2 * a);
@@ -1960,7 +1977,7 @@ export class Player {
       loco.applyWeights(dt); loco.mixer.update(0);
       return;
     }
-    if (key !== 'hands' && c >= C.dur - 1 / 30) {
+    if (key !== 'hands' && c >= cEnd - 1 / 30) {
       // a vault / step ends on its feet, moving: into the walk / run if he's still pushing on, else into idle
       const p = T.S.clone().addScaledVector(F, u).setY(T.gE);
       this.mesh.position.copy(p); this.mesh.rotation.set(0, this.facing, 0, 'YXZ');
