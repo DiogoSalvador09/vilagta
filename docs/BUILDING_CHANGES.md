@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · The pink house south of nº 15 Rua Reinaldo
+
+- **Changed:** OSM 377019538 was a plain one-storey box (trimmed by reinaldo.ts for the wider nº 15). Now it has two storeys as in the Street View photo: pink render over a grey veined marble plinth, marble-framed windows and a white louvred door, and upstairs a white box out over the street with a recessed balcony and a burgundy railing. It keeps the trimmed outline, so it doesn't run into nº 15. The left half of the image is the photo.
+- **Files:** `src/world/landmarks/ref/b_oeiras.ts`
+- **Built from:** Street View 2026-05.
+- **Commit:** this commit
+
+![pink house](building-changes/2026-12-05-reinaldo-pink-house.jpg)
+
 ### 2026-12-05 · Rua de Oeiras and round nº 15 Rua Reinaldo: 19 buildings, one by one
 
 - **Changed:** within ~100 m of Ricardo's building, 19 lots were generic coloured houses from a style table. Each one is now built to its own Street View photo:

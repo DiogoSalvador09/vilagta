@@ -315,6 +315,30 @@ function build(cb: CB) {
     cb.box(paintMat('#e9e6dc', 0.85, 0), h.F, 4.4, 8.8, 0.0, 1.8, h.g + 2.55, h.g + 2.65);
   }
 
+  // the pink house south of nº 15 (377019538; its outline as reinaldo.ts trims it for the wider nº 15): pink over a grey
+  // veined marble plinth, marble-framed windows, a white louvred door; upstairs a white box out over the street on the
+  // south half with a recessed balcony and a burgundy railing
+  {
+    const a: P2 = [215.2, 661.5], b: P2 = [213.7, 655.8], L = len(a, b), MF = { c: '#cfd1cf', w: 0.1, p: 0.03, stone: true, sill: true };
+    const ops: Opening[] = [
+      { kind: 'door', s: 0.6, w: 0.85, y0: 0.05, h: 2.2, col: '#f4f4f0', fill: 'louvres', frame: 'none' },
+      { kind: 'win', s: 2.2, w: 0.9, y0: 1.0, h: 0.95, col: '#f2f2ee', fill: 'alu', shutter: 0.35, frame: MF },
+      { kind: 'win', s: 4.3, w: 1.5, y0: 1.0, h: 0.95, col: '#f2f2ee', fill: 'alu', shutter: 0.35, frame: MF },
+      { kind: 'win', s: 4.6, w: 1.2, y0: FH + 0.9, h: 1.1, col: '#f2f2ee', fill: 'alu', shutter: 0.6, frame: MF },
+    ];
+    const ring: P2[] = [[213.7, 655.8], [215.2, 661.5], [204.6, 664.3], [202.7, 664.7], [201.3, 659.0]];
+    const h = hs(cb, { a, b, ring, eave: 2 * FH + 0.2, parapet: 2 * FH + 0.5, wall: wall('#f4cfc2'), wallUV: 2, base: { y: 0.65, m: phMat('marble_01', 0.6, { color: '#9da3a6', rough: 0.45 }) }, cornice: '#f3f1ec', openings: ops });
+    const white = wall('#f8f7f3'), y1 = h.g + FH - 0.15, y2 = h.g + 2 * FH + 0.5;
+    cb.box(white, h.F, 0, 3.3, 0, 0.8, y1, y1 + 0.3);                 // the box's floor slab
+    cb.box(white, h.F, 0, 0.25, 0, 0.8, y1, y2); cb.box(white, h.F, 3.05, 3.3, 0, 0.8, y1, y2);   // its cheeks
+    cb.box(white, h.F, 0, 3.3, 0, 0.8, y2 - 0.6, y2);                 // and head
+    const bur = paintMat('#7a2a2a', 0.5, 0.2);
+    cb.box(bur, h.F, 0.25, 3.05, 0.72, 0.78, y1 + 0.3 + 0.95, y1 + 0.3 + 1.0);
+    for (let s2 = 0.35; s2 < 3.0; s2 += 0.14) cb.box(bur, h.F, s2, s2 + 0.025, 0.73, 0.77, y1 + 0.3, y1 + 1.25);
+    cb.box(paintMat('#f2f2ee', 0.5, 0.1), h.F, 0.6, 2.7, -0.02, 0.0, y1 + 0.3, y1 + 2.4);   // the shuttered french window behind
+    void L;
+  }
+
   // Rua Reinaldo, LOTE 8: cream, marble surrounds and plinth, a high blind parapet with a marble lozenge
   {
     const a: P2 = [178.1, 679.9], b: P2 = [192.1, 676.1], L = len(a, b), MB = '#e8e5de';
@@ -333,7 +357,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'oeiras',
-  ids: [377019534, 377019535, 377019525, 377019526, 377019527, 377019528, 377019529, 377019530, 377019531, 377019532, 377019533, 377019541, 377019542, 377019543, 264603286, 264634673, 264603273, 264603275, 285896747],
+  ids: [377019538, 377019534, 377019535, 377019525, 377019526, 377019527, 377019528, 377019529, 377019530, 377019531, 377019532, 377019533, 377019541, 377019542, 377019543, 264603286, 264634673, 264603273, 264603275, 285896747],
   build,
 };
 export default mod;
