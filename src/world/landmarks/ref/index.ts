@@ -78,6 +78,53 @@ function markDrawnWalls(grp: THREE.Group, items: RefShell[]) {
   }
 }
 
+/** A volume whose roof was left to the module ('flat': refShells only draws one when the aerial photo says flat; false:
+ *  none) but over which the module drew no roof stood open to the sky, its walls round an empty box (Ricardo, 5 Dec:
+ *  "demasiados prédios sem telhado"). Such a volume gets the aerial-photo roof (tiles, flat or metal, the photo's
+ *  colour). "Drew a roof" = at least half of a few points inside the outline lie under one of the module's own
+ *  triangles near the volume's top. */
+function giveMissingRoofs(grp: THREE.Group, items: RefShell[], aerial: RefShell[]) {
+  const T: number[] = [];   // x0 z0 x1 z1 x2 z2 ymin ymax
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3();
+  grp.updateMatrixWorld(true);
+  grp.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.material === HIDDEN) return;
+    const pos = m.geometry.attributes.position as THREE.BufferAttribute | undefined;
+    if (!pos) return;
+    const idx = m.geometry.index, n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
+      v.fromBufferAttribute(pos, a).applyMatrix4(m.matrixWorld); w.fromBufferAttribute(pos, b).applyMatrix4(m.matrixWorld); u.fromBufferAttribute(pos, c).applyMatrix4(m.matrixWorld);
+      const ar = Math.abs((w.x - v.x) * (u.z - v.z) - (u.x - v.x) * (w.z - v.z));
+      if (ar < 0.02) continue;   // walls (vertical) and slivers
+      T.push(v.x, v.z, w.x, w.z, u.x, u.z, Math.min(v.y, w.y, u.y), Math.max(v.y, w.y, u.y));
+    }
+  });
+  const under = (x: number, z: number, top: number) => {
+    for (let i = 0; i < T.length; i += 8) {
+      if (T[i + 7] < top - 0.4 || T[i + 6] < top - 2.5) continue;
+      const d1 = (x - T[i + 2]) * (T[i + 1] - T[i + 3]) - (T[i] - T[i + 2]) * (z - T[i + 3]);
+      const d2 = (x - T[i + 4]) * (T[i + 3] - T[i + 5]) - (T[i + 2] - T[i + 4]) * (z - T[i + 5]);
+      const d3 = (x - T[i]) * (T[i + 5] - T[i + 1]) - (T[i + 4] - T[i]) * (z - T[i + 1]);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+    }
+    return false;
+  };
+  for (const it of items) {
+    if (it.roof === 'aerial' || it.top - it.ground < 2.5) continue;
+    const n = it.pts.length, cx = it.pts.reduce((s, p) => s + p[0], 0) / n, cz = it.pts.reduce((s, p) => s + p[1], 0) / n;
+    if (aerial.some((r) => r !== it && inRing(cx, cz, r.pts))) continue;   // under a roof house() gives already
+    const pts: [number, number][] = [[cx, cz]];
+    for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 8))) pts.push([cx + (it.pts[i][0] - cx) * 0.6, cz + (it.pts[i][1] - cz) * 0.6]);
+    const inside = pts.filter(([x, z]) => inRing(x, z, it.pts));
+    if (!inside.length) continue;
+    const hit = inside.filter(([x, z]) => under(x, z, it.top)).length;
+    if (hit * 2 < inside.length) { it.roof = 'aerial'; MISSING_ROOFS.n++; }
+  }
+}
+export const MISSING_ROOFS = { n: 0 };
+
 export function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (items: RefShell[]) => THREE.Mesh | null): THREE.Group {
   const g = new THREE.Group(); g.name = 'ref-builds';
   const all: RefShell[] = [];
@@ -95,15 +142,17 @@ export function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (ite
       const grp = cb.build('ref-' + m.name);
       g.add(grp);
       // a volume under a roof house() already gives the aerial roof gets walls only
-      const roofs = bk.items.filter((it) => it.noWalls);
+      const roofs = bk.items.filter((it) => it.noWalls && it.roof === 'aerial');
       for (const it of own) {
         const cx = it.pts.reduce((s, p) => s + p[0], 0) / it.pts.length, cz = it.pts.reduce((s, p) => s + p[1], 0) / it.pts.length;
         if (roofs.some((r) => inRing(cx, cz, r.pts))) it.roof = false;
       }
+      giveMissingRoofs(grp, [...bk.items, ...own], roofs);
       markDrawnWalls(grp, [...bk.items, ...own]);
       all.push(...bk.items, ...own);
     } catch (e) { console.error(`ref build ${m.name} failed`, e); }
   }
+  console.info('ref volumes given the aerial roof they lacked', MISSING_ROOFS.n);
   console.info('ref walls drawn on by their own modules (plain shells there)', all.reduce((n, it) => n + (it.drawn?.size ?? 0), 0), 'of', all.reduce((n, it) => n + (it.noWalls ? 0 : it.pts.length), 0));
   const sh = shells?.(all);
   // ~140 modules came to ~8600 meshes (a batch each, a material per paint colour): merged at load (mergeStatic.ts).

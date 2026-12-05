@@ -106,6 +106,8 @@ export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
     cb.mass(HIDDEN, vol, y(-0.5), y(h.eave));
     bk.items.push({ pts: vol, ground: g, top: y(h.eave), col: colourOf(h.wall), roof: h.roof === undefined ? 'aerial' : false, fronts: bk.fronts });
   } else if (h.roof === undefined) bk.items.push({ pts: ring, ground: g, top: y(h.eave), roof: 'aerial', fronts: [], noWalls: true });
+  // (no volume and no aerial roof: ref/index.ts gives it the aerial roof after all if the module drew none over it)
+  else bk.items.push({ pts: ring, ground: g, top: y(h.eave), roof: false, fronts: [], noWalls: true });
   // the front wall with every opening cut through it
   const holes = h.openings.map((o) => (o.arch ? archTop(o.s - o.w / 2, o.s + o.w / 2, y(o.y0), y(o.y0 + o.h), o.arch) : rect(o.s - o.w / 2, o.s + o.w / 2, y(o.y0), y(o.y0 + o.h))));
   const top = h.parapet ?? h.eave;

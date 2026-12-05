@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Photo-rebuilt buildings: 264 volumes that stood open to the sky get their roofs
+
+- **Changed:** a module's own volume (cb.mass, or house() with roof:false) only got a roof from refShells when the aerial photo said flat; where the photo says tiles and the module drew no roof, the building was four walls round an empty box. At load, ref/index.ts now checks each such volume for a roof the module drew (its triangles over points inside the outline); if there is none, it gets the aerial-photo roof (tiles, flat or metal, in the photo's colour). 264 volumes fixed. A top-down depth sweep of the whole town afterwards finds no roofless building left except the open lots, ruins and courts the modules draw on purpose.
+- **Files:** `src/world/landmarks/ref/index.ts`, `src/world/landmarks/ref/facade.ts`
+- **Built from:** the 2023 aerial photo's roof data (what refShells already uses); Ricardo's screenshot, 5 Dec.
+- **Commit:** this commit
+
+![Missing roofs](building-changes/2026-12-05-missing-roofs.jpg)
+
 ### 2026-12-05 · Bombeiros annex (nº 62): tiled roof like the HQ
 
 - **Changed:** the annex between the HQ and the garage gets the HQ's roof: a white eave slab and a hipped roof in the same tiles.
