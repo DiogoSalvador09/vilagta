@@ -90,10 +90,10 @@ function buildDirt() {
 export const PROFILES = {
   sport: {
     barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 1.0, leanCapDeg: null,
-    // GTA V scale (Diogo 4 Dec: 'within 90% of GTA 5'): the Bati 801 tops out at 217 km/h fully upgraded (Broughy1322,
-    // docs/GTA_BIKE_REFERENCE.md); the S1000RR's ratios kept, all 0.775x -> 235 km/h at the limiter
-    gearV: [31.0, 39.4, 47.6, 54.9, 60.5, 65.3], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
-    pm: 480, ag: 9.6, drag: 0.00078,
+    // the S1000RR's real gearing again (Diogo 5 Dec: 'make the superbike go to 300 km/h again'; the 4 Dec GTA-scale
+    // 0.775x gearing capped it at 235): 303 km/h at the limiter in 6th
+    gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
+    pm: 480, ag: 9.6, drag: 0.00070,   // 0.00078 balanced the power at 296 km/h: this lets it reach the 303 km/h limiter (Diogo: 300)
     susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 8.2, dive: 0.09,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
   },
   dirt: {
