@@ -24,6 +24,7 @@ import { buildQuiosqueFarol } from './landmarks/quiosqueFarol';
 import { buildMontepio } from './landmarks/montepio';
 import { buildEscolaCaldeira } from './landmarks/escolaCaldeira';
 import { buildMercadoMunicipal } from './landmarks/mercadoMunicipal';
+import { buildPescadores } from './landmarks/pescadores';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
@@ -90,6 +91,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (ec) group.add(ec);
   const mmu = safe('mercado-municipal', () => buildMercadoMunicipal(terrain, phys));   // the 1980s market hall, from Street View (landmarks/mercadoMunicipal.ts)
   if (mmu) group.add(mmu);
+  const pes = safe('pescadores', () => buildPescadores(terrain, phys));   // Associação de Pescadores, Rua de Arenilha (landmarks/pescadores.ts)
+  if (pes) group.add(pes);
   const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
   const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);

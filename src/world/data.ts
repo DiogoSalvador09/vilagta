@@ -6,6 +6,7 @@ import { insideComplexo } from './landmarks/complexo';
 import { RIVERFRONT_BUILDINGS } from './landmarks/riverfront';
 import { MERCADO_BUILDINGS } from './landmarks/mercado';
 import { MERCADO_MUN_BUILDINGS } from './landmarks/mercadoMunicipal';
+import { PESCADORES_BUILDINGS } from './landmarks/pescadores';
 import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
 import { REINALDO_BUILDINGS, reinaldoAcross, reinaldoRoad } from './landmarks/reinaldo';
@@ -77,6 +78,7 @@ for (const id of GALP_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Galp canopy + 
 for (const id of RIVERFRONT_BUILDINGS) LANDMARK_BUILDINGS.add(id); // riverfront one-offs (landmarks/riverfront.ts)
 for (const id of MERCADO_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // the old market, Centro Cultural António Aleixo (landmarks/mercado.ts)
 for (const id of MERCADO_MUN_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // the municipal market hall (landmarks/mercadoMunicipal.ts)
+for (const id of PESCADORES_BUILDINGS) LANDMARK_BUILDINGS.add(id);   // Associação de Pescadores (landmarks/pescadores.ts)
 for (const id of CIVIC_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // station, Tribunal, Bombeiros, Hotel Apolo... (landmarks/civic*.ts)
 for (const id of PRACA_BUILDINGS) LANDMARK_BUILDINGS.add(id);
 for (const id of MIRAMIRA_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // the MIRAMIRA corner, Av. da República x Teófilo Braga (landmarks/miramira.ts)  // Câmara + the praça's four sides (landmarks/praca.ts)
