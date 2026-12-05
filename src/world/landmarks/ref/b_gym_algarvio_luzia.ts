@@ -6,7 +6,7 @@
 //    the glazed door under a white awning, the window with hexagon lights; two small windows in the gable.
 //  - Exército 31 (376998978), north front (s from the east): pink "39" with brown louvres and a white pergola terrace;
 //    the white house with an arched window over a balustrade; Restaurante O Algarvio's glazed front under its awning.
-//  - Luzia (377303016), south front (s from the west): beige: the hairdresser's window under an awning, the arched door;
+//  - Luzia (377303016), south front (s from the west): beige: the hairdresser's window (AXENIA poster, LL logo) under an awning lettered Luzia Luz Cabeleireiro, the arched door;
 //    a bow window with a green lattice panel and a curved green balcony above (the name sign comes from the shop-sign
 //    layer).
 //  - w377303015, south front (s from the west): white with a pale green band over pink stone: the grey door, a roller
@@ -94,6 +94,10 @@ function build(cb: CB) {
   cb.box(paintMat('#e8d8b8', 0.9, 0), hl.F, 0.6, 3.4, 0, 1.0, hl.g + 2.55, hl.g + 2.65);
   cb.box(paintMat('#e8d8b8', 0.9, 0), hl.F, 0.6, 3.4, 0.95, 1.0, hl.g + 2.2, hl.g + 2.6);
   cb.box(mats.plaster('#f2f2ee'), hl.F, 1.0, 3.4, 0, 0.6, hl.g + 3.2, hl.g + 5.4);
+  // the awning's valance lettered Luzia Luz Cabeleireiro, the AXENIA poster and the LL logo in the window
+  cb.plane(textTex(512, 64, (x) => { x.fillStyle = '#ece0c4'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#4a3a2a'; x.font = 'italic 34px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Luzia Luz Cabeleireiro', 256, 34); }), hl.F, 2.0, 1.01, hl.g + 2.4, 2.8, 0.38);
+  cb.plane(textTex(128, 192, (x) => { const g = x.createLinearGradient(0, 0, 128, 192); g.addColorStop(0, '#6a3a2a'); g.addColorStop(1, '#c9805a'); x.fillStyle = g; x.fillRect(0, 0, 128, 192); x.fillStyle = '#e8b090'; x.beginPath(); x.ellipse(52, 80, 26, 34, 0, 0, 7); x.fill(); x.fillStyle = '#8a3a22'; x.beginPath(); x.ellipse(48, 56, 40, 30, 0, Math.PI, 0); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 18px Arial'; x.textAlign = 'center'; x.fillText('AXENIA', 64, 22); x.fillText('AXENIA', 64, 180); }), hl.F, 1.3, 0.06, hl.g + 1.5, 1.0, 1.6);
+  cb.plane(textTex(128, 128, (x) => { x.fillStyle = 'rgba(0,0,0,0)'; x.clearRect(0, 0, 128, 128); x.strokeStyle = '#d8c8a0'; x.lineWidth = 3; x.beginPath(); x.arc(64, 64, 52, 0, 7); x.stroke(); x.fillStyle = '#d8c8a0'; x.font = 'italic 52px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LL', 64, 66); }), hl.F, 2.6, 0.06, hl.g + 1.6, 0.7, 0.7, { transparent: true });
   const lat = new THREE.MeshStandardMaterial({ roughness: 0.6, transparent: true, alphaTest: 0.5, map: textTex(64, 32, (x) => { x.clearRect(0, 0, 64, 32); x.strokeStyle = gr; x.lineWidth = 3; for (let i = 0; i < 4; i++) { x.strokeRect(i * 16 + 2, 2, 12, 28); x.beginPath(); x.moveTo(i * 16 + 2, 2); x.lineTo(i * 16 + 14, 30); x.moveTo(i * 16 + 14, 2); x.lineTo(i * 16 + 2, 30); x.stroke(); } }) });
   cb.plane((lat.map as THREE.Texture), hl.F, 2.2, 0.62, hl.g + 3.6, 2.2, 1.1, { transparent: true });
   // ---- w377303015 (south front, s from the west) and João de Deus 58 (west front, s from the north) ----
