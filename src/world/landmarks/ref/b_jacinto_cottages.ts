@@ -1,4 +1,4 @@
-// Rua Jacinto José de Andrade: the row of whitewashed single-storey cottages (OSM 377168812-816), from Ricardo's photo
+// Rua Jacinto José de Andrade: the row of whitewashed single-storey cottages (OSM 377168812-817, 377271849/850), from Ricardo's photo
 // folder (Street View 2026-05); east fronts, the viewer's left is the south end. Pantiled roofs with the ridge along
 // the street and a chimney here and there; each cottage a door between two windows; the door and window surrounds and
 // the dado line painted bright blue or red (812 in plain stone frames with grilles); white louvred shutters and a
@@ -9,13 +9,16 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { mats } from './facade';
 
-type C = { id: number; a: P; b: P; ring: P[]; col: string | null; chim?: number };
+type C = { id: number; a: P; b: P; ring: P[]; col: string | null; chim?: number; sh?: string };
 const CS: C[] = [
   { id: 377168812, a: [-23.5, 461.7], b: [-21.4, 469.3], ring: [[-23.5, 461.7], [-21.4, 469.3], [-29.4, 471.5], [-41.4, 474.9], [-42.1, 472.6], [-43.6, 467.2]], col: null, chim: 0.3 },
   { id: 377168813, a: [-21.4, 469.3], b: [-19.6, 475.4], ring: [[-21.4, 469.3], [-19.6, 475.4], [-27.7, 477.7], [-29.4, 471.5]], col: '#d03a30' },
   { id: 377168814, a: [-19.6, 475.4], b: [-18.5, 479.4], ring: [[-19.6, 475.4], [-18.5, 479.4], [-26.7, 481.5], [-27.7, 477.7]], col: '#1f4aa8', chim: 0.8 },
   { id: 377168815, a: [-18.5, 479.4], b: [-17.5, 482.9], ring: [[-18.5, 479.4], [-17.5, 482.9], [-25.6, 485.1], [-26.7, 481.5]], col: null },
   { id: 377168816, a: [-17.5, 482.9], b: [-15.6, 489.5], ring: [[-17.5, 482.9], [-15.6, 489.5], [-23.7, 491.7], [-24.8, 487.7], [-28.0, 488.5], [-28.6, 485.9], [-25.6, 485.1]], col: '#1f4aa8', chim: 0.5 },
+  { id: 377168817, a: [-15.6, 489.5], b: [-14.6, 493.4], ring: [[-15.6, 489.5], [-14.6, 493.4], [-22.6, 495.6], [-23.7, 491.7]], col: '#1f4aa8' },
+  { id: 377271849, a: [-29.8, 439.4], b: [-28.0, 446.0], ring: [[-29.8, 439.4], [-28.0, 446.0], [-36.0, 448.2], [-37.7, 441.5]], col: '#2a5aa8', chim: 0.4, sh: '#5a3a22' },
+  { id: 377271850, a: [-28.0, 446.0], b: [-25.9, 453.5], ring: [[-28.0, 446.0], [-25.9, 453.5], [-34.0, 455.7], [-36.0, 448.2]], col: '#2a5aa8', chim: 0.7, sh: '#5a3a22' },
 ];
 function fr(a: P, b: P, r: P[]) { try { return front(a, b, r); } catch { return front(b, a, r); } }
 let DS: THREE.Material | null = null;
@@ -45,7 +48,7 @@ function build(cb: CB) {
     const opening = (cE: number, w: number, y0: number, y1: number, door: boolean) => {
       box(frm, cE - w / 2 - 0.16, cE + w / 2 + 0.16, 0, 0.05, y0 - (door ? 0 : 0.16), y1 + 0.16);
       if (door) { box(wp, cE - w / 2, cE + w / 2, 0.04, 0.08, y0, y1); box(gl, cE - 0.2, cE + 0.2, 0.08, 0.1, 1.3, 1.9); for (let e = cE - 0.2; e <= cE + 0.2; e += 0.1) box(paintMat('#3a3a3a', 0.5, 0.3), e, e + 0.015, 0.1, 0.11, 1.3, 1.9); }
-      else if (c.col) { box(wp, cE - w / 2, cE + w / 2, 0.03, 0.07, y0, y1); for (let y = y0 + 0.08; y < y1; y += 0.1) box(paintMat('#dcdcd6', 0.6, 0), cE - w / 2, cE + w / 2, 0.07, 0.08, y, y + 0.03); box(wp, cE - 0.02, cE + 0.02, 0.07, 0.09, y0, y1); }
+      else if (c.col) { box(c.sh ? paintMat(c.sh, 0.7, 0) : wp, cE - w / 2, cE + w / 2, 0.03, 0.07, y0, y1); for (let y = y0 + 0.08; y < y1; y += 0.1) box(c.sh ? paintMat('#3a2616', 0.7, 0) : paintMat('#dcdcd6', 0.6, 0), cE - w / 2, cE + w / 2, 0.07, 0.08, y, y + 0.03); box(wp, cE - 0.02, cE + 0.02, 0.07, 0.09, y0, y1); }
       else { box(gl, cE - w / 2, cE + w / 2, 0.03, 0.06, y0, y1); for (let e = cE - w / 2; e <= cE + w / 2; e += 0.13) box(paintMat('#3a3a3a', 0.5, 0.3), e, e + 0.02, 0.07, 0.1, y0, y1); }
     };
     const m = L / 2;
