@@ -24,6 +24,17 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua do Pato Real 36 (OSM 705776558)
+- **Changed:** The grey generic is now the whitewashed single-storey house: grey marble dado, a curtained window either
+  side, the green panelled door with diamond glass and the "36" plate, letterbox, green meter box, cornice and
+  set-back parapet. (The survey filed the photo under the back lot 1210009193; the house on the street is 705776558.)
+  The survey camera sits almost against the wall, so the shot is close-up.
+- **Files:** `src/world/landmarks/ref/b_patoreal_36.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua do Pato Real 36 …
+
+![Rua do Pato Real 36](building-changes/2026-12-05-pato-real-36.jpg)
+
 ### 2026-12-05 · Rua do Lusitano: the four houses 1210075869/870/871 and 1300296310
 - **Changed:** The white generics are now the real row: grey 869 with its blue lines and tiled planter, olive-green
   870 and 310 (green plank garage door, grilled white door), and 871 clad in green-and-white patterned azulejos with a
