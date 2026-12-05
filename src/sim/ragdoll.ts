@@ -39,7 +39,18 @@ interface Part {
   /** Active ragdoll: the parent part, this segment's axis in the parent's frame at the hit (the pose the muscles
    *  hold), rough inertia about the joint (kg m^2) and the joint's peak torque (N m). */
   parent: Part | null; rest: THREE.Vector3; I: number; maxT: number;
+  /** This segment's frame in its body's frame (X right, Y along the segment) and its direction there: the trunk,
+   *  head and arms are built in the pelvis's orientation (see ALIGNED), their capsules turned inside them. */
+  seg: THREE.Quaternion; axis: THREE.Vector3;
 }
+
+/** Built in the pelvis's orientation at the hit, so every joint between them starts at zero and Rapier's own joint
+ *  limits (measured from where the two bodies' frames line up) mean "this far from the pose at the hit". */
+const ALIGNED = new Set(['chest', 'head', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r']);
+/** Ball-joint ranges from the pose at the hit (rad, +-), per axis of the pelvis frame (X across the hips, Y along
+ *  the body, Z front-back), a little inside adult ranges of motion. Without limits the head, trunk and arms spun
+ *  freely (QA: head twisted 150-165 deg, arms 170-180, trunk 120): the body twisted like a rag. */
+const RANGE: Record<string, [number, number, number]> = { chest: [0.6, 0.5, 0.4], head: [0.75, 0.9, 0.55], upperarm: [1.5, 1.0, 1.4] };
 
 /** What hit them, where, and whether it was fatal (fatal: the muscles let go; otherwise they fight it and get up). */
 export interface HitOpts { at?: THREE.Vector3; lethal?: boolean; kind?: 'car' | 'shot' | 'punch' | 'thrown'; spin?: THREE.Vector3 }
@@ -114,6 +125,7 @@ export class Ragdoll {
     const right = wp('thigh_r').sub(wp('thigh_l')).normalize();
     const fwd = new THREE.Vector3().crossVectors(right, up).normalize();
     const byName = new Map<string, Part>();
+    let pelvisQ: THREE.Quaternion | null = null;
     const xOf = new Map<string, THREE.Vector3>();
     for (const d of PARTS) {
       const a = wp(d.from);
@@ -142,24 +154,29 @@ export class Ragdoll {
       const z = new THREE.Vector3().crossVectors(x, y);
       const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
       const mid = a.clone().add(b).multiplyScalar(0.5);
-      const body = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(mid.x, mid.y, mid.z).setRotation(q)
+      // the body's orientation: its segment's frame, or for ALIGNED parts the pelvis's (the capsule turned inside it)
+      const qb = ALIGNED.has(d.name) && pelvisQ ? pelvisQ.clone() : q;
+      if (d.name === 'pelvis') pelvisQ = q.clone();
+      const segQ = qb.clone().invert().multiply(q);
+      const body = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(mid.x, mid.y, mid.z).setRotation(qb)
         .setLinearDamping(0.12).setAngularDamping(3.5).setCcdEnabled(true));   // every part: fast limbs went through the floor (QA)
       // extra solver passes for the ragdoll's own joints: thrown into a wall at speed the limbs pulled apart and
       // twisted (rubbery legs, QA 4 Dec); only these ~14 bodies, only while someone is down
       (body as unknown as { setAdditionalSolverIterations?: (n: number) => void }).setAdditionalSolverIterations?.(6);
       const hh = Math.max(0.01, len / 2 - d.r);
       const vol = Math.PI * d.r * d.r * (2 * hh + (4 / 3) * d.r);
-      W.createCollider(R.ColliderDesc.capsule(hh, d.r).setDensity(d.mass / vol).setFriction(0.8).setRestitution(0.05).setCollisionGroups(GROUPS), body);
+      W.createCollider(R.ColliderDesc.capsule(hh, d.r).setRotation({ x: segQ.x, y: segQ.y, z: segQ.z, w: segQ.w }).setDensity(d.mass / vol).setFriction(0.8).setRestitution(0.05).setCollisionGroups(GROUPS), body);
       const bone = bones.get(d.bone)!;
       const bq = bone.getWorldQuaternion(new THREE.Quaternion());
-      const qOff = q.clone().invert().multiply(bq);
-      const pOff = wp(d.bone).sub(mid).applyQuaternion(q.clone().invert());
+      const qOff = qb.clone().invert().multiply(bq);
+      const pOff = wp(d.bone).sub(mid).applyQuaternion(qb.clone().invert());
       const parent = d.parent ? byName.get(d.parent)! : null;
       const rest = y.clone();
       if (parent) { const r = parent.body.rotation(); rest.applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w).invert()); }
       const kids = PARTS.filter((c) => c.parent === d.name).reduce((m, c) => m + c.mass, 0) + (d.name === 'chest' ? 7.2 : d.name === 'thigh_l' || d.name === 'thigh_r' ? 1.2 : 0);
       const part: Part = { def: d, bone, body, qOff, pOff, q0: bone.quaternion.clone(), p0: bone.position.clone(),
-        parent, rest, I: Math.max(0.03, (d.mass + kids) * len * len * 0.35), maxT: MAX_T[d.name.replace(/_[lr]$/, '')] ?? 40 };
+        parent, rest, I: Math.max(0.03, (d.mass + kids) * len * len * 0.35), maxT: MAX_T[d.name.replace(/_[lr]$/, '')] ?? 40,
+        seg: segQ, axis: new THREE.Vector3(0, 1, 0).applyQuaternion(segQ) };
       this.parts.push(part); byName.set(d.name, part);
       // Joint at the segment's start, anchored in both bodies' frames.
       if (d.parent) {
@@ -168,8 +185,17 @@ export class Ragdoll {
         const pq = new THREE.Quaternion(pr.x, pr.y, pr.z, pr.w);
         const jointAt = a;
         const a1 = jointAt.clone().sub(new THREE.Vector3(pt.x, pt.y, pt.z)).applyQuaternion(pq.clone().invert());
-        const a2 = jointAt.clone().sub(mid).applyQuaternion(q.clone().invert());
-        if (d.hinge) {
+        const a2 = jointAt.clone().sub(mid).applyQuaternion(qb.clone().invert());
+        if (d.hinge === 'elbow') {
+          // upper and lower arm share the pelvis's orientation: one hinge axis (the arm's own, X) in both, so the joint
+          // reads 0 at the hit; the elbow's range shifted by its bend then (flexion positive, as before)
+          const ax = x.clone().applyQuaternion(qb.clone().invert());
+          const j = W.createImpulseJoint(R.JointData.revoluteWithAxes(a1, a2, ax, ax), pp.body, body, true) as unknown as { setLimits(a: number, b: number): void; configureMotorVelocity(v: number, f: number): void };
+          j.configureMotorVelocity(0, 2.5);
+          const py = new THREE.Vector3(0, 1, 0).applyQuaternion(pq.clone().multiply(pp.seg));
+          const bend = Math.atan2(x.dot(new THREE.Vector3().crossVectors(py, y)), py.dot(y));
+          j.setLimits(-0.05 - bend, 2.5 - bend);
+        } else if (d.hinge) {
           const jd = R.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 });
           const j = W.createImpulseJoint(jd, pp.body, body, true) as unknown as { setLimits(a: number, b: number): void; configureMotorVelocity(v: number, f: number): void };
           j.configureMotorVelocity(0, d.hinge === 'hip' ? 2 : 2.5);       // joint friction (muscle tone), not rag-floppy
@@ -177,7 +203,13 @@ export class Ragdoll {
           // Hips swing forward/back only (no splits): flexion up to ~110 deg, extension ~30 deg.
           if (d.hinge === 'knee') j.setLimits(-2.4, 0.05); else if (d.hinge === 'hip') j.setLimits(-0.5, 1.9); else j.setLimits(-0.05, 2.5);
         } else {
-          W.createImpulseJoint(R.JointData.spherical(a1, a2), pp.body, body, true);
+          const j = W.createImpulseJoint(R.JointData.spherical(a1, a2), pp.body, body, true);
+          const rg = RANGE[d.name.replace(/_[lr]$/, '')];
+          // Rapier's own angular limits (AngX/Y/Z = 3/4/5): the frames line up at the hit, so these are ranges about
+          // that pose; and some joint friction (zero-speed motors), like the hinges have (through the raw set: this
+          // build hands back a plain ImpulseJoint for a spherical one, without the motor methods)
+          const raw = (W.impulseJoints as unknown as { raw: { jointSetLimits(h: number, a: number, lo: number, hi: number): void; jointConfigureMotorVelocity(h: number, a: number, v: number, f: number): void } }).raw;
+          for (let i = 0; i < 3; i++) { if (rg) raw.jointSetLimits(j.handle, 3 + i, -rg[i], rg[i]); raw.jointConfigureMotorVelocity(j.handle, 3 + i, 0, 1.5); }
         }
       }
     }
@@ -260,10 +292,10 @@ export class Ragdoll {
     else if (this.mode === 'fall' && (this.clear < 0.3 || this.modeT > 2.5)) this.go('ground');
     if (this.mode === 'ground' && this.lethal && this.modeT > 1.2) return;   // limp: let it sleep
     const want = this.mode === 'stagger' ? (this.lethal ? 0.5 : 0.85) : this.mode === 'air' ? (this.thrown ? 0.22 : 0.45) : this.mode === 'fall' ? (this.lethal ? 0.22 : 0.55)   // thrown off a bike: loose in the air (it flew in a stiff T-pose)
-      : this.lethal ? 0.02 : 0.36;
+      : this.lethal ? 0.06 : 0.36;   // (dead: a body still holding together, not a rag; 0.02 flopped)
     this.tone += (want - this.tone) * Math.min(1, h * (this.mode === 'ground' ? 3 : 8));
     // body frames: pelvis (legs) and chest (arms); x = right, chest y = up, pelvis y = down, z = forward
-    const qp = this.q(pel, this.qa), qc = this.q(ch, this.qb);
+    const qp = this.q(pel, this.qa), qc = this.q(ch, this.qb).multiply(P[1].seg);   // (the chest's SEGMENT frame)
     const Rp = new THREE.Vector3(1, 0, 0).applyQuaternion(qp), Up = new THREE.Vector3(0, -1, 0).applyQuaternion(qp), Fp = new THREE.Vector3().crossVectors(Rp, Up);
     const Rc = new THREE.Vector3(1, 0, 0).applyQuaternion(qc), Uc = new THREE.Vector3(0, 1, 0).applyQuaternion(qc), Fc = new THREE.Vector3(0, 0, 1).applyQuaternion(qc);
     const t = this.modeT + this.seed;
@@ -299,7 +331,7 @@ export class Ragdoll {
       // a shot leg gives way: no strength in it, the knee folds
       if (this.buckle && n.endsWith('_' + this.buckle) && /thigh|calf/.test(n) && this.mode !== 'ground') {
         k = 0.12;
-        if (/calf/.test(n)) { const pd = this.v1.set(0, 1, 0).applyQuaternion(this.q(p.parent.body, new THREE.Quaternion())); des = this.v2.copy(pd).multiplyScalar(Math.cos(1.4)).addScaledVector(Fp, -Math.sin(1.4)).normalize(); k = 0.5; }
+        if (/calf/.test(n)) { const pd = this.v1.copy(p.parent.axis).applyQuaternion(this.q(p.parent.body, new THREE.Quaternion())); des = this.v2.copy(pd).multiplyScalar(Math.cos(1.4)).addScaledVector(Fp, -Math.sin(1.4)).normalize(); k = 0.5; }
       }
       this.muscle(p, des, k, h);
     }
@@ -324,7 +356,7 @@ export class Ragdoll {
     const tone = this.tone * k;
     if (tone < 0.01) return;
     const cq = this.q(p.body, new THREE.Quaternion()), pq = this.q(p.parent!.body, new THREE.Quaternion());
-    const cur = new THREE.Vector3(0, 1, 0).applyQuaternion(cq);
+    const cur = p.axis.clone().applyQuaternion(cq);
     const tgt = des ? des : new THREE.Vector3().copy(p.rest).applyQuaternion(pq);
     const ax = new THREE.Vector3().crossVectors(cur, tgt), s = ax.length(), th = Math.atan2(s, cur.dot(tgt));
     if (s > 1e-6) ax.multiplyScalar(1 / s); else ax.set(0, 0, 0);
@@ -339,7 +371,27 @@ export class Ragdoll {
   }
 
   /** Lying on its back (chest facing the sky)? */
-  faceUp() { const q = this.q(this.parts[1].body, new THREE.Quaternion()); return new THREE.Vector3(0, 0, 1).applyQuaternion(q).y > 0; }
+  faceUp() { const q = this.q(this.parts[1].body, new THREE.Quaternion()).multiply(this.parts[1].seg); return new THREE.Vector3(0, 0, 1).applyQuaternion(q).y > 0; }
+
+  /** QA: how far each joint of the trunk, head and arms has turned from the pose at the hit (deg): swing of the
+   *  segment and twist about it (those bodies' frames lined up at the hit, so their relative rotation IS the change). */
+  jointAngles() {
+    return this.parts.filter((p) => p.parent && /chest|head|upperarm/.test(p.def.name)).map((p) => {
+      const D = this.q(p.parent!.body, new THREE.Quaternion()).invert().multiply(this.q(p.body, new THREE.Quaternion()));
+      const a = p.axis, d = D.x * a.x + D.y * a.y + D.z * a.z;
+      const tw = new THREE.Quaternion(a.x * d, a.y * d, a.z * d, D.w).normalize(), sw = D.clone().multiply(tw.clone().invert());
+      const deg = (w: number) => Math.round(THREE.MathUtils.radToDeg(2 * Math.acos(Math.min(1, Math.abs(w)))));
+      return [p.def.name, deg(sw.w), deg(tw.w)] as [string, number, number];
+    });
+  }
+  /** QA: each elbow's bend (deg; flexion positive, under 0 = bent backwards). */
+  elbowBends() {
+    return this.parts.filter((p) => p.def.hinge === 'elbow').map((p) => {
+      const pa = p.parent!, uq = this.q(pa.body, new THREE.Quaternion()).multiply(pa.seg), lq = this.q(p.body, new THREE.Quaternion()).multiply(p.seg);
+      const x = new THREE.Vector3(1, 0, 0).applyQuaternion(uq), py = new THREE.Vector3(0, 1, 0).applyQuaternion(uq), cy = new THREE.Vector3(0, 1, 0).applyQuaternion(lq);
+      return Math.round(THREE.MathUtils.radToDeg(Math.atan2(x.dot(new THREE.Vector3().crossVectors(py, cy)), py.dot(cy))));
+    });
+  }
   /** World position of a part's body (pelvis, chest, head, calf_l...). */
   partPos(name: string) { const p = this.parts.find((x) => x.def.name === name)!; const t = p.body.translation(); return new THREE.Vector3(t.x, t.y, t.z); }
 
