@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua da Estação Velha, the Intermarché filling station canopy 304656421
+- **Changed:** Was a generic grey canopy; now the white-soffited deck with its red fascia on dark grey pillars, two pump
+  islands with red-and-grey dispensers, and the red Intermarché "Bem-Vindo" pylon in the flower bed.
+- **Files:** `src/world/landmarks/ref/b_estacaovelha_intermarche_canopy.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua da Estação Velha: the Intermarché filling station canopy 304656421 …
+
+![Intermarché canopy](building-changes/2026-12-05-estacao-velha-intermarche-canopy.jpg)
+
 ### 2026-12-05 · Rua da Estação Velha: the forecourt kiosk and the old warehouse's east wall
 - **Changed:** 304656416: the glazed kiosk on a grey base under a flat yellow canopy, the GELO ice chest. 1348058427:
   weathered ochre render peeling to grey, a dirty lower band, two pilasters, the big steel-gridded window, the edge of
