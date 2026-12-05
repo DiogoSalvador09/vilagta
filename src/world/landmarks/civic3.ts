@@ -35,6 +35,7 @@ const STYLES: Record<string, Style> = {
   school80: { wall: '#f2f0ea', base: '#b9573a', baseH: 0.9, band: '#b9573a', trim: '#e4dfd2', win: 'ribbon', frame: '#355a80' },
   // D. José I after the 2026 renovation (barlavento / algarveprimeiro photos): white, green window frames and trim
   domjose: { wall: '#f3f2ee', base: '#c9c7c0', baseH: 0.5, band: '#5d8a63', trim: '#e9e8e3', win: 'ribbon', frame: '#4f7d58' },
+  santoant: { wall: '#c4c7c6', base: '#7f8384', baseH: 0.9, band: '#9a9e9f', trim: '#b5b9b9', win: 'ribbon', frame: '#33393c' },   // Escola Santo António's real greys (Street View 2026)
   school80y: { wall: '#f2f0ea', base: '#d9a21d', baseH: 0.9, band: '#d9a21d', trim: '#e4dfd2', win: 'ribbon', frame: '#2f5d8a' },
   caldeira: { wall: '#f2f0ea', base: '#2457b5', baseH: 0.8, trim: '#e3d7b8', win: 'punched', frame: '#f4f4f1', screen: true },
   // EB1/JI António Aleixo (Mapillary): two storeys, white, ochre-yellow trim round the central door, tiled hip roof
@@ -68,7 +69,7 @@ export function buildCivic3(terrain: Terrain, phys: Physics): THREE.Group {
 
 function site(cb: CB, s: Civic3Site) {
   const blocks = [
-    ...s.blocks.map((b) => ({ pts: b.pts as P[], h: b.h, ridge: b.ridge, roof: b.roof, roofC: b.roofC, style: b.style, door: b.door })),
+    ...s.blocks.map((b) => ({ pts: b.pts as P[], h: b.h, ridge: b.ridge, roof: b.roof, roofC: b.roofC, style: s.key === 'santoantonio' ? 'santoant' : b.style, door: b.door })),
     ...s.extra.map((e) => ({ pts: e.pts as P[], h: e.h, ridge: e.h, roof: 'tile', roofC: '#b07a5a', style: e.style, door: -1 })),
   ];
   // the main block: the biggest; its street wall gets the entrance and the name
