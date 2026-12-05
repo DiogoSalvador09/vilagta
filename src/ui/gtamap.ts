@@ -175,7 +175,9 @@ export class GtaMap {
    * its land in the extent (the pause map pans and zooms out over it), its blips, and the GPS routes over its roads
    * (the user, 6 Dec: "also update map").
    */
-  addWorld(world: World) {
+  addWorld(world: World, extraRoads: Road[] = []) {
+    // (roads the world itself leaves out, drawn and routed over: the Ponte across to Spain)
+    if (extraRoads.length) world = { ...world, roads: world.roads.concat(extraRoads) };
     const u = (a: Box, b: Box): Box => ({ minx: Math.min(a.minx, b.minx), minz: Math.min(a.minz, b.minz), maxx: Math.max(a.maxx, b.maxx), maxz: Math.max(a.maxz, b.maxz) });
     this.box = u(this.box, world.wide);
     this.extent = u(this.extent, GtaMap.landOf(world));
@@ -557,6 +559,22 @@ export class Router {
         if (r.oneway !== 1) this.nodes[b].edges.push({ to: a, len, pts: [r.pts[i * 2], r.pts[i * 2 + 1]] });
         if (a !== b) { (nb[a] ??= new Set()).add(b); (nb[b] ??= new Set()).add(a); }
       }
+    }
+    // a road's end a hair off another road's point (the town's and the north's data meeting, the A22's ends moved
+    // where its carriageways are pushed apart): joined, so the GPS crosses the seam
+    {
+      const C = 2.5, cell = new Map<string, number[]>(), ck = (x: number, z: number) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
+      this.nodes.forEach((n, i) => { const k = ck(n.x, n.z); let l = cell.get(k); if (!l) cell.set(k, (l = [])); l.push(i); });
+      this.nodes.forEach((n, i) => {
+        if ((nb[i]?.size ?? 0) > 1) return;
+        const cx = Math.floor(n.x / C), cz = Math.floor(n.z / C);
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const j of cell.get(`${cx + dx},${cz + dz}`) ?? []) {
+          const m = this.nodes[j], d = Math.hypot(m.x - n.x, m.z - n.z);
+          if (j === i || d > C || nb[i]?.has(j)) continue;
+          n.edges.push({ to: j, len: d, pts: [m.x, m.z] }); m.edges.push({ to: i, len: d, pts: [n.x, n.z] });
+          (nb[i] ??= new Set()).add(j); (nb[j] ??= new Set()).add(i);
+        }
+      });
     }
     this.deg = new Uint8Array(this.nodes.length);
     nb.forEach((s, i) => { this.deg[i] = Math.min(255, s.size); });

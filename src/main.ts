@@ -498,7 +498,7 @@ async function boot() {
 
   const input = new Input(canvas);
   const map = new GtaMap(world);
-  if (norte) map.addWorld(norte.world);   // the map and the GPS reach Castro Marim, the A22, the Ponte and Ayamonte
+  if (norte) map.addWorld(norte.world, norte.ponteRoads);   // the map and the GPS reach Castro Marim, the A22, the Ponte and Ayamonte
   const streets = new StreetIndex(world);
   const hud = new Hud(map);
   game.onToast = (msg) => hud.say(msg);

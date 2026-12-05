@@ -70,6 +70,8 @@ export interface Norte {
   /** In a motorway's verge, kept clear of trees and scrub (mown and fenced off). */
   verge(x: number, z: number): boolean;
   addColliders(phys: Physics): void;
+  /** The Ponte Internacional's own ways (out of `world`: its landmark carries them), for the map and the GPS. */
+  ponteRoads: Road[];
 }
 
 // ------------------------------------------------------------------------------------------------ the world
@@ -498,11 +500,10 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   // bedded into this ground (world/roadbed.ts), the town's too where they run out of the near box. The A22 and A-49
   // meet the Ponte's decks at their ends; over the embankment between its two the A22's bed is its profile.
   const north0 = new Set(nworld.roads);
-  nworld.roads = nworld.roads.filter((r) => {
-    if (!r.bridge) return true;
-    for (let i = 0; i < r.pts.length; i += 2) if (distOut(PONTE_WAYS, r.pts[i], r.pts[i + 1]) > 0) return true;
-    return false;
-  });
+  const onPonte = (r: Road) => { if (!r.bridge) return false; for (let i = 0; i < r.pts.length; i += 2) if (distOut(PONTE_WAYS, r.pts[i], r.pts[i + 1]) > 0) return false; return true; };
+  // (kept for the map and the GPS: the bridge across to Spain, ui/gtamap.ts)
+  const ponteRoads = nworld.roads.filter(onPonte);
+  nworld.roads = nworld.roads.filter((r) => !onPonte(r));
   const motorways = dressMotorways(nworld, PONTE_JOINTS);
   const kept = new Set(nworld.roads);
   const leaves = (r: Road) => { for (let i = 0; i < r.pts.length; i += 2) if (depthIn(nb, r.pts[i], r.pts[i + 1]) < 30) return true; return false; };
@@ -640,7 +641,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   };
 
   return {
-    world: nworld, terrain, farN, group, inside, heightAt, verge,
+    world: nworld, ponteRoads, terrain, farN, group, inside, heightAt, verge,
     shrubLand: clumps.length ? { box: ext, veg: (x, z) => (verge(x, z) ? 0 : scrub(x, z)), ground, hills: true } : null,
     addColliders(phys) {
       phys.addTerrain(terrain);
