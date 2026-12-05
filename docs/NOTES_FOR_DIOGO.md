@@ -143,6 +143,12 @@ stone ledge inside the church door.
 - **The `\` console and the Admin tab are gone** (the friend asked for both). Its jobs are in Definições › Cheats:
   god mode, money, stars, weather, hour, stopping the clock and slow motion. Y now cycles Automático → Céu limpo → … →
   Tempestade → Automático, and the choice is kept between visits (setting `tempo`, localStorage `vila.tempo`).
+- **`lamps.ts` / `lamps/halos.ts` (5 Dec): the halos no longer take the rain's fog.** The rain thickens the scene's
+  FogExp2 to swallow buildings within a few hundred metres, and the halos used that density too, so Ayamonte's lights
+  (2.1 km from the marina) vanished in any rain (the friend: "we can see ayamonte lights from the marina, we cant see
+  that if we have rain"). Now the halos use the dry sky's density plus their own extinction per metre, `uExt`, which
+  `rain.ts` writes to `rain/shared.ts` `lampFog` every frame: Ayamonte is a dim string of lights in rain, fainter in
+  heavy rain, gone in a storm. Without rain nothing changes.
 
 ## 3. Hand-built places that must not be rebuilt from photos
 - `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).

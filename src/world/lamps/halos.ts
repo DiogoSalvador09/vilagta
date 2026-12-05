@@ -31,13 +31,15 @@ export function buildHalos(lamps: LampSpot[]): Halos {
     uOn: { value: 0 },
     uPx: { value: 600 }, // pixels per unit of tan(angle): viewport height / (2 tan(fov/2))
     uFog: { value: 0.0007 },
+    /** The rain's extinction per metre (rain/shared.ts lampFog): lights carry through it much farther than the haze. */
+    uExt: { value: 0 },
     uGain: { value: 1 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
       attribute vec3 aLight; attribute vec4 aCol; attribute float aVis;
-      uniform float uOn; uniform float uPx; uniform float uFog; uniform float uGain;
+      uniform float uOn; uniform float uPx; uniform float uFog; uniform float uExt; uniform float uGain;
       varying vec2 vUv; varying vec3 vCol; varying float vRes;
       void main() {
         vec4 mv = modelViewMatrix * vec4(aLight, 1.0);
@@ -53,7 +55,7 @@ export function buildHalos(lamps: LampSpot[]): Halos {
         float rPx = max(pxR, minPx);
         float R = rPx / uPx * d * k;
         float res = clamp(pxR / minPx, 0.0, 1.0);   // 1 = fully resolved halo, 0 = distant point
-        float fog = exp(-uFog * uFog * d * d * 0.6);
+        float fog = exp(-uFog * uFog * d * d * 0.6 - uExt * d);
         vRes = res;
         vCol = aCol.rgb * bright * fog * mix(0.32, 1.0, sqrt(res));
         mv.xy += position.xy * R;

@@ -9,7 +9,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { nightUniforms } from './lighting';
 import { WATER_LEVEL, type Terrain } from './ground';
 import type { LampSpot } from './lamps/place';
-import { RAIN_LAMPS, RAIN_SPOTS, rainLid, rainLook, rainUniforms } from './rain/shared';
+import { RAIN_LAMPS, RAIN_SPOTS, lampFog, rainLid, rainLook, rainUniforms } from './rain/shared';
 import { RainOcclusion } from './rain/occlusion';
 import { buildStreaks } from './rain/streaks';
 import { buildSplashes } from './rain/splashes';
@@ -274,6 +274,10 @@ export class Rain {
     h.renderer.toneMappingExposure *= 1 - k * (0.1 + 0.1 * (1 - night));   // a dim, heavy day
     // Rain mutes the colours (the grade's saturation boost eases off).
     if (this.grade) this.grade.value = this.gradeSat * (1 - 0.2 * k);
+    // Lamps seen through it: extinction ~3.9 / the visual range a light carries (drizzle ~16 km, rain ~5 km, heavy
+    // rain ~2 km, the storm ~1 km).
+    lampFog.base = sky.preset.fogDensity;
+    lampFog.ext = 0.0001 * k + 0.0035 * r * r;
     const fog = scene.fog as THREE.FogExp2 | null;
     if (fog?.isFogExp2) {
       // the storm's downpour: half hazed at ~145 m by day; a drizzle only softens the distance

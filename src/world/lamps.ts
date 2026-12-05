@@ -12,6 +12,7 @@ import { lampModels, IRON_COLOUR } from './lamps/models';
 import { LampMapPainter } from './lamps/map';
 import { buildHalos } from './lamps/halos';
 import { Occluder } from './lamps/occlude';
+import { lampFog } from './rain/shared';
 
 export interface Lamps { group: THREE.Group; update(camera: THREE.Camera, night: number): void; prewarm(renderer: THREE.WebGLRenderer, x: number, z: number): void }
 
@@ -174,8 +175,11 @@ export function buildLamps(world: World, terrain: Terrain, fit?: (spots: LampSpo
       const hPx = innerHeight * Math.min(devicePixelRatio, 1.5);
       halos.uniforms.uPx.value = hPx / (2 * Math.tan(THREE.MathUtils.degToRad(pc.fov) / 2));
     }
+    // the halos' haze: the dry sky's, and the rain's own extinction (lights carry through rain: rain/shared.ts lampFog)
     const fog = (group.parent as THREE.Scene | null)?.fog;
-    if (fog && (fog as THREE.FogExp2).isFogExp2) halos.uniforms.uFog.value = (fog as THREE.FogExp2).density;
+    if (lampFog.base !== null) halos.uniforms.uFog.value = lampFog.base;
+    else if (fog && (fog as THREE.FogExp2).isFogExp2) halos.uniforms.uFog.value = (fog as THREE.FogExp2).density;
+    halos.uniforms.uExt.value = lampFog.ext;
     halos.mesh.visible = on > 0.001;
 
     // LOD buckets, frustum culled per lamp.

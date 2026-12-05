@@ -27,6 +27,13 @@ export const RAIN_LID = { zenith: [0.3, 0.32, 0.35], horizon: [0.48, 0.5, 0.53],
  *  daytime haze was half way at 90 m, now at ~145 m). */
 export const rainLook = { glow: 1.8, nightFill: 0.28, haze: 18 };
 
+/** The haze the lamp halos see (written by rain.ts weather() every frame, read by lamps.ts): the dry sky's density, and
+ *  the rain's extinction per metre on top. Lights shine through rain far beyond where unlit things fade (the haze
+ *  above is tuned to swallow buildings within a few hundred metres): Ayamonte's lights, 1.5-2 km off, stay a dim
+ *  string over the river in rain, fade in heavy rain and are gone in a storm (the friend, 5 Dec: "we can see ayamonte
+ *  lights from the marina, we cant see that if we have rain"). base null: no rain system yet (use the scene's fog). */
+export const lampFog = { base: null as number | null, ext: 0 };
+
 /** The cloud lid colour overhead (up = 1) or at the horizon (up = 0), for a sky gain and night factor. */
 export function rainLid(out: THREE.Vector3, up: number, gain: number, night: number): THREE.Vector3 {
   const Z = RAIN_LID.zenith, H = RAIN_LID.horizon, G = RAIN_LID.glow, n = night * rainLook.glow;
