@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Manuel Caldeira, the yellow house 1300728545
+- **Changed:** Rebuilt from its photo: yellow render between white corner pilasters over a blue dado, white cornice and
+  panelled parapet, a grilled white door between two shuttered windows.
+- **Files:** `src/world/landmarks/ref/b_caldeira_yellow_545.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua Manuel Caldeira: the yellow house 1300728545 …
+
+![Rua Manuel Caldeira 1300728545](building-changes/2026-12-05-manuel-caldeira-545.jpg)
+
 ### 2026-12-05 · Ponte Internacional do Guadiana, the A22 to it, the north's buildings
 - **Changed:** New: the Ponte Internacional do Guadiana (its deck, pylons, 128 stays, viaduct and lamps), and the
   north up to it: the A22 (median barrier, guardrails, the "algarve" welcome arch, exit 18's sign) and Castro Marim's
