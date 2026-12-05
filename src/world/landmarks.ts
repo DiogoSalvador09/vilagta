@@ -23,6 +23,7 @@ import { buildHotelaria } from './landmarks/hotelaria';
 import { buildQuiosqueFarol } from './landmarks/quiosqueFarol';
 import { buildMontepio } from './landmarks/montepio';
 import { buildEscolaCaldeira } from './landmarks/escolaCaldeira';
+import { buildMercadoMunicipal } from './landmarks/mercadoMunicipal';
 import { buildFood } from './landmarks/food';
 import { buildPhotoFronts } from './landmarks/photoFronts';
 import { buildMiramira } from './landmarks/miramira';
@@ -87,6 +88,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (mp) { group.add(mp); parts.push({ update: (t, cam, ctx) => mp.userData.update?.(t, cam, ctx) }); }
   const ec = safe('escola-caldeira', () => buildEscolaCaldeira(terrain, phys));   // the old Caldeira Alexandre school block, from Street View (landmarks/escolaCaldeira.ts)
   if (ec) group.add(ec);
+  const mmu = safe('mercado-municipal', () => buildMercadoMunicipal(terrain, phys));   // the 1980s market hall, from Street View (landmarks/mercadoMunicipal.ts)
+  if (mmu) group.add(mmu);
   const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
   const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
