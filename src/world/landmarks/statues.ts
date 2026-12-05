@@ -142,9 +142,10 @@ function calcadaDisc(ring: Ring, R: number, pattern: THREE.Texture, terrain: Ter
   mat.customProgramCacheKey = () => 'calcada-disc';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = name; mesh.receiveShadow = true;
-  // The island's walkable top: the slab ring already has its collider, this covers the middle.
-  const gy = terrain.heightAt(ring.x, ring.z), y0 = gy - 0.25, y1 = gy + top;
-  phys.world.createCollider(phys.R.ColliderDesc.cylinder((y1 - y0) / 2, Math.max(0.5, R - 0.3)).setTranslation(ring.x, (y0 + y1) / 2, ring.z));
+  // The island's walkable top: the slab ring already has its collider, this covers the middle. The same surface as the
+  // paving (it follows the terrain): a flat cylinder at the centre's height stood up to 0.7 m over the road where the
+  // ground falls away (Rotunda Poeta António Aleixo: an invisible step the bikes crashed into, Diogo 5 Dec).
+  phys.world.createCollider(phys.R.ColliderDesc.trimesh(new Float32Array(pos), new Uint32Array(idx)));
   return mesh;
 }
 
