@@ -24,6 +24,16 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Mestre Manuel Cabanas: RE/MAX Today, Sereia, Balcão Único do Solicitador
+- **Changed:** The shop row 375949005/006 (RE/MAX Today, aqua lab and Sereia fascias over glazed fronts) and the pink
+  corner 375949007 (grooved render, the "Second Hand" sign, the Balcão Único do Solicitador's two blue-framed windows,
+  the balcony with its green screen). Heights kept from the data.
+- **Files:** `src/world/landmarks/ref/b_cabanas_shops_005.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua Mestre Manuel Cabanas: RE/MAX Today, Sereia and the Balcão Único do Solicitador …
+
+![Rua Mestre Manuel Cabanas shops](building-changes/2026-12-05-mestre-manuel-cabanas-shops.jpg)
+
 ### 2026-12-05 · Rua Manuel Caldeira, the blue-framed house 1300728552
 - **Changed:** Rebuilt from its photo: white render, blue corner pilasters, dado and cornice band, a parapet of three
   blue-framed panels, two arched windows and an arched dark door with a grille, all in wide blue surrounds.
