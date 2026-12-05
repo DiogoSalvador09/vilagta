@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Forte de São Sebastião, Castro Marim (first version)
+
+- **Changed:** the fort was a generic OSM box on a smooth dome. Now its ramparts follow OSM way 113598514: battered walls, a cordon, a parapet with embrasures over every face that drops to the hillside, and the terreplein on top. The hill is reshaped (a level yard; the ground brought down 8.5 m at the walls' foot, never raised). The barrack range and the gate block with its bell gable are traced off the Esri photo. No trees or scrub inside. The left half of the image is the satellite photo (Esri), the reference, not a game shot.
+- **Files:** `src/world/forte.ts` (new), `src/world/norte.ts` (hooks next to the castle's)
+- **Built from:** OSM, the Esri World Imagery photo, Wikimedia Commons photos of the fort.
+- **Commit:** this commit
+
+![Forte de São Sebastião](building-changes/2026-12-05-forte-sao-sebastiao.jpg)
+
 ### 2026-12-05 · Castelo de Castro Marim: the castle, its walls and its hill
 
 - **Changed:** the castle hill was a bare round dome (Copernicus' 30 m surface model, smoothed). Now: the level courtyard on the hilltop, the enclosure walls round it (battered rubble scarp, cordon, rendered wall, parapet, merlons on the north side) standing ~10 m over a hillside shaped down to the old ground, the west gatehouse over OSM's gate with a barbican whose floor ramps up to the courtyard and the way up to it graded into the hill, and the castle: four ashlar walls with wall-walks and merlons between four round rubble towers (the survey pillar on the SE one), its south gate a pointed arch with the doors standing open, the arms over it and the 1940 plaque and name sign beside it. The houses inside (the castle's ochre range, the Igreja de Santiago, the porch house, the hall) stand on the courtyard in the photos' colours; the ruins' low walls. Walkable and solid.

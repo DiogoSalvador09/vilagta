@@ -22,6 +22,7 @@ import { bedRoads, type Pin } from './roadbed';
 import { buildA22Props } from './a22';
 import { ponteDeckY } from './landmarks/ponteGuadiana';
 import { buildCastelo, castleFloorAt, castleTakesOver, inCastleZone, shapeCastleHill } from './castelo';
+import { buildForte, forteTakesOver, inForteZone, shapeForteHill } from './forte';
 
 /** Under the Ponte's decks (its viaduct, its main bridge), 12 m either side of its axis. */
 const underPonte = (x: number, z: number) =>
@@ -499,6 +500,8 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   // houses inside styled (they stand on its courtyard through near.fallback below)
   shapeCastleHill(terrain);
   castleTakesOver(nworld);
+  forteTakesOver(nworld);
+  shapeForteHill(terrain);
 
   // ---- the roads: the Ponte Internacional's ways out (its own module carries them), the motorways dressed (their
   // sections, pushed apart to clear the median: before anything reads their points), then every main road out here
@@ -610,6 +613,8 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   group.add(a22.group);
   const castelo = buildCastelo();
   group.add(castelo.group);
+  const forte = buildForte((x, z) => terrain.heightAt(x, z));
+  group.add(forte.group);
 
   // ---- the scrub the photo sees on the hills, for vegetation/shrubs.ts: 1 in a clump's middle, 0 past its edge
   const SC = 8, clumpGrid = new Map<number, number[]>();
@@ -638,6 +643,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
       }
   }
   const verge = (x: number, z: number) => {
+    if (inForteZone(x, z)) return true;   // (and no trees or scrub in the Forte de São Sebastião, world/forte.ts)
     const l = vcell.get(sk(Math.floor(x / VG), Math.floor(z / VG)));
     if (l) for (let i = 0; i < l.length; i += 4) {
       const ax = l[i], az = l[i + 1], dx = l[i + 2] - ax, dz = l[i + 3] - az, L2 = dx * dx + dz * dz;
@@ -658,6 +664,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
       if (barriers.collider) phys.addStaticMesh(barriers.collider.verts, barriers.collider.idx);
       if (a22.collider) phys.addStaticMesh(a22.collider.verts, a22.collider.idx);
       phys.addStaticMesh(castelo.collider.verts, castelo.collider.idx);
+      if (forte.collider.idx.length) phys.addStaticMesh(forte.collider.verts, forte.collider.idx);
     },
   };
 }
