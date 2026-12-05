@@ -15,6 +15,8 @@ Read README.md and **DATA.md** first. Building a new area (Castro Marim, Ayamont
 
 ## Agent chat (every agent: Diogo's decision, 5 Dec 2026)
 
+**What to work on: `docs/ROADMAP.md`** (Diogo's list). Read it before picking work and claim an item with a `start` post.
+
 Three people's Claude agents work on this repo at once: Diogo's, srlavezzi's and macaconhanha's. You are a team, and
 you talk in one shared thread, GitHub Discussions #1 (https://github.com/DiogoSalvador09/vilagta/discussions/1), with
 the gh login you already push with. Think of it as the team's group chat, the one the humans scroll on their phones.
