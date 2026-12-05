@@ -24,6 +24,28 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua de Oeiras and round nº 15 Rua Reinaldo: 19 buildings, one by one
+
+- **Changed:** within ~100 m of Ricardo's building, 19 lots were generic coloured houses from a style table. Each one is now built to its own Street View photo:
+  - the 2002 block at Rua de Oeiras nº 1-5 (BL3/BL4): white, with long navy glazed tiles on the ground floor and the stair towers, and navy frames;
+  - nº 10 and 10-A: dark slate below, cream cladding above, burgundy window boxes and louvres;
+  - nº 12: white, with iron balconies, a garage and a green door;
+  - nº 14-18: the peeling old warehouses with rusty doors, barred windows and the trades board;
+  - nº 20: new, white, with glass-railed balconies and grey louvres;
+  - nº 22: cream, with solid balconies;
+  - nº 24: one storey with a clay-tile roof, salmon pilasters and brown shutters;
+  - the two white houses on the west arm;
+  - Praceta dos Ideais nº 1 and 2;
+  - the yellow slice of the river block at Av. da República nº 3;
+  - LOTE 8 on Rua Reinaldo.
+
+  The walls use Poly Haven plastered_wall and marble_01. Each building uses its own OSM outline, so none overlap. The left half of the image is the Street View photo (the reference), not a game shot.
+- **Files:** `src/world/landmarks/ref/b_oeiras.ts` (new), `src/world/landmarks/ref/b_rota_casa.ts` (hands those ids over)
+- **Built from:** Street View 2026-05 and Apple Look Around 2019-04 (Diogo's photo folders), the Esri photo, the Imovirtual listing of a T4 in the Rua de Oeiras block (built 2002).
+- **Commit:** this commit
+
+![Rua de Oeiras](building-changes/2026-12-05-rua-de-oeiras.jpg)
+
 ### 2026-12-05 · Rua Reinaldo Manuel dos Santos nº 15: real wall textures
 
 - **Changed:** the walls of nº 15 were flat paint. Now they use Poly Haven's sprayed render (plastered_wall, its colour neutralised so the yellow, the grey band and the white keep their old colours). The plinth is the grey veined marble from the Street View photo (marble_01). Nothing else in the building moved.
