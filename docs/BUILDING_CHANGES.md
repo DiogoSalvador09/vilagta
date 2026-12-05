@@ -24,6 +24,16 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Professor Egas Moniz: the Robbialac shop and the garage block
+- **Changed:** 1030997382: the Robbialac / Positive World fascia and shop front, the real estate sign's edge, the stair
+  door and mailboxes, on beige cladding. 376049124: three garage doors (two worn blue-grey steel, one white sectional)
+  under a concrete coping. Heights kept from the data (single storey).
+- **Files:** `src/world/landmarks/ref/b_egasmoniz_robbialac_garages.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua Professor Egas Moniz: the Robbialac shop 1030997382 and the garage block 376049124 …
+
+![Rua Professor Egas Moniz](building-changes/2026-12-05-egas-moniz-robbialac-garages.jpg)
+
 ### 2026-12-05 · Rua Mestre Manuel Cabanas: RE/MAX Today, Sereia, Balcão Único do Solicitador
 - **Changed:** The shop row 375949005/006 (RE/MAX Today, aqua lab and Sereia fascias over glazed fronts) and the pink
   corner 375949007 (grooved render, the "Second Hand" sign, the Balcão Único do Solicitador's two blue-framed windows,
