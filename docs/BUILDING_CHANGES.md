@@ -24,6 +24,16 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua do Exército: the arched ruin 376092908 and the blank wall 1348058428
+- **Changed:** 376092908 was a three-storey generic house; it is really a roofless ruin: a peeling whitewashed wall
+  with four blind brick arches, a broken top and a round turret stump at the west end. 1348058428: the windowed
+  generic is now the long blank white wall with its yellow dado.
+- **Files:** `src/world/landmarks/ref/b_exercito_ruin_wall.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua do Exército: the arched ruin 376092908 and the blank wall 1348058428 …
+
+![Rua do Exército](building-changes/2026-12-05-exercito-ruin-wall.jpg)
+
 ### 2026-12-05 · Rua António Fernando Santos, the derelict store 1300728547: its sign completed
 - **Changed:** A second, closer photo (taken from Rua das Marinhas) shows the whole lettering: now "COMERCIALIZAÇÃO DE
   LOTES  TM.969 825 892" on a pale band, larger, still high at the east end.
