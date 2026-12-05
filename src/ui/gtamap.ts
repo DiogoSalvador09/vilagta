@@ -85,6 +85,12 @@ export function miniPalette(k: number): typeof C {
 export const rgba = (hex: string, a: number) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; };
 
 interface Label { name: string; x: number; z: number; kind: string }
+/** Buildings the game draws that OSM doesn't have (ref modules with no id): the maps draw them too. */
+const MAP_EXTRA: World['buildings'] = [
+  // the Bombeiros annex, nº 62 (landmarks/ref/b_bombeiros_annex.ts), 8 m + its hipped roof
+  { id: -62, type: 'yes', levels: 2, height: 9, minHeight: 0, roofShape: 'hipped', colour: null, roofColour: null, name: null, pts: new Float32Array([-475.7, 309.5, -453.0, 304.7, -448.8, 321.6, -470.9, 327.1]) } as World['buildings'][number],
+];
+
 export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' | 'bank' }
 
 type Layer = 'water' | 'parks' | 'fields' | 'sand' | 'blocks' | 'paths' | 'streets' | 'mains';
@@ -135,7 +141,7 @@ export class GtaMap {
 
   constructor(world: World) {
     this.box = world.wide;
-    this.bs = world.buildings;
+    this.bs = [...world.buildings, ...MAP_EXTRA];
     {
       const e = { minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity }, w = world.wide;
       const grow = (p: Float32Array) => { for (let i = 0; i < p.length; i += 2) { e.minx = Math.min(e.minx, p[i]); e.maxx = Math.max(e.maxx, p[i]); e.minz = Math.min(e.minz, p[i + 1]); e.maxz = Math.max(e.maxz, p[i + 1]); } };
@@ -177,7 +183,7 @@ export class GtaMap {
       if (!layer) continue;
       put(layer, a.pts, (p) => { poly(p, a.pts); for (const h of a.holes) if (!sliver(h)) poly(p, h); });
     }
-    for (const b of world.buildings) if (b.pts.length >= 6) put('blocks', b.pts, (p) => poly(p, b.pts));
+    for (const b of this.bs) if (b.pts.length >= 6) put('blocks', b.pts, (p) => poly(p, b.pts));
     for (const r of world.roads) {
       if (r.cls === 'ferry') continue;
       const layer: Layer | null = !r.drivable ? 'paths' : MAIN.has(r.cls) ? 'mains' : r.cls !== 'track' ? 'streets' : null;
