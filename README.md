@@ -154,6 +154,12 @@ Known issues / next:
   - Player character and its mocap clips: Microsoft Rocketbox avatars and animations (MIT), the hero being Male_Adult_02 reshaped and repainted in Blender (tools/hero/); jumps, punches
     (jab, cross; the combo's third is the cross mirrored) and pistol clips from the Quaternius Universal
     Animation Library (CC0)
+  - Climbs and mantle (src/sim/player.ts, public/assets/chars/climb.glb): Adobe Mixamo "Sprint To Wall Climb", "Braced
+    Hang To Crouch" and "Freehang Climb" (https://www.mixamo.com, Mixamo terms: free to use in a game, raw files not
+    redistributed), retargeted onto the hero
+  - Vault and step-up (public/assets/chars/lafan/): Ubisoft La Forge Animation Dataset (LaFAN1), Harvey et al. 2020,
+    https://github.com/ubisoft/ubisoft-laforge-animation-dataset, CC BY-NC-ND 4.0 (NonCommercial, NoDerivatives),
+    takes obstacles2_subject2 and obstacles5_subject2, cut and retargeted onto the hero
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
   - Water normal map: three.js examples (MIT)
 - Facade walls and stone trims: photo-scanned textures from Poly Haven (CC0): "Painted Plaster Wall"

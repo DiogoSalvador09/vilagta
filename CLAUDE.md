@@ -57,7 +57,10 @@ this data. Improve the *look* of everything; keep the *where* and *how big* from
   any other good library is fine too. Not Quaternius (Diogo: it looks bad); its animation clips already retargeted
   onto the Rocketbox people stay until something better replaces them. Credit every
   asset in README with author, link and licence, and tell Diogo when one is NonCommercial (it would block ever
-  selling the game) or NoDerivatives (can't be modified). Still no GTA names/art and no assets ripped from other
+  selling the game) or NoDerivatives (can't be modified).
+  Told and decided (5 Dec 2026): the climbs use Mixamo clips and the vault / step-up use Ubisoft LaFAN1 mocap
+  (CC BY-NC-ND 4.0: NonCommercial AND NoDerivatives, and the shipped clips are cut + retargeted copies). Diogo's call:
+  the game is non-commercial, keep them. Replace them before the game is ever sold. Still no GTA names/art and no assets ripped from other
   games (including gtalisbon / Sete Colinas).
 - Test headless only (`tools/shot.mjs`, `tools/playtest.mjs`); while someone plays, use
   `npx vite preview` (dev server hot-reloads on every save).
