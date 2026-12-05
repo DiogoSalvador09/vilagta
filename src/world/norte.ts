@@ -204,6 +204,17 @@ function along(p: Float32Array, x: number, z: number): { s: number; L: number } 
   return { s, L: acc };
 }
 
+/** (x, z)'s distance to a way's centreline. */
+function distTo(p: Float32Array, x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1e-12;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
 interface Geo { pos: number[]; nrm: number[]; uv: number[]; idx: number[] }
 const quad = (g: Geo, a: number[], b: number[], c: number[], d: number[], n: number[], u0: number, u1: number, v0: number, v1: number) => {
   const k = g.pos.length / 3;
@@ -239,7 +250,9 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
   // a bridge way's twin alongside (OSM draws a dual carriageway's bridge as two ways, one per direction): one deck
   // between them, no parapet down its middle (the user, 6 Dec: a wall dividing the bridge, "this is confusing"); a
   // motorway's or trunk road's pair keeps a low median wall there instead
-  const twins = roads.filter((u) => u.bridge && u.drivable && u.cls !== 'track' && u.pts.length >= 4);
+  // (a footway's or cycleway's bridge alongside counts too: the EN122's into Castro Marim had its cycle track's own
+  // deck beside it, a wall down the middle and two on its far edge, the user 5 Dec: "remove them completely")
+  const twins = roads.filter((u) => u.bridge && u.cls !== 'track' && u.pts.length >= 4);
   const ribbonHalf = (u: Road, x: number, z: number, side: number) => { if (!u.motorway) return u.width / 2; const S = u.motorway(x, z); return side > 0 ? S[3] : -S[0]; };
   /** Beside (x, z) heading (dx, dz), on `side` (+1 = to (-dz, dx)): a twin whose ribbon's within 4 m of this one's. */
   const twinAt = (r: Road, x: number, z: number, dx: number, dz: number, side: number, myHalf: number) => {
@@ -270,8 +283,12 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
     const deckAt = (s: number) => { const t = clamp(s / L, 0, 1); return y0 + (y1 - y0) * t + rise * 4 * t * (1 - t); };
     r.deck = (x, z) => deckAt(along(p, x, z).s);
     const road = r.drivable && r.cls !== 'track';
-    const half = (road ? r.width / 2 : Math.max(1.2, r.width / 2)) + (road ? 0.7 : 0.25);
-    const thick = road ? (L > 40 ? 1.3 : 0.9) : 0.45, wallH = road ? 0.95 : 1.05, wallW = road ? 0.28 : 0.08;
+    // (a footway's alongside a road's bridge is that bridge's side: its edge, parapet and depth are the road's)
+    const mi = (p.length >> 2) << 1;
+    const byRoad = !road && r.cls !== 'track' && twins.some((u) => u !== r && u.drivable && u.cls !== 'track' && distTo(u.pts, p[mi], p[mi + 1]) < Math.max(1.2, r.width / 2) + u.width / 2 + 4);
+    const roadLike = road || byRoad;
+    const half = (roadLike ? r.width / 2 : Math.max(1.2, r.width / 2)) + (roadLike ? 0.7 : 0.25);
+    const thick = roadLike ? (L > 40 ? 1.3 : 0.9) : 0.45, wallH = roadLike ? 0.95 : 1.05, wallW = roadLike ? 0.28 : 0.08;
     // along the way every <= 2 m: the deck's edges, its underside, the parapets (a motorway's section is lopsided: its
     // hard shoulder on the right, world/motorway.ts)
     let acc = 0;
@@ -283,7 +300,7 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number, n
         const t = j / k, s = acc + seg * t, x = ax + (bx2 - ax) * t, z = az + (bz - az) * t;
         const S = r.motorway ? r.motorway(x, z) : null;
         let hl = S ? -S[0] + 0.7 : half, hr = S ? S[3] + 0.7 : half, twL: Road | null = null, twR: Road | null = null;
-        if (road) {
+        if (roadLike) {
           // a twin alongside: this deck reaches the middle between them
           const tl = twinAt(r, x, z, dx, dz, -1, S ? -S[0] : r.width / 2), tr = twinAt(r, x, z, dx, dz, 1, S ? S[3] : r.width / 2);
           if (tl) { hl = tl.lat / 2; twL = tl.u; }
