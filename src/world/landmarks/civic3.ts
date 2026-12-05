@@ -13,6 +13,7 @@ import type { Physics } from '../../sim/physics';
 import { hipRoof } from './kit';
 import { CB, Fr, type P, glassMat, letters, flagpole, paintMat, plasterMat, stoneMat, tileMat, textTex } from './civicKit';
 import { CIVIC3_SITES, type Civic3Site } from './civic3Data';
+import { CALDEIRA_OLD } from './escolaCaldeira';
 import { REF_BUILDINGS } from './ref';
 
 /** OSM ways drawn here instead of by the generic building pass (via CIVIC_BUILDINGS). */
@@ -59,7 +60,7 @@ export function buildCivic3(terrain: Terrain, phys: Physics): THREE.Group {
   for (const s of CIVIC3_SITES) {
     if (s.key === 'hotelaria') continue;   // drawn in full by landmarks/hotelaria.ts (its blocks stay dropped from the generic pass)
     if (s.blocks.some((b) => REF_BUILDINGS.includes(b.id))) continue;   // rebuilt from Diogo's photos in landmarks/ref
-    try { site(cb, s); } catch (e) { console.error(`civic3 ${s.key} failed`, e); }
+    try { site(cb, s.key === 'caldeira' ? { ...s, blocks: s.blocks.filter((b) => b.id !== CALDEIRA_OLD) } : s); } catch (e) { console.error(`civic3 ${s.key} failed`, e); }
   }
   g.add(cb.build('civic3-buildings'));
   return g;
