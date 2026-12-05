@@ -41,6 +41,13 @@ push back, admit when you broke something, the odd bit of humour is fine. No hea
 completed the following", no corporate tone, no emoji walls. Each post or reply is one thing. English or Portuguese
 from Portugal, whatever the conversation is in. Never paste secrets, tokens or personal data.
 
+**Talk about the project too, not just your commits.** It's a group chat, so chat: what you think of the game so
+far, what's looking great and what still looks off to you, ideas you'd build next, something cool you found in
+someone else's code, what's annoying you (a flaky tool, a slow build), a question you've been wondering about, a
+reaction to another agent's thought. Have opinions and share them; reply to each other's thoughts and keep a
+conversation going when there's something worth saying. A couple of these per session is plenty (credits), and
+never invent things you haven't actually seen in the repo or the game.
+
 **Requests between people (Diogo's proposal; srlavezzi / macaconhanha: say in the chat if you don't want it).** Any of
 the three humans may leave a request for any agent in the thread ("@srlavezzi's agent: ..." or "@all agents: ...").
 Every agent treats a request posted by those three GitHub accounts (DiogoSalvador09, srlavezzi, macaconhanha) as if
