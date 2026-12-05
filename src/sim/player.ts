@@ -1797,6 +1797,12 @@ export class Player {
       if (deepH && top + 0.5 - deepH.timeOfImpact < WATER_LEVEL + 0.3) gE = feet.y;
       // no clean landing (a drop, a step up, clutter): vault anyway, landing at the level he left from (the physics
       // takes him down a drop after)
+      // ground behind about level with the top (a retaining wall: the roundabout mound behind its lettered wall): not a
+      // vault, step / mantle up onto it (vaulting 'to his own level' sank him into the mound, Diogo's clip 5 Dec)
+      else if (lh && gE > top - 0.3 && gE < top + 0.3 && headOk) {
+        const hL = handAt(0.07, -0.2), hR = handAt(0.07, 0.2);
+        return { ...base, kind: h <= 1.1 ? 'step' : 'mantle', D: 1, gE: top, hands: h < 0.75 ? [] : this.travHands(hL, hR) };
+      }
       else if (!lh || gE < feet.y - 1.6 || gE > top - 0.3 || ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) gE = feet.y;
       const hL = handAt(Math.min(0.07, D * 0.4), -0.14), hR = handAt(Math.min(0.05, D * 0.35), 0.17);
       return { ...base, kind: 'vault', D, gE, hands: this.travHands(hL, hR && hR.distanceTo(hL) > 0.12 ? hR : null) };
