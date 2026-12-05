@@ -24,6 +24,17 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua do Lusitano: the four houses 1210075869/870/871 and 1300296310
+- **Changed:** The white generics are now the real row: grey 869 with its blue lines and tiled planter, olive-green
+  870 and 310 (green plank garage door, grilled white door), and 871 clad in green-and-white patterned azulejos with a
+  green tiled band; deep balcony slabs over every ground floor. Two storeys, as the photos show (the data's 3.8 m is
+  the untagged default).
+- **Files:** `src/world/landmarks/ref/b_lusitano_row.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua do Lusitano: the row of four houses …
+
+![Rua do Lusitano](building-changes/2026-12-05-lusitano-row.jpg)
+
 ### 2026-12-05 · Rua do Exército: the arched ruin 376092908 and the blank wall 1348058428
 - **Changed:** 376092908 was a three-storey generic house; it is really a roofless ruin: a peeling whitewashed wall
   with four blind brick arches, a broken top and a round turret stump at the west end. 1348058428: the windowed
