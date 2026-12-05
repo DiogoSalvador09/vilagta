@@ -8,7 +8,7 @@ import { DoorPrompt } from './ui/doorPrompt';
 import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, makeGroundMaterial, WATER_LEVEL } from './world/ground';
 import { buildRoads } from './world/roads';
 import { buildBuildings } from './world/buildings';
-import { buildWater, waterUniforms, limitReflection, updateWaterSun } from './world/water';
+import { buildWater, spreadWater, waterUniforms, limitReflection, updateWaterSun } from './world/water';
 import { loadCoast, shapeCoast, seaPolygons, buildShore, buildJetties } from './world/sea';
 import { SkySystem } from './world/sky';
 import { Physics } from './sim/physics';
@@ -194,7 +194,10 @@ async function boot() {
   // Ponta da Areia (world/ponta.ts): the spit's own ground, the molhe and its jetty, the boardwalks; walkable.
   const ponta = await loadPonta(world, terrain, maxAniso);
   if (ponta) { scene.add(ponta.group); fitFar(far, farMesh, ponta); }
-  const water = buildWater(world, [...(coast ? seaPolygons(coast) : []), ...(ponta ? ponta.pools : [])]);
+  const waterExtra = [...(coast ? seaPolygons(coast) : []), ...(ponta ? ponta.pools : [])];
+  // and over the ground under its level next to it that the polygons miss (the molhe's foot, along the quays)
+  const waterPolys = [...world.areas.filter((a) => a.kind === 'water').map((a) => ({ outer: a.pts, holes: a.holes })), ...waterExtra.map((p) => ({ outer: p, holes: [] }))];
+  const water = buildWater(world, [...waterExtra, ...[terrain, ...(ponta ? [ponta.terrain] : [])].flatMap((t) => spreadWater(t, waterPolys))]);
   scene.add(water);
   const shore = coast ? buildShore(coast, far, ponta ? (x, z) => (ponta.inside(x, z) ? ponta.heightAt(x, z) : far.heightAt(x, z)) : undefined, ponta ? (x, z) => (ponta.inside(x, z) ? 0 : 1) : undefined) : null;
   if (shore) scene.add(shore.mesh);

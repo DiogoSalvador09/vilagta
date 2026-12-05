@@ -149,6 +149,16 @@ stone ledge inside the church door.
   that if we have rain"). Now the halos use the dry sky's density plus their own extinction per metre, `uExt`, which
   `rain.ts` writes to `rain/shared.ts` `lampFog` every frame: Ayamonte is a dim string of lights in rain, fainter in
   heavy rain, gone in a storm. Without rain nothing changes.
+- **`water.ts` `spreadWater` + `ponta.ts` `rockY` (5 Dec): no more "empty" strips by the river.** OSM's riverbank stops
+  short of the real bank in the LiDAR and in Ponta da Areia's model. Along the molhe's foot and the quays, strips 10-25 m
+  wide had no water surface, so the ground's photo of the river showed through, flat and matte (the friend: "spots to
+  the side of the river next to rocks that dont have texture its like empty").
+  - The surface now spreads from the water polygons into every connected cell whose ground is under the water level,
+    up to 40 m out. Dips the water can't reach stay dry.
+  - In ponta.ts, the river side's lower rock slope stays 0.5 m over the ground. The model has a ledge ~0.5 m above the
+    water 8-10 m out that poked through the rocks.
+  - Seen while checking, not touched: a 4 m deep trench in the beach at (-49, 2478), where a boardwalk path reaches
+    the sea (ponta.bin). Is it meant to be there?
 
 ## 3. Hand-built places that must not be rebuilt from photos
 - `src/world/suldrive.ts`: Suldrive (the owner's business, with its logo).

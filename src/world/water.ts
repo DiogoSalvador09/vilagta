@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import type { World } from './data';
-import { WATER_LEVEL } from './ground';
+import { WATER_LEVEL, type Terrain } from './ground';
 
 export const waterUniforms = { uTime: { value: 0 } };
 
@@ -41,6 +41,74 @@ export function buildWater(world: World, extra: Float32Array[] = []): Water {
   water.receiveShadow = false;
   water.name = 'water';
   return water;
+}
+
+/** How far (m) the water spreads past its polygons over ground below its level (spreadWater). */
+const SPREAD = 40;
+
+/** Where the ground dips under the water's level beside it but outside its polygons, as rectangles to add to the
+ *  surface. OSM's riverbank stops short of the real bank the LiDAR (and Ponta da Areia's model) have, so strips 10-25 m
+ *  wide along the molhe's foot and the quays had no surface: the ground's photo of the river showed through, flat and
+ *  matte (the friend, 5 Dec: "spots to the side of the river next to rocks that dont have texture its like empty").
+ *  The water spreads from the cells its polygons cover into every connected cell of `t` whose ground is under the
+ *  level, up to SPREAD m out; dips it can't reach (ramps, basements) stay dry. */
+export function spreadWater(t: Terrain, polys: { outer: Float32Array; holes: Float32Array[] }[]): Float32Array[] {
+  const { nx, nz, step, h } = t, x0 = t.box.minx, z0 = t.box.minz, W = nx - 1, H = nz - 1, L = WATER_LEVEL - 0.02;
+  // the polygons on the terrain's grid, a pixel per cell, each filled on its own (they overlap: the sea, the mouth)
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  g.setTransform(1 / step, 0, 0, 1 / step, -x0 / step, -z0 / step);
+  g.fillStyle = '#fff';
+  const ring = (p: Float32Array) => { g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); };
+  for (const p of polys) { g.beginPath(); ring(p.outer); for (const hole of p.holes) ring(hole); g.fill('evenodd'); }
+  const px = g.getImageData(0, 0, W, H).data;
+  cv.width = cv.height = 0;
+  const under = (i: number, j: number) => Math.min(h[j * nx + i], h[j * nx + i + 1], h[(j + 1) * nx + i], h[(j + 1) * nx + i + 1]) < L;
+  // cells out from the water (0: wholly covered; -1: not reached), spreading from the covered cells under the level.
+  // A cell the polygons' edge crosses gets a rectangle too: left out, the uncovered triangle of it showed the river
+  // bed through the surface (a row of dark fins along the molhe, where the edge runs diagonally across the grid).
+  const N = W * H, d = new Int16Array(N).fill(-1), q = new Int32Array(N), far = Math.round(SPREAD / step);
+  let qh = 0, qt = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const k = j * W + i, a = px[k * 4 + 3];
+    if (a === 0) continue;
+    const u = under(i, j);
+    if (a >= 250) d[k] = 0;
+    else if (u) d[k] = 1;
+    else continue;
+    if (u) q[qt++] = k;
+  }
+  while (qh < qt) {
+    const k = q[qh++], i = k % W, j = (k - i) / W;
+    if (d[k] >= far) continue;
+    for (let n = 0; n < 4; n++) {
+      const ii = i + (n === 0 ? 1 : n === 1 ? -1 : 0), jj = j + (n === 2 ? 1 : n === 3 ? -1 : 0);
+      if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
+      const kk = jj * W + ii;
+      if (d[kk] >= 0 || !under(ii, jj)) continue;
+      d[kk] = d[k] + 1; q[qt++] = kk;
+    }
+  }
+  // the reached cells as rectangles: runs along each row, a run carried on down while the next row repeats it
+  const out: Float32Array[] = [];
+  const rect = (r: number[]) => out.push(Float32Array.from([r[0], r[1], r[2], r[1], r[2], r[3], r[0], r[3]]));
+  let open = new Map<number, number[]>();
+  for (let j = 0; j < H; j++) {
+    const next = new Map<number, number[]>();
+    for (let i = 0; i < W;) {
+      if (d[j * W + i] < 1) { i++; continue; }
+      let e = i;
+      while (e < W && d[j * W + e] >= 1) e++;
+      const key = i * 65536 + e, r = open.get(key);
+      if (r) { r[3] += step; open.delete(key); next.set(key, r); }
+      else next.set(key, [x0 + i * step, z0 + j * step, x0 + e * step, z0 + (j + 1) * step]);
+      i = e;
+    }
+    for (const r of open.values()) rect(r);
+    open = next;
+  }
+  for (const r of open.values()) rect(r);
+  return out;
 }
 
 /** Keep the reflection cheap: hide these while it renders, and refresh it only every other frame.

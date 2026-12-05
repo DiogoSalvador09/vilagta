@@ -173,13 +173,21 @@ function buildRocks(meta: PontaMeta, line: Line, ground: (x: number, z: number) 
   const DS = 1.6;
   const band = [3.4, 4.6, 6.0, 7.4, 8.8, 10.2, 11.6, 13];
   const ridge = [-14, -11.5, -9, -7, -5.2, -3.5, -1.7, 0, 1.7, 3.5, 5.2, 7, 9, 11.5, 14];
+  // The river side's lower slope stays 0.5 m over the ground (eased out by the band's outer edge, where they meet).
+  // The ground model has a ledge at the slope's foot, ~0.5 m above the water 8-10 m out before it drops to the bed,
+  // and the section passes under it: the ledge's triangles stuck out of the rocks and the water there.
+  const rockY = (s: number, o: number, x: number, z: number) => {
+    const sec = molheSection(meta, s, o);
+    if (sec === null || s >= jettyFrom || o <= 6.5) return sec;
+    return Math.max(sec, ground(x, z) + 0.5 * Math.min(1, Math.max(0, (13 - o) / 2.8)));
+  };
   const sweep = (sA: number, sB: number, offs: number[], solid: boolean) => {
     const rows = Math.ceil((sB - sA) / DS) + 1, base = pos.length / 3, cbase = cpos.length / 3;
     for (let r = 0; r < rows; r++) {
       const s = Math.min(sB, sA + r * DS), P = line.at(s), nx = P.dz, nz = -P.dx;   // n: + offset = left of direction
       for (let k = 0; k < offs.length; k++) {
         const o = offs[k], x = P.x + nx * o, z = P.z + nz * o;
-        let y = molheSection(meta, s, o) ?? ground(x, z);
+        let y = rockY(s, o, x, z) ?? ground(x, z);
         const end = s > line.len - 1 ? 0 : 1;
         // the rough surface of boulders: up to ±0.35 m, none on the crest's collider
         const jit = (hash(r, k, 7) - 0.5) * 0.7 * end, jx = (hash(r, k, 8) - 0.5) * 0.9, jz = (hash(r, k, 9) - 0.5) * 0.9;
@@ -265,7 +273,7 @@ function buildRocks(meta: PontaMeta, line: Line, ground: (x: number, z: number) 
       if (ss > line.len + 4) continue;
       const Q = line.at(Math.min(ss, line.len)), over = Math.max(0, ss - line.len);
       const x = Q.x + nx * oo + Q.dx * over, z = Q.z + nz * oo + Q.dz * over;
-      const y = molheSection(meta, Math.min(ss, line.len), over > 0 ? Math.hypot(oo, over) : oo);
+      const y = rockY(Math.min(ss, line.len), over > 0 ? Math.hypot(oo, over) : oo, x, z);
       if (y === null || y < WATER_LEVEL - 0.4) continue;
       const sc = 0.55 + 0.6 * hash(i, k, 23);
       const c = ROCK_COLS[Math.floor(hash(i, k, 24) * ROCK_COLS.length)], v = 0.8 + 0.35 * hash(i, k, 25), wet = y < WATER_LEVEL + 0.5 ? 0.55 : 1;
