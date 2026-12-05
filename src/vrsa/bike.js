@@ -159,6 +159,8 @@ function buildReal(color) {
   // the bar end: (0.34, 0.29, -0.55) was 4.5 cm out on the bar end and 3.8 cm in front of the bar, so the fist sat
   // over the lever with bare rubber inboard (the user, 5 Dec: "superbike hes not grabbing handles well")
   g.userData.grips = [G(-0.295, 0.282, -0.533), G(0.295, 0.282, -0.533)];
+  // the rubber's inboard end on the same axis (x 0.235): the bar's line through each fist (rider.js rolls the hands to it)
+  g.userData.gripsIn = [G(-0.235, 0.298, -0.559), G(0.235, 0.298, -0.559)];
   g.userData.seat = G(0, 0.33 + 0.08, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
   return { g, front, rear };
 }
@@ -265,7 +267,10 @@ export class Bike {
     if (g.userData.real) {
       g.updateMatrixWorld(true);
       const U = g.userData; this.seat.position.copy(U.seat);
-      for (const [o, p] of [[this.gripL, U.grips[0]], [this.gripR, U.grips[1]]]) { g.add(o); o.position.copy(p); o.updateMatrixWorld(true); this.bars.attach(o); }
+      for (const [o, p, pi] of [[this.gripL, U.grips[0], U.gripsIn?.[0]], [this.gripR, U.grips[1], U.gripsIn?.[1]]]) {
+        g.add(o); o.position.copy(p); o.updateMatrixWorld(true); this.bars.attach(o);
+        if (pi) { const q = new THREE.Object3D(); g.add(q); q.position.copy(pi); q.updateMatrixWorld(true); this.bars.attach(q); o.userData.inner = q; }
+      }
       this.pegL.position.copy(U.pegs[0]); this.pegR.position.copy(U.pegs[1]);
     }
     game.scene.add(this.root);

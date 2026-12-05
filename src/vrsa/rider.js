@@ -85,6 +85,7 @@ export class Rider {
   mountBike(b, animate = true) {
     if (this.mounted) this.dismount();
     this.trans = null;
+    if (this.rd) this.rd.gk = 0;   // (the grip roll eases in again once on: animateRider)
     // where the walk up to the bike ended (world): the get-on starts from there, not from a fixed spot
     this.player.updateMatrixWorld(true);
     const startPos = this.player.position.clone(), startQ = this.player.quaternion.clone();
@@ -590,11 +591,32 @@ export class Rider {
     const wristRel = dirt ? fw.clone().multiplyScalar(-0.05).addScaledVector(up, 0.045) : fw.clone().multiplyScalar(-0.067).addScaledVector(up, 0.064);
     const knRel = dirt ? fw.clone().multiplyScalar(0.045) : fw.clone().multiplyScalar(0.02).addScaledVector(up, 0.024);
     const thA = -0.6 * R.thr;
+    // Sport: then each fist is rolled about its wrist->knuckle line until its index side points inboard along the
+    // clip-on (to the grip's .userData.inner, bike.js): the palm down over the bar, the fingers round its front, the
+    // back of the hand up at the eyes. The aims leave that roll free, and the arm's path left both fists 61-71 deg
+    // round, as if on an upright pole: the palms to the side and the bar across them the wrong way (the user, 5 Dec:
+    // "superbike still doesnt grab handles"). Half goes to the forearm (about its own line: the wrist stays put), the
+    // rest to the hand, so neither the elbow's skin nor the wrist's twists far. Eased in after the get-on (R.gk).
+    R.gk = (R.gk || 0) + (1 - (R.gk || 0)) * (1 - Math.exp(-10 * dt));
+    const rollOff = (hb, kn, f1, f4, gp, gin) => {
+      const d = K.W(kn).sub(K.W(hb)).normalize();
+      const want = K.W(gin).sub(gp), cur = K.W(f1).sub(K.W(f4));
+      want.addScaledVector(d, -want.dot(d)); cur.addScaledVector(d, -cur.dot(d));
+      if (want.lengthSq() < 1e-8 || cur.lengthSq() < 1e-8) return { d, a: 0 };
+      want.normalize(); cur.normalize();
+      return { d, a: Math.atan2(d.dot(new THREE.Vector3().crossVectors(cur, want)), cur.dot(want)) };
+    };
     const handTo = (n, g, a) => {
-      const gp = K.W(g);
-      K.ik(K.bone('Bip01_' + n + '_UpperArm'), K.bone('Bip01_' + n + '_Forearm'), K.bone('Bip01_' + n + '_Hand'), gp.clone().add(roll(wristRel, a)), elbow(n === 'L' ? lSide : -lSide));
-      const hb = K.bone('Bip01_' + n + '_Hand'), kn = K.bone('Bip01_' + n + '_Finger2');
-      if (hb && kn) K.aim(hb, kn, gp.clone().add(roll(knRel, a)));
+      const gp = K.W(g), knT = gp.clone().add(roll(knRel, a));
+      const fa = K.bone('Bip01_' + n + '_Forearm'), hb = K.bone('Bip01_' + n + '_Hand'), kn = K.bone('Bip01_' + n + '_Finger2');
+      K.ik(K.bone('Bip01_' + n + '_UpperArm'), fa, hb, gp.clone().add(roll(wristRel, a)), elbow(n === 'L' ? lSide : -lSide));
+      if (hb && kn) K.aim(hb, kn, knT);
+      const f1 = K.bone('Bip01_' + n + '_Finger1'), f4 = K.bone('Bip01_' + n + '_Finger4'), gin = g.userData.inner;
+      if (dirt || !fa || !hb || !kn || !f1 || !f4 || !gin) return;
+      K.rotW(fa, K.W(hb).sub(K.W(fa)).normalize(), rollOff(hb, kn, f1, f4, gp, gin).a * 0.5 * R.gk);
+      K.aim(hb, kn, knT);
+      const r = rollOff(hb, kn, f1, f4, gp, gin);
+      K.rotW(hb, r.d, r.a * R.gk);
     };
     handTo('L', gL, 0); handTo('R', gR, thA);
     // throttle: the right wrist visibly rolls back on the twist grip as you accelerate (~35 deg at full throttle)

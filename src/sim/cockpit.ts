@@ -657,15 +657,21 @@ export class Cockpit {
     const bq = bike.root.getWorldQuaternion(new THREE.Quaternion());
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(bq).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(bq);
     this.hideHead(head);
-    // the eyes: ahead of and above the head bone (bolted to it: no camera inside the body, nothing of him in view)
-    cam.position.copy(wpos(head, new THREE.Vector3())).addScaledVector(up, 0.075).addScaledVector(fwd, 0.1);
+    // the eyes: ahead of and above the head bone (bolted to it: no camera inside the body, nothing of him in view).
+    // Looking round, they swing about the neck with the look (as a head turns) and, past ~50 deg, lean out over that
+    // shoulder and up while the view levels out of its bars-framing tilt (lk): looking back they stayed 10 cm ahead of
+    // the face, turned 120 deg and still 31 deg down, into his own chest and shoulder from inside (the user, 5 Dec:
+    // "when looking back still clips on character").
+    const lk = THREE.MathUtils.smoothstep(Math.abs(yaw), 0.9, 1.9), left = up.clone().cross(fwd).normalize();
+    cam.position.copy(wpos(head, new THREE.Vector3())).addScaledVector(up, 0.075 + 0.04 * lk)
+      .addScaledVector(fwd, 0.1 * Math.cos(yaw)).addScaledVector(left, 0.1 * Math.sin(yaw) + Math.sign(yaw) * 0.1 * lk);
     const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * H.lean))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -(bike.pitch || 0) * H.follow));
     this.helmetFrame = true;
     const dirt = bike.kind === 'dirt';
     firstPerson.helmet = true; firstPerson.sit = dirt ? H.sitDirt : H.sitSport; firstPerson.back = dirt ? H.backDirt : H.backSport;
-    cam.quaternion.copy(frame).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - H.pitch, yaw + Math.PI, 0, 'YXZ')));
+    cam.quaternion.copy(frame).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - H.pitch + (H.pitch - 0.24) * lk, yaw + Math.PI, 0, 'YXZ')));
     // the lens: the first-person setting plus a little (72 deg at its default, as before), wider with speed
     const kmh = Math.abs(bike.speed()) * 3.6;
     this.hfov += (setting('fovFp') + H.lens + Math.min(H.spd, kmh / 15) - this.hfov) * Math.min(1, dt * 3);
