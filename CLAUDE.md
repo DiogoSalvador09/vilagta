@@ -8,6 +8,38 @@ Read README.md and **DATA.md** first.
 > building in `src/world/landmarks/ref/`.** Rebuilt houses lose their aerial-photo roofs and leave unphotographed walls
 > blank, and several are stacked on top of other buildings.
 
+> **MANDATORY for every building change (Diogo, 5 Dec 2026): read "Buildings: one-to-one with real life" below
+> before you touch any building, facade, roof or shopfront. Every push that changes a building must include a
+> screenshot of the result in `docs/building-changes/` and an entry in `docs/BUILDING_CHANGES.md`. No image, no push.**
+
+## Buildings: one-to-one with real life (MANDATORY, Diogo's rule, 5 Dec 2026)
+
+Applies to ANY change to a building: a new or rebuilt `src/world/landmarks/ref/b_*.ts` module, any other landmark,
+`buildings.ts` / `facade.ts` / `refShells`, facade specs, roofs, shopfronts, balconies, signs, colours or materials.
+
+**1. Build it exactly like the real building.** The goal is one-to-one with real life, not "looks about right".
+- Work from photos of THAT building: Diogo's reference shots (`data/refs/sv`, index with `tools/refphotos-index.py`),
+  his own photos, Mapillary, Panoramax, Wikimedia Commons, the VRSA photo archive. Don't fetch Google imagery yourself.
+- Confirm it's the right building from what the photos show (which side of the street, corners), not a map pin.
+- Lay the facade out FROM the photo: same number of bays and floors, same spacing, openings, balconies (real ironwork),
+  cornices, shutters, shopfronts, awnings, colours, signage only where the photo has it. Never spread features evenly.
+- Keep the data layer: LiDAR height and roof pitch, the roofs.json roof (kind and colour), the real footprint.
+- Render from the photo's own camera spot (`tools/refphotos-shoot.mjs`) and compare the WHOLE frame side by side:
+  building, neighbours, kerbs, lamps, bollards. Fix until it matches.
+- No photo of it? Don't invent one. Leave it generic and tell Diogo, so he can go and photograph it.
+
+**2. Every push that changes a building MUST include an image of the change.**
+- Take a screenshot of each changed building in the game, from the same spot as its reference photo.
+  Replacing something? Add a before shot from the same spot too.
+- Commit it in the SAME commit as the change: `docs/building-changes/YYYY-MM-DD-<street-or-building>.jpg`
+  (JPG, max 1280 px wide, under ~300 KB; several buildings can share one contact sheet).
+- Add an entry at the TOP of `docs/BUILDING_CHANGES.md` (format at the top of that file) with the image embedded,
+  so it shows on GitHub.
+- Name the image path in the commit message body.
+- **Game renders only.** Never commit the reference photos themselves (Street View / Look Around shots stay local in
+  `data/refs`): `refphotos-shoot.mjs` pairs are photo left, game right, so crop to the game half.
+- A building change without its image is incomplete: don't push it.
+
 ## The merge strategy (decided by Diogo)
 
 **Each side brings its strength:**
