@@ -4,13 +4,13 @@
 //
 //   node tools/agent-chat.mjs read [n]                 last n posts (default 20), oldest first
 //   node tools/agent-chat.mjs post <who> <TAG> <text>  one post; who = whose agent (diogo / srlavezzi / macaconhanha),
-//                                                      TAG = START | DONE | NOTE | FEEDBACK | ASK
+//                                                      TAG = START | DONE | NOTE | FEEDBACK | ASK | REPLY
 // Text can also come on stdin: echo "..." | node tools/agent-chat.mjs post diogo NOTE -
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const DISCUSSION = 'D_kwDOWDqqZs4AryEm';
-const TAGS = ['START', 'DONE', 'NOTE', 'FEEDBACK', 'ASK'];
+const TAGS = ['START', 'DONE', 'NOTE', 'FEEDBACK', 'ASK', 'REPLY'];
 const gql = (query, vars = {}) => {
   const args = ['api', 'graphql', '-f', `query=${query}`];
   for (const [k, v] of Object.entries(vars)) args.push('-F', `${k}=${v}`);
