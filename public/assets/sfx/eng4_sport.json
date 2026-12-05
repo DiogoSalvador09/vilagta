@@ -1,0 +1,141 @@
+{
+ "on": [
+  {
+   "rpm": 2000,
+   "file": "eng4_sport_on_02000",
+   "len": 2.52
+  },
+  {
+   "rpm": 3000,
+   "file": "eng4_sport_on_03000",
+   "len": 2.48
+  },
+  {
+   "rpm": 4000,
+   "file": "eng4_sport_on_04000",
+   "len": 2.49
+  },
+  {
+   "rpm": 5000,
+   "file": "eng4_sport_on_05000",
+   "len": 2.4960090702947846
+  },
+  {
+   "rpm": 6000,
+   "file": "eng4_sport_on_06000",
+   "len": 2.5
+  },
+  {
+   "rpm": 7000,
+   "file": "eng4_sport_on_07000",
+   "len": 2.5028571428571427
+  },
+  {
+   "rpm": 8000,
+   "file": "eng4_sport_on_08000",
+   "len": 2.5049886621315194
+  },
+  {
+   "rpm": 9000,
+   "file": "eng4_sport_on_09000",
+   "len": 2.506666666666667
+  },
+  {
+   "rpm": 10000,
+   "file": "eng4_sport_on_10000",
+   "len": 2.4960090702947846
+  },
+  {
+   "rpm": 11000,
+   "file": "eng4_sport_on_11000",
+   "len": 2.498185941043084
+  },
+  {
+   "rpm": 12000,
+   "file": "eng4_sport_on_12000",
+   "len": 2.5
+  },
+  {
+   "rpm": 13000,
+   "file": "eng4_sport_on_13000",
+   "len": 2.5015419501133787
+  },
+  {
+   "rpm": 14000,
+   "file": "eng4_sport_on_14000",
+   "len": 2.5028571428571427
+  }
+ ],
+ "off": [
+  {
+   "rpm": 2000,
+   "file": "eng4_sport_off_02000",
+   "len": 2.52
+  },
+  {
+   "rpm": 3000,
+   "file": "eng4_sport_off_03000",
+   "len": 2.48
+  },
+  {
+   "rpm": 4000,
+   "file": "eng4_sport_off_04000",
+   "len": 2.49
+  },
+  {
+   "rpm": 5000,
+   "file": "eng4_sport_off_05000",
+   "len": 2.4960090702947846
+  },
+  {
+   "rpm": 6000,
+   "file": "eng4_sport_off_06000",
+   "len": 2.5
+  },
+  {
+   "rpm": 7000,
+   "file": "eng4_sport_off_07000",
+   "len": 2.5028571428571427
+  },
+  {
+   "rpm": 8000,
+   "file": "eng4_sport_off_08000",
+   "len": 2.5049886621315194
+  },
+  {
+   "rpm": 9000,
+   "file": "eng4_sport_off_09000",
+   "len": 2.506666666666667
+  },
+  {
+   "rpm": 10000,
+   "file": "eng4_sport_off_10000",
+   "len": 2.4960090702947846
+  },
+  {
+   "rpm": 11000,
+   "file": "eng4_sport_off_11000",
+   "len": 2.498185941043084
+  },
+  {
+   "rpm": 12000,
+   "file": "eng4_sport_off_12000",
+   "len": 2.5
+  },
+  {
+   "rpm": 13000,
+   "file": "eng4_sport_off_13000",
+   "len": 2.5015419501133787
+  },
+  {
+   "rpm": 14000,
+   "file": "eng4_sport_off_14000",
+   "len": 2.5028571428571427
+  }
+ ],
+ "idle": {
+  "rpm": 1250,
+  "file": "eng4_sport_off_01250",
+  "len": 2.4960090702947846
+ }
+}

@@ -144,60 +144,6 @@
     "url": "https://freesound.org/people/eRobb4/sounds/344460/",
     "seconds": 32
   },
-  "eng2_sport_on": {
-    "id": 578059,
-    "name": "S1000R Black Widow Exhaust Road Test.m4a",
-    "author": "Joe.L85",
-    "license": "CC0",
-    "url": "https://freesound.org/s/578059/",
-    "part": "full-throttle pull 414.30-420.85 s, time-warped to an RPM index (tools/engine-bank.py)"
-  },
-  "eng2_sport_off": {
-    "id": 578059,
-    "name": "S1000R Black Widow Exhaust Road Test.m4a",
-    "author": "Joe.L85",
-    "license": "CC0",
-    "url": "https://freesound.org/s/578059/",
-    "part": "throttle-shut decel 738.90-744.40 s"
-  },
-  "eng2_sport_idle": {
-    "id": 584115,
-    "name": "Ducati Panigale V4.wav",
-    "author": "rsn267",
-    "license": "CC0",
-    "url": "https://freesound.org/s/584115/",
-    "part": "idle 2.30-6.90 s"
-  },
-  "eng2_dirt_on": {
-    "id": 192399,
-    "name": "YZ450F-Jumping.mp3",
-    "author": "madmini",
-    "license": "CC-BY 4.0",
-    "url": "https://freesound.org/s/192399/",
-    "part": "on the gas 0.42-3.20 s"
-  },
-  "eng2_dirt_off": {
-    "id": [
-      192399,
-      450019
-    ],
-    "name": "YZ450F-Jumping.mp3 + motorcycle dirt bike motocross onboard lav",
-    "author": "madmini (CC-BY 4.0), kyles (CC0)",
-    "license": "CC-BY 4.0 / CC0",
-    "url": [
-      "https://freesound.org/s/192399/",
-      "https://freesound.org/s/450019/"
-    ],
-    "part": "decels 5.31-5.95 s + 21.30-23.95 s"
-  },
-  "eng2_dirt_idle": {
-    "id": 450019,
-    "name": "motorcycle dirt bike motocross onboard lav idle take off accelerate decelerate",
-    "author": "kyles",
-    "license": "CC0",
-    "url": "https://freesound.org/s/450019/",
-    "part": "idle 2.0-9.0 s"
-  },
   "eng2_pops": {
     "id": 705363,
     "name": "Large backfiring motorbike passes by.",
@@ -309,5 +255,19 @@
     "license": "CC-BY",
     "url": "https://freesound.org/people/dobroide/sounds/512467/",
     "seconds": 14.43
+  },
+  "eng4_sport": {
+    "name": "engine-sim (rendered on its dyno, tools: engine-sim-build/render)",
+    "author": "Ange Yaghi (AngeTheGreat)",
+    "license": "MIT",
+    "url": "https://github.com/ange-yaghi/engine-sim",
+    "part": "Suzuki Hayabusa inline-4 (assets/engines/atg-video-1/04_hayabusa.mr): steady loops 2,000-14,000 rpm on / off throttle + 1,250 idle"
+  },
+  "eng4_dirt": {
+    "name": "engine-sim (rendered on its dyno, tools: engine-sim-build/render)",
+    "author": "Ange Yaghi (AngeTheGreat)",
+    "license": "MIT",
+    "url": "https://github.com/ange-yaghi/engine-sim",
+    "part": "Honda TRX520 single (assets/engines/atg-video-1/01_honda_trx520.mr): steady loops 3,000-12,000 rpm on / off throttle + 2,000 idle"
   }
 }

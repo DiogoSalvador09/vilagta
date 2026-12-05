@@ -177,10 +177,9 @@ Known issues / next:
     suppressed shot "Springfield Armory 1911 Operator (Suppressed)" by areniporgen, ricochet by morganpurkis,
     holster by nioczkus, the empty magazine hitting the ground "Magazine Hitting Surface" by MootMcnoodles, dry
     fire by serøutōnin--deprivəd, body hit by magnuswaker (CC0)
-  - Bike engines (src/audio/bikeEngine.ts, granular banks built by tools/engine-bank.py from Freesound recordings):
-    the superbike from "S1000R Black Widow Exhaust Road Test" by Joe.L85 (CC0) and "Ducati Panigale V4" by rsn267
-    (CC0), its overrun pops from "Large backfiring motorbike passes by." by mudflea2 (CC0); the dirt bike from
-    "YZ450F-Jumping" by madmini (CC BY 4.0) and "motorcycle dirt bike motocross onboard lav ..." by kyles (CC0)
+  - Bike engines (src/audio/bikeEngine.ts): steady RPM loops rendered with engine-sim by Ange Yaghi (MIT,
+    https://github.com/ange-yaghi/engine-sim): its Suzuki Hayabusa inline-4 for the superbike, its Honda TRX520 single
+    for the dirt bike; the overrun pops from "Large backfiring motorbike passes by." by mudflea2 (CC0)
 - HUD font (money, weapon wheel): "Barlow Condensed" by The Barlow Project Authors (SIL Open Font License 1.1,
   `public/assets/fonts/BarlowCondensed-OFL.txt`); the cash icon is drawn in code
 - Money font: "Anton" by Vernon Adams and the Anton Project Authors (SIL Open Font License 1.1, `public/assets/fonts/Anton-OFL.txt`);
