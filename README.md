@@ -32,6 +32,7 @@ Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
 | F | get in the nearest car (parked or traffic) | get out |
 | Q (hold) | | radio wheel (live Portuguese, Algarve and Huelva stations) |
 | V / C | | camera view / look behind |
+| Z | | first person: the driver's seat (mouse looks round, C over the shoulder); on the motorbike, the helmet view |
 | B | | put the car back on its wheels |
 | T | skip ahead in the day (continuous day/night) | |
 | Y | rain on/off | |
@@ -138,6 +139,11 @@ Known issues / next:
   were checked against street-level views of VRSA: Google Street View and Wikimedia Commons photos by Kolforn
   (CC BY 3.0). These were only looked at; no imagery is in the game or the repo. Sign artwork is drawn in code
   after the Regulamento de Sinalização do Trânsito (Decreto Regulamentar 22-A/98).
+- First-person cockpit (Z in a car, src/sim/cockpit.ts): the dashboard, instrument cluster, steering wheel, seats,
+  door cards, console and mirror are cut from "2014 Toyota Corolla E180 EU (with interior)" by armoredwave,
+  https://sketchfab.com/3d-models/36f95efb0585464cae43a25a3b3392e8 (CC BY 4.0), by tools/bake-cockpit.mjs
+  (interior nodes only, textures re-encoded; the maker's badge is taken off the wheel in code) into
+  public/assets/cockpit/interior.glb. The roof lining, pillars and door tops are the car's own body shell.
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
 - Night sky (src/world/stars.ts, tools/bake-stars.mjs): the Milky Way from NASA/Goddard Space Flight Center

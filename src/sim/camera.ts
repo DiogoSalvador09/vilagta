@@ -1,6 +1,102 @@
 // Chase camera: trails the car, swings into turns, pulls back with speed, never clips into walls.
+// CockpitCam: the first-person view from the driver's seat (Z in a car; sim/cockpit.ts builds the cabin).
 import * as THREE from 'three';
 import type { Physics } from './physics';
+
+/** What the cockpit camera reads from the car each frame. */
+export interface CockpitCarState {
+  /** The chassis (physics) and the sprung body (its roll / pitch on the springs), both world-placed. */
+  chassis: THREE.Object3D; body: THREE.Object3D;
+  /** Front wheels' steer angle (rad, + = left), signed speed (m/s), local acceleration (m/s², car frame). */
+  steer: number; speed: number; acc: THREE.Vector3;
+  /** Mean suspension length (m): its changes are the road under the seat. */
+  susp: number;
+}
+
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _v = new THREE.Vector3();
+/**
+ * First person in the driver's seat. The eye rides in the car's frame; the head sits on a soft spring (2 Hz) pushed by
+ * the car's own acceleration, so braking nods it forward, a hard launch presses it back, corners lean it out and the
+ * road comes up through the seat; the head keeps most of the horizon level as the body rolls (a real neck does).
+ * Mouse look ±120° / -50..+35°, back to the road after a moment; the view leans a little into the turn; C looks back
+ * over the right shoulder (Portugal: left-hand drive).
+ */
+export class CockpitCam {
+  private yaw = 0; private pitch = 0; private idle = 10;
+  private head = new THREE.Vector3(); private headV = new THREE.Vector3();
+  private steerLook = 0; private back = 0; private t = 0;
+  private suspPrev = -1; private bumpV = 0; private bump = 0;
+  constructor(readonly camera: THREE.PerspectiveCamera) {}
+  reset() { this.yaw = this.pitch = 0; this.idle = 10; this.head.set(0, 0, 0); this.headV.set(0, 0, 0); this.steerLook = 0; this.back = 0; this.suspPrev = -1; this.bump = this.bumpV = 0; }
+  look(dx: number, dy: number) {
+    if (dx === 0 && dy === 0) return;
+    this.yaw = THREE.MathUtils.clamp(this.yaw - dx * 0.0032, -2.1, 2.1);
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0026, -0.87, 0.6);
+    this.idle = 0;
+  }
+  /** The free look alone (the helmet view on the bike), back to straight ahead after a moment. */
+  view(dt = 1 / 60) {
+    this.idle += dt;
+    if (this.idle > 1.4) { const k = 1 - Math.exp(-3 * dt); this.yaw += (0 - this.yaw) * k; this.pitch += (0 - this.pitch) * k; }
+    return { yaw: this.yaw, pitch: this.pitch };
+  }
+  /** `eye` in the body's frame (car root frame, ground at Car.GROUND_Y). */
+  update(car: CockpitCarState, eye: THREE.Vector3, dt: number, lookBack: boolean) {
+    const cam = this.camera;
+    this.t += dt;
+    const h = Math.min(dt, 0.05);
+    // ---- the head on its neck: a damped spring (2.1 Hz, zeta 0.55) driven by the cabin's acceleration ----
+    const a = car.acc;
+    // braking (a.z < 0) throws the head forward (+z), a corner to the left (a.x > 0) leans it right (-x)
+    const want = _v.set(THREE.MathUtils.clamp(-a.x * 0.0042, -0.055, 0.055), THREE.MathUtils.clamp(-a.y * 0.0016, -0.02, 0.02), THREE.MathUtils.clamp(-a.z * 0.0058, -0.045, 0.06));
+    // the road through the seat: suspension travel speed kicks the head (bumps, kerbs), settled by the same spring
+    const s = car.susp;
+    if (this.suspPrev >= 0 && h > 0) { const sv = (s - this.suspPrev) / h; this.bumpV += THREE.MathUtils.clamp(sv, -3, 3) * 0.02; }
+    this.suspPrev = s;
+    const w = 2 * Math.PI * 2.1, z = 0.55;
+    for (let k = 0, n = Math.max(1, Math.ceil(h / 0.008)); k < n; k++) {
+      const st = h / n;
+      this.headV.x += (w * w * (want.x - this.head.x) - 2 * z * w * this.headV.x) * st;
+      this.headV.y += (w * w * (want.y - this.head.y) - 2 * z * w * this.headV.y) * st;
+      this.headV.z += (w * w * (want.z - this.head.z) - 2 * z * w * this.headV.z) * st;
+      this.head.addScaledVector(this.headV, st);
+      // the bump: a quicker, well-damped bob (4 Hz)
+      const wb = 2 * Math.PI * 4;
+      this.bumpV += (-wb * wb * this.bump - 2 * 0.6 * wb * this.bumpV) * st; this.bump += this.bumpV * st;
+    }
+    this.bump = THREE.MathUtils.clamp(this.bump, -0.03, 0.03);
+    // ---- where the eyes look ----
+    this.idle += dt;
+    if (this.idle > 1.4 && !lookBack) {
+      const k = 1 - Math.exp(-3 * dt);
+      this.yaw += (0 - this.yaw) * k; this.pitch += (0 - this.pitch) * k;
+    }
+    const kmh = Math.abs(car.speed) * 3.6;
+    this.steerLook += (car.steer * 0.42 * Math.min(1, kmh / 25) - this.steerLook) * (1 - Math.exp(-4 * dt));
+    this.back += ((lookBack ? 1 : 0) - this.back) * (1 - Math.exp(-11 * dt));
+    const bk = this.back * this.back * (3 - 2 * this.back);
+    const yaw = THREE.MathUtils.lerp(this.yaw + this.steerLook, -2.55, bk), pitch = THREE.MathUtils.lerp(this.pitch, -0.12, bk);
+    // ---- the eye, in the sprung body's frame: the head offset, and turned round the shoulder to look back ----
+    const e = _v.copy(eye).add(this.head);
+    e.y += this.bump;
+    e.x -= 0.11 * bk; e.y += 0.03 * bk; e.z -= 0.04 * bk;
+    // a faint road buzz at speed (not a shake)
+    const buzz = Math.min(1, kmh / 90) * 0.0005;
+    e.y += Math.sin(this.t * 71) * buzz + Math.sin(this.t * 43 + 1.3) * buzz;
+    car.body.updateWorldMatrix(true, false);
+    cam.position.copy(e).applyMatrix4(car.body.matrixWorld);
+    // the head keeps the horizon: the chassis's heading and slope, ~35% of the body's spring roll / pitch on top
+    const bq = car.body.getWorldQuaternion(_q), cq = car.chassis.getWorldQuaternion(_q2);
+    cq.slerp(bq, 0.35);
+    // (the camera looks down its -z: yaw + PI faces the car's +z; braking nods the view down, a corner tilts it out)
+    _e.set(pitch - this.head.z * 1.2, yaw + Math.PI, this.head.x * 0.6);
+    cam.quaternion.copy(cq).multiply(new THREE.Quaternion().setFromEuler(_e));
+    // its own lens (the chase camera keeps running underneath, so leaving first person picks up where it is)
+    this.fov += (68 + Math.min(6, kmh / 30) - this.fov) * Math.min(1, dt * 3);
+    if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+  }
+  private fov = 68;
+}
 
 // View 0 is the default (the reference chase framing): low and fairly close, the car filling the lower middle,
 // a ~54 deg lens that only opens a little with speed. The wheel zooms the chase views in and out.

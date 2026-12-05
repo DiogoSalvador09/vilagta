@@ -22,6 +22,8 @@ export interface CarVisual {
   update?(dt: number): void;
   /** Loose body panels (each mesh in its own pivot group at its hinge, shell frame). */
   panels?: CarPanel[];
+  /** The dark inner lining (hidden in first person: from inside it would black out the windows). */
+  lining?: THREE.Mesh;
 }
 
 export type PanelName = 'bonnet' | 'boot' | 'bumperF' | 'bumperR' | 'doorFL' | 'doorFR' | 'doorRL' | 'doorRR';
@@ -63,6 +65,62 @@ function buildLining(): THREE.BufferGeometry {
   return (liningGeo = g);
 }
 const liningMat = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.85, metalness: 0.2, side: THREE.BackSide });
+
+let cabinGeo: THREE.BufferGeometry | null = null;
+/** Half-width (m, across x) of the cabin's A-pillar trim about the windscreen's side edge. */
+const A_PILLAR = 0.05;
+/** The inside of the cabin for the first-person view (sim/cockpit.ts): the body shell pulled `inset` inward, drawn
+ *  from inside, with the glass cut out along the glass zone's own distance field (triangles clipped at the iso-line
+ *  `edge` m outside the glass, so the edge is a clean line, not the mesh's steps; the inner trims sit inside the outer
+ *  black surround, so the pillars read slimmer from inside, as in a real car). Coloured by where it is: the roof lining
+ *  light, the pillars a mid grey, the door tops below the windows dark. Only the cabin (no engine bay or boot). */
+export function buildCabinShell(inset = 0.035, edge = 0.014): THREE.BufferGeometry {
+  if (cabinGeo) return cabinGeo;
+  const src = buildBodyGeometry(0.025);
+  const P = src.attributes.position.array as Float32Array, N = src.attributes.normal.array as Float32Array;
+  const Z = src.attributes.zoneA.array as Float32Array, idx = src.index!.array;
+  const n = P.length / 3, vp = new Float32Array(n * 3), vc = new Float32Array(n * 3), G = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    for (let k = 0; k < 3; k++) vp[i * 3 + k] = P[i * 3 + k] - N[i * 3 + k] * inset;
+    // the A-pillar: outside, the windscreen and the side glass all but meet (the black surround reads as the
+    // pillar); inside it's a whole trim, 10 cm across the windscreen's side edge (shape.zonesAt's wsHalf), base to roof
+    const wsHalf = 0.7 - 0.22 * Math.max(0, y - 1.0), dp = Math.abs(Math.abs(x) - wsHalf), aZone = z > -0.3 && z < 0.75;
+    G[i] = aZone ? Math.max(Z[i * 4], A_PILLAR - dp) : Z[i * 4];
+    const belt = BELT.at(z), top = TOP.at(z) - 0.09;
+    const roof = THREE.MathUtils.smoothstep(y, top - 0.03, top + 0.01) * THREE.MathUtils.smoothstep(Math.abs(x), 0.8, 0.6);
+    const low = 1 - THREE.MathUtils.smoothstep(y, belt - 0.03, belt + 0.01);
+    const pillar = aZone ? 1 - THREE.MathUtils.smoothstep(dp, A_PILLAR - 0.012, A_PILLAR + 0.012) : 0;
+    const c = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.52, roof), 0.22, pillar), 0.035, low);
+    vc[i * 3] = c * 1.02; vc[i * 3 + 1] = c; vc[i * 3 + 2] = c * 0.96;
+  }
+  const pos: number[] = [], col: number[] = [], nrm: number[] = [];
+  const poly: number[][] = [], out: number[][] = [];
+  // position, colour, the field's smooth normal (outward: BackSide flips it), glass distance
+  const vert = (i: number) => [vp[i * 3], vp[i * 3 + 1], vp[i * 3 + 2], vc[i * 3], vc[i * 3 + 1], vc[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], G[i] - edge];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    const y = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3, z = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
+    if (y < 0.62 || z > 0.95 || z < -1.75) continue;
+    const ga = G[a] - edge, gb = G[b] - edge, gc = G[c] - edge;
+    if (ga < 0 && gb < 0 && gc < 0) continue;
+    poly.length = 0; poly.push(vert(a), vert(b), vert(c));
+    out.length = 0;
+    if (ga >= 0 && gb >= 0 && gc >= 0) out.push(...poly);
+    else for (let k = 0; k < 3; k++) {   // keep the side outside the glass (Sutherland-Hodgman on the field)
+      const p = poly[k], q = poly[(k + 1) % 3];
+      if (p[9] >= 0) out.push(p);
+      if ((p[9] >= 0) !== (q[9] >= 0)) { const s = p[9] / (p[9] - q[9]); out.push(p.map((v, j) => v + (q[j] - v) * s)); }
+    }
+    for (let k = 1; k + 1 < out.length; k++) for (const v of [out[0], out[k], out[k + 1]]) { pos.push(v[0], v[1], v[2]); col.push(v[3], v[4], v[5]); nrm.push(v[6], v[7], v[8]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.computeBoundingSphere();
+  return (cabinGeo = g);
+}
 
 const splitCache = new Map<number, { rest: THREE.BufferGeometry; panels: [PanelName, THREE.BufferGeometry][] }>();
 /** The body shell split into the fixed body and the 8 panels by triangle position (cached, shared by cars). */
@@ -265,6 +323,8 @@ export function buildCarVisual(paint: THREE.Color, groundY = 0): CarVisual {
 
   const c = makeController(root, wheels, spins, uniforms, beams, glow);
   c.panels = panels;
+  lining.name = 'car-lining';
+  c.lining = lining;
   return c;
 }
 
