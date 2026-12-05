@@ -1498,6 +1498,10 @@ async function boot() {
   await entered;                     // the loading screen waits for Enter / a click
   releaseGameAudio();
   holdLoop = false;
+  // start exactly on the sky T would give: the clock ran through the warm-up and the downloads (up to ~25 s, so
+  // ~25 game minutes off on a slow connection). "each time we load the time of the day doesnt correspond to any of
+  // the times of the day we have" (the user, 5 Dec). The skies are loaded by now, so this is instant.
+  void sky.apply(sky.index);
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => peds.startLate(), 3000);

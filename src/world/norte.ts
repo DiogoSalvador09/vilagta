@@ -21,6 +21,7 @@ import { buildMotorwayBarriers, dressMotorways } from './motorway';
 import { bedRoads, type Pin } from './roadbed';
 import { buildA22Props } from './a22';
 import { ponteDeckY } from './landmarks/ponteGuadiana';
+import { buildCastelo, castleFloorAt, castleTakesOver, inCastleZone, shapeCastleHill } from './castelo';
 
 /** Under the Ponte's decks (its viaduct, its main bridge), 12 m either side of its axis. */
 const underPonte = (x: number, z: number) =>
@@ -494,6 +495,10 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   }
   const inside = (x: number, z: number) => x >= ext.minx && x < ext.maxx && z >= ext.minz && z < ext.maxz;
   const heightAt = (x: number, z: number) => terrain.heightAt(x, z);
+  // ---- the Castelo de Castro Marim (world/castelo.ts): its hill shaped under it, its OSM ways drawn by it, the
+  // houses inside styled (they stand on its courtyard through near.fallback below)
+  shapeCastleHill(terrain);
+  castleTakesOver(nworld);
 
   // ---- the roads: the Ponte Internacional's ways out (its own module carries them), the motorways dressed (their
   // sections, pushed apart to clear the median: before anything reads their points), then every main road out here
@@ -556,7 +561,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   }
   const farExt = extent(far);
   near.fallback = (x, z) => {
-    if (inside(x, z)) return terrain.heightAt(x, z);
+    if (inside(x, z)) return castleFloorAt(x, z) ?? terrain.heightAt(x, z);
     if (x >= farExt.minx && x < farExt.maxx && z >= farExt.minz && z < farExt.maxz) return far.heightAt(x, z);
     return farN.heightAt(x, z);
   };
@@ -603,6 +608,8 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   group.add(barriers.group);
   const a22 = buildA22Props(motorways.cw, ground);
   group.add(a22.group);
+  const castelo = buildCastelo();
+  group.add(castelo.group);
 
   // ---- the scrub the photo sees on the hills, for vegetation/shrubs.ts: 1 in a clump's middle, 0 past its edge
   const SC = 8, clumpGrid = new Map<number, number[]>();
@@ -642,7 +649,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
 
   return {
     world: nworld, ponteRoads, terrain, farN, group, inside, heightAt, verge,
-    shrubLand: clumps.length ? { box: ext, veg: (x, z) => (verge(x, z) ? 0 : scrub(x, z)), ground, hills: true } : null,
+    shrubLand: clumps.length ? { box: ext, veg: (x, z) => (verge(x, z) || inCastleZone(x, z) ? 0 : scrub(x, z)), ground, hills: true } : null,
     addColliders(phys) {
       phys.addTerrain(terrain);
       const fc = farCollider(farN, [terrain]);
@@ -650,6 +657,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
       if (bridges.collider) phys.addStaticMesh(bridges.collider.verts, bridges.collider.idx);
       if (barriers.collider) phys.addStaticMesh(barriers.collider.verts, barriers.collider.idx);
       if (a22.collider) phys.addStaticMesh(a22.collider.verts, a22.collider.idx);
+      phys.addStaticMesh(castelo.collider.verts, castelo.collider.idx);
     },
   };
 }

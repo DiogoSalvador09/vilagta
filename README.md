@@ -184,6 +184,10 @@ Known issues / next:
   (public/assets/tex/ponte/concrete_*.jpg); the deck asphalt reuses the town roads' detail texture. Modelled from OSM
   (ODbL), Google Photorealistic 3D Tiles (measurement only, nothing shipped) and the 2021 KartaView sequence 3854741
   (CC BY-SA 4.0) / Wikimedia Commons photos as references.
+- Castelo de Castro Marim (`src/world/castelo.ts`): "Castle Wall Varriation" (castle_wall_varriation), "Plaster Stone
+  Wall 01" (plaster_stone_wall_01) and "Old Sandstone 02" (old_sandstone_02, its colour lightened to the castle's
+  ashlar) by Poly Haven, https://polyhaven.com (CC0), in public/assets/tex/ph_*; the courtyard reuses tex/dirt and the
+  setts ph_cobblestone_05. Laid out from OSM (ODbL) and built from Wikimedia Commons photos (reference only).
 - The north (Castro Marim, the A22 to the Ponte, Ayamonte; `src/world/norte.ts`, `tools/*norte*.mjs`):
   - Terrain: MDT05 (5 m) © Instituto Geográfico Nacional de España / CNIG (CC BY 4.0), and Copernicus DEM GLO-30
     © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European

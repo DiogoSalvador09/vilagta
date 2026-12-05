@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Castelo de Castro Marim: the castle, its walls and its hill
+
+- **Changed:** the castle hill was a bare round dome (Copernicus' 30 m surface model, smoothed). Now: the level courtyard on the hilltop, the enclosure walls round it (battered rubble scarp, cordon, rendered wall, parapet, merlons on the north side) standing ~10 m over a hillside shaped down to the old ground, the west gatehouse over OSM's gate with a barbican whose floor ramps up to the courtyard and the way up to it graded into the hill, and the castle: four ashlar walls with wall-walks and merlons between four round rubble towers (the survey pillar on the SE one), its south gate a pointed arch with the doors standing open, the arms over it and the 1940 plaque and name sign beside it. The houses inside (the castle's ochre range, the Igreja de Santiago, the porch house, the hall) stand on the courtyard in the photos' colours; the ruins' low walls. Walkable and solid.
+- **Files:** `src/world/castelo.ts` (new), `src/world/norte.ts`; textures `public/assets/tex/ph_castle_wall_varriation`, `ph_plaster_stone_wall_01`, `ph_old_sandstone_02` (Poly Haven, CC0)
+- **Built from:** OSM outlines (castle 3843715, walls 79428694 / 541697059, ruins 541700606, the gate node and footways), checked on the Esri/Maxar photo; the DGT survey pillar's height (41.81 m); the raw Copernicus cells for the hill's shape; 75 Wikimedia Commons photos (data/refs/castelo, local only: the gate, the walls from the town, the courtyard, the wall-walks).
+- **Commit:** this commit
+
+![Castelo de Castro Marim](building-changes/2026-12-05-castelo-castro-marim.jpg)
+
 ### 2026-12-05 · Photo-rebuilt buildings: 264 volumes that stood open to the sky get their roofs
 
 - **Changed:** a module's own volume (cb.mass, or house() with roof:false) only got a roof from refShells when the aerial photo said flat; where the photo says tiles and the module drew no roof, the building was four walls round an empty box. At load, ref/index.ts now checks each such volume for a roof the module drew (its triangles over points inside the outline); if there is none, it gets the aerial-photo roof (tiles, flat or metal, in the photo's colour). 264 volumes fixed. A top-down depth sweep of the whole town afterwards finds no roofless building left except the open lots, ruins and courts the modules draw on purpose.
