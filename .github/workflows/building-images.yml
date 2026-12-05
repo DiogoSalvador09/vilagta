@@ -1,0 +1,46 @@
+# Diogo's rule (CLAUDE.md, "Buildings: one-to-one with real life"): every commit that changes a building
+# must also add a game screenshot under docs/building-changes/ and an entry in docs/BUILDING_CHANGES.md.
+# This check fails (red X on the commit) for every commit in the push that breaks the rule.
+# A commit that touches these files but changes no building (a refactor, boats, a fence, perf)
+# can say so with [no-building-image] in its commit message.
+name: Building change images
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Every building commit has its screenshot
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_BASE:-}" ]; then RANGE="$PR_BASE..$PR_HEAD"
+          elif [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then RANGE="$AFTER~1..$AFTER"
+          else RANGE="$BEFORE..$AFTER"; fi
+          BUILDING='^(src/world/landmarks/|src/world/landmarks\.ts$|src/world/buildings\.ts$|src/world/facade[^/]*\.ts$|public/world/(facade-specs|facades|roofs)\.json$)'
+          bad=0
+          for c in $(git rev-list --no-merges "$RANGE"); do
+            files=$(git diff-tree --no-commit-id --name-only -r "$c")
+            echo "$files" | grep -Eq "$BUILDING" || continue
+            msg=$(git log -1 --format=%B "$c")
+            if echo "$msg" | grep -q '\[no-building-image\]'; then echo "skip $c (marked [no-building-image])"; continue; fi
+            img=$(echo "$files" | grep -Ec '^docs/building-changes/.+\.(jpg|jpeg|png|webp)$' || true)
+            log=$(echo "$files" | grep -c '^docs/BUILDING_CHANGES\.md$' || true)
+            if [ "$img" -eq 0 ] || [ "$log" -eq 0 ]; then
+              bad=1
+              echo "::error title=Building change without screenshot::$(git log -1 --format='%h %s' "$c") changes a building but does not add an image in docs/building-changes/ and an entry in docs/BUILDING_CHANGES.md (see CLAUDE.md)"
+            else
+              echo "ok   $c"
+            fi
+          done
+          exit $bad

@@ -39,6 +39,10 @@ Applies to ANY change to a building: a new or rebuilt `src/world/landmarks/ref/b
 - **Game renders only.** Never commit the reference photos themselves (Street View / Look Around shots stay local in
   `data/refs`): `refphotos-shoot.mjs` pairs are photo left, game right, so crop to the game half.
 - A building change without its image is incomplete: don't push it.
+- **This is checked automatically** (`.github/workflows/building-images.yml`): every commit that touches
+  `src/world/landmarks/`, `buildings.ts`, `facade*.ts` or the facade/roof JSONs without adding the image and the log entry
+  gets a red X on GitHub. A commit there that changes no building (a refactor, boats, perf) says `[no-building-image]`
+  in its message. If you're a long-running session that started before 5 Dec 2026, this rule applies to you now.
 
 ## The merge strategy (decided by Diogo)
 
