@@ -20,6 +20,7 @@ import { GetUp } from './getup';
 import { sample, sample1, win, S, twoBone, rotW as rotWK, setWorldQ, wpos, FootRest, PoseSnap, type Key } from './seqKit';
 import { CAR, CAR_IN, CAR_OUT, doorPt, type CarClip } from './carEntry';
 import { body0, type BallHands, type SportBody } from './sportPose';
+import { WATER_LEVEL } from '../world/ground';
 /** An arm's target on a ball (Player.ballHands): the wrist (world), the elbow's pole, the hand's turn, the weight, how
  *  open the fingers are. */
 interface HandT { wrist: THREE.Vector3; pole: THREE.Vector3; q: THREE.Quaternion; w: number; open: number }
@@ -53,6 +54,12 @@ const KINDS: Record<string, string> = {
 };
 /** Capsule centre above the feet (half height 0.55 + radius 0.32). */
 const HALF = 0.87;
+/** swimming: the floating body's feet this far under the water surface; the drawn model this far above them */
+const SWIM_FEET = 1.35;
+/** the tallest ledge he climbs onto from the water (the quays stand ~2.9 m over it; measured from the surface) */
+const SWIM_CLIMB_MAX = 3.4;
+/** (measured: the swim clip's head sits 0.1 m over the root, the treading clip's 0.35: both lifted to ~0.15 m out) */
+const SWIM_DRAW = [1.15, 1.42];
 /** Crouch: spring rate (rad/s), how far the camera drops (m), ground speed crouched / crouched and aiming (m/s). */
 const CR_K = 16, CR_CAM = 0.31, CR_SPEED = 1.05, CR_AIM_SPEED = 0.9, CR_RUN = 2.6, CR_LEAN_RUN = 0.52;
 /** Crouch body: hips down / back (m); still, the left foot ahead / right foot back / each out (m), the back heel's
@@ -152,8 +159,8 @@ async function loadCharacter() {
     ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
     // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
     // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
-    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross'], 30, {
-      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace' },
+    const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Swim_Fwd_Loop', 'Swim_Idle_Loop'], 30, {
+      root: { Jump_Start: 'jump', Jump_Loop: 'jump', Jump_Land: 'jump', Punch_Jab: 'inplace', Punch_Cross: 'inplace', Swim_Fwd_Loop: 'inplace', Swim_Idle_Loop: 'inplace' },
       narrow: { Jump_Start: 0.3, Jump_Loop: 0.3, Jump_Land: 0.45 },
     });
     // The combo's finisher: the cross thrown mirrored, a left power straight with the hips turning back through it
@@ -161,7 +168,7 @@ async function loadCharacter() {
     const power = retargetClips(ual.scene, ual.animations, model, ['Punch_Cross'], 30, { root: { Punch_Cross: 'inplace' }, mirror: { Punch_Cross: true } });
     if (power.Punch_Cross) extra.Power = power.Punch_Cross;
     // The punch combo: jab, cross, power straight.
-    const rename: Record<string, string> = { Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch', Punch_Cross: 'PunchCross' };
+    const rename: Record<string, string> = { Swim_Fwd_Loop: 'Swim', Swim_Idle_Loop: 'SwimIdle', Jump_Start: 'JumpStart', Jump_Loop: 'JumpLoop', Jump_Land: 'JumpLand', Punch_Jab: 'Punch', Punch_Cross: 'PunchCross' };
     for (const [k, c] of Object.entries(extra)) { c.name = rename[k] || k; clips[c.name] = c; meta[c.name] = { kind: 'static', dur: c.duration }; }
   } catch (e) { console.warn('UAL retarget failed', e); }
   return { model, clips, meta, arms, ual, rig };
@@ -681,6 +688,10 @@ export class Player {
   private speed = 0;
   private vy = 0;
   private grounded = false;
+  /** in deep water (feet > 1.2 m under the surface): floats and swims (Diogo 5 Dec) */
+  swimming = false;
+  private swimT = 0;
+  private swimW = 0;
   private coyote = 0;
   private jumpBuf = 0;
   private airT = 0;
@@ -1254,23 +1265,57 @@ export class Player {
     const crRun = this.crouched && inp.sprint && has && !this.aimingNow;
     let jumpNow = false;
     // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
-    if (this.jumpBuf > 0 && this.grounded && loco && this.blow < 0 && !this.aimingNow) {
-      const tv = this.probeTraversal(has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)));
+    // (from the water too: Space at a quay wall pulls him out with the braced climb)
+    if (this.jumpBuf > 0 && (this.grounded || this.swimming) && loco && this.blow < 0 && !this.aimingNow) {
+      if (this.swimming) this.speed = 0;
+      const fd = has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+      const tv = this.swimming ? this.probeSwimOut(fd) : this.probeTraversal(fd);
       if (tv) tv.clip = this.pickClip(tv) ?? undefined;
-      if (tv && (tv.clip || (tv.kind !== 'climb' && tv.kind !== 'climbOver'))) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); }
+      if (tv && this.swimming && (tv.kind !== 'climb' || !tv.clip)) { /* only the climb out of the water */ }
+      else if (tv && (tv.clip || (tv.kind !== 'climb' && tv.kind !== 'climbOver'))) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); this.swimming = false; this.vy = 0; }
     }
     // (the vault and cover pose the legs themselves: a foot held from before would be let go of somewhere else)
     if (this.trav) { this.tickTrav(dt, loco!, gait, has); this.resetFootLock(); return; }
     if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); this.resetFootLock(); return; }
+    // SWIMMING: land never lies under WATER_LEVEL + 0.45, so feet 1.2 m under the surface = deep water (river, marina)
+    if (loco?.act.Swim) {
+      const bp = this.body.translation(), feet0 = bp.y - HALF;
+      if (!this.swimming && feet0 < WATER_LEVEL - 1.2 && this.blow < 0) {
+        this.swimming = true; this.swimT = 0; this.resetCrouch(); this.crouched = false; this.aimingNow = false; this.dodgeS = null;
+        this.speed = Math.min(this.speed, 1.5); loco.state = 'swim';
+      } else if (this.swimming) {
+        // wading out: the bed under him comes up to ~1.1 m under the surface
+        // (a ray at the solid ground only: the water surface itself answers groundY at ~-3.6)
+        const RR = this.phys.R, fixed = (c: { parent(): { isFixed(): boolean } | null }) => { const pb = c.parent(); return !pb || pb.isFixed(); };
+        const hit = this.phys.world.castRay(new RR.Ray({ x: bp.x, y: bp.y, z: bp.z }, { x: 0, y: -1, z: 0 }), 3, true, undefined, undefined, this.collider, undefined, fixed as never);
+        const g = hit ? bp.y - hit.timeOfImpact : null;
+        if (g !== null && g > WATER_LEVEL - 1.1) { this.swimming = false; loco.state = 'idle'; loco.t = 0; loco.setTarget({ Idle: 1 }, 0.4); }
+      }
+    }
+    if (this.swimming) { this.jumpBuf = 0; this.coyote = 0; this.crouched = false; this.sprintNow = false; }
     if (this.jumpBuf > 0 && this.coyote > 0 && loco?.state !== 'rm' && this.blow < 0 && !this.dodgeS) { this.vy = 3.4; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; }
     // a take-off the sports ask for (a jump shot, a layup, a dunk): its own height
     if (SB.jump && (this.grounded || this.coyote > 0) && !jumpNow && this.blow < 0 && !this.dodgeS) { this.vy = SB.jump.vy; this.coyote = 0; this.jumpBuf = 0; this.airT = 0.2; jumpNow = true; SB.jump = null; }
-    this.airT = this.grounded && !jumpNow ? 0 : this.airT + dt;
+    this.airT = (this.grounded || this.swimming) && !jumpNow ? 0 : this.airT + dt;
     if (this.comboGrace > 0) this.comboGrace -= dt;
 
     let move: THREE.Vector3;
     const prevFacing = this.facing;
-    if (this.dodgeS && loco) {
+    if (this.swimming && loco) {
+      // Swim: turns toward the keys (~170 deg/s), breaststroke ~1.6 m/s, Shift ~2.6; no keys = treading water
+      this.swimT += dt;
+      if (has) this.facing += THREE.MathUtils.clamp(wrap(Math.atan2(dir.x, dir.z) - this.facing), -3 * dt, 3 * dt);
+      const tv = has ? (inp.sprint ? 2.6 : 1.6) : 0;
+      this.speed += (tv - this.speed) * Math.min(1, dt * (has ? 1.6 : 1.2));
+      const w = THREE.MathUtils.clamp(this.speed / 1.2, 0, 1);
+      this.swimW += (w - this.swimW) * Math.min(1, dt * 3);
+      loco.state = 'swim'; loco.setTarget({ Swim: w, SwimIdle: 1 - w }, 0.35); loco.applyWeights(dt);
+      const sw = loco.act.Swim, si = loco.act.SwimIdle;
+      sw.time = (sw.time + dt * THREE.MathUtils.clamp(this.speed / 1.6, 0.5, 1.5)) % sw.getClip().duration;
+      if (si) si.time = (si.time + dt) % si.getClip().duration;
+      loco.mixer.update(0);
+      move = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing)).multiplyScalar(this.speed);
+    } else if (this.dodgeS && loco) {
       // Dodge: a 0.35 s sidestep / lean-back away from the fighter, still facing him
       const D = this.dodgeS; D.t += dt;
       const T = DODGE_T, u = Math.min(1, D.t / T);
@@ -1384,13 +1429,20 @@ export class Player {
     this.turn += (turnRate - this.turn) * Math.min(1, dt * 7);
     const ds = this.speed - this.prevSpeed; this.prevSpeed = this.speed;
     this.accel += (ds / Math.max(dt, 1e-4) - this.accel) * Math.min(1, dt * 6);
-    this.vy = this.grounded && this.vy < 0 ? -1 : this.vy - 9.81 * dt;
+    if (!this.swimming) this.vy = this.grounded && this.vy < 0 ? -1 : this.vy - 9.81 * dt;
+    else {
+      // floats: the water stops a dive within ~1 m, then he bobs up to head-and-shoulders out (feet ~1.35 m down)
+      const feet = this.body.translation().y - HALF, want = WATER_LEVEL - SWIM_FEET + 0.04 * Math.sin(this.swimT * 2.2);
+      this.vy += (THREE.MathUtils.clamp((want - feet) * 2.2, -1.5, 1.2) - this.vy) * Math.min(1, dt * 3.5);
+    }
     // A long fall (GTA: off a roof, a wall, the quay): past ~4 m of free fall the body goes limp-ish and flails
     // (the ragdoll's thrown mode), lands, and stays down longer the harder it hit.
-    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down) {
+    // (not into deep water: he splashes in and swims; the bed there lies ~1.7 m under the surface)
+    const fallG = !this.grounded && this.vy < -8.8 && !this.swimming ? this.phys.groundY(this.mesh.position.x, this.mesh.position.z, this.mesh.position.y + 0.5) : null;
+    if (!this.grounded && this.vy < -8.8 && !this.trav && !this.cover && !this.down && !this.swimming && !(fallG !== null && fallG < WATER_LEVEL - 1)) {
       const v = this.vel.clone().setY(this.vy);
       // how far is still left to fall (ground under the body): a 6 m drop stays down ~0.6 s longer, 14 m+ ~3 s
-      const me = this.mesh.position, g = this.phys.groundY(me.x, me.z, me.y + 0.5);
+      const me = this.mesh.position, g = fallG;
       const left = g === null ? 0 : Math.max(0, me.y - g);
       if (this.knockDown(v, true, { kind: 'car' })) { this.down!.hold = Math.min(3, left * 0.3); return; }
     }
@@ -1441,7 +1493,8 @@ export class Player {
       }
       if ((this.grounded || this.airT < 0.25) && Math.abs(gy - footY) < 0.45) footY = gy;
     }
-    this.footY = this.footY === undefined || this.airT > 0.25 ? footY : this.footY + (footY - this.footY) * Math.min(1, dt * 18);
+    if (this.swimming) footY = np.y - HALF + THREE.MathUtils.lerp(SWIM_DRAW[0], SWIM_DRAW[1], this.swimW);   // in the water: drawn from the floating body, not the bed
+    this.footY = this.footY === undefined || this.airT > 0.25 || this.swimming ? footY : this.footY + (footY - this.footY) * Math.min(1, dt * 18);
     this.mesh.position.set(np.x, this.footY, np.z);
 
     // Lean into turns and acceleration on springs; chest and head follow a beat later.
@@ -1662,7 +1715,7 @@ export class Player {
       const th2 = ray(over.clone().setY(feet.y + 3.3), down, 3.4);
       if (!th2) return null;
       th = th2; top = feet.y + 3.3 - th2.timeOfImpact; h = top - feet.y;
-      if (h <= 2.0 || h > CLIMB_MAX) return null;
+      if (h <= 2.0 || h > (this.swimming ? SWIM_CLIMB_MAX : CLIMB_MAX)) return null;
     }
     if (h < 0.45) return null;
     // the near face exactly (the waist rays can hit a lower step): a ray just under the top
@@ -1732,6 +1785,27 @@ export class Player {
       return { ...base, kind: h <= 1.1 ? 'step' : 'mantle', D: 1, gE: top, hands: h < 0.75 ? [] : this.travHands(hL, hR) };
     }
     return null;
+  }
+  /** Out of the water: the quay faces slope out under the surface (the carved river bed), so the waist rays of
+   *  probeTraversal never reach them. Scan ahead for the first solid top 0.3-4.5 m over the surface, then hang from
+   *  its edge with the braced climb (Mantle_Braced starts hanging: it fits a swimmer). */
+  private probeSwimOut(F: THREE.Vector3): Trav | null {
+    const C = this.climbClips.Mantle_Braced; if (!C) return null;
+    F.setY(0); if (F.lengthSq() < 1e-6) return null; F.normalize();
+    const R = this.phys.R, W = this.phys.world, down = new THREE.Vector3(0, -1, 0), me = this.mesh.position;
+    const ok = ((c: { parent(): { isFixed(): boolean } | null; collisionGroups(): number }) => c !== (this.collider as unknown) && notProp(c.collisionGroups())) as never;
+    const topAt = (d: number) => { const o = me.clone().addScaledVector(F, d).setY(WATER_LEVEL + 6); const h = W.castRay(new R.Ray(o, down), 7, true, undefined, undefined, this.collider, undefined, ok); return h ? WATER_LEVEL + 6 - h.timeOfImpact : null; };
+    let edge = -1, top = -Infinity;
+    for (let d = 0.3; d <= 3.0; d += 0.1) { const t = topAt(d); if (t !== null && t > WATER_LEVEL + 0.3) { edge = d; top = t; break; } }
+    if (edge < 0 || top > WATER_LEVEL + 4.5) return null;
+    for (const d of [0.15, 0.3]) { const t = topAt(edge + d); if (t !== null && Math.abs(t - top) < 0.25) top = Math.max(top, t); }
+    // something to stand on past the edge (not a post or a boat rail)
+    const far = topAt(edge + 0.6); if (far === null || far < top - 1.6) return null;
+    const Rt = new THREE.Vector3(-F.z, 0, F.x), dh = 0.4, g = WATER_LEVEL - SWIM_FEET;
+    const S = me.clone().addScaledVector(F, edge - dh).setY(g);
+    const E = me.clone().addScaledVector(F, edge + 0.05).setY(top + WRIST_UP);
+    const hands = this.travHands(E.clone().addScaledVector(Rt, -0.2), E.clone().addScaledVector(Rt, 0.2));
+    return { t: 0, ta: 0, S, top, g, gE: top, F, Rt, dh, D: 1, speed: 0, started: false, faded: false, kind: 'climb', hands, clip: C };
   }
   private travHands(L: THREE.Vector3, R: THREE.Vector3 | null): TravHand[] {
     const hs: TravHand[] = [{ side: 'L', at: L, w: 0, off: -1 }];
@@ -2247,7 +2321,7 @@ export class Player {
   private footIK(dt: number) {
     const L = this.legs, m = this.model;
     if (!m || !L.LT || !L.LC || !L.LFoot || !L.RT || !L.RC || !L.RFoot) return;
-    const on = this.grounded && this.airT < 0.05 && !this.down && this.blow < 0;
+    const on = this.grounded && this.airT < 0.05 && !this.down && this.blow < 0 && !this.swimming;
     this.ikW += ((on ? 1 : 0) - this.ikW) * Math.min(1, dt * 10);
     if (this.ikW < 0.01) { this.ikDrop = 0; this.resetFootLock(); return; }
     if (!this.toes.length) this.toes = ['L', 'R'].map((s) => m.getObjectByName(`Bip01_${s}_Toe0`) ?? L[s + 'Foot']!);
@@ -3525,7 +3599,7 @@ export class Player {
    */
   punch(): boolean {
     const loco = this.loco;
-    if (!this.active || this.down || !loco?.act.Punch || this.aimingNow || this.weapon !== 'fists') return false;
+    if (!this.active || this.down || this.swimming || !loco?.act.Punch || this.aimingNow || this.weapon !== 'fists') return false;
     if (this.blow >= 0) { this.blowQueued = true; return true; }
     if (!this.grounded || loco.state === 'air') return false;
     this.crouched = false;   // a punch from a crouch: he comes up into it
