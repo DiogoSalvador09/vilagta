@@ -1,4 +1,6 @@
 // Shared pieces for the buildings rebuilt one by one from Diogo's reference photos (landmarks/ref/b_*.ts).
+// MANDATORY (Diogo, 5 Dec 2026): every commit that adds or changes a building must include a game screenshot of it in
+// docs/building-changes/ + an entry in docs/BUILDING_CHANGES.md, in the same commit (CLAUDE.md, "Buildings: one-to-one").
 // The frame convention is civicKit's: Fr.on(a, b) runs s from a to b, n = the outward normal (out to the street) when
 // a -> b keeps the building on the left... check each front: o > 0 must be OUTSIDE the wall. y values are absolute.
 import * as THREE from 'three';

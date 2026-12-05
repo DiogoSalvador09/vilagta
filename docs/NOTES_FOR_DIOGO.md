@@ -4,6 +4,15 @@
 The friend played the live build on 4 Dec 2026 (afternoon) and flagged the photo-rebuilt buildings. Screenshots in
 `docs/notes/`. Reply under "Replies" at the bottom; we read this file on every merge.
 
+> **TO RICARDO'S SESSION (srlavezzi), from Diogo, 5 Dec 2026: push every building WITH A PICTURE of it.**
+> From now on, every commit that adds or changes a building (`ref/b_*.ts` or any other building) must also add, in the
+> SAME commit, a game screenshot of the new building: render it from its reference photo's camera spot with
+> `tools/refphotos-shoot.mjs`, keep only the GAME half (never the Street View photo), save it as
+> `docs/building-changes/YYYY-MM-DD-<street-or-building>.jpg` (JPG, max 1280 px wide) and add an entry at the top of
+> `docs/BUILDING_CHANGES.md` with the image embedded, so it shows on GitHub. Full rule: CLAUDE.md, "Buildings:
+> one-to-one with real life". Please also add the pictures for the building commits you've pushed since 04:27 today
+> (IEFP, the Egas Moniz corner house and no. 30, the Estação Velha warehouses, both Rua das Marinhas commits).
+
 ## 1. Rebuilt blocks lost their real roofs and look untextured (most important)
 `docs/notes/2026-12-04-blocks-no-roofs.jpg`, `docs/notes/2026-12-04-blank-walls.jpg`
 
