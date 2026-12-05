@@ -44,6 +44,7 @@ const FL = 0.12, CEIL = 3.2, SLAB = 3.65, STOREY = 3.0, ROOF = SLAB + 3 * STOREY
 const SN = 0.25, SS = 13.7;                 // inner faces of the north and south walls
 const DF = 2.4;                             // the shop front, behind the arcade
 const DV = 6.4;                             // the glass screen between the lobby and the hall
+const LW = 4.2;                             // the lobby's north side: a wall, nothing behind it (Ricardo 5 Dec)
 const LE = 9.05;                            // the lobby's south end: a glass screen across, just past the door (Ricardo 5 Dec)
 const DR = 13.95;                           // the wall of the back rooms
 const DE = 17.15, DEN = 15.5, SNOTCH = 2.75; // back wall (and the notch north of s = 2.75)
@@ -338,25 +339,23 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
     bx(blue, s0, s0 + t, d, d + 0.1, y0, y1); bx(blue, s1 - t, s1, d, d + 0.1, y0, y1);
     if (pane) { bx(glass, s0 + t, s1 - t, d + 0.045, d + 0.055, y0 + t, y1 - t); solid(s0, s1, d, d + 0.1, y0, y1); }
   };
-  // left of the door the cash machine set in the stone (Street View 2026-05: no window there, the ATM, then the door
-  // and the window; Ricardo 5 Dec)
+  // the cash machine set in the stone between the first two columns, then plain stone, the door and the window
+  // (Street View 2026-05; Ricardo 5 Dec: the space behind it is closed, the lobby starts at s = LW)
   wall(stone, 5.6, 7.0, FW0, FW1);
   {
     const atmM = mat('#3b3e42', 0.45, 0.4), steelM = mat('#9da2a6', 0.35, 0.7);
-    bx(atmM, 5.8, 6.8, FW0 - 0.05, FW0 + 0.02, 0.75, 2.35);                    // the dark surround
-    bx(steelM, 5.9, 6.7, FW0 - 0.16, FW0 - 0.05, 0.95, 1.12);                  // the shelf and keypad deck
-    bx(black, 6.1, 6.45, FW0 - 0.17, FW0 - 0.15, 1.06, 1.1);                   // keypad
-    bx(black, 6.52, 6.64, FW0 - 0.07, FW0 - 0.05, 1.28, 1.33);                 // card slot
-    bx(black, 6.05, 6.55, FW0 - 0.07, FW0 - 0.05, 0.85, 0.9);                  // cash slot
-    pic(atmScreenTex(), 'W', 6.3, FW0 - 0.06, 1.55, 0.42, 0.5);
-    pic(textTexL(256, 96, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 256, 96); logo(x, 10, 12, 72); x.fillStyle = NAVY; x.font = '600 34px "Segoe UI", Arial'; x.fillText('Chave24', 96, 58); }), 'W', 6.3, FW0 - 0.06, 2.12, 0.8, 0.3);
-    bx(mat('#6d6f72', 0.6, 0.2), 5.8, 6.8, FW1, FW1 + 0.55, FL, 1.9);          // its body, inside the lobby
-    solid(5.8, 6.8, FW1, FW1 + 0.55, FL, 1.9);
+    bx(atmM, 2.3, 3.3, FW0 - 0.05, FW0 + 0.02, 0.75, 2.35);                    // the dark surround
+    bx(steelM, 2.4, 3.2, FW0 - 0.16, FW0 - 0.05, 0.95, 1.12);                  // the shelf and keypad deck
+    bx(black, 2.6, 2.95, FW0 - 0.17, FW0 - 0.15, 1.06, 1.1);                   // keypad
+    bx(black, 3.02, 3.14, FW0 - 0.07, FW0 - 0.05, 1.28, 1.33);                 // card slot
+    bx(black, 2.55, 3.05, FW0 - 0.07, FW0 - 0.05, 0.85, 0.9);                  // cash slot
+    pic(atmScreenTex(), 'W', 2.8, FW0 - 0.06, 1.55, 0.42, 0.5);
+    pic(textTexL(256, 96, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 256, 96); logo(x, 10, 12, 72); x.fillStyle = NAVY; x.font = '600 34px "Segoe UI", Arial'; x.fillText('Chave24', 96, 58); }), 'W', 2.8, FW0 - 0.06, 2.12, 0.8, 0.3);
   }
   frontFrame(9.0, 10.4, FL, 2.6, true); frontFrame(11.2, 13.2, 0.9, 2.6, true);
   bx(blue, 7.0, 9.0, FW0 + 0.06, FW0 + 0.16, 2.53, 2.6);   // the doorway's head
   pic(posterTex(1), 'W', 12.2, FW0 + 0.05, 1.75, 0.6, 0.9);   // a poster behind the window
-  pic(posterTex(0), 'W', 3.0, FW0 - 0.01, 1.55, 0.55, 0.82);   // and one on the stone, left of the glass
+  pic(posterTex(0), 'W', 6.3, FW0 - 0.01, 1.55, 0.55, 0.82);   // and one on the stone, left of the door
   // the side-street front (s = 13.95): stone below the band, blue-framed windows in three groups
   const SW0 = SS, SW1 = 13.95;
   const sideOpen: [number, number, number][] = [[3.0, 3.9, 0.9], [4.05, 5.05, FL], [5.2, 6.1, 0.9], [8.0, 9.1, 0.9], [9.25, 10.35, FL], [10.5, 11.6, 0.9], [14.4, 15.5, 0.9], [15.65, 16.75, 0.9]];
@@ -465,10 +464,9 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
 
   // ---------- lobby ----------
   // the cash machine niche on the left (yellow), the pair of machines against its back wall, the bin on their right
-  wall(yellowW, SN, 1.75, DV - 0.25, DV - 0.13, FL, CEIL);
-  bx(yellowW, SN, 1.75, FW1, DV - 0.13, 2.55, CEIL - 0.05);
-  bx(mat('#2a2a2a', 0.6), SN + 0.02, 1.75, FW1 + 0.02, DV - 0.25, 2.5, 2.55);
-  { const ATMD = (FW1 + DV - 0.25) / 2, Fa = at(SN, ATMD, 'S');   // s' runs along -d?: frame facing +s; its s' axis = (fz,-fx) of +s dir
+  // the closed space north of the lobby: a yellow wall towards the lobby (the cash machines against it)
+  wall(yellowW, LW - 0.12, LW, FW1, DV + 0.05, FL - 0.2, CEIL);
+  { const ATMD = (FW1 + DV) / 2, Fa = at(LW, ATMD, 'S');   // s' runs along -d?: frame facing +s; its s' axis = (fz,-fx) of +s dir
     // Fa: o' out of the wall into the lobby (+s), s' to the right seen from the front (toward -d... any: it is symmetric)
     const scr = atmScreenTex();
     const head = (s0: number, s1: number, deposit: boolean) => {
@@ -486,18 +484,18 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
         for (const sx of [s0 + 0.02, s1 - 0.05]) cb.box(alu, Fa, sx, sx + 0.03, 0.32, 0.38, Y(1.3), Y(1.45));
       } else {
         cb.box(black, Fa, s0 + 0.08, s1 - 0.08, 0.32, 0.33, Y(1.75), Y(1.8));   // cheque slot
-        pic(textTexL(256, 64, (x) => { x.fillStyle = '#d9dcdd'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#1e2a55'; x.font = 'bold 30px Arial'; x.fillText('ATEC AP', 70, 42); }), 'S', SN + 0.33, ATMD - (s0 + s1) / 2, 1.62, 0.3, 0.075);
-        pic(textTexL(128, 64, (x) => { x.fillStyle = '#2a2d30'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#fff'; x.font = '12px Arial'; x.fillText('LEVANTAMENTO', 10, 26); x.fillText('MOEDAS', 10, 44); x.fillStyle = '#1f4f9f'; x.fillRect(88, 10, 30, 44); }), 'S', SN + 0.33, ATMD - (s0 + s1) / 2, 1.2, 0.32, 0.16);
+        pic(textTexL(256, 64, (x) => { x.fillStyle = '#d9dcdd'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#1e2a55'; x.font = 'bold 30px Arial'; x.fillText('ATEC AP', 70, 42); }), 'S', LW + 0.33, ATMD - (s0 + s1) / 2, 1.62, 0.3, 0.075);
+        pic(textTexL(128, 64, (x) => { x.fillStyle = '#2a2d30'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#fff'; x.font = '12px Arial'; x.fillText('LEVANTAMENTO', 10, 26); x.fillText('MOEDAS', 10, 44); x.fillStyle = '#1f4f9f'; x.fillRect(88, 10, 30, 44); }), 'S', LW + 0.33, ATMD - (s0 + s1) / 2, 1.2, 0.32, 0.16);
       }
     };
     head(-0.62, 0.02, false); head(0.06, 0.62, true);
     cb.solid(Fa, -0.65, 0.65, 0, 0.75, Y(0), Y(2.0));
     // the paper bin on their right (seen from the front: toward +d)
-    cb.cyl(darkSteel, F, 2.05, -(DV - 0.45), 0.16, 0.15, Y(FL), Y(0.55), 20);
-    cb.cyl(black, F, 2.05, -(DV - 0.45), 0.165, 0.165, Y(0.53), Y(0.56), 20);
+    cb.cyl(darkSteel, F, LW + 0.35, -(DV - 0.45), 0.16, 0.15, Y(FL), Y(0.55), 20);
+    cb.cyl(black, F, LW + 0.35, -(DV - 0.45), 0.165, 0.165, Y(0.53), Y(0.56), 20);
   }
   // Montepio wall graphic and a screen in the lobby
-  pic(textTexL(512, 256, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 512, 256); logo(x, 30, 40, 120); x.fillStyle = NAVY; x.font = '600 54px "Segoe UI", Arial'; x.fillText('Chave24', 180, 110); x.font = '28px "Segoe UI", Arial'; x.fillText('Aberto 24 horas', 180, 160); }), 'E', 3.0, FW1 + 0.03, 2.0, 1.4, 0.7);
+  pic(textTexL(512, 256, (x) => { x.fillStyle = YEL; x.fillRect(0, 0, 512, 256); logo(x, 30, 40, 120); x.fillStyle = NAVY; x.font = '600 54px "Segoe UI", Arial'; x.fillText('Chave24', 180, 110); x.font = '28px "Segoe UI", Arial'; x.fillText('Aberto 24 horas', 180, 160); }), 'E', 5.4, FW1 + 0.03, 2.0, 1.4, 0.7);
   // the chair and the plant by the south window
   // ---------- the glass screen and its sliding door ----------
   const DVS0 = 7.0, DVS1 = 8.8;
@@ -508,7 +506,8 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
     bx(lit(mat('#ffffff', 0.7, 0, { transparent: true, opacity: 0.75 })), s0 + 0.05, s1 - 0.05, DV - 0.008, DV + 0.008, 1.05, 1.17);   // frosted band
     solid(s0, s1, DV - 0.05, DV + 0.05, 0, CEIL);
   };
-  screenPane(SN, 1.75); screenPane(1.75, 4.2); screenPane(4.2, DVS0); screenPane(DVS1 + 0.05, LE);
+  // the hall side of the closed space is a white wall, glass from the lobby on
+  wall(plaster, SN, LW, DV - 0.05, DV + 0.05); screenPane(LW, DVS0); screenPane(DVS1 + 0.05, LE);
   // the screen across the lobby's south end (s = LE, d FW1..DV): beyond it the hall runs up to the front windows
   for (const d of [FW1 + 0.02, (FW1 + DV) / 2, DV - 0.05]) bx(alu, LE - 0.04, LE + 0.04, d, d + 0.05, FL, CEIL - 0.05);
   bx(alu, LE - 0.04, LE + 0.04, FW1, DV, CEIL - 0.12, CEIL - 0.05); bx(alu, LE - 0.04, LE + 0.04, FW1, DV, FL, FL + 0.06);
@@ -516,7 +515,7 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
   bx(lit(mat('#ffffff', 0.7, 0, { transparent: true, opacity: 0.75 })), LE - 0.008, LE + 0.008, FW1 + 0.07, DV - 0.05, 1.05, 1.17);
   solid(LE - 0.05, LE + 0.05, FW1, DV, 0, CEIL);
   bx(alu, DVS0 - 1.9, DVS1 + 0.05, DV - 0.1, DV - 0.04, CEIL - 0.3, CEIL - 0.05);   // the door's track box
-  for (const s of [2.95, 5.6, 10.0, 12.5]) pic(textTexL(128, 128, (x) => { x.clearRect(0, 0, 128, 128); logo(x, 14, 14, 100); }), 'W', s, DV - 0.01, 1.11, 0.12, 0.12);
+  for (const s of [5.6, 10.0, 12.5]) pic(textTexL(128, 128, (x) => { x.clearRect(0, 0, 128, 128); logo(x, 14, 14, 100); }), 'W', s, DV - 0.01, 1.11, 0.12, 0.12);
 
   // ---------- the hall ----------
   // the counter: long marble counter on the left, the tellers' desk behind it, cabinets on the wall, the advisers' desk end
@@ -685,7 +684,7 @@ export function buildMontepio(terrain: Terrain, phys: Physics | null): THREE.Gro
   // lobby: chair and plant by the window, fire extinguisher, camera
   prop('modern_arm_chair_01', 12.1, 3.15, 'N', { h: 1.0 }, FL, { collide: [0.8, 0.8] });
   prop('potted_plant_02', 13.2, 3.0, 'W', { h: 1.3 });
-  prop('korean_fire_extinguisher_01', 4.0, DV - 0.15, 'W', { h: 0.62 });
+  prop('korean_fire_extinguisher_01', LW + 0.35, DV - 0.15, 'W', { h: 0.62 });
   prop('security_camera_02', 13.4, 2.8, 'N', { w: 0.28 }, CEIL - 0.45);
   // hall: cabinets behind the tellers, their chairs, the customers' chairs at the desk end
   for (const d of [7.3, 8.6, 9.9]) prop('drawer_cabinet', SN + 0.26, d, 'S', { w: 1.15 }, FL, { collide: [1.15, 0.5] });

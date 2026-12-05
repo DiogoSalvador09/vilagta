@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Banco Montepio: the lobby's left part closed, ATM moved left
+
+- **Changed:** the outside cash machine moved left, between the first two arcade columns. The space behind it (the old cash-machine niche) is gone: closed, with a yellow wall on the lobby side and a white wall instead of glass on the hall side. The two inside cash machines and the bin now stand against that yellow wall; the rest of the lobby screen stays glass.
+- **Files:** `src/world/landmarks/montepio.ts`
+- **Built from:** Ricardo's marked screenshots, 5 Dec.
+- **Commit:** this commit
+
+![Montepio lobby](building-changes/2026-12-05-montepio-lobby.jpg)
+
 ### 2026-12-05 · Banco Montepio, Av. Ministro Duarte Pacheco: open again, ATM in the front, real logo
 
 - **Changed:** the Veia & Calados module also drew OSM 377271874 (the bank) as a solid dark block, so the bank looked black and could not be entered; removed. Arcade front from the left: stone wall, a cash machine set in the stone, the door, the window. Lobby shortened with a glass screen across just past the door (the cash machines stay). The real logo (Wikimedia Commons, public domain) on the bands, screens and signs. The arcade and bank floors now have colliders, so the player stands on them instead of sinking.
