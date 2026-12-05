@@ -94,14 +94,16 @@ export const PROFILES = {
     // 0.775x gearing capped it at 235): 303 km/h at the limiter in 6th
     gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00070,   // 0.00078 balanced the power at 296 km/h: this lets it reach the 303 km/h limiter (Diogo: 300)
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 8.2, dive: 0.09,   // brake ~1.2 g (GTA: brakes ~half the 2.2 g grip): ~30 m from 100
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 12.5, dive: 0.09,   // brake ~1.27 g, a real superbike's (Diogo 5 Dec: 'should stop you a lot faster'; 8.2 was ~0.84 g): ~31 m from 100
+    liftFast: 1.2, turnFast: 0.14,   // Shift+W wheelies still lift at speed (Diogo: 'pull a wheelie at higher speeds'); a slightly tighter line at speed
   },
   dirt: {
     // YZ450F: ~45 deg bar lock, 5 speeds (~50/65/85/105/140 km/h at the limiter), ~45 kW on ~190 kg with rider,
     // upright rider (more drag), 310 / 317 mm travel -> soft, long, damped springs.
     barLock: 0.80, rBar: [2.5, 0.045], wBarMax: 1.35, barTo: null, grip: 1, leanShowSlow: 0.95, leanCapDeg: [16, 38],   // dirt: the BIKE leans (10 deg slow -> 36 at 60+; GTA Sanchez banks to 40), the rider stays upright
     // GTA V scale: the Sanchez tops 192 km/h (Broughy1322): the YZ450F's ratios 1.25x -> ~185 km/h
-    gearV: [25.0, 31.9, 39.6, 45.5, 51.3], idle: 2000, red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
+    gearV: [25.0, 31.9, 39.6, 45.5, 59.0], idle: 2000,   // 5th taller (51.3 -> 59): power and drag top out ~195 km/h at ~93% of the limiter, a steady scream, not banging the cut (Diogo 5 Dec)
+    red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
     pm: 240, ag: 8.8, drag: 0.00145,
     sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 7.8, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
@@ -406,7 +408,8 @@ export class Bike {
       this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~140 deg/s slow, ~45 deg/s fast
       this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
       const wKin = this.steer * steerMul * wLock * dir;                          // bars: turn straight away
-      const wBal = THREE.MathUtils.clamp(GRIP * g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
+      const fastK = 1 + (P.turnFast || 0) * THREE.MathUtils.smoothstep(kmh, 80, 140);   // sport: a slightly tighter line at speed
+      const wBal = THREE.MathUtils.clamp(GRIP * fastK * g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
       let w = THREE.MathUtils.lerp(wKin, wBal, 1 - slow);                       // bars to ~55 km/h, lean from ~80
       if (hand && av > 5) w *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
       this.w = w; this.wA = w;
@@ -432,8 +435,9 @@ export class Bike {
     if (this.burnout) {
       // rotating burnout: the front brake is the pivot, rear thrust slings the tail round (~70 deg/s at full A/D);
       // the middle of the wheelbase moves so the FRONT contact stays put: lateral speed = -(L/2) w
-      this.w = -this.steer * 1.2; this.wA = this.w; this.yawRate = this.w;
-      this.roll += (-this.steer * 0.06 - this.roll) * Math.min(1, dt * 6); this.rollV = 0;
+      // (same sign as normal steering: D swings it the way D steers; it went the other way, Diogo 5 Dec)
+      this.w = this.steer * 1.2; this.wA = this.w; this.yawRate = this.w;
+      this.roll += (this.steer * 0.06 - this.roll) * Math.min(1, dt * 6); this.rollV = 0;
       vS = -(L / 2) * this.w; this.vS = vS; this.beta = 0;
       this.delta = this.barAngle = this.steer * LOCK * 0.5;
     }
@@ -509,7 +513,9 @@ export class Bike {
         //    the clutch slip lets the engine's torque reach the tyre (wheelieLift on the drive, plus the dirt pop).
         // Holding a balance-point wheelie therefore takes a rider: W when it sags, off / S when it climbs.
         const lifting = back && thr;
-        const aDrive = (this.aLong || 0) * (lifting && (this.aLong || 0) > 0 ? this.P.wheelieLift : 1);
+        // (sport: the lift grows with speed, so Shift+W still pops it at 150+ where the power-limited drive alone can't)
+        const liftK = this.P.wheelieLift * (1 + (this.P.liftFast || 0) * THREE.MathUtils.smoothstep(Math.abs(vF) * 3.6, 50, 140));
+        const aDrive = (this.aLong || 0) * (lifting && (this.aLong || 0) > 0 ? liftK : 1);
         // rider forward over the bars once it's up (W without Shift): his weight moves the balance point ~10 deg
         // higher, so a held wheelie sits higher (the rigid-body bike's behaviour Diogo liked, 4 Dec)
         const overBars = !back && this.pitch > 0.3 ? 0.15 * THREE.MathUtils.smoothstep(this.pitch, 0.3, 0.5) : 0;
@@ -642,7 +648,7 @@ export class Bike {
     this.spin += vF / (this.R * this.SC) * dt;
     this.spinR = (this.spinR || 0) + (this.burnout || this._spinOut > 0 ? Math.max(this.rearSpin || 0, vF * 1.8) : vF) / (this.R * this.SC) * dt;
     // burnout smoke + rubber: the tyre heats with slip; smoke from ~1 s (surface past ~160 C), thickening
-    this.tyreHeat = this.burnout ? (this.tyreHeat || 0) + dt * Math.min(1, Math.abs(this.rearSpin) / 20) : Math.max(0, (this.tyreHeat || 0) - dt * 0.5);
+    this.tyreHeat = this.burnout || this._spinOut > 0 ? (this.tyreHeat || 0) + dt * Math.min(1, Math.abs(this.rearSpin || 20) / 20) : Math.max(0, (this.tyreHeat || 0) - dt * 0.5);
     if (!hand) this._rbSide = 0;
     if ((this.burnout || this._spinOut > 0 || (hand && av > 6 && !this.air && !crashed)) && this.game.skids) {
       const fw = this.fwd(), rx = np.x - fw.x * L * 0.5, rz = np.z - fw.y * L * 0.5;
@@ -739,9 +745,15 @@ export class Bike {
     const holding = brk && thr && (av < 3 || this.burnout);
     // let go of S out of a burnout on the throttle: the rear keeps spinning and smoking for ~0.45 s as it hooks up,
     // the revs held high (it bogged from 14,000 to 6,700 the instant S came up: a flat launch, QA)
-    if (!holding) { if (this.burnout && thr) this._spinOut = 0.45; this.burnout = false; this._revT = 0; }
+    if (!holding) { if (this.burnout && thr) { this._spinOut = 0.45; this._spinOut0 = 0.45; } this.burnout = false; this._revT = 0; }
     else { this._revT = (this._revT || 0) + dt; if (!this.burnout && av < 0.6 && this._revT > 0.15 && this.rpm > RED * 0.35) { this.burnout = true; this.burnT = 0; } }
-    const standRev = (holding && (this.burnout || av < 0.6)) || (this.air && !this.burnout);   // in the air the rear wheel spins free: revs like the clutch were in
+    // Space (rear brake) + W: clutch in, rev it to the limiter (the rear brake still on); let go of Space on the gas =
+    // dump the clutch at the limiter: the rear spins faster than the road and smokes for ~1 s while it pulls away,
+    // rolling or from a stop (Diogo 5 Dec)
+    const revHold = hand && thr && !this.air && !holding;
+    if (this._revHeld && !revHold && thr && !this.air) { this._spinOut = 1.0; this._spinOut0 = 1.0; this.tyreHeat = Math.max(this.tyreHeat || 0, 0.35); }
+    this._revHeld = revHold;
+    const standRev = (holding && (this.burnout || av < 0.6)) || revHold || (this.air && !this.burnout);   // in the air the rear wheel spins free: revs like the clutch were in
     const UP = this.P.revUp ?? 15000, DN = this.P.revDn ?? 8000, LAUNCH = this.P.launch ?? RED * 0.45;
     this.limCut = false;
     if (standRev) {
@@ -763,7 +775,7 @@ export class Bike {
       if (this.rpm > target && av < 0.6) this.rpm = Math.max(target, this.rpm - DN * dt);
       else this.rpm += (target - this.rpm) * Math.min(1, dt * (this.shiftT > 0 ? 40 : 16));
       this._freeCut = false;
-      if (this._spinOut > 0) { this._spinOut -= dt; this.rpm = Math.max(this.rpm, RED * (0.62 + 0.3 * this._spinOut / 0.45)); }
+      if (this._spinOut > 0) { this._spinOut -= dt; this.rpm = Math.max(this.rpm, RED * (0.62 + 0.3 * Math.max(0, this._spinOut) / (this._spinOut0 || 0.45))); }
       // hard-cut limiter in gear: rpm can't climb past RED; the ignition cuts ~35 ms, fires ~30 ms (~15 Hz bounce,
       // the 'banging off the limiter' stutter), the drive dropping out with each cut
       if (thr && this.rpm >= RED - 40) {
@@ -792,7 +804,7 @@ export class Bike {
     // twist grip: W opens the throttle over ~0.2 s (a real grip roll-on), snapping shut takes ~0.06 s
     this.thrS = (this.thrS || 0) + ((thr ? 1 : 0) - (this.thrS || 0)) * Math.min(1, dt / (thr ? 0.2 : 0.06));
     let aDrv = 0;
-    if (this.thrS > 0.01 && vF >= -0.5 && !standRev) aDrv = Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1) * this.thrS;
+    if (this.thrS > 0.01 && vF >= -0.5 && !standRev) aDrv = Math.min(AG, PM / Math.max(4, av)) * Math.min(1, shape / 0.92) * cut * (frontLean ? 1.03 : 1) * this.thrS * (this._spinOut > 0 && this._spinOut0 > 0.5 ? 0.8 : 1);   // (dumped: the spinning tyre gives a little less)
     // WHEELIE CONTROL (W without Shift, front up): the bike's electronics (Ducati DWC / the MX rider's own clutch
     // and throttle) trim torque to just over what holds the front where it is: a = g cot(th + phi) + 0.45. The
     // front still CLIMBS (slowly, ~2-3 s from a pop to the balance point) and goes over if you stay on it: it slows
