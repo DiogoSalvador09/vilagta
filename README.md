@@ -32,6 +32,7 @@ Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
 | F | get in the nearest car (parked or traffic) | get out |
 | Q (hold) | | radio wheel (live Portuguese, Algarve and Huelva stations) |
 | V / C | | camera view / look behind |
+| Z | | first person: the driver's seat (mouse looks round, C over the shoulder); on the motorbike, the helmet view |
 | B | | put the car back on its wheels |
 | T | skip ahead in the day (continuous day/night) | |
 | Y | rain on/off | |
