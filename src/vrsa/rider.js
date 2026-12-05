@@ -582,9 +582,13 @@ export class Rider {
     // bar from above ("doorknob" grip, knuckles forward-down), then aim the knuckles over the far side of the bar.
     // Throttle: the right hand rolls back AROUND the bar (wrist drops, knuckles come up), ~35 deg at full gas.
     const roll = (v, a) => v.clone().multiplyScalar(Math.cos(a)).add(side.clone().cross(v).multiplyScalar(Math.sin(a))).addScaledVector(side, side.dot(v) * (1 - Math.cos(a)));
-    // (sport: lower, the fist round the clip-on: 4.5 cm up it hovered over the bar in the helmet view, "not holding
-    // it", the user 5 Dec)
-    const wristRel = fw.clone().multiplyScalar(-0.05).addScaledVector(up, dirt ? 0.045 : 0.015), knRel = fw.clone().multiplyScalar(0.045).addScaledVector(up, dirt ? 0 : -0.02);
+    // Sport: the grip point is the rubber's axis (bike.js), and the bar sits under the knuckles, ~3 cm below the
+    // wrist-knuckle line (palm + rubber radius), where the fixed finger curl closes round it: forearm line ~25 deg
+    // down, wrist 6.7 cm behind and 6.4 cm above the axis, knuckles 2 cm ahead and 2.4 cm above. (Its old grip point
+    // floated 2 cm over and 3.8 cm ahead of the bar; the wrist dropped to 1.5 cm to make up for it put the bar
+    // under the heel of the hand and the fingers round the lever: "not grabbing handles well", the user 5 Dec.)
+    const wristRel = dirt ? fw.clone().multiplyScalar(-0.05).addScaledVector(up, 0.045) : fw.clone().multiplyScalar(-0.067).addScaledVector(up, 0.064);
+    const knRel = dirt ? fw.clone().multiplyScalar(0.045) : fw.clone().multiplyScalar(0.02).addScaledVector(up, 0.024);
     const thA = -0.6 * R.thr;
     const handTo = (n, g, a) => {
       const gp = K.W(g);

@@ -154,7 +154,11 @@ function buildReal(color) {
   g.traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     o.castShadow = o.geometry.boundingSphere.radius * o.getWorldScale(_s).x > 0.16; });
   g.userData.bars = bars; g.userData.real = true;
-  g.userData.grips = [G(-0.34, 0.29, -0.55), G(0.34, 0.29, -0.55)];   // model coords (L = +x after the flip)
+  // model coords (L = +x after the flip). ON the rubber's axis (Cilindro.018 measured: the clip-on runs from
+  // (0.13, 0.325, -0.605) to the bar end (0.36, 0.265, -0.505), the rubber x 0.235..0.355), a hand's width in from
+  // the bar end: (0.34, 0.29, -0.55) was 4.5 cm out on the bar end and 3.8 cm in front of the bar, so the fist sat
+  // over the lever with bare rubber inboard (the user, 5 Dec: "superbike hes not grabbing handles well")
+  g.userData.grips = [G(-0.295, 0.282, -0.533), G(0.295, 0.282, -0.533)];
   g.userData.seat = G(0, 0.33 + 0.08, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
   return { g, front, rear };
 }

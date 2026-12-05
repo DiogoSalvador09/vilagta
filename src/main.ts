@@ -909,12 +909,17 @@ async function boot() {
           else if (player.downed || player.inCarSeq || rider?.busy) hud.pauseSay('Agora não podes viajar');
           else if (Math.hypot(c.x - from.x, c.z - from.z) < 25) hud.pauseSay('Já estás aqui');
           else {
-            const spot = findSpot(world.roads, phys, terrain, c.x, c.z, Math.max(30, 36 * c.mpp), mode);
+            // in the north (the A22, Castro Marim, the Ponte, Ayamonte) its own roads on its own ground; the town's
+            // second (a spot by the seam can be either side)
+            const R = Math.max(30, 36 * c.mpp);
+            let spot = norte?.inside(c.x, c.z) ? findSpot(norte.world.roads, phys, norte.terrain, c.x, c.z, R, mode) : 'no';
+            if (typeof spot === 'string') { const s2 = findSpot(world.roads, phys, terrain, c.x, c.z, R, mode); if (typeof s2 !== 'string' || spot === 'no') spot = s2; }
             if (typeof spot === 'string') hud.pauseSay(spot);
             else {
               hud.togglePause(from.x, from.z);
               document.body.classList.add('tp-fly');
-              tele.start(camera, from, spot, terrain.heightAt(from.x, from.z), spot.y, () => {
+              const sp = spot;
+              tele.start(camera, from, sp, norte?.inside(from.x, from.z) ? norte.heightAt(from.x, from.z) : terrain.heightAt(from.x, from.z), sp.y, () => {
                 const p = new THREE.Vector3(spot.x, spot.y, spot.z);
                 if (mode === 'bike' && riding) riding.place(p, spot.heading);
                 else if (mode === 'car') car.teleport(p.setY(spot.y + 1), spot.heading);
