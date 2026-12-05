@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Rua Manuel Caldeira, the blue-framed house 1300728552
+- **Changed:** Rebuilt from its photo: white render, blue corner pilasters, dado and cornice band, a parapet of three
+  blue-framed panels, two arched windows and an arched dark door with a grille, all in wide blue surrounds.
+- **Files:** `src/world/landmarks/ref/b_caldeira_blue_552.ts`
+- **Built from:** Ricardo's Street View survey shots (local, not committed)
+- **Commit:** Rua Manuel Caldeira: the blue-framed house 1300728552 …
+
+![Rua Manuel Caldeira 1300728552](building-changes/2026-12-05-manuel-caldeira-552.jpg)
+
 ### 2026-12-05 · Rua Manuel Caldeira, the yellow house 1300728545
 - **Changed:** Rebuilt from its photo: yellow render between white corner pilasters over a blue dado, white cornice and
   panelled parapet, a grilled white door between two shuttered windows.
