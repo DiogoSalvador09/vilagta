@@ -67,6 +67,8 @@ function buildLining(): THREE.BufferGeometry {
 const liningMat = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.85, metalness: 0.2, side: THREE.BackSide });
 
 let cabinGeo: THREE.BufferGeometry | null = null;
+/** Half-width (m, across x) of the cabin's A-pillar trim about the windscreen's side edge. */
+const A_PILLAR = 0.05;
 /** The inside of the cabin for the first-person view (sim/cockpit.ts): the body shell pulled `inset` inward, drawn
  *  from inside, with the glass cut out along the glass zone's own distance field (triangles clipped at the iso-line
  *  `edge` m outside the glass, so the edge is a clean line, not the mesh's steps; the inner trims sit inside the outer
@@ -77,25 +79,30 @@ export function buildCabinShell(inset = 0.035, edge = 0.014): THREE.BufferGeomet
   const src = buildBodyGeometry(0.025);
   const P = src.attributes.position.array as Float32Array, N = src.attributes.normal.array as Float32Array;
   const Z = src.attributes.zoneA.array as Float32Array, idx = src.index!.array;
-  const n = P.length / 3, vp = new Float32Array(n * 3), vc = new Float32Array(n * 3);
+  const n = P.length / 3, vp = new Float32Array(n * 3), vc = new Float32Array(n * 3), G = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
     for (let k = 0; k < 3; k++) vp[i * 3 + k] = P[i * 3 + k] - N[i * 3 + k] * inset;
+    // the A-pillar: outside, the windscreen and the side glass all but meet (the black surround reads as the
+    // pillar); inside it's a whole trim, 10 cm across the windscreen's side edge (shape.zonesAt's wsHalf), base to roof
+    const wsHalf = 0.7 - 0.22 * Math.max(0, y - 1.0), dp = Math.abs(Math.abs(x) - wsHalf), aZone = z > -0.3 && z < 0.75;
+    G[i] = aZone ? Math.max(Z[i * 4], A_PILLAR - dp) : Z[i * 4];
     const belt = BELT.at(z), top = TOP.at(z) - 0.09;
     const roof = THREE.MathUtils.smoothstep(y, top - 0.03, top + 0.01) * THREE.MathUtils.smoothstep(Math.abs(x), 0.8, 0.6);
     const low = 1 - THREE.MathUtils.smoothstep(y, belt - 0.03, belt + 0.01);
-    const c = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.52, roof), 0.035, low);
+    const pillar = aZone ? 1 - THREE.MathUtils.smoothstep(dp, A_PILLAR - 0.012, A_PILLAR + 0.012) : 0;
+    const c = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.52, roof), 0.22, pillar), 0.035, low);
     vc[i * 3] = c * 1.02; vc[i * 3 + 1] = c; vc[i * 3 + 2] = c * 0.96;
   }
   const pos: number[] = [], col: number[] = [], nrm: number[] = [];
   const poly: number[][] = [], out: number[][] = [];
   // position, colour, the field's smooth normal (outward: BackSide flips it), glass distance
-  const vert = (i: number) => [vp[i * 3], vp[i * 3 + 1], vp[i * 3 + 2], vc[i * 3], vc[i * 3 + 1], vc[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], Z[i * 4] - edge];
+  const vert = (i: number) => [vp[i * 3], vp[i * 3 + 1], vp[i * 3 + 2], vc[i * 3], vc[i * 3 + 1], vc[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], G[i] - edge];
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2];
     const y = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3, z = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
     if (y < 0.62 || z > 0.95 || z < -1.75) continue;
-    const ga = Z[a * 4] - edge, gb = Z[b * 4] - edge, gc = Z[c * 4] - edge;
+    const ga = G[a] - edge, gb = G[b] - edge, gc = G[c] - edge;
     if (ga < 0 && gb < 0 && gc < 0) continue;
     poly.length = 0; poly.push(vert(a), vert(b), vert(c));
     out.length = 0;

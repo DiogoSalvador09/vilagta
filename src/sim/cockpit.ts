@@ -6,6 +6,7 @@
 // Loaded on the first Z; nothing of it is drawn or updated while you're not in it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { firstPerson } from './firstPerson';
 import { CockpitCam } from './camera';
 import { buildCabinShell } from './carModel';
@@ -39,6 +40,7 @@ const DIALS = {
 const DROP = /^(fabric_high|car_plastic_grainy_gray|klosz)$/;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
 
 export class Cockpit {
   /** Asked for by Z (and allowed: in the car, seated). */
@@ -127,6 +129,13 @@ export class Cockpit {
       if (mat.name === 'miror') mirrorMesh = m;
     });
     for (const m of drop) m.removeFromParent();
+    // the source's own pillar trims stand above its waist line at its own angles (shards in our windows): the doors and
+    // pillars up there are the shell's (the mirror's mount in the middle stays)
+    src.getObjectByName('corolla_e180_interior1')?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !/miror|belts/.test((m.material as THREE.Material).name)) clipWhere(m, (p) => p.y > 1.03 && Math.abs(p.x) > 0.25); });
+    // and the trims at the dash's ends that climb its A-pillars
+    for (const n of ['corolla_e180_interior_front', 'corolla_e180_dashboard', 'corolla_e180_dashboard.001', 'corolla_e180_dashboard001']) {
+      src.getObjectByName(n)?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) clipWhere(m, (p) => Math.abs(p.x) > 0.6 && p.y > 1.0); });
+    }
     // the wheel on a pivot at its rim centre, turning about its column
     const wheelNode = src.getObjectByName('corolla_e180_steering_wheel');
     if (wheelNode) {
@@ -143,6 +152,7 @@ export class Cockpit {
     }
     if (cluster) this.makeGauges(src, cluster);
     if (mirrorMesh) this.makeMirror(src, mirrorMesh);
+    mergeStatic(src, [this.spin, cluster, this.mirror?.mesh ?? null, ...this.needles.map((n) => n.obj.parent)]);
     src.scale.setScalar(FIT.s); src.position.set(FIT.x, FIT.y, FIT.z);
     root.add(src);
     root.visible = false;
@@ -264,9 +274,10 @@ export class Cockpit {
     }
     if (!this.on || !this.root) return;
     const car = this.car, body = car.visualBody!;
-    // ---- the wheel: about ±110° at standstill full lock (less at speed, as the lock shrinks), hands on it ----
+    // ---- the wheel: about ±43° at standstill full lock (less at speed, as the lock shrinks), hands on it (more and
+    // the arm coming over the top fills the view, the low hand can't follow) ----
     const lock = car.steerAngle / (34.5 * Math.PI / 180);
-    this.wheelRot += (-lock * 1.95 - this.wheelRot) * (1 - Math.exp(-dt * 18));
+    this.wheelRot += (-lock * 0.75 - this.wheelRot) * (1 - Math.exp(-dt * 18));
     if (this.spin) this.spin.rotation.z = this.wheelRot;
     // ---- gauges ----
     const kmh = Math.abs(car.speed) * 3.6;
@@ -355,11 +366,24 @@ export class Cockpit {
       const skm = sk as THREE.SkinnedMesh | null;
       const i = skm ? skm.skeleton.bones.indexOf(hand as THREE.Bone) : -1;
       if (!skm || i < 0) return;
-      const bq = new THREE.Quaternion();
-      new THREE.Matrix4().copy(skm.skeleton.boneInverses[i]).invert().decompose(new THREE.Vector3(), bq, new THREE.Vector3());
+      // the bind pose (bind space): where the hand, the middle finger's root and the index / little finger roots are
+      const bind = (b: THREE.Object3D | undefined) => {
+        const j = b ? skm.skeleton.bones.indexOf(b as THREE.Bone) : -1;
+        if (j < 0) return null;
+        const p = new THREE.Vector3(), q = new THREE.Quaternion();
+        new THREE.Matrix4().copy(skm.skeleton.boneInverses[j]).invert().decompose(p, q, new THREE.Vector3());
+        return { p, q };
+      };
+      const h = bind(hand), mid = bind(model.getObjectByName(`Bip01_${s}_Finger2`)), ix = bind(model.getObjectByName(`Bip01_${s}_Finger1`)), pk = bind(model.getObjectByName(`Bip01_${s}_Finger4`));
+      if (!h || !mid || !ix || !pk) return;
       // bind space -> the character's own frame (+x its left, +y up, +z ahead)
       const rel = this.seat.mesh.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(skm.getWorldQuaternion(new THREE.Quaternion()));
-      const inv = rel.multiply(bq).invert();
+      const fB = mid.p.clone().sub(h.p).applyQuaternion(rel).normalize();
+      const across = pk.p.clone().sub(ix.p).applyQuaternion(rel);
+      const pB = new THREE.Vector3().crossVectors(across, fB);
+      pB.addScaledVector(fB, -pB.dot(fB)).normalize();
+      if (pB.y > 0) pB.negate();   // palms face down in the bind pose
+      const inv = rel.multiply(h.q).invert();
       const fingers: THREE.Object3D[][] = [];
       for (let k = 0; k <= 4; k++) {
         const chain: THREE.Object3D[] = [];
@@ -367,7 +391,7 @@ export class Cockpit {
         while (b) { chain.push(b); b = b.children.find((c) => /Finger/.test(c.name)); }
         fingers.push(chain);
       }
-      ax = { f: new THREE.Vector3(s === 'L' ? 1 : -1, 0, 0).applyQuaternion(inv), p: new THREE.Vector3(0, -1, 0).applyQuaternion(inv), fingers };
+      ax = { f: fB.applyQuaternion(inv), p: pB.applyQuaternion(inv), fingers };
       this.handAxes.set(hand, ax);
     }
     // the rotation taking the bone's (f, p) onto the wanted (fing, palm)
@@ -383,7 +407,7 @@ export class Cockpit {
   }
 
   /** On the motorbike: the view from inside the helmet (after the bike camera has run). */
-  helmet(dt: number, bike: { root: THREE.Object3D; speed(): number }, input: { mouseDX: number; mouseDY: number }) {
+  helmet(dt: number, bike: { root: THREE.Object3D; speed(): number; leanA: number; pitch: number }, input: { mouseDX: number; mouseDY: number }) {
     const rig = this.seat.rig; if (!rig) return;
     const head = rig.model.getObjectByName('Bip01_Head'); if (!head) return;
     const cam = this.camera;
@@ -395,13 +419,15 @@ export class Cockpit {
     head.scale.setScalar(1);
     const hp = wpos(head, new THREE.Vector3());
     head.scale.setScalar(0.001); this.headHidden = head;
-    // the eyes ahead of and above the head bone, the view half way between level and the bike's lean
+    // the eyes ahead of and above the head bone; the view leans with the bike by 40% (the rider holds his head
+    // straighter than the bike) and takes half its pitch (wheelies, stoppies), as the bike's own groups nest them
     cam.position.copy(hp).addScaledVector(up, 0.075).addScaledVector(fwd, 0.1);
-    const level = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(fwd.x, fwd.z));
-    level.slerp(bq, 0.45);
+    const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * 0.4))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -(bike.pitch || 0) * 0.5));
     this.helmetFrame = true;
     const { yaw, pitch } = this.cam.view(dt);
-    cam.quaternion.copy(level).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - 0.08, yaw + Math.PI, 0, 'YXZ')));
+    cam.quaternion.copy(frame).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch - 0.1, yaw + Math.PI, 0, 'YXZ')));
     const kmh = Math.abs(bike.speed()) * 3.6;
     const fov = 72 + Math.min(10, kmh / 15);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix();
@@ -449,6 +475,45 @@ export class Cockpit {
 /** Source frame -> shell frame. */
 function fit(p: THREE.Vector3): THREE.Vector3 {
   return new THREE.Vector3(p.x * FIT.s + FIT.x, p.y * FIT.s + FIT.y, p.z * FIT.s + FIT.z);
+}
+
+/** The interior's still parts merged by material into a few meshes (~36 -> ~20 draw calls); the moving ones (the
+ *  wheel, the needles, the mirror) and the backlit cluster stay as they are. `src` is still at identity here. */
+function mergeStatic(src: THREE.Object3D, keep: (THREE.Object3D | null | undefined)[]) {
+  const skip = new Set<THREE.Object3D>();
+  for (const k of keep) k?.traverse((o) => skip.add(o));
+  src.updateMatrixWorld(true);
+  const groups = new Map<string, THREE.Mesh[]>();
+  src.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || skip.has(m) || Array.isArray(m.material)) return;
+    const key = (m.material as THREE.Material).uuid + '|' + Object.keys(m.geometry.attributes).sort().join(',') + '|' + (m.geometry.index ? 1 : 0);
+    let l = groups.get(key); if (!l) groups.set(key, (l = [])); l.push(m);
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const merged = mergeGeometries(list.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld)), false);
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const out = new THREE.Mesh(merged, list[0].material);
+    out.receiveShadow = true; out.castShadow = false;
+    for (const m of list) m.removeFromParent();
+    src.add(out);
+  }
+}
+
+/** Drop a mesh's triangles whose centre (source frame) is where `out` says. */
+function clipWhere(m: THREE.Mesh, out: (p: THREE.Vector3) => boolean) {
+  const g = m.geometry, pos = g.attributes.position as THREE.BufferAttribute, idx = g.index;
+  if (!idx) return;
+  m.updateWorldMatrix(true, false);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), keep: number[] = [];
+  for (let t = 0; t < idx.count; t += 3) {
+    a.fromBufferAttribute(pos, idx.getX(t)).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(pos, idx.getX(t + 1)).applyMatrix4(m.matrixWorld); c.fromBufferAttribute(pos, idx.getX(t + 2)).applyMatrix4(m.matrixWorld);
+    if (!out(a.add(b).add(c).divideScalar(3))) keep.push(idx.getX(t), idx.getX(t + 1), idx.getX(t + 2));
+  }
+  if (keep.length === idx.count) return;
+  const ng = g.clone(); ng.setIndex(keep); m.geometry = ng;
 }
 
 /** Take the badge off the steering wheel's hub: the small loose pieces of its bright trim near the hub's middle
