@@ -14,6 +14,7 @@ import { SkySystem } from './world/sky';
 import { Physics } from './sim/physics';
 import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
+import { Cockpit } from './sim/cockpit';
 import { findSpawn } from './world/spawn';
 import { Player, FootCam, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
@@ -440,6 +441,9 @@ async function boot() {
   };
   const asReflected = limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
+  // first person in the car (Z): the cabin, the wheel, the gauges, the mirror (sim/cockpit.ts)
+  const cockpit = new Cockpit(car, camera, player, scene);
+  cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : [])];
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
 
@@ -928,6 +932,7 @@ async function boot() {
     if (input.pressed('KeyY')) { setSetting('tempo', setting('tempo') + 1); hud.say(weather.manual === null ? `Tempo automático (${weather.name})` : weather.name); }
     if (input.pressed('F9')) { setSetting('ao', setting('ao') ? 0 : 1); hud.say(setting('ao') ? 'AO ligado' : 'AO desligado'); }
     if (input.pressed('KeyV')) { if (riding) rider?.nextView(1); else cam.nextView(); }
+    if (input.pressed('KeyZ') && !fly.on) { if (riding) cockpit.bike = !cockpit.bike; else cockpit.toggle(); }   // first person: only in the car / on the bike
     if (input.pressed('KeyB') && !player.active && !riding) car.rightUp();
     if (input.pressed('KeyN')) game.startNextMission();
     if (input.pressed('F8')) game.addWanted(Math.min(5, game.stars + 1));
@@ -1261,6 +1266,7 @@ async function boot() {
       if (!hud.wheelOpen) rider.look(input.mouseDX, input.mouseDY);
       if (input.wheel && !hud.wheelOpen) rider.nextView(input.wheel);
       rider.bikeCam(dt, riding, riding.speed(), !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
+      if (cockpit.bike && !rider.busy) cockpit.helmet(dt, riding, { mouseDX: hud.wheelOpen ? 0 : input.mouseDX, mouseDY: hud.wheelOpen ? 0 : input.mouseDY });
     } else if (offBike && rider && !debug.cam) {
       footCam.look(input.mouseDX, input.mouseDY, 0);
       footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 1.45) : player.camTarget(), dt);
@@ -1280,11 +1286,12 @@ async function boot() {
         camera.fov = scopeFov; camera.updateProjectionMatrix();
       }
     } else {
-      cam.look(input.mouseDX, input.mouseDY);
-      if (!hud.wheelOpen) cam.zoomBy(input.wheel);
+      if (!cockpit.on) cam.look(input.mouseDX, input.mouseDY);
+      if (!hud.wheelOpen && !cockpit.on) cam.zoomBy(input.wheel);
       if (debug.cam) { camera.position.fromArray(debug.cam.pos); camera.lookAt(new THREE.Vector3().fromArray(debug.cam.look)); camera.fov = debug.cam.fov ?? 60; camera.updateProjectionMatrix(); }
-      else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC'), !player.active && !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
+      else cam.update(player.active ? player.mesh : car.root, player.active ? 0 : car.speed, dt, input.held('KeyC') && !cockpit.on, !player.active && !hud.wheelOpen && input.held('KeyW', 'ArrowUp'));
     }
+    cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: hud.wheelOpen ? 0 : input.mouseDX, mouseDY: hud.wheelOpen ? 0 : input.mouseDY }, !debug.cam && !fly.on && !riding);
     // DEFINIÇÕES > Campo de visão: a zoom on top of whatever lens the camera uses (62° = as designed); not in the binoculars
     {
       const zw = player.scopeW >= 0.99 && player.scoping ? 1 : Math.tan(THREE.MathUtils.degToRad(31)) / Math.tan(THREE.MathUtils.degToRad(setting('fov') / 2));
@@ -1366,6 +1373,7 @@ async function boot() {
     mark(6);
     camBlend.update(camera, fly.on ? 'fly' : riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : player.active || player.inCarSeq ? 'foot' : 'car', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
+    cockpit.prerender(renderer);                     // and the rear-view mirror in first person
     mark(7);
     post.render(dt);
     mark(8);
@@ -1440,7 +1448,7 @@ async function boot() {
     goto: (x: number, z: number, heading = 0) => car.teleport(new THREE.Vector3(x, terrain.heightAt(x, z) + 1, z), heading),
     view: (pos: number[], look: number[], fov?: number) => { debug.cam = { pos, look, fov }; },
     setSky: (i: number) => sky.apply(i),
-    loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life,
+    loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life, cockpit,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
     shadowCull, memoryTrim,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },

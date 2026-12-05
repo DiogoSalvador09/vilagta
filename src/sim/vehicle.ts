@@ -496,9 +496,22 @@ export class Car {
     this.hitPanels(impact, strength);
   }
 
+  /** For the first-person cockpit (sim/cockpit.ts): the body that rolls and pitches on its springs, the dark inner
+   *  lining and the simple cabin seen through the glass (both hidden while you sit inside), the front wheels' steer
+   *  angle (rad, + = left) and the chassis's smoothed local acceleration (m/s², car frame). */
+  get visualBody(): THREE.Object3D | null { return this.visual?.body ?? null; }
+  get lining(): THREE.Mesh | null { return this.visual?.lining ?? null; }
+  cabin: THREE.Object3D | null = null;
+  get steerAngle() { return this.steer; }
+  get accel(): THREE.Vector3 { return this.accL; }
+  /** Suspension length of wheel i (m), for the road under the seat. */
+  suspension(i: number) { return this.ctrl.wheelSuspensionLength(i) ?? REST; }
+
   /** A simple cabin (seats, dashboard, steering wheel) so the tinted glass shows an interior. */
   private addInterior() {
     const g = new THREE.Group();
+    g.name = 'cabin-simple';
+    this.cabin = g;
     const fabric = new THREE.MeshStandardMaterial({ color: '#232427', roughness: 0.95 });
     const dash = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.6 });
     const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, rx = 0) => {
