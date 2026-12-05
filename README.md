@@ -192,6 +192,9 @@ Known issues / next:
   - Roads, buildings, water: OpenStreetMap contributors (ODbL)
   - The A22's welcome arch and exit 18 sign (`src/world/a22.ts`): drawn in code after the 2021 KartaView sequence
     3854741 (CC BY-SA 4.0, reference only); the Turismo do Algarve's logo left out
+  - Roadblocks at the edges of the drivable north (`src/world/roadblocks.ts`): "Concrete Road Barrier 02" by Poly
+    Haven, https://polyhaven.com/a/concrete_road_barrier_02 (CC0), cut to ~1.3k triangles with 512 px textures
+    (public/assets/props/concrete_road_barrier.glb)
 - Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
   understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas

@@ -465,11 +465,17 @@ export class Rider {
         K.rotW(head, up, 0.35 * (R.look || 0));                                  // looks through the turn
       }
     }
-    // the helmet view: the torso at most firstPerson.sit degrees forward of upright (against the world, so a wheelie
-    // keeps its look): the attack fold, the tuck and the hug lean the eyes out over the bars
+    // the helmet view: the torso at most firstPerson.sit degrees forward of upright (against the world's vertical, so
+    // a wheelie keeps its look): the attack fold, the tuck and the hug lean the eyes out over the bars. Measured in the
+    // bike's own fore-and-aft plane: against the plain vertical, a corner's lean read as a fold (at 45 deg it took a
+    // 40 deg torso for 63, past 90 at full lean) and the cap threw him back onto the tail, the head into the bike
+    // (the user, 5 Dec).
     if (R.fp > 0.01 && spineLow && neck) {
-      const tv = K.W(neck).sub(K.W(spineLow)), fh = fw.clone().setY(0).normalize();
-      const over = Math.atan2(tv.dot(fh), tv.y) - THREE.MathUtils.degToRad(firstPerson.sit);
+      const s = side.clone().normalize(), tv = K.W(neck).sub(K.W(spineLow));
+      tv.addScaledVector(s, -tv.dot(s));
+      const u = new THREE.Vector3(0, 1, 0).addScaledVector(s, -s.y).normalize();
+      const f = fw.clone().addScaledVector(s, -fw.dot(s)); f.addScaledVector(u, -f.dot(u)).normalize();
+      const over = Math.atan2(tv.dot(f), tv.dot(u)) - THREE.MathUtils.degToRad(firstPerson.sit);
       if (over > 0) K.rotW(spineLow, side, -fold * over * R.fp);
     }
     // Where he looks: the mouse look, plus a glance over the shoulder (~43 deg, head + neck) when paddling
@@ -498,7 +504,8 @@ export class Rider {
     // reach fold laid him flat over the tank. While walking it back, the arms get ~10% longer (bone offsets,
     // eased with R.rev) and the torso sits up like on the dirt bike; back to normal as soon as he rides.
     {
-      const k = dirt ? 0 : (R.rev || 0);
+      // (also, riding, R.armX: the grips still out of reach after the reach below, last frame)
+      const k = dirt ? 0 : Math.max(R.rev || 0, R.armX || 0);
       for (const n of ['L', 'R']) {
         for (const [bn, gain] of [['Bip01_' + n + '_Forearm', 0.12], ['Bip01_' + n + '_Hand', 0.08]]) {
           const bo = K.bone(bn); if (!bo) continue;
@@ -506,7 +513,7 @@ export class Rider {
           bo.position.copy(bo.userData.p0).multiplyScalar(1 + gain * k);
         }
       }
-      if (k > 0.01 && spineLow) K.rotW(spineLow, side, -fold * 0.35 * k);   // sit up before the reach check
+      if (k > 0.01 && spineLow) K.rotW(spineLow, side, -fold * 0.35 * (R.rev || 0));   // sit up before the reach check
       if (k > 0.01) this.player.updateMatrixWorld(true);
     }
     // REACH: every frame, after all the body moves above (stand, leg out, foot down, wheelie...), fold the upper
@@ -526,7 +533,12 @@ export class Rider {
         // >= ~44% of the arm from its grip (riding straight: ~45-50%). The head takes the tilt back (eyes level).
         // the tilt stops at the balance point (the tighter arm stops gaining room), else it overshot and crushed the
         // other arm
-        let tilt = 0, dirT = 0, tiltDone = false;
+        // Sport: the fold stops with the chest on the tank (torso ~78 deg off the bike's up). In a corner the inside
+        // grip goes low and far, and folding on to it put his head below the seat, inside the tank (the user, 5 Dec:
+        // "the head is sinking inside the bike when leaning"): past the tank he slides forward on the seat instead
+        // (up to 18 cm), and only then do the arms give (a few % longer, R.armX, next frame).
+        const torsoA = () => { const tv = K.W(neck).sub(K.W(spineLow)); return Math.atan2(tv.dot(fw), tv.dot(up)); };
+        let tilt = 0, dirT = 0, tiltDone = false, slid = 0;
         for (let k = 0; k < 40; k++) {
           const l = dL(), r = dR(), hi = Math.max(l, r), lo = Math.min(l, r);
           const tooFar = hi > arm * (dirt ? 0.97 : 0.95), tooNear = dirt && lo < arm * 0.44;
@@ -535,10 +547,30 @@ export class Rider {
             if (!dirT) { K.rotW(spineLow, fw, 0.02); dirT = Math.min(dL(), dR()) > lo ? 1 : -1; K.rotW(spineLow, fw, -0.02); }
             K.rotW(spineLow, fw, 0.02 * dirT);
             if (Math.min(dL(), dR()) <= lo) { K.rotW(spineLow, fw, -0.02 * dirT); tiltDone = true; } else tilt += 0.02 * dirT;
+          } else if (tooFar && !dirt && neck && rootB && torsoA() > 1.36) {
+            if (slid >= 0.18) break;
+            const w = K.W(rootB).addScaledVector(fw, 0.015); rootB.position.copy(rootB.parent.worldToLocal(w)); rootB.updateMatrixWorld(true);
+            slid += 0.015;
           } else if (tooFar) { K.rotW(spineLow, side, 0.03 * fold); if (head) K.rotW(head, side, -0.022 * fold); }
           else break;
         }
         if (head && tilt) K.rotW(head, fw, -tilt);
+        if (!dirt) {
+          const arm0 = arm / (1 + 0.1 * (R.armX || 0)), short = Math.max(dL(), dR()) / (arm0 * 0.95) - 1;
+          R.armX = (R.armX || 0) + (THREE.MathUtils.clamp(short / 0.1, 0, 1) - (R.armX || 0)) * (1 - Math.exp(-8 * dt));
+        }
+      }
+    }
+    // Sport: the helmet never inside the bike. Over the tank and under the screen the head keeps ~17 cm over the seat
+    // (the tank's top, plus the helmet) unless it's out to the side of it; when it isn't, he slides: sideways off the
+    // seat (to the side his head is on) when that's the shorter way out, else up.
+    if (!dirt && head && rootB) {
+      const hv = K.W(head).sub(b.seat.getWorldPosition(new THREE.Vector3()));
+      const lat = hv.dot(side), clear = 0.17 - hv.dot(up), room = 0.3 - Math.abs(lat), f = hv.dot(fw);
+      if (f > -0.1 && f < 0.8 && clear > 0 && room > 0) {
+        const w = K.W(rootB);
+        if (room < clear) w.addScaledVector(side, (Math.sign(lat) || inSide || 1) * room); else w.addScaledVector(up, clear);
+        rootB.position.copy(rootB.parent.worldToLocal(w)); rootB.updateMatrixWorld(true);
       }
     }
     const out = (s) => side.clone().multiplyScalar(s);
@@ -550,7 +582,9 @@ export class Rider {
     // bar from above ("doorknob" grip, knuckles forward-down), then aim the knuckles over the far side of the bar.
     // Throttle: the right hand rolls back AROUND the bar (wrist drops, knuckles come up), ~35 deg at full gas.
     const roll = (v, a) => v.clone().multiplyScalar(Math.cos(a)).add(side.clone().cross(v).multiplyScalar(Math.sin(a))).addScaledVector(side, side.dot(v) * (1 - Math.cos(a)));
-    const wristRel = fw.clone().multiplyScalar(-0.05).addScaledVector(up, 0.045), knRel = fw.clone().multiplyScalar(0.045);
+    // (sport: lower, the fist round the clip-on: 4.5 cm up it hovered over the bar in the helmet view, "not holding
+    // it", the user 5 Dec)
+    const wristRel = fw.clone().multiplyScalar(-0.05).addScaledVector(up, dirt ? 0.045 : 0.015), knRel = fw.clone().multiplyScalar(0.045).addScaledVector(up, dirt ? 0 : -0.02);
     const thA = -0.6 * R.thr;
     const handTo = (n, g, a) => {
       const gp = K.W(g);

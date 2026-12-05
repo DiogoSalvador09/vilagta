@@ -19,8 +19,9 @@ const VERGE_DEF = 6.5, SLOPE = 1.5, SLOPE_MAX = 24, BLEND_END = 30;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/** A height a motorway's bed must reach at a point (a bridge deck's end), blended in over `r` m. */
-export interface Pin { x: number; z: number; y: number; r: number }
+/** A height the beds of one class of road (`cls`, motorways by default) must reach at a point (a bridge deck's end),
+ *  blended in over `r` m. */
+export interface Pin { x: number; z: number; y: number; r: number; cls?: string }
 export interface BedOpts {
   /** The land before: what the beds follow (the near box's LiDAR inside it, the grid round it). */
   land: (x: number, z: number) => number;
@@ -108,7 +109,7 @@ export function bedRoads(roads: Road[], terrain: Terrain, o: BedOpts): (x: numbe
   }
 
   // ---- the decks' ends the motorways' beds must meet
-  for (const p of o.pins ?? []) for (const { r, R } of beds) if (r.cls === 'motorway') for (const w of R) {
+  for (const p of o.pins ?? []) for (const { r, R } of beds) if (r.cls === (p.cls ?? 'motorway')) for (const w of R) {
     const d = Math.hypot(w.x - p.x, w.z - p.z);
     if (d < p.r) w.y += (p.y - w.y) * (1 - smooth(0, p.r, d));
   }

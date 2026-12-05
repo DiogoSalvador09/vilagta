@@ -313,6 +313,41 @@ export class Terrain {
     return g;
   }
 
+  /** The whole grid as one mesh on every `lo`-th row and column (the last always): the town's ground seen from far off,
+   *  one draw (main.ts). From Castro Marim its tiles were 238 draws and 4.6 M triangles of 2 m grid, and looking back
+   *  at the town took the user from 130 fps to 30 (5 Dec). */
+  meshCoarse(material: THREE.Material, lo: number): THREE.Mesh {
+    const { nx, nz, step, box, h } = this;
+    const sel = (n: number) => { const s: number[] = []; for (let i = 0; i < n - 1; i += lo) s.push(i); s.push(n - 1); return s; };
+    const xs = sel(nx), zs = sel(nz), w = xs.length, d = zs.length;
+    const pos = new Float32Array(w * d * 3), nrm = new Float32Array(w * d * 3), uv = new Float32Array(w * d * 2);
+    const H = (ix: number, iz: number) => h[Math.min(nz - 1, Math.max(0, iz)) * nx + Math.min(nx - 1, Math.max(0, ix))];
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
+      const ix = xs[i], iz = zs[j], k = j * w + i;
+      pos[k * 3] = box.minx + ix * step; pos[k * 3 + 1] = h[iz * nx + ix]; pos[k * 3 + 2] = box.minz + iz * step;
+      const gx = (H(ix + lo, iz) - H(ix - lo, iz)) / (2 * lo * step), gz = (H(ix, iz + lo) - H(ix, iz - lo)) / (2 * lo * step);
+      const l = Math.hypot(gx, 1, gz);
+      nrm[k * 3] = -gx / l; nrm[k * 3 + 1] = 1 / l; nrm[k * 3 + 2] = -gz / l;
+      uv[k * 2] = ix / (nx - 1); uv[k * 2 + 1] = 1 - iz / (nz - 1);
+    }
+    const idx = new Uint32Array((w - 1) * (d - 1) * 6);
+    let q = 0;
+    for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) {
+      const a = j * w + i, b = a + 1, c = a + w, e = c + 1;
+      idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = e;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
+    const m = new THREE.Mesh(geo, material);
+    m.name = 'terrain-far';
+    m.receiveShadow = true;
+    return m;
+  }
+
   private patch(material: THREE.Material, x0: number, z0: number, x1: number, z1: number): THREE.Mesh {
     const { nx, nz, step, box, h } = this;
     const w = x1 - x0 + 1, d = z1 - z0 + 1;

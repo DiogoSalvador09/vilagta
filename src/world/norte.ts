@@ -18,8 +18,9 @@ import { farCollider } from './ponta';
 import type { Physics } from '../sim/physics';
 import type { ShrubLand } from './vegetation/shrubs';
 import { buildMotorwayBarriers, dressMotorways } from './motorway';
-import { bedRoads } from './roadbed';
+import { bedRoads, type Pin } from './roadbed';
 import { buildA22Props } from './a22';
+import { buildRoadblocks } from './roadblocks';
 import { ponteDeckY } from './landmarks/ponteGuadiana';
 
 /** Under the Ponte's decks (its viaduct, its main bridge), 12 m either side of its axis. */
@@ -87,7 +88,7 @@ export async function loadNorteWorld(): Promise<World | null> {
       origin: r.origin, attribution: r.attribution, play: bx(r.play), wide: bx(r.wide),
       roads: r.roads.map((x) => ({
         name: name(x.n), cls: x.c, width: x.w, lanes: x.l, oneway: x.o, drivable: x.d === 1,
-        roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
+        roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p), ...(x.bk ? { blocks: x.bk } : {}),
       })),
       buildings: r.buildings.map((b) => ({
         id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
@@ -197,15 +198,26 @@ function pierBox(g: Geo, cx: number, cz: number, dx: number, dz: number, ha: num
 }
 
 /** The small bridges: the deck under each bridge way's ribbon (its road rides `deck`), parapets, piers in the water. */
-function buildBridges(roads: Road[], ground: (x: number, z: number) => number): { mesh: THREE.Mesh | null; collider: { verts: Float32Array; idx: Uint32Array } | null } {
+function buildBridges(roads: Road[], ground: (x: number, z: number) => number, need: Map<Road, number>): { mesh: THREE.Mesh | null; collider: { verts: Float32Array; idx: Uint32Array } | null } {
   const g: Geo = { pos: [], nrm: [], uv: [], idx: [] }, col: Geo = { pos: [], nrm: [], uv: [], idx: [] };
+  const below = roads.filter((u) => u.drivable && !u.bridge && u.pts.length >= 4);
+  /** (x, z) within `m` m of a road's ribbon (one not on a bridge). */
+  const onRoad = (x: number, z: number, m: number) => below.some((u) => {
+    const q = u.pts, reach = u.width / 2 + m;
+    for (let j = 0; j + 3 < q.length; j += 2) {
+      const ax = q[j], az = q[j + 1], dx = q[j + 2] - ax, dz = q[j + 3] - az, L2 = dx * dx + dz * dz || 1e-9;
+      const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < reach) return true;
+    }
+    return false;
+  });
   let n = 0;
   for (const r of roads) {
     if (!r.bridge || r.pts.length < 4) continue;
     const p = r.pts, last = p.length - 2;
     const { L } = along(p, p[last], p[last + 1]);
     if (L < 4) continue;
-    const y0 = ground(p[0], p[1]), y1 = ground(p[last], p[last + 1]);
+    const lo = need.get(r) ?? -Infinity, y0 = Math.max(lo, ground(p[0], p[1])), y1 = Math.max(lo, ground(p[last], p[last + 1]));
     const rise = L > 20 ? Math.min(1.2, L / 60) : 0;
     const deckAt = (s: number) => { const t = clamp(s / L, 0, 1); return y0 + (y1 - y0) * t + rise * 4 * t * (1 - t); };
     r.deck = (x, z) => deckAt(along(p, x, z).s);
@@ -248,7 +260,7 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number): 
       }
       quad(g, E(A, 1, 0, A.y - thick), E(B, 1, 0, B.y - thick), E(B, -1, 0, B.y - thick), E(A, -1, 0, A.y - thick), [0, -1, 0], u0, u1, 0, (A.hl + A.hr) / 3);
     }
-    // piers every ~18 m where the deck is more than 2.5 m over what's under it
+    // piers every ~18 m where the deck is more than 2.5 m over what's under it (never on a road under it)
     if (L > 22) {
       const np = Math.floor(L / 18);
       for (let k = 1; k <= np; k++) {
@@ -257,8 +269,9 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number): 
         const under = ground(R.x, R.z), top = R.y - thick;
         if (top - under < 2.5) continue;
         // (centred under the deck: a motorway's is lopsided)
-        const off = (R.hr - R.hl) / 2;
-        pierBox(g, R.x + R.ox * off, R.z + R.oz * off, R.dx, R.dz, 0.6, (R.hl + R.hr) / 2 * 0.55, Math.min(under, WATER_LEVEL) - 1.5, top);
+        const off = (R.hr - R.hl) / 2, hc = (R.hl + R.hr) / 2 * 0.55, px = R.x + R.ox * off, pz = R.z + R.oz * off;
+        if ([-1, 0, 1].some((e) => onRoad(px + R.ox * hc * e, pz + R.oz * hc * e, 1.6))) continue;
+        pierBox(g, px, pz, R.dx, R.dz, 0.6, hc, Math.min(under, WATER_LEVEL) - 1.5, top);
       }
     }
     n++;
@@ -282,6 +295,105 @@ function buildBridges(roads: Road[], ground: (x: number, z: number) => number): 
   mesh.castShadow = true; mesh.receiveShadow = true;
   console.info(`[norte] ${n} small bridges`);
   return { mesh, collider: { verts: Float32Array.from(col.pos), idx: Uint32Array.from(col.idx) } };
+}
+
+/**
+ * Overpasses. A deck runs between the ground at its ends, and the DEM there is the road below's level (its embankments
+ * aren't in it), so every bridge over a road came out ~1.5 m over it: through the cars under it at exit 18, at the
+ * A-49's Ayamonte exit and on the EN122 by Castro Marim (5 Dec). A bridge crossing a road (no junction on it) gets its
+ * ends pinned (world/roadbed.ts) CLEAR m plus its deck's depth over that road (`need`: buildBridges holds its deck's
+ * ends to it), and the roads up to it rise to them on embankments (its own class's beds, over 200 m for a motorway or
+ * trunk, 120 m for the rest). The 6 m ground grid can't stand an abutment wall: a bridge ending nearer than REACH m
+ * to the road under it (the A-49's over the Ayamonte roundabout end 4.5 m from its kerb) is carried on along the road
+ * up to it to that, its embankment's end sloping down under the deck.
+ */
+const CLEAR = 5.3, REACH = 12;
+function overpassPins(roads: Road[], under: Road[], land: (x: number, z: number) => number): { pins: Pin[]; need: Map<Road, number> } {
+  const pins: Pin[] = [], need = new Map<Road, number>();
+  const atVertex = (r: Road, x: number, z: number) => { for (let i = 0; i < r.pts.length; i += 2) if (Math.hypot(r.pts[i] - x, r.pts[i + 1] - z) < 1.5) return true; return false; };
+  for (const b of roads) {
+    if (!b.bridge || !b.drivable || b.pts.length < 4) continue;
+    // the roads it crosses, and the ground there
+    const p = b.pts, xs: { u: Road; y: number }[] = [];
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
+    for (const u of under) {
+      if (u === b || u.bridge || !u.drivable) continue;
+      const q = u.pts;
+      for (let j = 0; j + 3 < q.length; j += 2) {
+        const cx = q[j], cz = q[j + 1], dx = q[j + 2], dz = q[j + 3];
+        if (Math.max(cx, dx) < x0 || Math.min(cx, dx) > x1 || Math.max(cz, dz) < z0 || Math.min(cz, dz) > z1) continue;
+        for (let i = 0; i + 3 < p.length; i += 2) {
+          const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, s = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
+          if (t < 0 || t > 1 || s < 0 || s > 1) continue;
+          const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+          if (atVertex(b, x, z) && atVertex(u, x, z)) continue;
+          xs.push({ u, y: land(x, z) });
+        }
+      }
+    }
+    if (!xs.length) continue;
+    // ends too near the road under it: carried on along the road up to it
+    for (const atEnd of [false, true]) {
+      const n = b.pts.length, ex = atEnd ? b.pts[n - 2] : b.pts[0], ez = atEnd ? b.pts[n - 1] : b.pts[1];
+      const edge = Math.min(...xs.map(({ u }) => along2(u.pts, ex, ez) - u.width / 2));
+      if (edge < REACH) stretchEnd(b, atEnd, REACH - edge, under);
+    }
+    const q = b.pts, last = q.length - 2, { L } = along(q, q[last], q[last + 1]);
+    const y = Math.max(...xs.map((c) => c.y)) + CLEAR + (L > 40 ? 1.3 : 0.9);
+    need.set(b, y);
+    const r = b.cls === 'motorway' || b.cls === 'trunk' ? 200 : 120;
+    for (const k of [0, last]) pins.push({ x: q[k], z: q[k + 1], y: Math.max(y, land(q[k], q[k + 1])) - 0.04, r, cls: b.cls });
+  }
+  return { pins, need };
+}
+/** Distance from (x, z) to a polyline. */
+function along2(p: Float32Array, x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1e-9;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+/** A bridge's start (or end) carried `ext` m on along the one road that meets it there (of its class, not a bridge, and
+ *  nothing else there): that road's points up to it move onto the bridge, roadblocks along either kept in place. */
+function stretchEnd(b: Road, atEnd: boolean, ext: number, roads: Road[]): void {
+  const p = b.pts, n = p.length, ex = atEnd ? p[n - 2] : p[0], ez = atEnd ? p[n - 1] : p[1];
+  const at = (q: Float32Array, i: number) => Math.abs(q[i] - ex) < 0.05 && Math.abs(q[i + 1] - ez) < 0.05;
+  const meet = roads.filter((a) => a !== b && a.drivable && (() => { for (let i = 0; i < a.pts.length; i += 2) if (at(a.pts, i)) return true; return false; })());
+  if (meet.length !== 1) return;
+  const a = meet[0];
+  if (a.bridge || a.cls !== b.cls || a.pts.length < 4) return;
+  const head = at(a.pts, 0);
+  if (!head && !at(a.pts, a.pts.length - 2)) return;
+  // q: the road's points ending at the bridge
+  const q: number[] = [];
+  if (head) for (let i = a.pts.length - 2; i >= 0; i -= 2) q.push(a.pts[i], a.pts[i + 1]); else q.push(...a.pts);
+  const total = along(Float32Array.from(q), q[q.length - 2], q[q.length - 1]).L;
+  if (total < ext + 10) return;
+  let acc = 0, j = q.length - 2;
+  for (; j >= 2; j -= 2) {
+    const L = Math.hypot(q[j] - q[j - 2], q[j + 1] - q[j - 1]);
+    if (acc + L >= ext) break;
+    acc += L;
+  }
+  const L = Math.hypot(q[j] - q[j - 2], q[j + 1] - q[j - 1]), t = L > 0 ? (ext - acc) / L : 0;
+  const cx = q[j] + (q[j - 2] - q[j]) * t, cz = q[j + 1] + (q[j - 1] - q[j + 1]) * t;
+  const keep = [...q.slice(0, j), cx, cz];                 // the road, now ending at the cut
+  const moved = [cx, cz, ...q.slice(j, q.length - 2)];     // cut -> the bridge's old end (that point not repeated)
+  // put both back in their own directions
+  const rev = (v: number[]) => { const o: number[] = []; for (let i = v.length - 2; i >= 0; i -= 2) o.push(v[i], v[i + 1]); return o; };
+  a.pts = Float32Array.from(head ? rev(keep) : keep);
+  if (a.blocks) a.blocks = head ? a.blocks.map((s) => Math.max(1, s - ext)) : a.blocks.map((s) => Math.min(s, total - ext - 1));
+  if (atEnd) b.pts = Float32Array.from([...p, ...rev(moved)]);
+  else {
+    b.pts = Float32Array.from([...moved, ...p]);
+    if (b.blocks) b.blocks = b.blocks.map((s) => s + ext);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ loading
@@ -349,13 +461,16 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   const motorways = dressMotorways(nworld, PONTE_JOINTS);
   const kept = new Set(nworld.roads);
   const leaves = (r: Road) => { for (let i = 0; i < r.pts.length; i += 2) if (depthIn(nb, r.pts[i], r.pts[i + 1]) < 30) return true; return false; };
-  const land0 = bedRoads(farWorld.roads.filter((r) => kept.has(r) || (!north0.has(r) && leaves(r))), terrain, {
-    land: (x, z) => (depthIn(nb, x, z) > 0 ? near.heightAt(x, z) : terrain.heightAt(x, z)),
+  const bedded = farWorld.roads.filter((r) => kept.has(r) || (!north0.has(r) && leaves(r)));
+  const land = (x: number, z: number) => (depthIn(nb, x, z) > 0 ? near.heightAt(x, z) : terrain.heightAt(x, z));
+  const overpasses = overpassPins(nworld.roads, bedded, land);
+  const land0 = bedRoads(bedded, terrain, {
+    land,
     keep: (x, z) => depthIn(nb, x, z) > -1,
     median: motorways.median,
     // (0.04: the ribbons' lift over their bed)
     deck: (x, z) => (x > -815.5 && x < -751.4 && Math.abs(z + 4773.5) < 14 ? embankY(x) - 0.04 : null),
-    pins: [PONTE_JOINTS[0], PONTE_JOINTS[3]].map((j) => ({ x: j.x, z: j.z, y: j.y - 0.04, r: 140 })),
+    pins: [...[PONTE_JOINTS[0], PONTE_JOINTS[3]].map((j) => ({ x: j.x, z: j.z, y: j.y - 0.04, r: 140 })), ...overpasses.pins],
     // never up into the Ponte's decks (a bed's flat run past the embankment's end came through the viaduct's)
     ceil: (x, z) => (underPonte(x, z) ? ponteDeckY(x) - 0.6 : Infinity),
   });
@@ -402,9 +517,11 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   const ground = (x: number, z: number) => near.heightAt(x, z);
 
   // ---- decks under the other bridges, then the motorways' median, guardrails and delineators
-  const bridges = buildBridges(nworld.roads, ground);
+  const bridges = buildBridges(nworld.roads, ground, overpasses.need);
   const barriers = buildMotorwayBarriers(motorways.cw, (r, x, z) => (r.deck ? r.deck(x, z) : ground(x, z)), ground,
     (x, z) => (inside(x, z) && depthIn(nb, x, z) <= 0 ? land0(x, z) : ground(x, z)), PONTE_JOINTS);
+  // ---- roadblocks where a road leaves the road to Spain (tools/norte-corridor.mjs)
+  const roadblocks = await buildRoadblocks(nworld.roads, (r, x, z) => (r.deck ? r.deck(x, z) : ground(x, z)));
 
   // ---- textures
   const photo = new THREE.Texture(photoBm as unknown as HTMLImageElement);
@@ -437,7 +554,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
   farNMesh.name = 'norte-far'; farNMesh.receiveShadow = false;
   group.add(farNMesh);
   if (bridges.mesh) group.add(bridges.mesh);
-  group.add(barriers.group);
+  group.add(barriers.group, roadblocks.group);
   const a22 = buildA22Props(motorways.cw, ground);
   group.add(a22.group);
 
@@ -487,6 +604,7 @@ export async function loadNorte(nworld: World, farWorld: World, near: Terrain, f
       if (bridges.collider) phys.addStaticMesh(bridges.collider.verts, bridges.collider.idx);
       if (barriers.collider) phys.addStaticMesh(barriers.collider.verts, barriers.collider.idx);
       if (a22.collider) phys.addStaticMesh(a22.collider.verts, a22.collider.idx);
+      if (roadblocks.collider) phys.addStaticMesh(roadblocks.collider.verts, roadblocks.collider.idx);
     },
   };
 }

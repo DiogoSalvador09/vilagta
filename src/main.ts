@@ -156,12 +156,19 @@ async function boot() {
   far.follow(terrain, { minx: near.minx + 40, minz: near.minz + 40, maxx: near.maxx - 40, maxz: near.maxz - 40 });
   const nearMat = await nearGroundMaterial(world, near, maxAniso);
   const nearMesh = terrain.meshTiles(nearMat, 100);
+  // From far off (the main loop: 750 m outside its box) the town's ground is one coarse mesh instead (ground.ts):
+  // from Castro Marim, looking back at the town took the user from 130 fps to 30 (5 Dec), and its 2 m ground was
+  // 238 draws and 4.6 M triangles of that. (__vila.farTown.on = false keeps the full ground, for perf probes.)
+  const nearFar = terrain.meshCoarse(nearMat, 4);
+  nearFar.visible = false;
+  let nearCoarse = false;
+  const farTown = { on: true };
   // (before the far ring's mesh: it puts the far ring on the north's real heights; and the near terrain's fallback)
   const norte = norteWorld ? await loadNorte(norteWorld, farWorld, terrain, far, maxAniso) : null;
   if (norte) scene.add(norte.group);
   const farMesh = far.mesh(groundMaterial(texFrom(paintSurface(farWorld, world.wide, 6, true))));
   farMesh.receiveShadow = false;
-  scene.add(farMesh, nearMesh);
+  scene.add(farMesh, nearMesh, nearFar);
   const { groundExtras } = await import('./world/ground/extras');
   const extras = groundExtras(world, terrain, nearMat);
   scene.add(...extras);
@@ -238,7 +245,13 @@ async function boot() {
   // only puts new colliders in its query tree on a step, so one step now (nothing moves yet; the first frame paid it).
   phys.world.step();
   const walls = physWalls(phys);
-  const lamps = buildLamps(world, terrain, (spots) => snapWallLamps(spots, walls));
+  // Out of the town's own box only the towns up and over the river keep their lamps (Ayamonte, Castro Marim; posts
+  // and all, lamps.ts): along the country roads out there (the town's outer ring, under the north's own map, its
+  // lanes and tracks since dropped) they were glows over the fields with no post (the user, 5 Dec: "these floating
+  // lights are street lamps").
+  const TOWNS = [{ x0: 250, x1: 2400, z0: -4400, z1: -100 }, { x0: -3300, x1: -1700, z0: -3560, z1: -1900 }];
+  const lamps = buildLamps(world, terrain, (spots) => snapWallLamps(spots, walls)
+    .filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)));
   scene.add(lamps.group);
   // Street signs and street-name plates at their real places (world/signs.ts, baked by tools/bake-signs.mjs); after the
   // landmarks, so wall plates snap to the rebuilt buildings' real walls (landmarks/ref/kit.ts REF_WALLS).
@@ -1399,6 +1412,14 @@ async function boot() {
     // passes (closed glass). Re-checked every ~10 s for things loaded later.
     if ((singlePassT -= dt) <= 0) { singlePassT = 10; singlePass(); }
     syncSplitMaterials();
+    // the town seen from far off (from 750 m outside its box, back at 650: Castro Marim, the A22, Ayamonte): its
+    // ground one coarse mesh, every 4th row and column of the 2 m grid, one draw for 238
+    {
+      const tb = terrain.box, cx = camera.position.x, cz = camera.position.z;
+      const out = farTown.on ? Math.max(tb.minx - cx, cx - tb.maxx, tb.minz - cz, cz - tb.maxz) : 0;
+      nearCoarse = out > (nearCoarse ? 650 : 750);
+      if (nearFar.visible !== nearCoarse) { nearFar.visible = nearCoarse; nearMesh.visible = !nearCoarse; }
+    }
     lamps.update(camera, sky.preset.night);
     ponte?.update(camera, sky.preset.night);
     landmarks.update(now / 1000, { camera, pos: activePos, onFoot, keep: churchKeep });
@@ -1498,7 +1519,7 @@ async function boot() {
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life, cockpit,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
-    shadowCull, memoryTrim,
+    shadowCull, memoryTrim, farTown,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),

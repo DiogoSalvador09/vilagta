@@ -29,7 +29,8 @@ export function buildLamps(world: World, terrain: Terrain, fit?: (spots: LampSpo
   const t0 = performance.now();
   const placed = placeLamps(world, terrain);
   const spots = fit ? fit(placed) : placed;
-  const near = spots.filter((l) => l.near);
+  // every lamp gets its post (out of the near box too: a glow alone floated; main.ts keeps only the towns' out there)
+  const near = spots;
   const t1 = performance.now();
   const group = new THREE.Group();
   group.name = 'lamps';
@@ -152,7 +153,7 @@ export function buildLamps(world: World, terrain: Terrain, fit?: (spots: LampSpo
 
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), sphere = new THREE.Sphere();
   const camPos = new THREE.Vector3();
-  const nearIdx = near.map((l) => spots.indexOf(l));
+  const nearIdx = near.map((_, i) => i);
   const best: { d: number; i: number }[] = [];
   let frame = 0, occCursor = 0;
   const col = new THREE.Color();

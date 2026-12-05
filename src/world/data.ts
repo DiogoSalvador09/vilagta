@@ -53,6 +53,8 @@ export interface Road {
    *  lanes there (fractional where one tapers in or out)]. Drawn with edge lines along the lanes and dashed lines
    *  between them; shoulders beyond. */
   motorway?: (x: number, z: number) => [number, number, number, number, number];
+  /** Roadblocks across it (the north: tools/norte-corridor.mjs, world/norte.ts), metres along its points. */
+  blocks?: number[];
 }
 
 export interface Building {
@@ -135,7 +137,7 @@ export interface RawWorld {
   play: number[];
   wide: number[];
   names: string[];
-  roads: { n: number; c: string; w: number; l: number; o: number; d: number; ra: number; br: number; s: string | null; p: number[] }[];
+  roads: { n: number; c: string; w: number; l: number; o: number; d: number; ra: number; br: number; s: string | null; p: number[]; bk?: number[] }[];
   buildings: { id: number; t: string; lv: number; h: number; mh: number; rs: string | null; c: string | null; rc: string | null; n: number; p: number[] }[];
   areas: { k: string; p: number[]; h: number[][] }[];
   pois: { name: string; k: string; x: number; z: number; h?: number }[];

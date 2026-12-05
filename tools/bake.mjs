@@ -108,11 +108,11 @@ function rings(memberWays) {
 
 // ---------- classify ----------
 const ROAD = {
-  motorway: [12, 2], trunk: [10, 2], primary: [9, 2], primary_link: [6, 1], secondary: [8, 2], secondary_link: [6, 1],
+  motorway: [12, 2], motorway_link: [6.5, 1], trunk: [10, 2], trunk_link: [6.5, 1], primary: [9, 2], primary_link: [6, 1], secondary: [8, 2], secondary_link: [6, 1],
   tertiary: [7.5, 2], tertiary_link: [6, 1], residential: [6.5, 2], unclassified: [6, 2], living_street: [5, 1],
   service: [4.5, 1], pedestrian: [5, 0], footway: [2.4, 0], cycleway: [2.4, 0], path: [1.6, 0], track: [3.2, 0], steps: [2, 0],
 };
-const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'living_street', 'service', 'track']);
+const DRIVABLE = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'residential', 'unclassified', 'living_street', 'service', 'track']);
 
 function areaKind(t) {
   if (t.natural === 'water' || t.waterway === 'riverbank' || t.landuse === 'basin' || t.landuse === 'reservoir' || t.leisure === 'swimming_pool' || t.landuse === 'salt_pond') return t.leisure === 'swimming_pool' ? 'pool' : 'water';

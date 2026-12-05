@@ -104,7 +104,8 @@ const RIM_Z = -0.013;
  * looked down", "i want to see the bike"). As he sits, the dirt bike's grips were right under his eyes (69 deg below
  * standing, 84 on the gas: only the fender in view): in this view he sits `backDirt` / `backSport` metres further back
  * on the seat and up straighter, his torso at most `sitDirt` / `sitSport` degrees forward of upright (firstPerson,
- * vrsa/rider.js; nothing of him is in view but his arms).
+ * vrsa/rider.js; nothing of him is in view but his arms). (On the sport bike, from back there, the reach to its low
+ * clip-ons folded him down into the tank in corners, the user 5 Dec: rider.js now slides him forward instead.)
  * Resting `pitch` below the horizon puts the bars and hands in the lower part of the frame with the road ahead above
  * them, and a wheelie lifts the bike up into the middle (the view takes only `follow` of the bike's pitch). Leaning
  * with the bike by `lean` (the rider holds his head straighter than the bike). Lens: the first-person setting plus

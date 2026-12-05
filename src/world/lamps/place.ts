@@ -160,7 +160,7 @@ export function placeLamps(world: World, terrain: Terrain): LampSpot[] {
   const pole = (kind: LampKind, x: number, z: number, tx: number, tz: number, scale: number, col: [number, number, number], power: number, minGap: number) => {
     if (!free(x, z, minGap) || noLampHere(x, z)) return false;
     if (onRoad(x, z, 0.35)) return false;
-    if (inNear(x, z) && (terrain.isWater(x, z) || insideBuilding(x, z, 0.5))) return false;
+    if (terrain.isWater(x, z) || insideBuilding(x, z, 0.5)) return false;
     // tx,tz: unit vector from the pole toward the road.
     const yaw = Math.atan2(-tz, tx);
     const y = terrain.heightAt(x, z);
