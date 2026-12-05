@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-05 · Bombeiros annex (nº 62): tiled roof like the HQ
+
+- **Changed:** the annex between the HQ and the garage gets the HQ's roof: a white eave slab and a hipped roof in the same tiles.
+- **Files:** `src/world/landmarks/ref/b_bombeiros_annex.ts` (also, not a building: a bank blip on the map for the Banco Montepio in `src/ui/gtamap.ts`)
+- **Built from:** Ricardo's request, 5 Dec ("copia o telhado ... do quartel").
+- **Commit:** this commit
+
+![Bombeiros annex roof](building-changes/2026-12-05-bombeiros-annex-roof.jpg)
+
 ### 2026-12-05 · Banco Montepio: the lobby's left part closed, ATM moved left
 
 - **Changed:** the outside cash machine moved left, between the first two arcade columns. The space behind it (the old cash-machine niche) is gone: closed, with a yellow wall on the lobby side and a white wall instead of glass on the hall side. The two inside cash machines and the bin now stand against that yellow wall; the rest of the lobby screen stays glass.

@@ -85,7 +85,7 @@ export function miniPalette(k: number): typeof C {
 export const rgba = (hex: string, a: number) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; };
 
 interface Label { name: string; x: number; z: number; kind: string }
-export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' }
+export interface Blip { x: number; z: number; kind: 'fuel' | 'marina' | 'ferry' | 'stadium' | 'lighthouse' | 'police' | 'health' | 'monument' | 'bank' }
 
 type Layer = 'water' | 'parks' | 'fields' | 'sand' | 'blocks' | 'paths' | 'streets' | 'mains';
 const TILE = 250;
@@ -190,7 +190,7 @@ export class GtaMap {
         : k === 'stadium' ? 'stadium' : k === 'police' ? 'police' : k === 'hospital' || k === 'clinic' ? 'health' : null;
       if (blip && !this.blips.some((b) => b.kind === blip && Math.hypot(b.x - p.x, b.z - p.z) < 120)) this.blips.push({ x: p.x, z: p.z, kind: blip });
     }
-    this.blips.push({ x: -57, z: 865, kind: 'lighthouse' }, { x: 6, z: 4, kind: 'monument' });
+    this.blips.push({ x: -57, z: 865, kind: 'lighthouse' }, { x: 6, z: 4, kind: 'monument' }, { x: -163, z: 416, kind: 'bank' });   // the Banco Montepio
     fetch('/world/labels.json').then((r) => (r.ok ? r.json() : [])).then((l: Label[]) => { this.labels = l; }).catch(() => {});
     this.router = new Router(world.roads);
   }
@@ -472,7 +472,7 @@ export function drawWaypoint(g: CanvasRenderingContext2D, x: number, y: number, 
 
 /** Round blips with a simple pictogram (fuel pump, anchor, boat, ...), GTA-style dark disc with a light glyph. */
 function drawBlip(g: CanvasRenderingContext2D, kind: Blip['kind'], x: number, y: number, r: number) {
-  const col: Record<Blip['kind'], string> = { fuel: '#e6c15a', marina: '#6fb8e8', ferry: '#6fb8e8', stadium: '#e8e4da', lighthouse: '#f2e9c9', police: '#5a8cff', health: '#ff6b6b', monument: '#e8e4da' };
+  const col: Record<Blip['kind'], string> = { fuel: '#e6c15a', marina: '#6fb8e8', ferry: '#6fb8e8', stadium: '#e8e4da', lighthouse: '#f2e9c9', police: '#5a8cff', health: '#ff6b6b', monument: '#e8e4da', bank: '#7fd67f' };
   g.save(); g.translate(x, y);
   g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = 'rgba(14,16,18,0.88)'; g.fill();
   g.lineWidth = r * 0.14; g.strokeStyle = col[kind]; g.stroke();
@@ -486,6 +486,7 @@ function drawBlip(g: CanvasRenderingContext2D, kind: Blip['kind'], x: number, y:
     case 'lighthouse': g.moveTo(-k * 0.35, k); g.lineTo(-k * 0.2, -k * 0.5); g.lineTo(k * 0.2, -k * 0.5); g.lineTo(k * 0.35, k); g.moveTo(-k * 0.3, -k * 0.75); g.lineTo(k * 0.3, -k * 0.75); break;
     case 'police': g.moveTo(0, -k); g.lineTo(k * 0.8, -k * 0.5); g.lineTo(k * 0.6, k * 0.5); g.lineTo(0, k); g.lineTo(-k * 0.6, k * 0.5); g.lineTo(-k * 0.8, -k * 0.5); g.closePath(); break;
     case 'health': g.moveTo(0, -k); g.lineTo(0, k); g.moveTo(-k, 0); g.lineTo(k, 0); break;
+    case 'bank': g.moveTo(-k * 0.8, -k * 0.35); g.lineTo(0, -k); g.lineTo(k * 0.8, -k * 0.35); g.closePath(); for (const c of [-0.5, 0, 0.5]) { g.moveTo(k * c, -k * 0.2); g.lineTo(k * c, k * 0.6); } g.moveTo(-k * 0.85, k * 0.85); g.lineTo(k * 0.85, k * 0.85); break;
     case 'monument': g.moveTo(0, -k); g.lineTo(k * 0.25, k * 0.6); g.lineTo(-k * 0.25, k * 0.6); g.closePath(); g.moveTo(-k * 0.6, k * 0.8); g.lineTo(k * 0.6, k * 0.8); break;
   }
   g.stroke();

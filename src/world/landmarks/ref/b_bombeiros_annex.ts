@@ -9,6 +9,7 @@ import { paintMat, glassMat, front } from './kit';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { mats } from './facade';
+import { tileMat, hipRoof } from '../kit';
 
 const RING: P[] = [[-475.7, 309.5], [-453.0, 304.7], [-448.8, 321.6], [-470.9, 327.1]];
 
@@ -42,6 +43,10 @@ function build(cb: CB) {
   // red downpipes
   for (const f of [0.31, 0.44, 0.69, 0.92]) { const e = f * L; box(red, e - 0.05, e + 0.05, 0.1, 0.2, 0, H - 0.1); }
   cb.solid(F, 0, L, -0.3, 0.12, Y(0), Y(H));
+  // the roof: as on the HQ next door, a white eave slab and a hipped roof of the same tiles (Ricardo 5 Dec)
+  const D = 17.8, sc = S(12.0);
+  cb.box(white, F, sc - 11.75, sc + 11.75, -D, 0.15, Y(H - 0.3), Y(H));
+  cb.geo(tileMat('#b27c5c'), hipRoof(23.2, D, 1.45, 0.45), F, sc, -D / 2, Y(H));
 }
 
 const mod: RefModule = { name: 'bombeiros-annex', ids: [], build };
