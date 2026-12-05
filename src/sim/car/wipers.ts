@@ -61,7 +61,7 @@ export const bladeSpan = (w: WiperSpec) => [w.arm - w.blade / 2, w.arm + w.blade
 export function wipedBetween(w: WiperSpec, u: number, v: number, a0: number, a1: number, pad = 0.006) {
   const px = u - w.pu, py = v - w.pv, rho2 = px * px + py * py;
   const x = Math.sqrt(Math.max(rho2 - w.off * w.off, 1e-8));
-  const [x0, x1] = bladeSpan(w);
+  const x0 = w.arm - w.blade / 2, x1 = w.arm + w.blade / 2;   // (bladeSpan, without the array: run per drop)
   if (x < x0 - pad || x > x1 + pad) return false;
   const phi = Math.atan2(py, px) - Math.atan2(w.off, x);
   const lo = Math.min(a0, a1), hi = Math.max(a0, a1), pa = pad / Math.max(x, 0.05);

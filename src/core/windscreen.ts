@@ -337,8 +337,7 @@ export class WindscreenPass extends Pass {
 
   /** Post.render, before TAA jitters the camera: the view as it really is (and the tests' driver's-eye camera). */
   prepare(cam: THREE.PerspectiveCamera) {
-    if (!this.enabled) return;
-    const te = this.testEye;
+    const te = this.testEye;   // (tests only: held with the pass on or off, so both are timed from the same view)
     if (te) {
       const M = te.root.matrixWorld;
       cam.position.fromArray(te.eye).applyMatrix4(M);
@@ -347,7 +346,9 @@ export class WindscreenPass extends Pass {
       _q.set(0, 1, 0).transformDirection(M);
       cam.up.copy(_q); cam.lookAt(_v); cam.up.set(0, 1, 0);
       if (te.fov && cam.fov !== te.fov) { cam.fov = te.fov; cam.updateProjectionMatrix(); }
+      cam.updateMatrixWorld();
     }
+    if (!this.enabled) return;
     cam.updateMatrixWorld();
     const u = this.u;
     (u.uVP.value as THREE.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -499,6 +500,8 @@ export class FpGlass {
     this.gCount = n;
   }
   private gFill = new Int32Array(0);
+  private dead = new Uint8Array(MAX_DROPS);
+  private moving: number[] = [];
   /** The first drop (index) within the grid's 3 x 3 cells round (u, v) that a drop of radius r there touches. */
   private touching(u: number, v: number, r: number, skip: number, k: number, dead?: Uint8Array) {
     if (!this.gCount) return -1;
@@ -510,7 +513,9 @@ export class FpGlass {
         const j = I[q];
         if (j === skip || (dead && dead[j])) continue;
         const e = drops[j];
-        if (e && Math.hypot(e.u - u, e.v - v) < (e.r + r) * k) return j;
+        if (!e) continue;
+        const du = e.u - u, dv = e.v - v, s = (e.r + r) * k;
+        if (du * du + dv * dv < s * s) return j;
       }
     }
     return -1;
@@ -542,7 +547,7 @@ export class FpGlass {
       d.vu += (tu - d.vu) * k; d.vv += (tv - d.vv) * k;
       if (Math.random() < dt * 0.6) d.stick = Math.random() * 0.6;   // snags and lets go (stick-slip)
       d.u += d.vu * dt; d.v += d.vv * dt;
-      const spd = Math.hypot(d.vu, d.vv);
+      const spd = Math.sqrt(d.vu * d.vu + d.vv * d.vv);
       if (spd > 0.004) {
         if (splats.count < MAX_SPLATS) { const o = splats.count++ * 3; splats.data[o] = d.u; splats.data[o + 1] = d.v; splats.data[o + 2] = d.r * 0.9; }
         d.trail += spd * dt;
@@ -558,7 +563,7 @@ export class FpGlass {
     }
     // merge the drops that touch (the bigger takes the smaller)
     this.rebuildGrid();
-    const dead = new Uint8Array(drops.length);
+    const dead = this.dead; dead.fill(0, 0, drops.length);
     for (let i = 0; i < drops.length; i++) {
       if (dead[i]) continue;
       const a = drops[i];
@@ -573,12 +578,16 @@ export class FpGlass {
       }
     }
     // off the glass, dried up, or under a blade this frame
-    const w = this.wipers;
+    const w = this.wipers, moving = this.moving;
+    moving.length = 0;
+    if (w) for (let k = 0; k < WIPERS.length; k++) if (w.prevAngle[k] !== w.angle[k]) moving.push(k);
     let o = 0;
     for (let i = 0; i < drops.length; i++) {
       const d = drops[i];
       if (dead[i] || d.r < 0.00045 || glassEdge(d.u, d.v) > -0.002) continue;
-      if (w && WIPERS.some((s, k) => w.prevAngle[k] !== w.angle[k] && wipedBetween(s, d.u, d.v, w.prevAngle[k], w.angle[k]))) continue;
+      let wiped = false;
+      for (const k of moving) if (wipedBetween(WIPERS[k], d.u, d.v, w!.prevAngle[k], w!.angle[k])) { wiped = true; break; }
+      if (wiped) continue;
       drops[o++] = d;
     }
     drops.length = o;
@@ -590,7 +599,7 @@ export class FpGlass {
     let n = 0;
     for (const d of this.drops) {
       if (n >= MAX_DROPS) break;
-      const spd = Math.hypot(d.vu, d.vv), o = n * 4, o2 = n * 2;
+      const spd = Math.sqrt(d.vu * d.vu + d.vv * d.vv), o = n * 4, o2 = n * 2;
       D.data[o] = d.u; D.data[o + 1] = d.v; D.data[o + 2] = d.r; D.data[o + 3] = 1 + Math.min(2.2, spd * 9);
       if (spd > 1e-4) { D.dir[o2] = d.vu / spd; D.dir[o2 + 1] = d.vv / spd; } else { D.dir[o2] = 0; D.dir[o2 + 1] = 1; }
       n++;
