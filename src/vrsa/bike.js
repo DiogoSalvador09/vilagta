@@ -548,7 +548,7 @@ export class Bike {
         // braking decel (m/s^2, effective); the rider eases the front brake as the rear comes up, so the stoppie
         // hovers at ~15-25 deg while the speed bleeds off instead of flipping in < 1 s (GTA V: stoppie balance point
         // ~-10 deg; QA 4 Dec)
-        const d = frontLean && brk && vF > 3.5 ? 16.0 * this.P.stoppie * Math.min(1, vF / 12) * (1 - THREE.MathUtils.smoothstep(-this.pitch, 0.55, 0.92)) : 0;
+        const d = frontLean && brk && vF > 3.5 ? 16.5 * this.P.stoppie * Math.min(1, vF / 12) : 0;
         alpha = -K * (d * Math.sin(ang) - g0 * Math.cos(ang));
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
