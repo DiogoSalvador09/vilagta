@@ -24,6 +24,29 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · Bloco D, Bairro da Caixa de Previdência (walkable 2º direito)
+
+- **Changed:** the long white block on Rua Padre Jorge Leiria, OSM 377012110 and 377012112, was one storey. It is now three floors (rés-do-chão, 1º, 2º) under a tiled gable roof.
+- **Stairs:** the street door opens and leads to the stair core. The half landings are open balconies on the front: grey below, blue above, with the BLOCO D plate.
+- **The 2º direito:** its door opens onto the flat, built from the owner's plan:
+  - hall and arrumação;
+  - sala with the big aquarium, black TV and black sofas;
+  - cozinha with wooden units, a table with a TV, a grey fridge, a white termoacumulador, and a washer and dryer;
+  - casa de banho;
+  - three quartos. The gamer's has a white desk and wardrobe and nº 15's racing chair, which now lives in racingChair.ts.
+- **Files:**
+  - `src/world/landmarks/blocoD.ts`
+  - `src/world/landmarks/racingChair.ts`
+  - `src/world/landmarks/reinaldo.ts`
+  - `src/world/data.ts`
+  - `src/world/landmarks.ts`
+- **Built from:**
+  - the owner's Street View captures and plan sketches;
+  - the Esri aerial, for the footprint.
+- **Commit:** this commit
+
+![Bloco D](building-changes/2026-12-06-bloco-d.jpg)
+
 ### 2026-12-06 · nº 17 out to the blue-tiled block; nº 15's varanda floor
 
 - **Changed:**

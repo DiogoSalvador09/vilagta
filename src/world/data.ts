@@ -14,6 +14,7 @@ import { REINALDO_BUILDINGS, reinaldoAcross, reinaldoRoad } from './landmarks/re
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
 import { MIRAMIRA_BUILDINGS } from './landmarks/miramira';
 import { MONTEPIO_BUILDINGS } from './landmarks/montepio';
+import { BLOCO_D_BUILDINGS } from './landmarks/blocoD';
 import { REF_BUILDINGS, REF_DROPPED_EXTRAS } from './landmarks/ref';
 import { ESPLANADA_DROPPED, avenidaFront } from './landmarks/esplanadasFacades';
 import { applyAlign } from './align';
@@ -97,6 +98,7 @@ for (const id of PRACA_BUILDINGS) LANDMARK_BUILDINGS.add(id);
 for (const id of MIRAMIRA_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // the MIRAMIRA corner, Av. da República x Teófilo Braga (landmarks/miramira.ts)  // Câmara + the praça's four sides (landmarks/praca.ts)
 for (const id of REF_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // buildings rebuilt one by one from Diogo's photos (landmarks/refBuilds.ts)
 for (const id of REINALDO_BUILDINGS) LANDMARK_BUILDINGS.add(id);
+for (const id of BLOCO_D_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // Bairro da Caixa de Previdência, Bloco D, walkable (landmarks/blocoD.ts)
 for (const id of MONTEPIO_BUILDINGS) LANDMARK_BUILDINGS.add(id);  // Banco Montepio, Duarte Pacheco x São Gonçalo (landmarks/montepio.ts)  // Rua Reinaldo Manuel dos Santos 15 + 17 (landmarks/reinaldo.ts)
 
 /** The 818 Centro Náutico's hangar, restaurant and cabins: src/world/landmarks/nautico.ts. */

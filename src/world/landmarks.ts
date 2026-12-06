@@ -37,6 +37,7 @@ import { buildPraca } from './landmarks/praca';
 import { buildCandelabra } from './landmarks/candelabra';
 import { buildWaterTower } from './landmarks/waterTower';
 import { buildReinaldo } from './landmarks/reinaldo';
+import { buildBlocoD } from './landmarks/blocoD';
 
 export interface Landmarks { group: THREE.Group; update(time: number, ctx?: ChurchCtx): void; church: Church | null }
 
@@ -104,6 +105,8 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
   if (fd) group.add(fd);
   const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
   if (re) { group.add(re); parts.push({ update: (t, cam) => re.userData.update?.(t, cam) }); }
+  const bd = safe('bloco-d', () => buildBlocoD(terrain, phys));   // Bairro da Caixa de Previdência, Bloco D, walkable (landmarks/blocoD.ts)
+  if (bd) { group.add(bd); parts.push({ update: (t, cam) => bd.userData.update?.(t, cam) }); }
   if (pf) group.add(pf);
   const mm = M(safe('miramira', () => buildMiramira(_world, terrain, phys)));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
   if (mm) group.add(mm);
