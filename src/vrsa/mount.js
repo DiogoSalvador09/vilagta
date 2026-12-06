@@ -93,13 +93,8 @@ export function tickMount(rider, b, T, dt) {
     if (sw > 0) pole.lerp(K.up.clone().negate().addScaledVector(fwdB, 0.35), sw);
     twoBone(th, ca, fo, tgt, pole);
     // Keep planted foot flat on the ground, but relax/point toes down while swinging over the seat (never pointed to the sky)
-    if (sw < 0.15) {
-      const fq = K.feet.flat(fo, K.bikeQ);
-      if (fq) setWorldQ(fo, fq);
-    } else {
-      const fq = K.feet.flat(fo, K.bikeQ);
-      if (fq) { setWorldQ(fo, fq); rotW(fo, side, K.fold * 0.65 * sw); }
-    }
+    const fq = K.feet.flat(fo, K.bikeQ);
+    if (fq && sw >= 0.15) { setWorldQ(fo, fq); rotW(fo, side, K.fold * 0.65 * sw); }
     if (fq) setWorldQ(fo, fq);
   }
   for (const [n, w4] of [[K.near, clip.hL], [K.far, clip.hR]]) {
