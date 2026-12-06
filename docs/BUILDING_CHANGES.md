@@ -24,6 +24,22 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · Bloco D fixes (the owner's flat at the east end)
+
+- **Changed (Bloco D, `src/world/landmarks/blocoD.ts`):**
+  - **Position:** the stair core and the 2º direito moved to the east end, as circled on the owner's Street View. The flat used to take most of the block.
+  - **Second entrance:** a second stair core was added to the west half, outside only.
+  - **Landings:** both doors are now in the landing's back wall, one in each corner.
+  - **Quarto 1:** now has a window.
+  - **Interior doors:** removed, leaving open doorways with architraves.
+  - **Bathroom:** the tiles no longer cover its door and high window.
+  - **Sala:** the rug no longer flickers; it sits above the floor.
+  - **Quarto 3:** the armchair moved out of the doorway.
+- **Built from:** the owner's new plan and the circled Street View.
+- **Commit:** this commit
+
+![Bloco D fixes](building-changes/2026-12-06-bloco-d-fixes.jpg)
+
 ### 2026-12-06 · Bloco D, Bairro da Caixa de Previdência (walkable 2º direito)
 
 - **Changed:** the long white block on Rua Padre Jorge Leiria, OSM 377012110 and 377012112, was one storey. It is now three floors (rés-do-chão, 1º, 2º) under a tiled gable roof.
