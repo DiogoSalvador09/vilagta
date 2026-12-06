@@ -175,7 +175,7 @@ function buildReal(color) {
     new THREE.MeshBasicMaterial({ map: dTex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 })
   );
   dMesh.position.copy(G(0, 0.355, -0.665));
-  dMesh.rotation.set(-0.52, Math.PI, 0);
+  dMesh.rotation.set(0.52, Math.PI, 0);
   g.add(dMesh);
   let lastDraw = 0;
   g.userData.dash = (kmh, rpm, red, gear) => {
