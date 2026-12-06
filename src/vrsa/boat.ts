@@ -67,11 +67,11 @@ export class Boat {
     model.rotation.y = Math.PI / 2;
     model.updateMatrixWorld(true);
 
-    // Remove crossed paddles (Object_8) and recolor any red materials/textures
+    // Remove crossed paddles on floor (Object_8 or any mesh named Object_8)
     const engineParts: THREE.Object3D[] = [];
     const toRemove: THREE.Object3D[] = [];
     model.traverse((o) => {
-      if (o.name === 'Object_8') { toRemove.push(o); return; }
+      if (o.name === 'Object_8' || o.name.startsWith('Object_8_')) { toRemove.push(o); return; }
       if (o.name === 'Object_2' || o.name === 'Object_3' || o.name === 'Object_7' || o.name === 'Object_14') {
         engineParts.push(o);
       }
@@ -146,21 +146,10 @@ export class Boat {
 
   poseDriver(mesh: THREE.Object3D) {
     mesh.visible = true;
-    mesh.position.copy(this.root.position).add(new THREE.Vector3(0.18, -0.08, -0.72).applyEuler(this.root.rotation));
+    // Stand/crouch cleanly at the stern bench without twisting raw Bip01 local Euler axes
+    mesh.position.copy(this.root.position).add(new THREE.Vector3(0.18, -0.36, -0.68).applyEuler(this.root.rotation));
     mesh.rotation.copy(this.root.rotation);
-    const rot = (name: string, x: number, y = 0, z = 0) => {
-      const b = mesh.getObjectByName(name);
-      if (b) b.rotation.set(x, y, z);
-    };
-    rot('Bip01_L_Thigh', -1.35, 0.1, 0.1);
-    rot('Bip01_R_Thigh', -1.35, -0.1, -0.1);
-    rot('Bip01_L_Calf', 1.45, 0, 0);
-    rot('Bip01_R_Calf', 1.45, 0, 0);
-    // Left arm reaches back to the outboard tiller handle and steers with enginePivot
-    rot('Bip01_L_UpperArm', 0.55 - this.steerA * 0.35, 0.25 + this.steerA * 0.45, -0.25);
-    rot('Bip01_L_Forearm', -0.95 - this.thrA * 0.08, 0, this.steerA * 0.25);
-    rot('Bip01_R_UpperArm', 0.25, -0.15, 0.2);
-    rot('Bip01_R_Forearm', -0.65, 0, 0);
-    rot('Bip01_Head', 0.05, -this.steerA * 0.25, 0);
+    const head = mesh.getObjectByName('Bip01_Head');
+    if (head) head.rotation.y = -this.steerA * 0.25;
   }
 }
