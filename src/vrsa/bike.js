@@ -166,39 +166,66 @@ function buildReal(color) {
   // the rubber's inboard end on the same axis (x 0.235): the bar's line through each fist (rider.js rolls the hands to it)
   g.userData.gripsIn = [G(-0.235, 0.298, -0.559), G(0.235, 0.298, -0.559)];
   g.userData.seat = G(0, 0.33 - 0.01, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
-  // Live Ducati TFT dash screen (km/h, RPM bar, gear) mounted on the instrument cluster
-  const dc = document.createElement('canvas'); dc.width = 256; dc.height = 128;
+  // Live Ducati Panigale V4 TFT dash (Race A layout) mounted flush on the instrument bezel
+  const dc = document.createElement('canvas'); dc.width = 512; dc.height = 256;
   const dx = dc.getContext('2d');
   const dTex = new THREE.CanvasTexture(dc); dTex.colorSpace = THREE.SRGBColorSpace;
   const dMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.145, 0.078),
+    new THREE.PlaneGeometry(0.115, 0.062),
     new THREE.MeshBasicMaterial({ map: dTex, toneMapped: false })
   );
-  dMesh.position.copy(G(0, 0.435, -0.695));
-  dMesh.rotation.set(-0.62, Math.PI, 0);
+  dMesh.position.copy(G(0, 0.372, -0.662));
+  dMesh.rotation.set(-0.52, Math.PI, 0);
   g.add(dMesh);
   let lastDraw = 0;
   g.userData.dash = (kmh, rpm, red, gear) => {
     const now = performance.now(); if (now - lastDraw < 50) return; lastDraw = now;
     if (!dx) return;
-    dx.fillStyle = '#090b10'; dx.fillRect(0, 0, 256, 128);
-    // RPM bar across top (20 segments, white -> amber -> red)
+    // White Ducati Panigale V4 daylight TFT background
+    dx.fillStyle = '#edf0f3'; dx.fillRect(0, 0, 512, 256);
+    // Top RPM scale (1..14k) + live fill bar
     const frac = Math.min(1, Math.max(0, rpm / (red || 14200)));
-    const segs = 20, lit = Math.round(frac * segs);
-    for (let i = 0; i < segs; i++) {
-      dx.fillStyle = i < lit ? (i >= 17 ? '#ff2424' : i >= 14 ? '#ffaa00' : '#f0f4ff') : '#1e2430';
-      dx.fillRect(10 + i * 11.8, 12, 9, 18);
+    dx.fillStyle = '#d4dae2'; dx.fillRect(14, 34, 484, 18);
+    dx.fillStyle = frac > 0.9 ? '#e01e1e' : frac > 0.78 ? '#e88b14' : '#1b1f26';
+    dx.fillRect(14, 34, 484 * frac, 18);
+    dx.fillStyle = '#1b1f26'; dx.font = 'bold 18px sans-serif'; dx.textAlign = 'center';
+    for (let i = 2; i <= 14; i++) {
+      const x = 14 + ((i - 1) / 13) * 484;
+      dx.fillStyle = i >= 13 ? '#d92020' : '#1b1f26';
+      dx.fillText(String(i), x, 26);
     }
-    // Speed (km/h)
-    dx.fillStyle = '#ffffff'; dx.font = 'bold 62px monospace'; dx.textAlign = 'right';
-    dx.fillText(String(Math.round(Math.abs(kmh))), 165, 92);
-    dx.fillStyle = '#8b95a8'; dx.font = 'bold 16px sans-serif'; dx.textAlign = 'left';
-    dx.fillText('km/h', 10, 114);
-    dx.fillText(`${Math.round(rpm / 100) / 10}k`, 112, 114);
-    // Gear box on right
-    dx.fillStyle = '#161b24'; dx.fillRect(182, 40, 62, 74);
-    dx.fillStyle = frac > 0.92 ? '#ff2424' : '#e62e2e'; dx.font = 'bold 58px monospace'; dx.textAlign = 'center';
-    dx.fillText(String(gear), 213, 98);
+    // Left column: Speed (km/h) + subtle dividers
+    dx.strokeStyle = '#c8cfd8'; dx.lineWidth = 2;
+    dx.strokeRect(14, 62, 168, 86);
+    dx.fillStyle = '#111418'; dx.font = 'bold 64px sans-serif'; dx.textAlign = 'right';
+    dx.fillText(String(Math.round(Math.abs(kmh))), 134, 126);
+    dx.fillStyle = '#555e6b'; dx.font = 'bold 16px sans-serif'; dx.textAlign = 'left';
+    dx.fillText('km/h', 138, 124);
+    // Bottom-left: RPM numeric
+    dx.strokeRect(14, 158, 168, 82);
+    dx.fillStyle = '#d92020'; dx.fillRect(20, 166, 62, 24);
+    dx.fillStyle = '#fff'; dx.font = 'bold 14px sans-serif'; dx.textAlign = 'center';
+    dx.fillText('RACE A', 51, 183);
+    dx.fillStyle = '#111418'; dx.font = 'bold 30px monospace'; dx.textAlign = 'right';
+    dx.fillText(`${Math.round(rpm)}`, 172, 224);
+    // Center: Iconic red-ringed Gear indicator
+    dx.beginPath(); dx.arc(280, 152, 74, 0, Math.PI * 2);
+    dx.fillStyle = '#f8f9fb'; dx.fill();
+    dx.lineWidth = 5; dx.strokeStyle = frac > 0.9 ? '#ff1a1a' : '#c82828'; dx.stroke();
+    dx.fillStyle = '#c82828'; dx.font = 'bold 16px sans-serif'; dx.textAlign = 'center';
+    dx.fillText('RACE A', 280, 104);
+    dx.fillStyle = '#111418'; dx.font = 'italic bold 88px sans-serif';
+    dx.fillText(String(gear), 280, 190);
+    // Right column: Ducati electronics stack (DTC / DWC / DSC / EBC)
+    const items = [['DTC', '3', '#d4822a'], ['DWC', '2', '#5aa7d6'], ['DSC', '2', '#7cb342'], ['EBC', '2', '#c0a330']];
+    items.forEach(([lbl, val, col], idx) => {
+      const y = 62 + idx * 46;
+      dx.strokeStyle = col; dx.lineWidth = 2; dx.strokeRect(382, y, 116, 40);
+      dx.fillStyle = '#4a5360'; dx.font = 'bold 16px sans-serif'; dx.textAlign = 'left';
+      dx.fillText(lbl, 392, y + 26);
+      dx.fillStyle = '#111418'; dx.font = 'bold 30px sans-serif'; dx.textAlign = 'right';
+      dx.fillText(val, 488, y + 30);
+    });
     dTex.needsUpdate = true;
   };
   return { g, front, rear };
