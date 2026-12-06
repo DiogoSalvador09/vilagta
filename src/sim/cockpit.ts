@@ -665,6 +665,10 @@ export class Cockpit {
     const lk = THREE.MathUtils.smoothstep(Math.abs(yaw), 0.9, 1.9), left = up.clone().cross(fwd).normalize();
     cam.position.copy(wpos(head, new THREE.Vector3())).addScaledVector(up, 0.075 + 0.04 * lk)
       .addScaledVector(fwd, 0.1 * Math.cos(yaw)).addScaledVector(left, 0.1 * Math.sin(yaw) + Math.sign(yaw) * 0.1 * lk);
+    // Keep helmet camera safely above the bike's tank/fairing even in deep tuck or future head poses
+    const minH = bike.kind === 'dirt' ? 1.22 : 1.08;
+    const hNow = cam.position.clone().sub(bike.root.position).dot(up);
+    if (hNow < minH) cam.position.addScaledVector(up, minH - hNow);
     const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * H.lean))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -(bike.pitch || 0) * H.follow));
