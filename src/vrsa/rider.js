@@ -654,7 +654,7 @@ export class Rider {
       const lo = R.legOut, ins = R.loSide || inside;
       const insidePeg = (ins > 0) === (lSide > 0) ? pegL : pegR;
       const fwFlat = new THREE.Vector3(Math.sin(b.h), 0, Math.cos(b.h)), sideFlat = new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(ins);
-      const tgt = b.root.position.clone().addScaledVector(fwFlat, 0.52).addScaledVector(sideFlat, 0.40);   // clear of the front wheel (~40 cm out)
+      const tgt = b.root.position.clone().addScaledVector(fwFlat, 0.42).addScaledVector(sideFlat, 0.58);   // clearly out to the side, well clear of the front wheel
       tgt.y = (b.root.position.y + (b.groundOff || 0)) + 0.14;
       {
         // never a straight 'pencil leg': keep the target within ~84% of the leg's length from the hip (knee
