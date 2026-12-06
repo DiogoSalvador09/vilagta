@@ -78,7 +78,7 @@ function buildDirt() {
   g.userData.bars = bars; g.userData.real = true;
   // rider contact points (model metres; left hand = +x)
   g.userData.grips = [new THREE.Vector3(0.34, 1.255, 0.235), new THREE.Vector3(-0.34, 1.255, 0.235)];   // grip centres: bar ends at +-0.398, 1.258, 0.237 (measured)
-  g.userData.seat = new THREE.Vector3(0, 1.09, -0.25);    // pelvis above the seat SURFACE (measured 1.00 at z -0.25) + ~9 cm of backside
+  g.userData.seat = new THREE.Vector3(0, 1.09, -0.33);    // pelvis above the seat SURFACE, sat further back in the seat
   g.userData.pegs = [new THREE.Vector3(0.205, 0.457, -0.131), new THREE.Vector3(-0.205, 0.457, -0.131)];   // peg centres (measured)
   return { g, front, rear };
 }
@@ -161,7 +161,7 @@ function buildReal(color) {
   g.userData.grips = [G(-0.295, 0.282, -0.533), G(0.295, 0.282, -0.533)];
   // the rubber's inboard end on the same axis (x 0.235): the bar's line through each fist (rider.js rolls the hands to it)
   g.userData.gripsIn = [G(-0.235, 0.298, -0.559), G(0.235, 0.298, -0.559)];
-  g.userData.seat = G(0, 0.33 + 0.08, 0.13); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
+  g.userData.seat = G(0, 0.33 + 0.08, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
   return { g, front, rear };
 }
 
