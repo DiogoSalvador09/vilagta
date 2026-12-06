@@ -1722,7 +1722,7 @@ export class Player {
     if (T.kind === 'step') return C.Step_Run ?? null;
     // GTA-style: at a run into a wall up to 2.5 m he runs up it; otherwise a jump to a braced hang and the quick
     // (1.1 s) climb-up to a crouch. (Climb_Hang, the free-hang climb, is 3.9 s: too slow for this game.)
-    if (T.kind === 'climb' || T.kind === 'climbOver') return (T.speed > 3 && h <= 2.5 ? C.Climb_Run : null) ?? C.Mantle_Braced ?? null;
+    if (T.kind === 'climb' || T.kind === 'climbOver') return (h <= 2.6 ? C.Climb_Run : null) ?? C.Mantle_Braced ?? null;
     return null;
   }
   /** Rig sizes and rest orientations the traversal poses are built from (measured on the loaded model). */
