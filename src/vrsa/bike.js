@@ -171,11 +171,11 @@ function buildReal(color) {
   const dx = dc.getContext('2d');
   const dTex = new THREE.CanvasTexture(dc); dTex.colorSpace = THREE.SRGBColorSpace;
   const dMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.096, 0.050),
+    new THREE.PlaneGeometry(0.088, 0.046),
     new THREE.MeshBasicMaterial({ map: dTex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 })
   );
-  dMesh.position.copy(G(0, 0.348, -0.684));
-  dMesh.rotation.set(0.62, Math.PI, 0);
+  dMesh.position.copy(G(0, 0.336, -0.698));
+  dMesh.rotation.set(0.76, Math.PI, 0);
   g.add(dMesh);
   let lastDraw = 0;
   g.userData.dash = (kmh, rpm, red, gear) => {
