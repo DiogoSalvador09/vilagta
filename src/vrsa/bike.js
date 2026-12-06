@@ -174,8 +174,20 @@ function buildReal(color) {
     new THREE.PlaneGeometry(0.088, 0.046),
     new THREE.MeshBasicMaterial({ map: dTex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 })
   );
-  dMesh.position.copy(G(0, 0.336, -0.698));
-  dMesh.rotation.set(0.76, Math.PI, 0);
+  // Raycast directly onto the 3D model's black instrument bezel so the TFT sits mathematically flush on its surface
+  g.updateMatrixWorld(true);
+  const rcOrigin = G(0, 0.55, -0.45), rcTarget = G(0, 0.30, -0.75);
+  const rc = new THREE.Raycaster(rcOrigin, rcTarget.clone().sub(rcOrigin).normalize(), 0.05, 0.6);
+  const hits = rc.intersectObject(inner, true);
+  if (hits.length && hits[0].face) {
+    const pt = g.worldToLocal(hits[0].point.clone());
+    const nrm = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld).normalize();
+    dMesh.position.copy(pt).addScaledVector(nrm, 0.002);
+    dMesh.lookAt(dMesh.position.clone().add(nrm));
+  } else {
+    dMesh.position.copy(G(0, 0.336, -0.698));
+    dMesh.rotation.set(0.76, Math.PI, 0);
+  }
   g.add(dMesh);
   let lastDraw = 0;
   g.userData.dash = (kmh, rpm, red, gear) => {
