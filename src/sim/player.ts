@@ -1715,8 +1715,10 @@ export class Player {
   /** Which clip a traversal plays (null: hand-keyed, or none yet for a climb). */
   private pickClip(T: Trav): ClimbClip | null {
     const C = this.climbClips, h = T.top - T.g;
-    if (T.kind === 'mantle') return C.Mantle_Braced ?? null;
-    if (T.kind === 'vault') return C.Vault_Run ?? null;
+    // High walls (> 1.35 m): keep the Mixamo braced/run climbs.
+    // Low/medium vaults and mantles: use the dynamic height+thickness-adaptive procedural poses so he clears the obstacle cleanly without clipping.
+    if (T.kind === 'mantle') return h > 1.35 ? (C.Mantle_Braced ?? null) : null;
+    if (T.kind === 'vault') return null;
     if (T.kind === 'step') return C.Step_Run ?? null;
     // GTA-style: at a run into a wall up to 2.5 m he runs up it; otherwise a jump to a braced hang and the quick
     // (1.1 s) climb-up to a crouch. (Climb_Hang, the free-hang climb, is 3.9 s: too slow for this game.)
@@ -1840,8 +1842,8 @@ export class Player {
       // vault, step / mantle up onto it (vaulting 'to his own level' sank him into the mound, Diogo's clip 5 Dec)
       else if (lh && gE > top - 0.3 && gE < top + 0.3 && headOk) {
         const hL = handAt(0.07, -0.2), hR = handAt(0.07, 0.2);
-        if (h <= 0.6) return { ...base, kind: 'step', D: 1, gE: top, hands: [] };
-        return { ...base, kind: 'vault', D: 0.6, gE: top, hands: this.travHands(hL, hR) };
+        if (h <= 0.85) return { ...base, kind: 'step', D: 1, gE: top, hands: [] };
+        return { ...base, kind: 'mantle', D: 1, gE: top, hands: this.travHands(hL, hR) };
       }
       else if (!lh || gE < feet.y - 1.6 || gE > top - 0.3 || ray(E.clone().setY(gE + 0.9), F.clone().negate(), 0.01)) gE = feet.y;
       const hL = handAt(Math.min(0.07, D * 0.4), -0.14), hR = handAt(Math.min(0.05, D * 0.35), 0.17);
@@ -1853,8 +1855,7 @@ export class Player {
       // a knee-high step needs no hands (they couldn't reach it without a deep crouch)
       // (Diogo 5 Dec: the little step / hop only for really low things; waist-to-chest high = the hands-on vault up
       // onto the top, higher = the climb)
-      if (h <= 0.6) return { ...base, kind: 'step', D: 1, gE: top, hands: [] };
-      if (h <= 1.4) return { ...base, kind: 'vault', D: 0.6, gE: top, hands: this.travHands(hL, hR) };
+      if (h <= 0.85) return { ...base, kind: 'step', D: 1, gE: top, hands: [] };
       return { ...base, kind: 'mantle', D: 1, gE: top, hands: this.travHands(hL, hR) };
     }
     // 1.4-2.0 m with nothing to stand on 0.5 m in (a narrow wall top, a ledge): mantle up onto it anyway
