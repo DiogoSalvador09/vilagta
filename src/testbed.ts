@@ -18,6 +18,7 @@ import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
 import { Cockpit } from './sim/cockpit';
 import { WATER_LEVEL } from './world/ground';
+import { Boat } from './vrsa/boat';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
@@ -182,7 +183,9 @@ async function boot() {
     return st;
   };
   const game = { phys: phys.world, scene, toast: say, onBikeCrash: (b: Bike) => leave(b, true), skids };
-  await Promise.all([Bike.preload(), player.ready]);
+  await Promise.all([Bike.preload(), Boat.preload(), player.ready]);
+  const boat = new Boat(new THREE.Vector3(75, WATER_LEVEL, -55), 0); scene.add(boat.root);
+  let onBoat = false;
   const bikes: Bike[] = (['sport', 'dirt'] as const).map((kind, k) => {
     const b = new Bike(game, new THREE.Vector3(k ? -2.5 : 2.5, 0.3, -4), 0, kind === 'sport' ? 0x9b1b1b : 0x1b3f9b, kind);
     (b as unknown as { audio: BikeEngine }).audio = new BikeEngine(kind);
@@ -235,12 +238,15 @@ async function boot() {
     const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
     meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
-      if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
+      if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
+      else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
+      else if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
         const pp = player.position(); const near = [...bikes].sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0];
         if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }
       }
     }
+    if (input.pressed('Digit4') && !player.downed) { drop(); onBoat = true; player.ride(); }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
     const armed = player.active && player.weapon !== 'fists';
     const back = (input.pressed('KeyR') && !armed) ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
@@ -283,7 +289,11 @@ async function boot() {
     player.sync(alpha);
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
-    if (riding && rider) {
+    boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) } : null);
+    if (onBoat) {
+      footCam.look(input.mouseDX, input.mouseDY, input.wheel);
+      footCam.update(boat.pos.clone().setY(boat.pos.y + 1.2), dt);
+    } else if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding, false);
       riding.root.updateMatrixWorld(true); rider.animateRider(riding, dt, bikeIn);
       rider.look(input.mouseDX, input.mouseDY);
