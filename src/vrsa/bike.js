@@ -425,12 +425,15 @@ export class Bike {
       const fastK = 1 + (P.turnFast || 0) * THREE.MathUtils.smoothstep(kmh, 80, 140);   // sport: a slightly tighter line at speed
       const wBal = THREE.MathUtils.clamp(GRIP * fastK * g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
       let w = THREE.MathUtils.lerp(wKin, wBal, 1 - slow);                       // bars to ~55 km/h, lean from ~80
-      if (hand && av > 5) w *= 1 + 0.25 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
+      if (hand && av > 2.5) {
+        const lowBoost = THREE.MathUtils.lerp(0.55, 0.15, THREE.MathUtils.smoothstep(kmh, 30, 95));
+        w *= 1 + lowBoost * Math.min(1, Math.abs(this.beta) / 0.25);  // rear lockup pivots tighter at low speed, subtle at high speed
+      }
       this.w = w; this.wA = w;
     }
     // rear-brake / handbrake slide (Space): the rear steps out, yaw is boosted, the bike carries a slip angle
     let betaT = 0;
-    if (!crashed && av > 5 && !this.air) {
+    if (!crashed && av > 2.5 && !this.air) {
       if (hand) betaT = -this.steer * this.P.slide * dir;
       else if (brk) betaT = -this.steer * 0.06;
       if (hand && av > 8 && !this.steer) betaT = 0.06 * (this._rbSide ||= Math.random() < 0.5 ? -1 : 1);   // Space alone: the locked rear steps out a touch (GTA)
