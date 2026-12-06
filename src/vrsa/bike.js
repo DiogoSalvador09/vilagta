@@ -140,7 +140,7 @@ function buildReal(color) {
   const rSpin = new THREE.Group(); rear.add(rSpin); rSpin.position.copy(G(0, -0.30, 0.72));
   g.updateMatrixWorld(true);
   const steerParts = inner.getObjectByName('Empty026_61'), fw = inner.getObjectByName('Empty029_87'), rw = inner.getObjectByName('Empty028_96');
-  if (steerParts) front.attach(steerParts);             // forks + fender move with the fork travel, clamps/bars too (small)
+  if (steerParts) bars.attach(steerParts);              // bars + clamps stay with steering (same as dirt bike: never slide away from hands on brake dive)
   if (fw) fSpin.attach(fw);
   if (rw) { rSpin.attach(rw); rw.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(inner.getObjectByName('CAUCHO_DE_ATRAS_002_88') || rw).getCenter(new THREE.Vector3()); const lc = g.worldToLocal(c.clone()); rear.position.x -= lc.x; }
   rear.userData.spin = rSpin;
