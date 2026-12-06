@@ -67,10 +67,11 @@ export class Boat {
     model.rotation.y = Math.PI / 2;
     model.updateMatrixWorld(true);
 
-    // Hide crossed paddles on floor (Object_8) and recolor any red materials/textures
+    // Remove crossed paddles (Object_8) and recolor any red materials/textures
     const engineParts: THREE.Object3D[] = [];
+    const toRemove: THREE.Object3D[] = [];
     model.traverse((o) => {
-      if (o.name === 'Object_8') { o.visible = false; return; }
+      if (o.name === 'Object_8') { toRemove.push(o); return; }
       if (o.name === 'Object_2' || o.name === 'Object_3' || o.name === 'Object_7' || o.name === 'Object_14') {
         engineParts.push(o);
       }
@@ -82,6 +83,7 @@ export class Boat {
       }
     });
 
+    for (const r of toRemove) r.parent?.remove(r);
     this.root.add(model);
     this.root.updateMatrixWorld(true);
 
@@ -130,7 +132,7 @@ export class Boat {
     // Keep inside the 80x80m water basin (x: 42..118, z: -98..-22)
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, 42, 118);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -98, -22);
-    this.pos.y = WATER_LEVEL + 0.32 + Math.sin(this.t * 2.1) * 0.035;
+    this.pos.y = WATER_LEVEL + 0.48 + Math.sin(this.t * 2.1) * 0.035;
 
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.h;
@@ -140,5 +142,23 @@ export class Boat {
     // Outboard engine animation: turns opposite to bow direction + vibrates/tilts under throttle
     this.enginePivot.rotation.y = -this.steerA * 0.45;
     this.enginePivot.rotation.x = -this.thrA * 0.08 + Math.sin(this.t * 45) * 0.006 * this.thrA;
+  }
+
+  poseDriver(mesh: THREE.Object3D) {
+    mesh.visible = true;
+    mesh.position.copy(this.root.position).add(new THREE.Vector3(0.18, -0.08, -0.72).applyEuler(this.root.rotation));
+    mesh.rotation.copy(this.root.rotation);
+    const rot = (name: string, x: number, y = 0, z = 0) => {
+      const b = mesh.getObjectByName(name);
+      if (b) b.rotation.set(x, y, z);
+    };
+    rot('Bip01_L_Thigh', -1.35, 0.1, 0.1);
+    rot('Bip01_R_Thigh', -1.35, -0.1, -0.1);
+    rot('Bip01_L_Calf', 1.45, 0, 0);
+    rot('Bip01_R_Calf', 1.45, 0, 0);
+    rot('Bip01_L_UpperArm', 0.45, 0.2, -0.3);
+    rot('Bip01_L_Forearm', -0.85, 0, 0);
+    rot('Bip01_R_UpperArm', 0.25, -0.15, 0.2);
+    rot('Bip01_R_Forearm', -0.65, 0, 0);
   }
 }
