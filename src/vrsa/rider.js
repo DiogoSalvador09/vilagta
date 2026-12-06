@@ -801,9 +801,12 @@ export class Rider {
     this._dipV = (this._dipV || 0) - (this._dip || 0) * 120 * dt - (this._dipV || 0) * 16 * dt;
     this._dip = Math.max(-0.35, (this._dip || 0) + this._dipV * dt);
     want.y += this._dip;
-    // speed shake
-    const sh = Math.min(0.006, Math.max(0, av - 35) * 0.00015);   /* faint high-speed buzz, never a shake */ this._t = (this._t || 0) + dt;
-    want.x += Math.sin(this._t * 37) * sh; want.y += Math.sin(this._t * 53 + 1) * sh;
+    // GTA-style high-speed micro-shake: layered road undulation + wind buffet starting gently ~100 km/h
+    const hiSpd = THREE.MathUtils.smoothstep(av * 3.6, 100, 270);
+    const sh = hiSpd * 0.014;
+    this._t = (this._t || 0) + dt;
+    want.x += (Math.sin(this._t * 37) * 0.65 + Math.sin(this._t * 19 + 0.7) * 0.35) * sh;
+    want.y += (Math.sin(this._t * 53 + 1) * 0.65 + Math.sin(this._t * 23 + 2.1) * 0.35) * sh;
     // gear-change jolt: camera lags back a touch on upshift, nudges forward on downshift
     want.addScaledVector(back, (b.shiftKick || 0) * 0.12);
     if (b._bumpT > 0) { const k = (b.bumpK || 0) * (b._bumpT / 0.4); want.y += Math.sin(this._t * 61) * 0.06 * k; want.addScaledVector(back, -0.12 * k); }   // a knock into a wall jolts the view
@@ -811,11 +814,11 @@ export class Rider {
     // look along the orbit toward the pivot, tilted up a touch (the bike sits low in the frame, road ahead above it)
     const lp = el - C.tilt, cl = Math.cos(lp);
     this.camera.lookAt(want.x + Math.sin(h) * cl, want.y - Math.sin(lp), want.z + Math.cos(h) * cl);
-    this.camera.rotateZ(b.leanA * 0.06);                      // a touch of roll with the lean (GTA keeps the horizon nearly level: 0.18 -> 0.06)
-    // The sense of speed: the lens opens on the throttle and keeps opening with speed (+6 deg at 60 km/h, +10 flat
-    // out), eased slowly enough to be felt rather than seen
+    this.camera.rotateZ(b.leanA * 0.06 + Math.sin(this._t * 41 + 0.4) * hiSpd * 0.0025);   // lean roll + tiny wind-buffet roll at high speed
+    // The sense of speed: the lens opens on the throttle and keeps opening with speed (+3 deg extra 100->280 km/h),
+    // eased slowly enough to be felt rather than seen
     this.thrE = (this.thrE || 0) + ((thr ? 1 : 0) - (this.thrE || 0)) * (1 - Math.exp(-(thr ? 1.6 : 1.1) * dt));
-    const fov = C.fov + C.thrFov * this.thrE + Math.min(C.spdFov, av * 3.6 / 18);
+    const fov = C.fov + C.thrFov * this.thrE + Math.min(C.spdFov, av * 3.6 / 18) + 3 * hiSpd;
     if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 2.5); this.camera.updateProjectionMatrix(); }
   }
 }
