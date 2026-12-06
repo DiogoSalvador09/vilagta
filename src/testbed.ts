@@ -19,6 +19,7 @@ import { CamBlend, CrashCam } from './core/camBlend';
 import { Cockpit } from './sim/cockpit';
 import { WATER_LEVEL } from './world/ground';
 import { Boat } from './vrsa/boat';
+import { Car } from './sim/vehicle';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
@@ -183,7 +184,10 @@ async function boot() {
     return st;
   };
   const game = { phys: phys.world, scene, toast: say, onBikeCrash: (b: Bike) => leave(b, true), skids };
-  await Promise.all([Bike.preload(), Boat.preload(), player.ready]);
+  const [, , , e46Gltf] = await Promise.all([Bike.preload(), Boat.preload(), player.ready, new GLTFLoader().loadAsync('/assets/vehicles/car/e46.glb')]);
+  const car = new Car(phys, e46Gltf.scene, new THREE.Vector3(-8, 0, -4), 0, undefined, new THREE.Color('#111317'));
+  scene.add(car.root);
+  let inCar = false;
   const boat = new Boat(new THREE.Vector3(75, WATER_LEVEL, -55), 0); scene.add(boat.root);
   let onBoat = false;
   const bikes: Bike[] = (['sport', 'dirt'] as const).map((kind, k) => {
@@ -238,7 +242,9 @@ async function boot() {
     const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
     meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
-      if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
+      if (inCar) { inCar = false; player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
+      else if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
+      else if (player.active && player.position().distanceTo(car.position) < 4.0) { inCar = true; player.ride(); }
       else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
       else if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
@@ -246,7 +252,8 @@ async function boot() {
         if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }
       }
     }
-    if (input.pressed('Digit4') && !player.downed) { drop(); onBoat = true; player.ride(); }
+    if (input.pressed('Digit4') && !player.downed) { drop(); inCar = false; onBoat = true; player.ride(); }
+    if (input.pressed('Digit5') && !player.downed) { drop(); onBoat = false; inCar = true; player.ride(); }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
     const armed = player.active && player.weapon !== 'fists';
     const back = (input.pressed('KeyR') && !armed) ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
@@ -276,6 +283,8 @@ async function boot() {
       else if (walk) { walk.forward = 1; walk.right = 0; walk.sprint = false; walk.jump = false; walk.walk = dist < 1.2; walk.camYaw = Math.atan2(d.x, d.z); }
     }
     const alpha = phys.step(dt, (h) => {
+      if (inCar) car.drive({ throttle: (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0), steer: input.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']), brake: input.held('Space') ? 1 : 0, handbrake: input.held('Space') }, h);
+      else car.drive({ throttle: 0, steer: 0, brake: 0.3, handbrake: false }, h);
       if (walk) player.step(walk as never, h);
       for (const b of bikes) {
         b.update(h, b === riding ? bikeIn : null);
@@ -289,8 +298,12 @@ async function boot() {
     player.sync(alpha);
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
+    car.sync(alpha);
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) } : null);
-    if (onBoat) {
+    if (inCar) {
+      footCam.look(input.mouseDX, input.mouseDY, input.wheel);
+      footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
+    } else if (onBoat) {
       boat.poseDriver(player.mesh);
       footCam.look(input.mouseDX, input.mouseDY, input.wheel);
       footCam.update(boat.pos.clone().setY(boat.pos.y + 1.2), dt);
