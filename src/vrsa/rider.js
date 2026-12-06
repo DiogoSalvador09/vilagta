@@ -795,12 +795,24 @@ export class Rider {
     this._camD = this._camD === undefined ? wantD : this._camD + THREE.MathUtils.clamp(wantD - this._camD, -8 * dt, 3 * dt);
     const lift = THREE.MathUtils.clamp((L - this._camD) * 0.5, 0, 1.5);
     want.copy(target).addScaledVector(dir, this._camD); want.y += lift;
-    // touchdown: the camera dips with the landing and springs back (~0.35 s), by how hard it was
-    if (b.landDbg && b.landDbg !== this._camLand) { if (this._camLand !== undefined) this._dipV = -Math.min(2.6, Math.abs(b.landDbg.vImp ?? 0) * 0.2); this._camLand = b.landDbg; }   // a new jump's landing (land() sets landDbg)
+    // touchdown: heavy GTA-style camera dip + impact thud scaled by drop velocity (vImp)
+    if (b.landDbg && b.landDbg !== this._camLand) {
+      if (this._camLand !== undefined) {
+        const imp = Math.abs(b.landDbg.vImp ?? 0);
+        this._dipV = -Math.min(4.8, imp * 0.34);
+        this._landSh = Math.min(1, Math.max(0, (imp - 3.5) / 10));
+      }
+      this._camLand = b.landDbg;
+    }
     if (this._camLand === undefined) this._camLand = b.landDbg ?? null;
-    this._dipV = (this._dipV || 0) - (this._dip || 0) * 120 * dt - (this._dipV || 0) * 16 * dt;
-    this._dip = Math.max(-0.35, (this._dip || 0) + this._dipV * dt);
+    this._dipV = (this._dipV || 0) - (this._dip || 0) * 95 * dt - (this._dipV || 0) * 13 * dt;
+    this._dip = Math.max(-0.55, (this._dip || 0) + this._dipV * dt);
     want.y += this._dip;
+    if ((this._landSh || 0) > 0.005) {
+      this._landSh *= Math.exp(-9 * dt);
+      want.y += Math.sin((this._t || 0) * 68) * 0.045 * this._landSh;
+      want.x += Math.sin((this._t || 0) * 51 + 1.3) * 0.025 * this._landSh;
+    }
     // GTA-style high-speed micro-shake: layered road undulation + wind buffet starting gently ~100 km/h
     const hiSpd = THREE.MathUtils.smoothstep(av * 3.6, 100, 270);
     const sh = hiSpd * 0.014;
