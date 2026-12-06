@@ -134,15 +134,17 @@ function buildReal(color) {
   const bars = new THREE.Group(); tilt.add(bars);
   // front suspension slides along the steering axis; wheel spins inside it
   const front = new THREE.Group(); bars.add(front);
-  const fSpin = new THREE.Group(); g.add(fSpin); fSpin.position.copy(G(0, -0.34, -0.85));
+  const steerParts = inner.getObjectByName('Empty026_61'), fw = inner.getObjectByName('Empty029_87'), rw = inner.getObjectByName('Empty028_96');
+  const fCenter = fw ? g.worldToLocal(new THREE.Box3().setFromObject(fw).getCenter(new THREE.Vector3())) : G(0, -0.34, -0.85);
+  const rCenter = rw ? g.worldToLocal(new THREE.Box3().setFromObject(rw).getCenter(new THREE.Vector3())) : G(0, -0.30, 0.72);
+  const fSpin = new THREE.Group(); g.add(fSpin); fSpin.position.set(fCenter.x, fCenter.y, fCenter.z);
   g.updateMatrixWorld(true); front.attach(fSpin); front.userData.spin = fSpin;
   const rear = new THREE.Group(); g.add(rear);
-  const rSpin = new THREE.Group(); rear.add(rSpin); rSpin.position.copy(G(0, -0.30, 0.72));
+  const rSpin = new THREE.Group(); rear.add(rSpin); rSpin.position.set(rCenter.x, rCenter.y, rCenter.z);
   g.updateMatrixWorld(true);
-  const steerParts = inner.getObjectByName('Empty026_61'), fw = inner.getObjectByName('Empty029_87'), rw = inner.getObjectByName('Empty028_96');
   if (steerParts) bars.attach(steerParts);              // bars + clamps stay with steering (same as dirt bike: never slide away from hands on brake dive)
   if (fw) fSpin.attach(fw);
-  if (rw) { rSpin.attach(rw); rw.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(inner.getObjectByName('CAUCHO_DE_ATRAS_002_88') || rw).getCenter(new THREE.Vector3()); const lc = g.worldToLocal(c.clone()); rear.position.x -= lc.x; }
+  if (rw) { rSpin.attach(rw); rear.position.x -= rCenter.x; }
   rear.userData.spin = rSpin;
   // 107 meshes / 373k tris -> a few merged meshes per moving part, with a simplified far LOD (perf)
   const remap = (m) => paint.get(m) || m;
