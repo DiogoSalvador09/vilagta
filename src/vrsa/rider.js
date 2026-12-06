@@ -607,7 +607,9 @@ export class Rider {
       return { d, a: Math.atan2(d.dot(new THREE.Vector3().crossVectors(cur, want)), cur.dot(want)) };
     };
     const handTo = (n, g, a) => {
-      const gp = K.W(g), knT = gp.clone().add(roll(knRel, a));
+      const gp = K.W(g);
+      if (!dirt && g.userData.inner) gp.lerp(K.W(g.userData.inner), 0.35);
+      const knT = gp.clone().add(roll(knRel, a));
       const fa = K.bone('Bip01_' + n + '_Forearm'), hb = K.bone('Bip01_' + n + '_Hand'), kn = K.bone('Bip01_' + n + '_Finger2');
       K.ik(K.bone('Bip01_' + n + '_UpperArm'), fa, hb, gp.clone().add(roll(wristRel, a)), elbow(n === 'L' ? lSide : -lSide));
       if (hb && kn) K.aim(hb, kn, knT);
