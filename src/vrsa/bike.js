@@ -548,12 +548,12 @@ export class Bike {
         // braking decel (m/s^2, effective); the rider eases the front brake as the rear comes up, so the stoppie
         // hovers at ~15-25 deg while the speed bleeds off instead of flipping in < 1 s (GTA V: stoppie balance point
         // ~-10 deg; QA 4 Dec)
-        const d = frontLean && brk && vF > 4 ? 12.6 * this.P.stoppie * Math.min(1, vF / 10) * (1 - THREE.MathUtils.smoothstep(-this.pitch, 0.1, 0.32)) : 0;
+        const d = frontLean && brk && vF > 1.2 ? 14.5 * this.P.stoppie * Math.min(1, vF / 6) * (1 - THREE.MathUtils.smoothstep(-this.pitch, 0.28, 0.58)) : 0;
         alpha = -K * (d * Math.sin(ang) - g0 * Math.cos(ang));
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? 4 : this.P.topLoose ? 0.25 : 0.5) * dt);   // a stoppie is ridden on the lever: well damped
+        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? 5.5 : this.P.topLoose ? 0.25 : 0.5) * dt);   // a stoppie is ridden on the lever: smooth & controlled
         if (!thr && this.pitch > 0 && this.pv > 0 && !this.P.topLoose) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
          this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
         const np = this.pitch + this.pv * dt;
