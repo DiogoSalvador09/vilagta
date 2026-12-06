@@ -642,7 +642,7 @@ export class Cockpit {
    *  as the first version the user liked, only resting a little further below the horizon; leaning with the bike by
    *  40% (the rider holds his head straighter than the bike) and taking half its pitch (wheelies, stoppies); its own
    *  lens (the first-person setting), the bike camera's given back after. */
-  helmet(dt: number, bike: { root: THREE.Object3D; speed(): number; leanA: number; pitch: number; kind?: string }, input: { mouseDX: number; mouseDY: number }) {
+  helmet(dt: number, bike: { root: THREE.Object3D; pivot?: THREE.Object3D; speed(): number; leanA: number; pitch: number; kind?: string }, input: { mouseDX: number; mouseDY: number }) {
     const rig = this.seat.rig; if (!rig) return;
     const head = rig.model.getObjectByName('Bip01_Head'); if (!head) return;
     const cam = this.camera, H = this.helm;
@@ -665,10 +665,10 @@ export class Cockpit {
     const lk = THREE.MathUtils.smoothstep(Math.abs(yaw), 0.9, 1.9), left = up.clone().cross(fwd).normalize();
     cam.position.copy(wpos(head, new THREE.Vector3())).addScaledVector(up, 0.075 + 0.04 * lk)
       .addScaledVector(fwd, 0.1 * Math.cos(yaw)).addScaledVector(left, 0.1 * Math.sin(yaw) + Math.sign(yaw) * 0.1 * lk);
-    this._hPitch = (this._hPitch ?? (bike.pitch || 0)) + ((bike.pitch || 0) - (this._hPitch ?? (bike.pitch || 0))) * (1 - Math.exp(-22 * dt));
+    const visPitch = bike.pivot ? -bike.pivot.rotation.x : (bike.pitch || 0);
     const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * H.lean))
-      .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -this._hPitch * H.follow));
+      .multiply(new THREE.Quaternion().setFromAxisAngle(_X, -visPitch * H.follow));
     this.helmetFrame = true;
     const dirt = bike.kind === 'dirt';
     firstPerson.helmet = true; firstPerson.sit = dirt ? H.sitDirt : H.sitSport; firstPerson.back = dirt ? H.backDirt : H.backSport;
@@ -679,7 +679,6 @@ export class Cockpit {
     cam.fov = this.hfov; cam.updateProjectionMatrix();
   }
   private helmetOn = false;
-  private _hPitch?: number;
   private helmetFrame = false;
   /** The helmet view is the camera this frame (main.ts: no outside-camera zoom on it). */
   get helmetLive() { return this.helmetOn; }
