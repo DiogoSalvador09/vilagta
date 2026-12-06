@@ -384,7 +384,7 @@ export class Bike {
   update(dt, input) {
     this.ridden = !!input;
     const t0 = this.nextPos || this.body.translation();
-    this.prevVis = { x: t0.x, y: this.visY ?? t0.y, z: t0.z, h: this.h };
+    this.prevVis = { x: t0.x, y: this.visY ?? t0.y, z: t0.z, h: this.h, pitch: this._curPitch ?? this.pivot.rotation.x, lean: this._curLean ?? this.lean.rotation.z };
     const { thr = 0, brk = 0, st = 0, back = 0, frontLean = 0, hand = 0 } = input || {};
     this.gripMul = gripAt(t0.x, t0.z);   // surface + rain grip (sim/surface.ts): scales lean grip, braking, traction
     // knobbly motocross tyres bite into dirt and grass (and lose a little on tarmac): the dirt bike keeps ~0.8 off-road
@@ -1148,6 +1148,8 @@ export class Bike {
     this.root.position.set(p.x + (t.x - p.x) * alpha, p.y + (y - p.y) * alpha + (this.hop || 0), p.z + (t.z - p.z) * alpha);
     let d = this.h - p.h; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.root.rotation.set(0, p.h + d * alpha, 0);
+    if (p.pitch !== undefined && this._curPitch !== undefined) this.pivot.rotation.x = p.pitch + (this._curPitch - p.pitch) * alpha;
+    if (p.lean !== undefined && this._curLean !== undefined) this.lean.rotation.z = p.lean + (this._curLean - p.lean) * alpha;
   }
   /** Put the bike somewhere (stopped, upright). */
   place(pos, heading) {
@@ -1168,6 +1170,7 @@ export class Bike {
     if (this.pitch >= 0) { this.pivot.position.set(0, AY, -HL); this.model.position.set(0, -AY, HL); }
     else { this.pivot.position.set(0, AY, HL); this.model.position.set(0, -AY, -HL); }
     this.pivot.rotation.x = -(this.pitch + (this.airPitch || 0) + (this.terrainPitch || 0) + (this.pitch === 0 ? (this.shiftKick || 0) * 0.012 : 0) + (this.tumbleP || 0));
+    this._curPitch = this.pivot.rotation.x; this._curLean = this.lean.rotation.z;
     // wheels move in their travel (fork / shock compression)
     this.front.position.y = this.front.userData.y0 + (this.compF || 0) / this.SC;
     this.rear.position.y = this.rear.userData.y0 + (this.compR || 0) / this.SC;
