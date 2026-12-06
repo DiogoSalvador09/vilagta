@@ -875,6 +875,7 @@ export class Bike {
    *    (tan 32 deg = 0.62 g) is far past it, the front tucks and the bike slides out to the inside. Gate: S held
    *    0.25 s at > 30 km/h with lean > 32 deg x surface grip (wet / sand lowers it: gripAt in sim/surface.ts). */
   crashChecks(dt, vF, brk) {
+    if (this.kind === 'dirt') return;
     const lean = Math.abs(this.roll || 0), kmh = vF * 3.6;
     if (brk && !this._brkT) { this._lean0 = lean; this._kmh0 = kmh; }   // the lean + speed when the brake went on
     this._brkT = brk ? (this._brkT || 0) + dt : 0;
