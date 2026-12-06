@@ -172,6 +172,7 @@ export class Skids {
   private burnAcc = 0;
   /** A spinning tyre that isn't going anywhere (bike burnout): a rubber mark wherever the contact patch moves (a
    *  dark patch when it doesn't, an arc when the tail swings round) and smoke from heat > 0, thickening with it. */
+  burnEnd(key: object) { this.burnLast.delete(key); }
   burn(key: object, x: number, y: number, z: number, heat: number, dt: number, back?: { x: number; y: number }) {
     const cur = new THREE.Vector3(x, y, z), prev = this.burnLast.get(key);
     if (!prev || prev.distanceTo(cur) > 0.12) {

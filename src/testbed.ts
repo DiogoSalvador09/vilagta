@@ -227,13 +227,13 @@ async function boot() {
       }
     }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
-    const back = input.pressed('KeyR') ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
-    if (back) { if (player.downed) say('Espera que ele se levante'); else putBack(back); }
-    if (player.active && (input.pressed('Digit3') || input.pressed('KeyG'))) {
-      player.setWeapon(player.weapon === 'pistol' ? 'fists' : 'pistol');
-      say(player.weapon === 'pistol' ? 'Pistola (RMB mirar · LMB disparar · X silenciador)' : 'Mãos livres');
-    }
     const armed = player.active && player.weapon !== 'fists';
+    const back = (input.pressed('KeyR') && !armed) ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
+    if (back) { if (player.downed) say('Espera que ele se levante'); else putBack(back); }
+    if (player.active && (input.pressed('Tab') || input.pressed('Digit3') || input.pressed('KeyG'))) {
+      player.setWeapon(player.weapon === 'pistol' ? 'fists' : 'pistol');
+      say(player.weapon === 'pistol' ? 'Pistola (RMB mirar · LMB disparar · R recarregar · X silenciador)' : 'Mãos livres');
+    }
     if (armed && input.pressed('KeyX')) player.toggleSuppressor();
     footCam.aiming = armed && input.aiming && !player.busy;
     if (armed) {

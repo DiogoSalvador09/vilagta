@@ -667,7 +667,7 @@ export class Bike {
     if ((this.burnout || this._spinOut > 0 || (hand && av > 6 && !this.air && !crashed)) && this.game.skids) {
       const fw = this.fwd(), rx = np.x - fw.x * L * 0.5, rz = np.z - fw.y * L * 0.5;
       this.game.skids.burn(this, rx, (this.visY ?? np.y) + 0.02, rz, Math.max(0, this.tyreHeat * 2.5 - 0.05), dt, { x: -fw.x, y: -fw.y });   // smoke within ~0.2 s (GTA: at once)
-    }
+    } else this.game.skids?.burnEnd?.(this);
     this.suspension(dt, np, f);    this.nextPos = np;
     this.sync();
     return vF;
