@@ -138,10 +138,12 @@ export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, p
       });
     }
     camera.getWorldPosition(cam);
+    // indoors in nº 15 the town is only seen through windows: small far pieces go sooner (perf)
+    const indoor = !!re?.userData.inside, K = indoor ? 70 : CULL_K, far = indoor ? 600 : Infinity;
     for (const e of cullList) {
       c.copy(e.s.center).applyMatrix4(e.m.matrixWorld);   // boats and the ferry move: their centre each time
       const r = e.s.radius * e.k;
-      e.m.visible = cam.distanceTo(c) - r < ((e.m.userData.cullDist as number | undefined) ?? Math.max(NEAR, r * CULL_K));   // (cullDist: fine detail, landmarks/ref)
+      e.m.visible = cam.distanceTo(c) - r < Math.min(far, (e.m.userData.cullDist as number | undefined) ?? Math.max(NEAR, r * K));   // (cullDist: fine detail, landmarks/ref)
     }
   };
   return {

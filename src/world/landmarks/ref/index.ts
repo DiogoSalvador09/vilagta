@@ -157,7 +157,7 @@ export function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (ite
   const sh = shells?.(all);
   // ~140 modules came to ~8600 meshes (a batch each, a material per paint colour): merged at load (mergeStatic.ts).
   // The volumes' HIDDEN collider stand-ins are dropped (their colliders already exist).
-  const merged = mergeStatic(g, { drop: (m) => m.material === HIDDEN });
+  const merged = mergeStatic(g, { drop: (m) => m.material === HIDDEN, tile: 240, detailTile: 80 });
   if (sh) merged.add(sh);
   return merged;
 }
