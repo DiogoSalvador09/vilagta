@@ -300,6 +300,7 @@ export class Rider {
     const surge = THREE.MathUtils.clamp((b.accel || 0) * 0.012, -0.14, 0.08);   // throttle pushes him back, brakes throw him forward
     const sitUp = dirt ? 0 : 0.12 * (1 - R.thr) * (1 - THREE.MathUtils.smoothstep(av, 2, 6));   // sport: sits up when idling along
     R.back += ((b.pitch > 0 ? b.pitch * 0.85 * (1 - (R.wh || 0)) : b.pitch * 0.7) + surge + 0.32 * (R.foot || 0) + sitUp - R.back) * k;
+    R.back = THREE.MathUtils.clamp(R.back, -0.35, 0.25);
     R.look += ((b.steer || 0) - R.look) * k;                              // look where you're going
     const stopped = av < 0.7 && !input.thr;
     R.foot += ((stopped ? 1 : 0) - R.foot) * (1 - Math.exp(-(stopped ? 5 : 10) * dt));   // foot down at a standstill
