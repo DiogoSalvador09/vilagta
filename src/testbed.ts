@@ -16,6 +16,7 @@ import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
+import { Cockpit } from './sim/cockpit';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
@@ -208,6 +209,7 @@ async function boot() {
   // ---- even frames on high-refresh screens + the frame-time meter (core/pacer.ts) ----
   const pacer = new Pacer(), meter = new PerfMeter();
   const camBlend = new CamBlend(), crashCam = new CrashCam();
+  const cockpit = new Cockpit(noCar as never, camera, player, scene);
 
   // ---- loop ----
   let last = 0;
@@ -246,15 +248,18 @@ async function boot() {
     });
     player.sync(alpha);
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
+    if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
     if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding, false);   // no get-on animation for now (Diogo 5 Dec)
       riding.root.updateMatrixWorld(true); rider.animateRider(riding, dt, bikeIn);
       rider.look(input.mouseDX, input.mouseDY);
       rider.bikeCam(dt, riding, riding.speed(), input.held('KeyW'));
+      if (cockpit.bike && !rider.busy) cockpit.helmet(dt, riding, { mouseDX: input.mouseDX, mouseDY: input.mouseDY });
     } else if (offBike && rider) {
       offBike.root.updateMatrixWorld(true); rider.animateRider(offBike, dt, {});
       footCam.look(input.mouseDX, input.mouseDY, 0); footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 1.45) : player.camTarget(), dt);
     } else { footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt); }
+    cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: input.mouseDX, mouseDY: input.mouseDY }, false);
     crashCam.update(camera, !riding && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);
     skids.update(noCar as never, dt, camera);
     // sun + shadow box follow you
