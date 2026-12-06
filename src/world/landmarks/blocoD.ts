@@ -88,7 +88,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   };
   /** A door leaf the player opens with E. alongS: in a wall parallel to the front, the leaf running +s from the hinge;
    *  otherwise in a wall across, running +o. */
-  const door = (s: number, o: number, y: number, w: number, h: number, alongS: boolean, m: THREE.Material, openAngle: number, open = false, glass = false) => {
+  const door = (s: number, o: number, y: number, w: number, h: number, alongS: boolean, m: THREE.Material, openAngle: number, open = false, glass = false, lock?: { salt: string; hash: string }) => {
     const leaf = new THREE.Group();
     const add = (mm: THREE.Material, a0: number, a1: number, y0: number, y1: number, t0: number, t1: number) => {
       const me = new THREE.Mesh(alongS ? new THREE.BoxGeometry(a1 - a0, y1 - y0, t1 - t0) : new THREE.BoxGeometry(t1 - t0, y1 - y0, a1 - a0), mm);
@@ -99,7 +99,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
     else add(m, 0, w, 0, h, -0.02, 0.02);
     for (const t of [-0.06, 0.06]) add(steel, w - 0.16, w - 0.06, 0.98, 1.01, t - 0.01, t + 0.01);
     const [x, z] = F.W(s, o);
-    addDoor(phys, grp, { hinge: new THREE.Vector3(x, y, z), rot: F.rot, leaf, openAngle, open,
+    addDoor(phys, grp, { hinge: new THREE.Vector3(x, y, z), rot: F.rot, leaf, openAngle, open, lock,
       leafBox: alongS ? [0, w, 0, h, -0.02, 0.02] : [-0.02, 0.02, 0, h, 0, w] });
   };
 
@@ -212,7 +212,9 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
     if (y !== F2) { box(walnut, 17.55, 18.45, CN, CN + 0.03, y, y + 2.05); box(steel, 18.3, 18.4, CN + 0.03, CN + 0.05, y + 0.98, y + 1.01); }
     box(paintMat('#e7e2d4', 0.6, 0), 17.45, 18.55, CN, CN + 0.02, y + 2.05, y + 2.15);
   }
-  door(17.55, (CN + CBK) / 2, F2 + 0.005, 0.9, 2.04, true, walnut, Math.PI / 2);
+  // (the owner's keypad lock: only the hash is here, the code is his)
+  door(17.55, (CN + CBK) / 2, F2 + 0.005, 0.9, 2.04, true, walnut, Math.PI / 2, false, false,
+    { salt: 'vila-blocoD-2dto:', hash: '8a060fc824776ec04044c2fe9123314c9f6ede103640a4b2cbbe1ac0d41cc28e' });
 
   // ---------- 2º direito: walls (owner's plan), floors ----------
   const H = CE;
