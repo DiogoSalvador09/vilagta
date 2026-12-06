@@ -650,6 +650,7 @@ export class Cockpit {
       this.helmetOn = true; this.cam.reset();
       this.prevNear = cam.near; cam.near = 0.03;
       this.chaseFov = cam.fov; this.hfov = setting('fovFp') + H.lens;
+      this._hLocal = null;
     }
     this.cam.look(input.mouseDX, input.mouseDY);
     const { yaw, pitch } = this.cam.view(dt);
@@ -663,8 +664,14 @@ export class Cockpit {
     // the face, turned 120 deg and still 31 deg down, into his own chest and shoulder from inside (the user, 5 Dec:
     // "when looking back still clips on character").
     const lk = THREE.MathUtils.smoothstep(Math.abs(yaw), 0.9, 1.9), left = up.clone().cross(fwd).normalize();
-    cam.position.copy(wpos(head, new THREE.Vector3())).addScaledVector(up, 0.075 + 0.04 * lk)
+    const wantEye = wpos(head, new THREE.Vector3()).addScaledVector(up, 0.075 + 0.04 * lk)
       .addScaledVector(fwd, 0.1 * Math.cos(yaw)).addScaledVector(left, 0.1 * Math.sin(yaw) + Math.sign(yaw) * 0.1 * lk);
+    // Smooth eye position in bike-local space: zero lag behind bike travel, eliminates any bone/IK snap during wheelies
+    const loc = bike.root.worldToLocal(wantEye);
+    if (!this._hLocal) this._hLocal = loc.clone();
+    else this._hLocal.lerp(loc, 1 - Math.exp(-14 * dt));
+    cam.position.copy(this._hLocal);
+    bike.root.localToWorld(cam.position);
     const visPitch = bike.pivot ? -bike.pivot.rotation.x : (bike.pitch || 0);
     const frame = new THREE.Quaternion().setFromAxisAngle(_Y, Math.atan2(fwd.x, fwd.z))
       .multiply(new THREE.Quaternion().setFromAxisAngle(_Z, (bike.leanA || 0) * H.lean))
@@ -679,6 +686,7 @@ export class Cockpit {
     cam.fov = this.hfov; cam.updateProjectionMatrix();
   }
   private helmetOn = false;
+  private _hLocal: THREE.Vector3 | null = null;
   private helmetFrame = false;
   /** The helmet view is the camera this frame (main.ts: no outside-camera zoom on it). */
   get helmetLive() { return this.helmetOn; }
