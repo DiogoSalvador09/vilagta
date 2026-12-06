@@ -40,7 +40,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   const F = Fr.on(SW, SE);
   const Fn = F.sub(L, -D, 2), Fe = F.sub(L, 0, 3), Fw = F.sub(0, -D, 1);   // back (s' = L - s), east gable (s' = -o), west gable (s' = o + D)
   const corners = [SW, SE, F.W(0, -D), F.W(L, -D)];
-  const G = cb.ground(F.W(17.7, 0.6)), Y0 = Math.min(cb.base(corners), G) - 0.3;
+  const G = Math.max(...[0.6, -0.5, -1.5, -2.4].map((o) => cb.ground(F.W(23.65, o)))), Y0 = Math.min(cb.base(corners), G) - 0.3;
   const RC = G + 0.51, M1 = G + 2.25, F1 = RC + 2.8, M2 = F1 + 1.4, F2 = F1 + 2.8, CE = F2 + 2.6, EAVE = CE + 0.25, RH = 2.1;
 
   // ---------- materials ----------
@@ -141,7 +141,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   wallO(white, 0, WT, 0, -D, Y0, EAVE);
   wallO(white, L - WT, L, 0, -D, Y0, EAVE, holesE);
   // grey plinth all round, a white band at the eaves
-  box(plinth, -0.02, L + 0.02, 0, 0.025, Y0, G + 0.45); box(plinth, -0.02, L + 0.02, -D, -D - 0.025, Y0, G + 0.45);
+  cut(-0.02, L + 0.02, Y0, G + 0.45, [[23.07, 24.23, Y0, G + 1], [24.5, 25.45, Y0, G + 1], [FAKE - 0.95, FAKE + 0.05, Y0, G + 1], [FAKE + 0.3, FAKE + 1.15, Y0, G + 1]], (a, b, p, q) => box(plinth, a, b, 0, 0.025, p, q)); box(plinth, -0.02, L + 0.02, -D, -D - 0.025, Y0, G + 0.45);
   box(plinth, -0.025, 0, 0, -D, Y0, G + 0.45); box(plinth, L, L + 0.025, 0, -D, Y0, G + 0.45);
   // floors (the core left open), the roof slab over all
   const slab = (m: THREE.Material, y0: number, y1: number) => {
@@ -203,6 +203,12 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
     for (let s = CS0 + 0.16; s < CS1 - 0.1; s += 0.55) box(black, s - 0.015, s + 0.015, 0.37, 0.41, y + 0.8, y + 1.08);
     cb.b.add(black, beam(W3(CS0 + 0.12, 0.39, y + 1.08), W3(CS1 - 0.12, 0.39, y + 1.08), 0.04, 0.035));
   }
+  // (no climbing onto the half landings' balconies from the street, nor from one to the next: an unseen wall in
+  // front of them from under the lower one to the eaves, the player's climbs stop at 3.4 m)
+  for (const c of [CM, FAKE]) {
+    const a = c - (CS1 - CS0) / 2 + 0.05, b = c + (CS1 - CS0) / 2 - 0.05;
+    cb.solid(F, a, b, 0.45, 0.5, M1 - 0.35, EAVE); for (const e of [a, b - 0.05]) cb.solid(F, e, e + 0.05, 0, 0.5, M1 - 0.35, EAVE);
+  }
   // the name plate on the lower parapet, the intercom, the storage door beside the street door
   const plate = textTex(256, 128, (x) => { x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#333'; x.lineWidth = 6; x.strokeRect(4, 4, 248, 120); x.fillStyle = '#222'; x.font = 'bold 44px sans-serif'; x.textAlign = 'center'; x.fillText('BLOCO D', 128, 58); x.font = 'bold 34px sans-serif'; x.fillText('1º SECTOR', 128, 104); });
   cb.plane(plate, F, CS0 + 0.5, 0.455, M1 + 0.35, 0.5, 0.25);
@@ -240,7 +246,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   const H = CE;
   wallO(inWall, 24.2, 24.3, CBK, -D + WT, F2, H);                                               // party wall with the esquerdo
   wallS(inWall, -6.17, -6.27, 24.3, CS1, F2, H);                                                 // hall | arrumação
-  wallO(inWall, 25.75, 25.85, -6.27, -D + WT, F2, H, [[-8.6, -7.75, F2, F2 + 2.05]]);          // arrumação | sala
+  wallO(inWall, 25.75, 25.85, -6.27, -D + WT, F2, H, [[-9.4, -8.55, F2, F2 + 2.05]]);          // arrumação | sala
   wallS(inWall, -4.42, CBK, CS1, 31.3, F2, H, [[26.5, 27.3, F2, F2 + 2.05]]);                  // sala | cozinha + WC
   wallS(inWall, -2.45, -2.55, 28.9, 31.2, F2, H, [[30.3, 30.8, F2 + 1.75, F2 + 2.15]]);        // WC | cozinha (high window)
   wallO(inWall, 28.9, 29.0, -2.55, -4.42, F2, H);
@@ -262,7 +268,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   tiles(false, 31.18, 31.2, -4.42, -2.55, [[-3.55, -2.8, F2, F2 + 2.05]]);
   // white architraves round the doorways (no leaves inside: open, as he asked)
   const arch = paintMat('#f1efe9', 0.5, 0.05);
-  for (const [alongS, at, a, b] of [[true, -4.47, 26.5, 27.3], [false, 25.8, -8.6, -7.75], [false, 31.25, -3.55, -2.8], [true, -6.86, 31.75, 32.5], [false, 32.6, -4.4, -3.6], [false, 32.6, -1.45, -0.65]] as const) {
+  for (const [alongS, at, a, b] of [[true, -4.47, 26.5, 27.3], [false, 25.8, -9.4, -8.55], [false, 31.25, -3.55, -2.8], [true, -6.86, 31.75, 32.5], [false, 32.6, -4.4, -3.6], [false, 32.6, -1.45, -0.65]] as const) {
     for (const e of [a - 0.06, b]) alongS ? box(arch, e, e + 0.06, at - 0.07, at + 0.07, F2, F2 + 2.05) : box(arch, at - 0.07, at + 0.07, e, e + 0.06, F2, F2 + 2.05);
     alongS ? box(arch, a - 0.06, b + 0.06, at - 0.07, at + 0.07, F2 + 2.05, F2 + 2.11) : box(arch, at - 0.07, at + 0.07, a - 0.06, b + 0.06, F2 + 2.05, F2 + 2.11);
   }
@@ -354,35 +360,34 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   lampAt(25.05, -5.3);
   // arrumação: shelving, boxes, the ironing board
   const shelfM = paintMat('#9a9c9f', 0.5, 0.6), boxM = paintMat('#b08a5a', 0.9, 0);
-  for (const [a, b, c, d] of [[24.32, 24.75, -6.4, -9.1], [24.3, 25.73, -9.1, -9.5]] as const) {
+  for (const [a, b, c, d] of [[24.32, 24.75, -6.4, -9.1], [24.3, 25.2, -9.1, -9.5]] as const) {
     fur(shelfM, a, b, c, d, 0, 0.02); for (const h of [0.45, 0.95, 1.45, 1.95]) fur(shelfM, a, b, c, d, h, h + 0.02);
     cb.solid(F, Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d), F2, F2 + 2.0);
   }
-  for (const [s, o, h] of [[24.53, -7.0, 0.02], [24.53, -8.3, 0.47], [24.8, -9.3, 0.97], [25.4, -9.3, 0.47], [24.53, -7.7, 1.47], [25.3, -9.3, 1.47]] as const) fur(boxM, s - 0.17, s + 0.17, o - 0.17, o + 0.17, h, h + 0.3);
+  for (const [s, o, h] of [[24.53, -7.0, 0.02], [24.53, -8.3, 0.47], [24.75, -9.3, 0.97], [24.95, -9.3, 0.47], [24.53, -7.7, 1.47], [24.95, -9.3, 1.47]] as const) fur(boxM, s - 0.17, s + 0.17, o - 0.17, o + 0.17, h, h + 0.3);
   fur(paintMat('#5f7f9a', 0.6, 0.2), 25.4, 25.7, -6.4, -6.45, 0, 1.35);   // ironing board, folded
   lampAt(25.05, -7.9);
   // sala: the big aquarium by the arrumação, the TV wall opposite the sofas, black sofas round the coffee table
   {
-    const s0 = 25.9, s1 = 26.45, o0 = -7.35, o1 = -5.8;
+    const s0 = 25.9, s1 = 26.45, o0 = -8.16, o1 = -6.66;
     fur(black, s0, s1, o0, o1, 0, 0.75, true);
     fur(clear, s0 + 0.01, s1 - 0.01, o0 + 0.01, o1 - 0.01, 0.75, 1.45);
     const water = new THREE.MeshStandardMaterial({ color: '#4fa6c9', transparent: true, opacity: 0.35, roughness: 0.05, emissive: '#1d5f7a', emissiveIntensity: 0.5, depthWrite: false });
     fur(water, s0 + 0.03, s1 - 0.03, o0 + 0.03, o1 - 0.03, 0.8, 1.38);
     fur(paintMat('#d8c79e', 0.9, 0), s0 + 0.03, s1 - 0.03, o0 + 0.03, o1 - 0.03, 0.75, 0.82);
     const plantM = paintMat('#3d8a3a', 0.8, 0), fishM = [paintMat('#ff7a1a', 0.4, 0), paintMat('#ffd43b', 0.4, 0), paintMat('#3b7dff', 0.4, 0)];
-    for (const [o, h] of [[-7.15, 0.45], [-6.9, 0.3], [-6.05, 0.4], [-6.3, 0.25]] as const) cb.cyl(plantM, F, s0 + 0.2, o, 0.015, 0.05, F2 + 0.82, F2 + 0.82 + h, 6);
-    for (const [s, o, h, k] of [[26.15, -6.8, 1.1, 0], [26.2, -6.5, 1.2, 1], [26.1, -6.2, 1.0, 2], [26.23, -7.0, 0.95, 0], [26.1, -6.35, 1.28, 1]] as const) fur(fishM[k], s - 0.015, s + 0.015, o - 0.05, o + 0.05, h, h + 0.04);
+    for (const [o, h] of [[-7.96, 0.45], [-7.7, 0.3], [-6.86, 0.4], [-7.1, 0.25]] as const) cb.cyl(plantM, F, s0 + 0.2, o, 0.015, 0.05, F2 + 0.82, F2 + 0.82 + h, 6);
+    for (const [s, o, h, k] of [[26.15, -7.6, 1.1, 0], [26.2, -7.3, 1.2, 1], [26.1, -7.0, 1.0, 2], [26.23, -7.8, 0.95, 0], [26.1, -7.15, 1.28, 1]] as const) fur(fishM[k], s - 0.015, s + 0.015, o - 0.05, o + 0.05, h, h + 0.04);
     fur(black, s0, s1, o0, o1, 1.45, 1.5);
     fur(new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#cfefff', emissiveIntensity: 1.2 }), s0 + 0.15, s1 - 0.15, o0 + 0.05, o1 - 0.05, 1.445, 1.45);
   }
   prop('modern_wooden_cabinet', 28.5, -9.3, [0, 1], { w: 1.8, col: [1.8, 0.45, 0.6] });   // TV unit
   tv(true, -D + WT, 1, 28.5, 1.5, 0.95);
-  sofa(27.5, 29.7, -6.05, -5.2, 'S');
-  sofa(26.75, 27.55, -7.6, -6.0, 'W');
-  sofa(29.75, 30.55, -8.0, -6.0, 'E');
-  fur(phMat('rough_linen', 3, { color: '#b9b2a6', rough: 1 }), 27.75, 29.55, -7.7, -6.2, 0.012, 0.022);   // rug, over the floor (no flicker)
-  prop('modern_coffee_table_01', 28.6, -6.95, [0, 1], { w: 1.05, col: [1.05, 0.55, 0.45], y: 0.022 });
-  prop('potted_plant_02', 26.3, -9.05, [0, 1], { h: 1.2 }); prop('potted_plant_04', 31.2, -9.05, [0, 1], { h: 1.0 });
+  sofa(27.5, 29.7, -6.8, -5.95, 'S');
+  sofa(30.7, 31.53, -8.7, -6.95, 'E');   // against quarto 1's wall
+  fur(phMat('rough_linen', 3, { color: '#b9b2a6', rough: 1 }), 27.6, 29.6, -8.55, -6.95, 0.012, 0.022);   // rug, over the floor (no flicker)
+  prop('modern_coffee_table_01', 28.6, -7.75, [0, 1], { w: 1.05, col: [1.05, 0.55, 0.45], y: 0.022 });
+  prop('potted_plant_02', 26.3, -9.05, [0, 1], { h: 1.2 }); prop('potted_plant_04', 31.2, -9.15, [0, 1], { h: 1.0 });
   prop('hanging_picture_frame_01', 29.6, -4.56, [0, -1], { w: 0.8, y: 1.4 });
   for (const [s, o] of [[27.0, -7.3], [29.6, -7.3], [31.9, -5.6]] as const) lampAt(s, o);
   // cozinha: wooden units along the west wall and the front, the table for three against the bathroom wall with
@@ -403,7 +408,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   fur(steel, 29.43, 29.47, -2.27, -2.03, 1.1, 1.35);
   fur(wood, 28.0, 28.88, -4.35, -3.0, 0.72, 0.76, true);                                              // table
   for (const [s, o] of [[28.05, -4.3], [28.83, -4.3], [28.05, -3.05], [28.83, -3.05]] as const) fur(walnut, s - 0.025, s + 0.025, o - 0.025, o + 0.025, 0, 0.72);
-  for (const o of [-4.05, -3.65, -3.25]) prop('dining_chair_02', 27.6, o, [-1, 0], { h: 0.95, keep: true });
+  for (const o of [-4.05, -3.65, -3.25]) prop('dining_chair_02', 27.6, o, [1, 0], { h: 0.95, keep: true });
   tv(false, 28.9, -1, -3.6, 0.7, 1.25);
   for (const [s, k] of [[29.92, 0], [30.55, 1]] as const) {   // washer, dryer
     fur(paintMat('#b9bcbf', 0.35, 0.3), s, s + 0.6, -0.77, -0.17, 0, 0.85, true);

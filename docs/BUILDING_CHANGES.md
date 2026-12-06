@@ -24,6 +24,20 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · Bloco D: sala, cozinha chairs, street door, balconies
+
+- **Changed (Bloco D, `src/world/landmarks/blocoD.ts`):**
+  - **Sala:**
+    - the sofa by the aquarium is gone, and the sofa facing the TV moved forward with the table and rug;
+    - the third sofa now stands against quarto 1's wall;
+    - the arrumação door moved into the corner, and the aquarium is centred on the wall that is left.
+  - **Cozinha:** the chairs face the table.
+  - **Street door:** the grey plinth no longer runs across its threshold, and the passage floor is set on the highest ground under it, so the cobbles stay outside.
+  - **Balconies:** an unseen wall in front of the stair balconies stops climbing onto them from the street, or from one balcony to the next.
+- **Commit:** this commit
+
+![Bloco D sala](building-changes/2026-12-06-bloco-d-sala.jpg)
+
 ### 2026-12-06 · Bloco D fixes (the owner's flat at the east end)
 
 - **Changed (Bloco D, `src/world/landmarks/blocoD.ts`):**
