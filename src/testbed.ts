@@ -17,6 +17,7 @@ import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
 import { Cockpit } from './sim/cockpit';
+import { WATER_LEVEL } from './world/ground';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
@@ -73,10 +74,25 @@ async function boot() {
   scene.add(sun, sun.target);
 
   const phys = await Physics.create();
-  // the ground: 2 x 2 km flat, a 1 m / 10 m grid so speed and height read at a glance
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ map: gridTexture(), roughness: 0.95 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  phys.world.createCollider(phys.R.ColliderDesc.cuboid(1000, 0.5, 1000).setTranslation(0, -0.5, 0).setFriction(1));
+  // the ground: 2 x 2 km flat with an 80 x 80 m water basin (x: 40..120, z: -100..-20) for swimming & boats
+  const gMat = new THREE.MeshStandardMaterial({ map: gridTexture(), roughness: 0.95 });
+  const addGroundSlab = (x0: number, x1: number, z0: number, z1: number, y = 0) => {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), gMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(cx, y, cz); m.receiveShadow = true; scene.add(m);
+    phys.world.createCollider(phys.R.ColliderDesc.cuboid(w / 2, 0.5, d / 2).setTranslation(cx, y - 0.5, cz).setFriction(1));
+  };
+  addGroundSlab(-1000, 40, -1000, 1000);
+  addGroundSlab(120, 1000, -1000, 1000);
+  addGroundSlab(40, 120, -1000, -100);
+  addGroundSlab(40, 120, -20, 1000);
+  // Basin floor (3 m below WATER_LEVEL so player.ts triggers swimming cleanly) + water surface
+  addGroundSlab(40, 120, -100, -20, WATER_LEVEL - 3.0);
+  const waterMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshPhysicalMaterial({ color: 0x1b6d8a, roughness: 0.12, metalness: 0.1, transmission: 0.35, transparent: true, opacity: 0.82 })
+  );
+  waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.set(80, WATER_LEVEL, -60); scene.add(waterMesh);
 
   // ---- jump park (all along +z from the start, 10 m grid) ----
   const mats = rampMaterials();
