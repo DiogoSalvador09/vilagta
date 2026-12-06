@@ -106,7 +106,7 @@ export const PROFILES = {
     gearV: [25.0, 31.9, 39.6, 45.5, 59.0], idle: 2000,   // 5th taller (51.3 -> 59): power and drag top out ~195 km/h at ~93% of the limiter, a steady scream, not banging the cut (Diogo 5 Dec)
     red: 11700, revUp: 11000, revDn: 10000, launch: 5500,   // YZ450F: limiter 11,700, idle 1,900-2,100, 3rd to ~114 km/h (docs/MOTORCYCLE_RESEARCH.md §1); 4th/5th estimated
     pm: 240, ag: 8.8, drag: 0.00145,
-    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.15, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 7.8, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
+    sag: 0.08, phi: 0.86, balance: 1.08, pop: 4.5, taper: [0.25, 0.72, 0.82], pitchUp: 0.75, susK: 105, susC: 5.5, bump: 0.3, droop: 0.07, wheelieLift: 1.2, slide: 0.45, stoppie: 1.12, brake: 7.8, dive: 0.19,   // spongy: ~1.6 Hz, light damping (sport ~3 Hz)
   },
 };
 const GK = WB / 1.57;                                   // glb units -> bike-model units
