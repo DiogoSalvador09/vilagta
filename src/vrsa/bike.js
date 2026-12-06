@@ -176,7 +176,7 @@ function buildReal(color) {
   );
   // Raycast directly onto the 3D model's black instrument bezel so the TFT sits mathematically flush on its surface
   g.updateMatrixWorld(true);
-  const rcOrigin = G(0, 0.55, -0.45), rcTarget = G(0, 0.30, -0.75);
+  const rcOrigin = G(0, 0.55, -0.45), rcTarget = G(0, 0.265, -0.75);
   const rc = new THREE.Raycaster(rcOrigin, rcTarget.clone().sub(rcOrigin).normalize(), 0.05, 0.6);
   const hits = rc.intersectObject(inner, true);
   if (hits.length && hits[0].face) {
