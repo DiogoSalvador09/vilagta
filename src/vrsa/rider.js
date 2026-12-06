@@ -624,7 +624,7 @@ export class Rider {
     // and at a standstill the left foot goes down and the bike rests on it
     b.standLean = -lSide * (dirt ? 0.2 : 0.2) * R.foot * (1 - R.rev);   // dirt: ~11.5 deg onto the planted foot so it reaches the road flat   // dirt: tall seat, tipped further onto a tiptoe   // reversing: bike tilted onto the paddling foot                                // bike rests ~14 deg onto the planted foot
     const inside = Math.sign(b.roll || 0) ? Math.sign(b.roll) : 1;                               // +side = the bike's +x side
-    const kneeOut = dirt ? 0 : 0.7 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.3;   // knee out: real lean AND real speed
+    const kneeOut = dirt ? 0 : 0.45 * THREE.MathUtils.smoothstep(Math.abs(b.roll || 0), 0.48, 0.64) * THREE.MathUtils.smoothstep(av, 12, 20) + (R.hold || 0) * 0.18;   // knee out: real lean AND real speed, without clipping the road
     const legHint = dirt
       ? (s) => fw.clone().add(up).add(out(s * (0.08 + 0.12 * (R.stand || 0))))   // motocross: knees squeeze the shrouds
       : (s) => fw.clone().add(up).add(out(s * (0.1 + (Math.sign(s) === inside ? kneeOut * 1.4 : 0))));   // knees forward and in toward the tank
