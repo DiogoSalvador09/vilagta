@@ -408,7 +408,7 @@ export class Bike {
       const show = P.barTo ? THREE.MathUtils.lerp(1, P.leanShowSlow, slow) : THREE.MathUtils.lerp(P.leanShowSlow, 1, THREE.MathUtils.smoothstep(kmh, 30, 80));
       // shown lean at town speeds: toward what the bar-steered turn physically needs, up to ~32 deg from ~25 km/h
       // (it showed 17 deg on a 7 m circle at 29 km/h, where the turn needs ~44: QA round 3); the turn is unchanged
-      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / g), (38 / 57.3) * THREE.MathUtils.smoothstep(kmh, 6, 25)) * slow);   // up to GTA's 38 deg bank
+      const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / g), (30 / 57.3) * THREE.MathUtils.smoothstep(kmh, 10, 50)) * slow);   // gentler lean at town speeds (~20-25 deg at 30 km/h)
       let tgt = this.steer * steerMul * leanShow * show;
       if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 8, 35)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
