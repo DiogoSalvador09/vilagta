@@ -229,6 +229,18 @@ async function boot() {
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
     const back = input.pressed('KeyR') ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
     if (back) { if (player.downed) say('Espera que ele se levante'); else putBack(back); }
+    if (player.active && (input.pressed('Digit3') || input.pressed('KeyG'))) {
+      player.setWeapon(player.weapon === 'pistol' ? 'fists' : 'pistol');
+      say(player.weapon === 'pistol' ? 'Pistola (RMB mirar · LMB disparar · X silenciador)' : 'Mãos livres');
+    }
+    const armed = player.active && player.weapon !== 'fists';
+    if (armed && input.pressed('KeyX')) player.toggleSuppressor();
+    footCam.aiming = armed && input.aiming && !player.busy;
+    if (armed) {
+      const cd = camera.getWorldDirection(new THREE.Vector3());
+      player.aim(input.aiming, cd, camera.position.clone().addScaledVector(cd, 300));
+      if (input.fireHeld) player.takeShot();
+    } else if (player.active) player.aim(false, new THREE.Vector3(0, 0, 1), new THREE.Vector3());
     const busy = !!rider?.busy;
     const bikeIn = riding && !busy ? {
       thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
@@ -258,7 +270,10 @@ async function boot() {
     } else if (offBike && rider) {
       offBike.root.updateMatrixWorld(true); rider.animateRider(offBike, dt, {});
       footCam.look(input.mouseDX, input.mouseDY, 0); footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 1.45) : player.camTarget(), dt);
-    } else { footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt); }
+    } else {
+      footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt);
+      if (armed) player.aimFrame({ dir: camera.getWorldDirection(new THREE.Vector3()), pos: camera.position });
+    }
     cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: input.mouseDX, mouseDY: input.mouseDY }, false);
     crashCam.update(camera, !riding && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);
     skids.update(noCar as never, dt, camera);
