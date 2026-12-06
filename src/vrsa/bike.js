@@ -174,8 +174,8 @@ function buildReal(color) {
     new THREE.PlaneGeometry(0.105, 0.056),
     new THREE.MeshBasicMaterial({ map: dTex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 })
   );
-  dMesh.position.copy(G(0, 0.355, -0.650));
-  dMesh.rotation.set(-0.75, Math.PI, 0);
+  dMesh.position.copy(G(0, 0.355, -0.665));
+  dMesh.rotation.set(-0.52, Math.PI, 0);
   g.add(dMesh);
   let lastDraw = 0;
   g.userData.dash = (kmh, rpm, red, gear) => {
@@ -610,14 +610,14 @@ export class Bike {
         // braking decel (m/s^2, effective); the rider eases the front brake as the rear comes up, so the stoppie
         // hovers at ~15-25 deg while the speed bleeds off instead of flipping in < 1 s (GTA V: stoppie balance point
         // ~-10 deg; QA 4 Dec)
-        const d = frontLean && brk && vF > 3.5 ? 16.5 * this.P.stoppie * Math.min(1, vF / 12) : 0;
-        alpha = -K * (d * Math.sin(ang) - g0 * (d > 0 ? Math.cos(ang) : 1.25 * Math.max(0.45, Math.cos(ang))));
+        const d = frontLean && brk && vF > 4 ? 12.6 * this.P.stoppie * Math.min(1, vF / 10) * (1 - THREE.MathUtils.smoothstep(-this.pitch, 0.1, 0.32)) : 0;
+        alpha = -K * (d * Math.sin(ang) - g0 * Math.cos(ang));
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? (frontLean && brk ? 2.5 : 0.4) : this.P.topLoose ? 0.25 : 0.5) * dt);   // drops crisply as soon as you let off the brake
+        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? 4 : this.P.topLoose ? 0.25 : 0.5) * dt);   // a stoppie is ridden on the lever: well damped
         if (!thr && this.pitch > 0 && this.pv > 0 && !this.P.topLoose) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
-        this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.pitch < 0 ? 3.5 : (this.P.pitchUp ?? 0.8));   // stoppie drops at real gravity speed; wheelie climb stays capped
+         this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
