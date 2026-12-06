@@ -23,7 +23,24 @@ export class Skids {
   constructor() {
     const mg = new THREE.PlaneGeometry(1, 1);
     mg.rotateX(-Math.PI / 2);
-    const mm = new THREE.MeshBasicMaterial({ color: 0x0b0b0b, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    // Procedural rubber skid-mark texture: soft feathered edges + subtle tread grooves + asphalt grain
+    const sc = document.createElement('canvas'); sc.width = 64; sc.height = 64;
+    const sg2 = sc.getContext('2d')!;
+    const sGrad = sg2.createLinearGradient(0, 0, 64, 0);
+    sGrad.addColorStop(0.0, 'rgba(14,14,14,0)');
+    sGrad.addColorStop(0.14, 'rgba(14,14,14,0.85)');
+    sGrad.addColorStop(0.32, 'rgba(14,14,14,0.45)');
+    sGrad.addColorStop(0.50, 'rgba(14,14,14,0.8)');
+    sGrad.addColorStop(0.68, 'rgba(14,14,14,0.45)');
+    sGrad.addColorStop(0.86, 'rgba(14,14,14,0.85)');
+    sGrad.addColorStop(1.0, 'rgba(14,14,14,0)');
+    sg2.fillStyle = sGrad; sg2.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 180; i++) {
+      sg2.fillStyle = `rgba(0,0,0,${(0.08 + Math.random() * 0.18).toFixed(2)})`;
+      sg2.fillRect(6 + Math.random() * 52, Math.random() * 64, 1 + Math.random() * 2, 2 + Math.random() * 5);
+    }
+    const skidTex = new THREE.CanvasTexture(sc);
+    const mm = new THREE.MeshBasicMaterial({ map: skidTex, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     this.marks = new THREE.InstancedMesh(mg, mm, MAX_MARKS);
     this.marks.frustumCulled = false;
     this.marks.count = 0;
