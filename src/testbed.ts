@@ -177,7 +177,8 @@ async function boot() {
     if (!player.rig) return;
     rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
     const rr = rider as unknown as { bikeCamYaw?: number; carYawOff?: number; lookIdle?: number };
-    rr.bikeCamYaw = footCam.lookYaw; rr.carYawOff = 0; rr.lookIdle = 0;
+    const camDir = camera.getWorldDirection(new THREE.Vector3());
+    rr.bikeCamYaw = Math.atan2(camDir.x, camDir.z); rr.carYawOff = 0; rr.lookIdle = 0;
     (rider as unknown as { mountSide: number }).mountSide = mountSide;
     riding = b; player.ride(); rider.resetCam(); (b as unknown as { audio?: BikeEngine }).audio?.setRunning(true);
     rider.mountBike(b, animate);
