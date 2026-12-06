@@ -880,7 +880,8 @@ export class Bike {
     this._brkT = brk ? (this._brkT || 0) + dt : 0;
     // GTA-forgiving on dry tarmac (Diogo tuned the bikes to be fun and easy): there the limit sits past the bike's own
     // lean cap, so braking in a turn never tucks the front; on wet / sand / dirt it's real (32 deg x grip, 0.4 s)
-    const tuckLean = this.gripMul >= 0.9 ? 31 / 57.3 : (28 / 57.3) * this.gripMul;
+    const dry = this.gripMul >= 0.9;
+    const tuckLean = dry ? 31 / 57.3 : (28 / 57.3) * this.gripMul;
     if (brk && kmh > 30 && lean > tuckLean) {
       this._tuckT = (this._tuckT || 0) + dt;
       if (this._tuckT > 0.35) { this._tuckT = 0; return this.fall('low'); }
