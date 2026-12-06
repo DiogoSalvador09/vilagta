@@ -179,6 +179,7 @@ Known issues / next:
 - Escola de Hotelaria: "White Stucco", "Clay Roof Tiles 02", "Plastered Wall 03" textures and the "Modular Street Seating" bench, Poly Haven (CC0)
 - Quiosque O Farol: "Exterior Aircon Unit", "Security Camera 02", Poly Haven (CC0); lettering in Righteous (Astigmatic, SIL OFL 1.1, public/assets/fonts)
 - Banco Montepio: "Modern Arm Chair 01", "Pachira Aquatica 01", "Modern Ceiling Lamp 01", "Industrial Storage Cart", "Drawer Cabinet", "Korean Fire Extinguisher 01", "Projector Screen", "Fancy Picture Frame 01"; textures marble_01, granite_tile, white_plaster_02; Poly Haven (CC0)
+- Rua Reinaldo nº 15 (the flat inside): textures laminate_floor_03, oak_veneer_01, leather_white, rough_linen, plastered_wall, marble_01; Poly Haven (CC0)
 - Ponte Internacional do Guadiana (src/world/landmarks/ponteGuadiana.ts): "Painted Concrete 02" (painted_concrete_02) by
   Poly Haven, https://polyhaven.com/a/painted_concrete_02 (CC0), baked to the bridge's off-white paint
   (public/assets/tex/ponte/concrete_*.jpg); the deck asphalt reuses the town roads' detail texture. Modelled from OSM

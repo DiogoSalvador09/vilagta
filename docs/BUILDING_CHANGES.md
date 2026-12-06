@@ -24,6 +24,25 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · Inside nº 15: the flat redone from the listing video
+
+- **Changed:** inside the flat:
+  - **Floors and textures:** light oak laminate floors. Oak upper cabinets with doors and steel handles, and the gold faceted splashback in the kitchen. White marble-look slabs in the bathrooms.
+  - **Sala:** a black leather sofa, and beige linen dining chairs on an oak frame.
+  - **Bathrooms:** a turned ceramic toilet, walk-in showers with a black frame and rain head, oak vanities with black taps.
+  - **Beds:** a padded headboard, deep mattress, the cover falling over the sides, and pillows. The covers are as in the video: grey striped, blue, and black and white leaves.
+  - **Gaming corner:** desk, two monitors, RGB keyboard, mouse, a PC with lit fans, and an original racing chair.
+  - **Light:** a dim warm fill by day.
+  - **Fixes:** the yellow sliver across the sala ceiling is gone. The varanda door reveals are lined white inside.
+  - **Perf:** the house's batches are merged, and the furniture is drawn only in or by the flat.
+
+  The outside of the building is unchanged.
+- **Files:** `src/world/landmarks/reinaldo.ts`, `public/assets/tex/ph_{laminate_floor_03,oak_veneer_01,leather_white,rough_linen}/`, `README.md` (credits)
+- **Built from:** the listing video (Ana Calvinho, YouTube lOcveAZGbyE), compared room by room.
+- **Commit:** this commit
+
+![flat interior](building-changes/2026-12-06-n15-interior.jpg)
+
 ### 2026-12-05 · The river block across from nº 15 (OSM 264634672)
 
 - **Changed:** past reinaldo.ts's coloured row, the block was drawn as two generic beige balconied blocks. Now it is one perimeter block in slices of blue, yellow, red, white and orange render. It has white floor bands, black-railed balconies, shops on the river side and a marble plinth. Over the whole block, coloured row included, there is a red-tiled mansard with rows of white dormers. The café on it (Pastelaria Guadiana Foz) keeps its awning and name board. The left half of the image is the listing's drone photo.
