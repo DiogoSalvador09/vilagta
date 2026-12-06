@@ -1753,12 +1753,26 @@ export class Player {
     const feet = this.mesh.position.clone();
     const ok = ((c: { parent(): { isFixed(): boolean } | null; collisionGroups(): number }) => c !== (this.collider as unknown) && notProp(c.collisionGroups())) as never;
     const ray = (o: THREE.Vector3, d: THREE.Vector3, len: number) => W.castRay(new R.Ray(o, d), len, true, undefined, undefined, this.collider, undefined, ok);
+    const rayN = (o: THREE.Vector3, d: THREE.Vector3, len: number) => W.castRayAndGetNormal(new R.Ray(o, d), len, true, undefined, undefined, this.collider, undefined, ok);
     // FORGIVING (Diogo 5 Dec: 'he only climbs some types of walls'): reach further, look lower and higher, and when a
     // check fails fall back to the nearest move instead of refusing (GTA: Space at a wall always does something)
     const reach = 1.6 + Math.min(0.8, this.speed * 0.15);
-    let dh = Infinity;
-    for (const hgt of [0.3, 0.55, 0.85, 1.2]) { const h = ray(feet.clone().setY(feet.y + hgt), F, reach); if (h) dh = Math.min(dh, h.timeOfImpact); }
+    let dh = Infinity, hitN: THREE.Vector3 | null = null;
+    for (const hgt of [0.3, 0.55, 0.85, 1.2]) {
+      const h = rayN(feet.clone().setY(feet.y + hgt), F, reach);
+      if (h && h.timeOfImpact < dh) { dh = h.timeOfImpact; hitN = new THREE.Vector3(-h.normal.x, 0, -h.normal.z); }
+    }
     if (!isFinite(dh) || dh < 0.15) return null;
+    // GTA-style square-up: align traversal perpendicular to the wall face so hands/body never clip at an angle
+    if (hitN && hitN.lengthSq() > 0.25) {
+      hitN.normalize();
+      if (hitN.dot(F) > 0.35) {
+        F.copy(hitN);
+        let dh2 = Infinity;
+        for (const hgt of [0.3, 0.55, 0.85, 1.2]) { const h = ray(feet.clone().setY(feet.y + hgt), F, reach); if (h) dh2 = Math.min(dh2, h.timeOfImpact); }
+        if (isFinite(dh2) && dh2 >= 0.15) dh = dh2;
+      }
+    }
     const over = feet.clone().addScaledVector(F, dh + 0.12);
     const down = new THREE.Vector3(0, -1, 0);
     let th = ray(over.clone().setY(feet.y + 2.3), down, 2.4);
