@@ -414,6 +414,7 @@ export class Bike {
       // (it showed 17 deg on a 7 m circle at 29 km/h, where the turn needs ~44: QA round 3); the turn is unchanged
       const leanShow = Math.max(leanLock, Math.min(Math.atan(av * wLock / g), (30 / 57.3) * THREE.MathUtils.smoothstep(kmh, 10, 50)) * slow);   // gentler lean at town speeds (~20-25 deg at 30 km/h)
       let tgt = this.steer * steerMul * leanShow * show;
+      if (hand && av > 4) tgt *= 0.62;   // rear-brake lockup stands the bike up out of max lean
       if (P.leanCapDeg) { const cap = THREE.MathUtils.lerp(P.leanCapDeg[0], P.leanCapDeg[1], THREE.MathUtils.smoothstep(kmh, 8, 35)) / 57.3; tgt = THREE.MathUtils.clamp(tgt, -cap, cap); }   // dirt: bike leans under an upright rider
       // The faster you go, the harder the bike is to lay over (wheel gyroscopic stiffness grows with speed):
       // spring and roll-rate cap fall off smoothly with speed, no plateau. Quick when slow, deliberate when fast.
