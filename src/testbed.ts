@@ -176,12 +176,8 @@ async function boot() {
   const mount = (b: Bike, animate: boolean) => {
     if (!player.rig) return;
     rider ??= new Rider({ player: player.mesh, charModel: player.rig.model, loco: player.rig.loco, scene, camera, phys: phys.world });
-    const camDir = camera.getWorldDirection(new THREE.Vector3());
     (rider as unknown as { mountSide: number }).mountSide = mountSide;
-    riding = b; player.ride(); rider.resetCam();
-    const rr = rider as unknown as { bikeCamYaw?: number; carYawOff?: number; lookIdle?: number };
-    rr.bikeCamYaw = Math.atan2(camDir.x, camDir.z); rr.carYawOff = 0; rr.lookIdle = 0;
-    (b as unknown as { audio?: BikeEngine }).audio?.setRunning(true);
+    riding = b; player.ride(); rider.resetCam(); (b as unknown as { audio?: BikeEngine }).audio?.setRunning(true);
     rider.mountBike(b, animate);
   };
   // R / 1 / 2: straight onto that bike at the start, no get-off animation in between
@@ -227,7 +223,7 @@ async function boot() {
       if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
         const pp = player.position(); const near = [...bikes].sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0];
-        if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, true); }
+        if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }
       }
     }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
@@ -266,7 +262,7 @@ async function boot() {
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
     if (riding && rider) {
-      if (rider.mounted !== riding) rider.mountBike(riding, true);
+      if (rider.mounted !== riding) rider.mountBike(riding, false);
       riding.root.updateMatrixWorld(true); rider.animateRider(riding, dt, bikeIn);
       rider.look(input.mouseDX, input.mouseDY);
       rider.bikeCam(dt, riding, riding.speed(), input.held('KeyW'));
