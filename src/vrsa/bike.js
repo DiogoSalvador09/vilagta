@@ -382,7 +382,7 @@ export class Bike {
     //    follows the lean (w = g tan(roll)/v) so it is only as tight as that lean allows, and laying the bike
     //    over gets progressively slower with speed (gyroscopic stiffness).
     const R_BAR = P.rBar[0] + P.rBar[1] * av * av;
-    const MAXB = (6 + 30 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4))) + 3 * (this.hangOff || 0)) / 57.3;
+    const MAXB = (6 + 44 * (1 - Math.exp(-Math.pow(kmh / 40, 1.4))) + 4 * (this.hangOff || 0)) / 57.3;
     // Diogo's call (2 Dec): the bar-steered feel (sharp, upright, rider counter-leaning) all the way to ~55 km/h,
     // then a gradual hand-over to leaning, complete by ~80 km/h. Yaw rate in bar mode tops out ~1.15 rad/s.
     // GRIP: in leaned turns the tyres hold ~1.5x what the lean alone gives (Diogo: 'better grip, turns faster'),
@@ -416,7 +416,7 @@ export class Bike {
       const om = 9.0 / (1 + av / 38), zeta = 0.62, rateMax = 3.9 / (1 + av / 32);   // flick ~145 deg/s at 60 km/h (GTA-snappy; was 120)   // superbike flick: rate cap 10 km/h ~170 deg/s, 100 ~95, 150 ~70
       const acc = om * om * (tgt - this.roll) - 2 * zeta * om * this.rollV;
       this.rollV = THREE.MathUtils.clamp(this.rollV + acc * dt, -rateMax, rateMax);   // ~140 deg/s slow, ~45 deg/s fast
-      this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -0.9, 0.9);
+      this.roll = THREE.MathUtils.clamp(this.roll + this.rollV * dt, -1.02, 1.02);
       const wKin = this.steer * steerMul * wLock * dir;                          // bars: turn straight away
       const fastK = 1 + (P.turnFast || 0) * THREE.MathUtils.smoothstep(kmh, 80, 140);   // sport: a slightly tighter line at speed
       const wBal = THREE.MathUtils.clamp(GRIP * fastK * g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
