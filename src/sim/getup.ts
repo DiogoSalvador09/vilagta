@@ -8,7 +8,7 @@ import type { Ragdoll } from './ragdoll';
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** Crouch -> standing, and how far into the crouch blend the standing one starts. */
-const STAND = 0.75, OVERLAP = 0.85;
+const STAND = 0.62, OVERLAP = 0.78;
 
 export class GetUp {
   t = 0;
@@ -31,7 +31,7 @@ export class GetUp {
     let hd = Math.atan2(to.x - pel.x, to.z - pel.z);
     if (!isFinite(hd)) hd = holder.rotation.y;
     this.heading = hd;
-    this.dur = up ? 1.25 : 1.05;
+    this.dur = up ? 1.05 : 0.90;
     rag.freeze();
     // re-root without moving anything: keep the pelvis bone's world transform
     const pb = rag.pelvis; pb.updateWorldMatrix(true, false); this.pb = pb;
@@ -57,16 +57,23 @@ export class GetUp {
     const a = ease((this.t - this.dur * OVERLAP) / STAND);
     this.crouch.setEffectiveWeight(1 - a); this.idle.setEffectiveWeight(a);
     mixer.update(dt);
-    const w = ease(this.t / this.dur);
+    const p = this.t / this.dur;
+    const w = ease(p);
+    // 3-stage athletic get-up: upper torso/arms push up first, legs tuck under next, pelvis lifts last
+    const wUpper = ease(p * 1.35);
+    const wLegs = ease((p - 0.12) * 1.2);
+    const wPelvis = ease((p - 0.18) * 1.25);
     const base = this.ground + this.baseAbove;
     this.holder.position.y = base; this.holder.updateMatrixWorld(true);
     if (this.feet.length) {
       let lo = Infinity; for (const f of this.feet) lo = Math.min(lo, f.getWorldPosition(this.tv).y);
-      this.holder.position.y = base + (this.ground + 0.08 - lo) * w;
+      this.holder.position.y = base + (this.ground + 0.08 - lo) * wPelvis;
     }
     if (w < 1) for (const s of this.snap) {
-      this.tq.copy(s.b.quaternion); s.b.quaternion.copy(s.q).slerp(this.tq, w);   // (slerpQuaternions into its own operand aliases)
-      if (s.root) s.b.position.lerpVectors(s.p, s.b.position, w);
+      const n = s.b.name;
+      const bw = s.root ? wPelvis : /Thigh|Calf|Foot|Toe/.test(n) ? wLegs : wUpper;
+      this.tq.copy(s.b.quaternion); s.b.quaternion.copy(s.q).slerp(this.tq, bw);   // (slerpQuaternions into its own operand aliases)
+      if (s.root) s.b.position.lerpVectors(s.p, s.b.position, wPelvis);
     }
     // never through the floor: at the hand-over from the ragdoll the body sank out of sight for ~0.3 s before
     // the feet caught up (QA round 2)

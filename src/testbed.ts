@@ -223,7 +223,7 @@ async function boot() {
       if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
         const pp = player.position(); const near = [...bikes].sort((a, c) => a.pos.distanceTo(pp) - c.pos.distanceTo(pp))[0];
-        if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }   // no walk-up / get-on animation for now (Diogo 5 Dec)
+        if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, true); }
       }
     }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
@@ -262,7 +262,7 @@ async function boot() {
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
     if (riding && rider) {
-      if (rider.mounted !== riding) rider.mountBike(riding, false);   // no get-on animation for now (Diogo 5 Dec)
+      if (rider.mounted !== riding) rider.mountBike(riding, true);
       riding.root.updateMatrixWorld(true); rider.animateRider(riding, dt, bikeIn);
       rider.look(input.mouseDX, input.mouseDY);
       rider.bikeCam(dt, riding, riding.speed(), input.held('KeyW'));
