@@ -89,12 +89,12 @@ function buildDirt() {
  */
 export const PROFILES = {
   sport: {
-    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 2.5, leanShowSlow: 1.0, leanCapDeg: null,
+    barLock: 0.70, rBar: [2.9, 0.06], wBarMax: 1.15, barTo: [55, 80], grip: 1.55, leanShowSlow: 1.0, leanCapDeg: null,
     // the S1000RR's real gearing again (Diogo 5 Dec: 'make the superbike go to 300 km/h again'; the 4 Dec GTA-scale
     // 0.775x gearing capped it at 235): 303 km/h at the limiter in 6th
     gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00070,   // 0.00078 balanced the power at 296 km/h: this lets it reach the 303 km/h limiter (Diogo: 300)
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.3, stoppie: 1, brake: 12.5, dive: 0.09,   // brake ~1.27 g, a real superbike's (Diogo 5 Dec: 'should stop you a lot faster'; 8.2 was ~0.84 g): ~31 m from 100
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.18, stoppie: 1, brake: 12.5, dive: 0.09,   // brake ~1.27 g, a real superbike's (Diogo 5 Dec: 'should stop you a lot faster'; 8.2 was ~0.84 g): ~31 m from 100
     liftFast: 1.2, turnFast: 0.14,
     topLoose: true,   // the top of a wheelie is live (Diogo 5 Dec: 'it holds the wheelie by itself, should be harder at the top'): off the gas the front carries on up a moment instead of stopping dead, and less damping   // Shift+W wheelies still lift at speed (Diogo: 'pull a wheelie at higher speeds'); a slightly tighter line at speed
   },
@@ -421,7 +421,7 @@ export class Bike {
       const fastK = 1 + (P.turnFast || 0) * THREE.MathUtils.smoothstep(kmh, 80, 140);   // sport: a slightly tighter line at speed
       const wBal = THREE.MathUtils.clamp(GRIP * fastK * g * Math.tan(this.roll) / Math.max(av, 0.3), -wLock, wLock) * dir;
       let w = THREE.MathUtils.lerp(wKin, wBal, 1 - slow);                       // bars to ~55 km/h, lean from ~80
-      if (hand && av > 5) w *= 1 + 0.6 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
+      if (hand && av > 5) w *= 1 + 0.25 * Math.min(1, Math.abs(this.beta) / 0.3);  // slide = tighter line
       this.w = w; this.wA = w;
     }
     // rear-brake / handbrake slide (Space): the rear steps out, yaw is boosted, the bike carries a slip angle
@@ -880,24 +880,21 @@ export class Bike {
     this._brkT = brk ? (this._brkT || 0) + dt : 0;
     // GTA-forgiving on dry tarmac (Diogo tuned the bikes to be fun and easy): there the limit sits past the bike's own
     // lean cap, so braking in a turn never tucks the front; on wet / sand / dirt it's real (32 deg x grip, 0.4 s)
-    // (Diogo 5 Dec: braking + turning hard at speed must never throw him off on a dry road: the bike leans up to
-    // ~51 deg, past the old 40 deg dry limit, so S+A / S+D tucked the front; dry = no tuck, no let-go high-side)
-    const dry = this.gripMul >= 0.9;
-    const tuckLean = (32 / 57.3) * this.gripMul;
-    if (!dry && brk && kmh > 30 && lean > tuckLean) {
+    const tuckLean = this.gripMul >= 0.9 ? 31 / 57.3 : (28 / 57.3) * this.gripMul;
+    if (brk && kmh > 30 && lean > tuckLean) {
       this._tuckT = (this._tuckT || 0) + dt;
-      if (this._tuckT > 0.4) { this._tuckT = 0; return this.fall('low'); }
+      if (this._tuckT > 0.35) { this._tuckT = 0; return this.fall('low'); }
     } else this._tuckT = 0;
     // rear brake let go after a locked, leaned slide (braked from > 40 km/h leaned > 25 deg; the bike sheds speed and
     // lean fast at ~1.5 g, so the gate is on the state when the brake went on; still > 25 km/h when it's let go)
     if (brk) { this._lockT = !dry && this._kmh0 > 60 && this._lean0 > 32 / 57.3 ? (this._lockT || 0) + dt : 0; }
     else if ((this._lockT || 0) >= 0.5) { this._lockT = 0; if (kmh > 30) return this.fall('high'); }
     else this._lockT = 0;
-    // a big rear slide (Space) that regrips abruptly: slip angle above ~17 deg collapsing by > 0.2 rad within 0.15 s
+    // a big rear slide (Space) that regrips abruptly: slip angle above ~13 deg collapsing by > 0.18 rad within 0.15 s
     const b = Math.abs(this.beta || 0);
     this._bHist = (this._bHist || []); this._bHist.push(b); if (this._bHist.length > 9) this._bHist.shift();   // ~0.15 s at 60 Hz
     const bMax = Math.max(...this._bHist);
-    if (kmh > 55 && bMax > 0.3 && bMax - b > 0.25) { this._bHist.length = 0; return this.fall('high'); }
+    if (kmh > 45 && bMax > 0.22 && bMax - b > 0.18) { this._bHist.length = 0; return this.fall('high'); }
   }
   /** Cartwheel / roll after a fast crash: the bike spins about its long axis at roughly the rate it would roll
    *  along the road on its ~0.35 m half-width (omega ~ v / 2.5 m, capped 8 rad/s: tumbling bikes bounce and skid, they don't roll freely), pitches end over end slower, hops on each

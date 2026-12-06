@@ -633,7 +633,7 @@ export class Rider {
     // the pegs standing the heels drop (foot nearer level).
     const fA = K.bone('Bip01_L_Foot'), fT = K.bone('Bip01_L_Toe0');
     const footLen = fA && fT ? K.W(fA).distanceTo(K.W(fT)) : 0.17;
-    const toeDrop = THREE.MathUtils.lerp(0.07, 0.04, dirt ? (R.stand || 0) : 0);   // Diogo (3 Dec): feet straight and level on the pegs
+    const toeDrop = dirt ? THREE.MathUtils.lerp(0.22, 0.06, R.stand || 0) : 0.40;   // toes pointed down on the pegs
     const fdir = fw.clone().multiplyScalar(Math.cos(toeDrop)).addScaledVector(up, -Math.sin(toeDrop));
     // ball of the foot = 65% of the way ankle -> toe joint; it sits just above the peg centre
     // toes point straight forward, heels / inner ankles hug the frame
