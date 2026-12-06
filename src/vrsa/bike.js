@@ -161,7 +161,7 @@ function buildReal(color) {
   g.userData.grips = [G(-0.295, 0.282, -0.533), G(0.295, 0.282, -0.533)];
   // the rubber's inboard end on the same axis (x 0.235): the bar's line through each fist (rider.js rolls the hands to it)
   g.userData.gripsIn = [G(-0.235, 0.298, -0.559), G(0.235, 0.298, -0.559)];
-  g.userData.seat = G(0, 0.33 + 0.08, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
+  g.userData.seat = G(0, 0.33 + 0.03, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
   return { g, front, rear };
 }
 
