@@ -166,6 +166,41 @@ function buildReal(color) {
   // the rubber's inboard end on the same axis (x 0.235): the bar's line through each fist (rider.js rolls the hands to it)
   g.userData.gripsIn = [G(-0.235, 0.298, -0.559), G(0.235, 0.298, -0.559)];
   g.userData.seat = G(0, 0.33 - 0.01, 0.2); g.userData.pegs = [G(-0.19, -0.2, 0.08), G(0.19, -0.2, 0.08)];
+  // Live Ducati TFT dash screen (km/h, RPM bar, gear) mounted on the instrument cluster
+  const dc = document.createElement('canvas'); dc.width = 256; dc.height = 128;
+  const dx = dc.getContext('2d');
+  const dTex = new THREE.CanvasTexture(dc); dTex.colorSpace = THREE.SRGBColorSpace;
+  const dMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.145, 0.078),
+    new THREE.MeshBasicMaterial({ map: dTex, toneMapped: false })
+  );
+  dMesh.position.copy(G(0, 0.435, -0.695));
+  dMesh.rotation.set(-0.62, Math.PI, 0);
+  g.add(dMesh);
+  let lastDraw = 0;
+  g.userData.dash = (kmh, rpm, red, gear) => {
+    const now = performance.now(); if (now - lastDraw < 50) return; lastDraw = now;
+    if (!dx) return;
+    dx.fillStyle = '#090b10'; dx.fillRect(0, 0, 256, 128);
+    // RPM bar across top (20 segments, white -> amber -> red)
+    const frac = Math.min(1, Math.max(0, rpm / (red || 14200)));
+    const segs = 20, lit = Math.round(frac * segs);
+    for (let i = 0; i < segs; i++) {
+      dx.fillStyle = i < lit ? (i >= 17 ? '#ff2424' : i >= 14 ? '#ffaa00' : '#f0f4ff') : '#1e2430';
+      dx.fillRect(10 + i * 11.8, 12, 9, 18);
+    }
+    // Speed (km/h)
+    dx.fillStyle = '#ffffff'; dx.font = 'bold 62px monospace'; dx.textAlign = 'right';
+    dx.fillText(String(Math.round(Math.abs(kmh))), 165, 92);
+    dx.fillStyle = '#8b95a8'; dx.font = 'bold 16px sans-serif'; dx.textAlign = 'left';
+    dx.fillText('km/h', 10, 114);
+    dx.fillText(`${Math.round(rpm / 100) / 10}k`, 112, 114);
+    // Gear box on right
+    dx.fillStyle = '#161b24'; dx.fillRect(182, 40, 62, 74);
+    dx.fillStyle = frac > 0.92 ? '#ff2424' : '#e62e2e'; dx.font = 'bold 58px monospace'; dx.textAlign = 'center';
+    dx.fillText(String(gear), 213, 98);
+    dTex.needsUpdate = true;
+  };
   return { g, front, rear };
 }
 
@@ -1113,5 +1148,10 @@ export class Bike {
     // visible steering: big at walking pace, almost none at speed (bikes counter-steer by leaning)
     if (!this.model.userData.real) this.front.rotation.y = this.barAngle || 0;
     if (this.bars) this.bars.rotation.y = this.barAngle || 0;
+    if (this.model.userData.dash) {
+      const kmh = Math.abs(this.speed()) * 3.6;
+      const gLbl = this.speed() < -0.3 ? 'R' : kmh < 1 && !this.thr ? 'N' : (this.gear || 1);
+      this.model.userData.dash(kmh, this.rpm || 0, this.P?.red || 14200, gLbl);
+    }
   }
 }
