@@ -15,6 +15,11 @@
     #panel label b { text-align: right; font-variant-numeric: tabular-nums; grid-row: 1; grid-column: 2; }
     #panel p { margin: 10px 0 0; font-size: 12px; line-height: 1.5; opacity: .8; }
     #speed { right: 24px; bottom: 22px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    #keys { right: 16px; top: 16px; display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; background: rgba(12,14,18,.55); padding: 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    #keys .k { height: 28px; display: grid; place-items: center; border-radius: 4px; background: rgba(255,255,255,.12); color: rgba(255,255,255,.55); transition: background .06s, color .06s; }
+    #keys .k.on { background: #fff; color: #111; }
+    #keys .k.wide { grid-column: span 3; }
+    #keys .k.half { grid-column: span 1; }
     #jump { left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 16px; }
     #toast { left: 50%; top: 22px; transform: translateX(-50%); font-size: 15px; opacity: 0; transition: opacity .3s; }
     #toast.on { opacity: 1; }
@@ -28,6 +33,12 @@
     <p>W acelerar · S travar · A/D inclinar · Shift+W cavalo · Shift no ar: inclinar · F montar / sair · R voltar ao início · 1 mota · 2 cross · clica para o rato</p>
   </div>
   <div id="speed" class="hud"></div>
+  <div id="keys" class="hud">
+    <div class="k" data-k="KeyF">F</div><div class="k" data-k="KeyW">W</div><div class="k" data-k="KeyZ">Z</div>
+    <div class="k" data-k="KeyA">A</div><div class="k" data-k="KeyS">S</div><div class="k" data-k="KeyD">D</div>
+    <div class="k wide" data-k="ShiftLeft">SHIFT</div>
+    <div class="k wide" data-k="Space">SPACE</div>
+  </div>
   <div id="jump" class="hud"></div>
   <div id="toast" class="hud"></div>
   <div id="loading">A carregar a pista…</div>

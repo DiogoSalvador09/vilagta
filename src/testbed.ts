@@ -265,7 +265,8 @@ async function boot() {
     // sun + shadow box follow you
     const focus = riding ? riding.root.position : player.mesh.position;
     sun.position.set(focus.x + 30, focus.y + 60, focus.z + 20); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
-    // HUD: speed, gear + revs, last jump
+    // HUD: speed, gear + revs, last jump, keypress monitor
+    for (const el of document.querySelectorAll<HTMLElement>('#keys .k')) el.classList.toggle('on', input.held(el.dataset.k!));
     const B = riding as unknown as { gear?: number; rpm?: number; P?: { red: number }; air?: boolean; downed?: boolean } | null;
     $('speed').textContent = riding ? `${Math.round((B?.air ? Math.hypot((riding as unknown as { vel: THREE.Vector2 }).vel.x, (riding as unknown as { vel: THREE.Vector2 }).vel.y) : Math.abs(riding.speed())) * 3.6)} km/h · ${riding.speed() < -0.3 && !(riding as unknown as { _bumpT?: number })._bumpT ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm` : 'a pé · F perto de uma mota';
     if (riding && B) {
