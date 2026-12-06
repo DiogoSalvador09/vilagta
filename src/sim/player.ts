@@ -1290,7 +1290,7 @@ export class Player {
     let jumpNow = false;
     // Space next to something waist / chest high: vault over it or climb onto it instead of hopping in place
     // (from the water too: Space at a quay wall pulls him out with the braced climb)
-    if (this.jumpBuf > 0 && (this.grounded || this.swimming) && loco && this.blow < 0 && !this.aimingNow) {
+    if (!this.trav && this.jumpBuf > 0 && (this.grounded || this.swimming) && loco && this.blow < 0 && !this.aimingNow) {
       if (this.swimming) this.speed = 0;
       const fd = has ? dir.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
       const tv = this.swimming ? this.probeSwimOut(fd) : this.probeTraversal(fd);
@@ -1299,7 +1299,7 @@ export class Player {
       else if (tv && (tv.clip || (tv.kind !== 'climb' && tv.kind !== 'climbOver'))) { this.trav = tv; this.jumpBuf = 0; this.coyote = 0; this.resetCrouch(); this.swimming = false; this.vy = 0; }
     }
     // (the vault and cover pose the legs themselves: a foot held from before would be let go of somewhere else)
-    if (this.trav) { this.tickTrav(dt, loco!, gait, has); this.resetFootLock(); return; }
+    if (this.trav) { this.jumpBuf = 0; this.tickTrav(dt, loco!, gait, has); this.resetFootLock(); return; }
     if (this.cover && !this.aimingNow && loco) { this.tickCover(dir, has, dt, loco, inp.forward < -0.5); this.resetFootLock(); return; }
     // SWIMMING: land never lies under WATER_LEVEL + 0.45, so feet 1.2 m under the surface = deep water (river, marina)
     if (loco?.act.Swim) {
