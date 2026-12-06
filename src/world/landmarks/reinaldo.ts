@@ -242,13 +242,13 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     if (col) cb.solid(FF, Math.min(s0, s1), Math.max(s0, s1), Math.min(o0, o1), Math.max(o0, o1), y0, y1);
   };
   // a door leaf the player opens with E: parts are [material, x0, x1, y0, y1, z0, z1] in the hinge's frame (x along s, z along o)
-  const door = (hinge: P, y: number, parts: [THREE.Material, number, number, number, number, number, number][], openAngle: number, leafBox: [number, number, number, number, number, number]) => {
+  const door = (hinge: P, y: number, parts: [THREE.Material, number, number, number, number, number, number][], openAngle: number, leafBox: [number, number, number, number, number, number], lock?: { salt: string; hash: string }) => {
     const leaf = new THREE.Group();
     for (const [m, x0, x1, y0, y1, z0, z1] of parts) {
       const me = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) * FF.ks, y1 - y0, (z1 - z0) * FF.ko), m);
       me.position.set(((x0 + x1) / 2) * FF.ks, (y0 + y1) / 2, ((z0 + z1) / 2) * FF.ko); me.castShadow = me.receiveShadow = true; leaf.add(me);
     }
-    addDoor(phys, grp, { hinge: new THREE.Vector3(hinge[0], y, hinge[1]), rot: F.rot, leaf, openAngle, leafBox: [leafBox[0] * FF.ks, leafBox[1] * FF.ks, leafBox[2], leafBox[3], leafBox[4] * FF.ko, leafBox[5] * FF.ko] });
+    addDoor(phys, grp, { hinge: new THREE.Vector3(hinge[0], y, hinge[1]), rot: F.rot, leaf, openAngle, lock, leafBox: [leafBox[0] * FF.ks, leafBox[1] * FF.ks, leafBox[2], leafBox[3], leafBox[4] * FF.ko, leafBox[5] * FF.ko] });
   };
   const cut = (lo: number, hi: number, y0: number, y1: number, holes: Hole[], put: (a: number, b: number, y0: number, y1: number) => void) => {
     // split along the wall at every hole edge; in each strip, keep what no hole covers (holes may share a strip)
@@ -394,7 +394,6 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   for (const [y, o] of [[FL[1] - 0.32, 0.05], [FL[1] - 0.4, 0.08]] as const) {
     for (let s = 0; s < W; s += 1.9) cb.b.add(black, beam(W3(s, o, y - Math.sin((s / W) * 9) * 0.04), W3(Math.min(W, s + 1.9), o, y - Math.sin((Math.min(W, s + 1.9) / W) * 9) * 0.04), 0.018));
   }
-  cb.b.add(black, beam(W3(7.58, 1.0, ROOF), W3(7.58, 0.06, FL[1] - 0.3), 0.02));
 
   // ---------- balconies and marquises ----------
   const slabPoly = (y0: number, y1: number, grow = 0) => {
@@ -623,7 +622,8 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   door(Fi.W(CS1, D0), y2 + 0.005, [
     [doorWhite, -0.05, 0, 0, 2.04, DW, 0],
     [steel0, -0.09, -0.05, 0.98, 1.02, DW + 0.06, DW + 0.14], [steel0, 0, 0.04, 0.98, 1.02, DW + 0.06, DW + 0.14],
-  ], -Math.PI / 2, [-0.05, 0, 0, 2.04, DW, 0]);
+  ], -Math.PI / 2, [-0.05, 0, 0, 2.04, DW, 0],
+    { salt: 'vila-reinaldo15-flat:', hash: 'a3f9393929fab3a9efa23f2ddc0ad5f1acc6e6d466fda0d647774c125e528811' });   // the owner's keypad lock: only the hash is here, the code is his
 
   // ---------- furniture ----------
   const fur = (m: THREE.Material, s0: number, s1: number, o0: number, o1: number, h0: number, h1: number, col = false) => box(m, Math.min(s0, s1), Math.max(s0, s1), Math.max(o0, o1), Math.min(o0, o1), y2 + h0, y2 + h1, col);
@@ -632,7 +632,6 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   const screen = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: 0.15, metalness: 0.3, emissive: '#16202c' });
   const rgb = new THREE.MeshStandardMaterial({ color: '#7a3cff', emissive: '#6a2cff', emissiveIntensity: 1.4 });
   const rgb2 = new THREE.MeshStandardMaterial({ color: '#00c8ff', emissive: '#00b4ff', emissiveIntensity: 1.2 });
-  const clothes = [paintMat('#2b2f3a', 0.9, 0), paintMat('#8a8f96', 0.9, 0), paintMat('#5a2f2f', 0.9, 0), paintMat('#e5e2da', 0.9, 0), paintMat('#3e5a46', 0.9, 0)];
   // Real furniture models (Poly Haven, CC0, 1k textures, public/assets/props/<id>): loaded after the town is up and
   // dropped in place; the colliders are plain boxes added now. `face`: the way its front looks, in (s, o).
   const inner = new THREE.Group(); inner.name = 'reinaldo15-furniture';
@@ -826,9 +825,8 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     cb.cyl(paintMat('#ffd76a', 0.2, 0.6), Fi, TS, TO, 0.08, 0.01, y2 + 1.95, y2 + 2.12, 5);
   }
   for (const [s_, o] of [[12.3, -4.3], [16.45, -4.7], [14.3, -7.0]] as const) lampAt(s_, o);
-  // varanda (enclosed, sala to quarto 3): clothes lines and washing, the washing machine at the north end
-  for (const o of [0.4, 0.8]) cb.b.add(paintMat('#e9d36a', 0.6, 0), beam(W3(ms(C0) + 0.3, o, y2 + 2.1), W3(ms(W) - 0.3, o, y2 + 2.1), 0.006));
-  for (let s_ = 11.0; s_ < 14.0; s_ += 0.5) fur(clothes[Math.floor(s_ * 3) % clothes.length], s_, s_ + 0.32, 0.75, 0.85, 1.45, 2.08);
+  // varanda (enclosed, sala to quarto 3): the washing machine at the north end (the clothes lines and the cable
+  // drop through it read as a crack in the ceiling: gone)
   fur(whiteF, ms(W) - 0.9, ms(W) - 0.3, 0.2, 0.8, 0.02, 0.87, true);
   // quarto 3 (front, north, onto the varanda) with its bathroom in the corner by the hall
   // wardrobe against the bathroom wall facing the window; bedside table, bed (grey covers), bedside table on the end

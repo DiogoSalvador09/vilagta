@@ -387,7 +387,7 @@ export function buildBlocoD(terrain: Terrain, phys: Physics): THREE.Group {
   sofa(30.7, 31.53, -8.7, -6.95, 'E');   // against quarto 1's wall
   fur(phMat('rough_linen', 3, { color: '#b9b2a6', rough: 1 }), 27.6, 29.6, -8.55, -6.95, 0.012, 0.022);   // rug, over the floor (no flicker)
   prop('modern_coffee_table_01', 28.6, -7.75, [0, 1], { w: 1.05, col: [1.05, 0.55, 0.45], y: 0.022 });
-  prop('potted_plant_02', 26.3, -9.05, [0, 1], { h: 1.2 }); prop('potted_plant_04', 31.2, -9.15, [0, 1], { h: 1.0 });
+  prop('potted_plant_02', 27.15, -9.15, [0, 1], { h: 1.2 }); prop('potted_plant_04', 31.2, -9.15, [0, 1], { h: 1.0 });
   prop('hanging_picture_frame_01', 29.6, -4.56, [0, -1], { w: 0.8, y: 1.4 });
   for (const [s, o] of [[27.0, -7.3], [29.6, -7.3], [31.9, -5.6]] as const) lampAt(s, o);
   // cozinha: wooden units along the west wall and the front, the table for three against the bathroom wall with

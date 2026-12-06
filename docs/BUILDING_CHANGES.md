@@ -24,6 +24,19 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · nº 15's varanda without the cable and clothes lines; keypad lock on the flat door; Bloco D plant
+
+- **Changed:**
+  - **nº 15's varanda:** the black cable drop that crossed the enclosed varanda is gone, and so are the yellow clothes lines that read as a crack in its ceiling (with the washing on them).
+  - **nº 15's flat door:** it has a keypad lock now. Only a salted hash is stored (the doors.ts lock from e98316b).
+  - **Bloco D:** the sala plant no longer stands in front of the arrumação door.
+- **Files:**
+  - `src/world/landmarks/reinaldo.ts`
+  - `src/world/landmarks/blocoD.ts`
+- **Commit:** this commit
+
+![nº 15's varanda](building-changes/2026-12-06-n15-varanda-lock.jpg)
+
 ### 2026-12-06 · Bloco D: sala, cozinha chairs, street door, balconies
 
 - **Changed (Bloco D, `src/world/landmarks/blocoD.ts`):**
