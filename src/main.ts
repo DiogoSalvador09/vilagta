@@ -1355,7 +1355,7 @@ async function boot() {
     }
     cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: hud.wheelOpen ? 0 : input.mouseDX, mouseDY: hud.wheelOpen ? 0 : input.mouseDY }, !debug.cam && !fly.on && !riding);
     // (first person: the stretched neck under the hidden head, dithered away round the camera)
-    PLAYER_NEAR_CUT.value = cockpit.headOff ? 0.26 : 0;
+    PLAYER_NEAR_CUT.value = cockpit.headOff ? 0.18 : 0;
     // DEFINIÇÕES > Campo de visão: a zoom on top of the outside cameras' lenses (62° = as designed); not in the
     // binoculars, and not in first person (car, helmet: their own lens, › Campo de visão (1.ª pessoa), sim/cockpit.ts;
     // zoomed out they showed past the cabin, zoomed in only the dash). Straight there on a cut (Z), eased in a glide.

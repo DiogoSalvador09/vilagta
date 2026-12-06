@@ -648,7 +648,7 @@ export class Cockpit {
     const cam = this.camera, H = this.helm;
     if (!this.helmetOn) {
       this.helmetOn = true; this.cam.reset();
-      this.prevNear = cam.near; cam.near = 0.1;
+      this.prevNear = cam.near; cam.near = 0.03;
       this.chaseFov = cam.fov; this.hfov = setting('fovFp') + H.lens;
     }
     this.cam.look(input.mouseDX, input.mouseDY);
