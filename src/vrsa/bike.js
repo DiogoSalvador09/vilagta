@@ -590,7 +590,7 @@ export class Bike {
       else {
         this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? (frontLean && brk ? 2.5 : 0.4) : this.P.topLoose ? 0.25 : 0.5) * dt);   // drops crisply as soon as you let off the brake
         if (!thr && this.pitch > 0 && this.pv > 0 && !this.P.topLoose) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
-         this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
+        this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.pitch < 0 ? 3.5 : (this.P.pitchUp ?? 0.8));   // stoppie drops at real gravity speed; wheelie climb stays capped
         const np = this.pitch + this.pv * dt;
         if ((this.pitch > 0 && np <= 0) || (this.pitch < 0 && np >= 0)) {
           // touchdown: the fork / shock take the landing
