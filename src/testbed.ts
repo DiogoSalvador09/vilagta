@@ -271,8 +271,15 @@ async function boot() {
     }
     const alpha = phys.step(dt, (h) => {
       if (walk) player.step(walk as never, h);
-      for (const b of bikes) b.update(h, b === riding ? bikeIn : null);
+      for (const b of bikes) {
+        b.update(h, b === riding ? bikeIn : null);
+        // Lightweight water drag when a bike enters the 80x80m basin (x: 40..120, z: -100..-20)
+        if (b.pos.x >= 40 && b.pos.x <= 120 && b.pos.z >= -100 && b.pos.z <= -20 && b.pos.y < WATER_LEVEL) {
+          (b as unknown as { vel: THREE.Vector2 }).vel.multiplyScalar(Math.exp(-3.5 * h));
+        }
+      }
     });
+    waterMesh.position.y = WATER_LEVEL + Math.sin(now * 0.0018) * 0.03;
     player.sync(alpha);
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
