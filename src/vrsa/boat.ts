@@ -156,9 +156,11 @@ export class Boat {
     rot('Bip01_R_Thigh', -1.35, -0.1, -0.1);
     rot('Bip01_L_Calf', 1.45, 0, 0);
     rot('Bip01_R_Calf', 1.45, 0, 0);
-    rot('Bip01_L_UpperArm', 0.45, 0.2, -0.3);
-    rot('Bip01_L_Forearm', -0.85, 0, 0);
+    // Left arm reaches back to the outboard tiller handle and steers with enginePivot
+    rot('Bip01_L_UpperArm', 0.55 - this.steerA * 0.35, 0.25 + this.steerA * 0.45, -0.25);
+    rot('Bip01_L_Forearm', -0.95 - this.thrA * 0.08, 0, this.steerA * 0.25);
     rot('Bip01_R_UpperArm', 0.25, -0.15, 0.2);
     rot('Bip01_R_Forearm', -0.65, 0, 0);
+    rot('Bip01_Head', 0.05, -this.steerA * 0.25, 0);
   }
 }
