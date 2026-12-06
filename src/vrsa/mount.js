@@ -94,8 +94,10 @@ export function tickMount(rider, b, T, dt) {
     twoBone(th, ca, fo, tgt, pole);
     // Keep planted foot flat on the ground, but relax/point toes down while swinging over the seat (never pointed to the sky)
     const fq = K.feet.flat(fo, K.bikeQ);
-    if (fq && sw >= 0.15) { setWorldQ(fo, fq); rotW(fo, side, K.fold * 0.65 * sw); }
-    if (fq) setWorldQ(fo, fq);
+    if (fq) {
+      setWorldQ(fo, fq);
+      if (sw >= 0.1) rotW(fo, side, -K.fold * 0.85 * sw);
+    }
   }
   for (const [n, w4] of [[K.near, clip.hL], [K.far, clip.hR]]) {
     const grip = n === 'L' ? K.gripL : K.gripR;   // each hand to its own grip; the near one gets there first

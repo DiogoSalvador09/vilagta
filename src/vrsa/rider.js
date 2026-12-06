@@ -763,7 +763,7 @@ export class Rider {
       this.camPitchOff = (this.camPitchOff || 0) * (1 - k);
     }
     if (this.bikeCamYaw === undefined) this.bikeCamYaw = b.h;
-    this.bikeCamYaw = lerpAngle(this.bikeCamYaw, b.h, 1 - Math.exp(-(4 + av * 0.12) * dt));
+    if (av > 1) this.bikeCamYaw = lerpAngle(this.bikeCamYaw, b.h, 1 - Math.exp(-(2.5 + av * 0.12) * dt));
     const h = this.bikeCamYaw + this.carYawOff;
     const back = new THREE.Vector3(-Math.sin(h), 0, -Math.cos(h));
     const zv = C.views[this.bikeView ?? 1];
