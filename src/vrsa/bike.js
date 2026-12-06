@@ -611,7 +611,7 @@ export class Bike {
         // hovers at ~15-25 deg while the speed bleeds off instead of flipping in < 1 s (GTA V: stoppie balance point
         // ~-10 deg; QA 4 Dec)
         const d = frontLean && brk && vF > 3.5 ? 16.5 * this.P.stoppie * Math.min(1, vF / 12) : 0;
-        alpha = -K * (d * Math.sin(ang) - g0 * (d > 0 ? Math.cos(ang) : Math.max(0.35, Math.cos(ang))));
+        alpha = -K * (d * Math.sin(ang) - g0 * (d > 0 ? Math.cos(ang) : 1.25 * Math.max(0.45, Math.cos(ang))));
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
