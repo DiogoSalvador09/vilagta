@@ -439,7 +439,7 @@ export class Rider {
     // a knock into a wall: the upper body lurches forward over the bars and back (~0.4 s, GTA's front shunt)
     const lurch = b._bumpT > 0 ? (b.bumpK || 0) * Math.sin(Math.PI * (1 - b._bumpT / 0.4)) : 0;
     // full tuck (Diogo 5 Dec: looked unrealistic, ~45 deg upright with the head over the screen): chest down to the tank
-    if (spineLow) K.rotW(spineLow, side, fold * (0.85 * (dirt ? 0 : R.tuck) + 0.22 * (R.burn || 0) - R.back * 0.7 + 0.6 * lurch + (dirt ? 0.04 + 0.08 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: relaxed upright stance
+    if (spineLow) K.rotW(spineLow, side, fold * (0.85 * (dirt ? 0 : R.tuck) + 0.22 * (R.burn || 0) - R.back * 0.7 + 0.6 * lurch + (dirt ? 0.04 + 0.03 * R.thr * (1 - (R.wh || 0)) : 0)));   // tuck: chest to the tank; dirt: relaxed upright stance
     if (spine) K.rotW(spine, side, fold * (0.28 * (dirt ? 0 : R.tuck) - R.back * 0.3 + vib));
     // the folds above ADD UP (tuck + hug + hang-off + wheelie + braking): at speed they put the chest through the tank
     // and the head under the screen (Diogo 5 Dec screenshot). Cap the torso (spine base -> neck) at a real racing
