@@ -735,7 +735,7 @@ export class Bike {
   // Each gear is defined by its speed at the limiter; drive force scales with the gear (constant power feel).
   /** Gravity for jumps / flight (m/s^2) and landing tolerance (rad off the ground): the test ground's panel tunes
    *  them live (test.html); the game uses these defaults. */
-  static G = 9.81;
+  static G = 9.81 * 1.65;
   static landTol = 0.75;   // ~43 deg off the ground still rides away at speed (GTA-forgiving; 34 crashed a late-released flip)
   static launch = 1;
   static airTurn = 1;
