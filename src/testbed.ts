@@ -291,6 +291,9 @@ async function boot() {
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) } : null);
     if (onBoat) {
+      player.mesh.visible = true;
+      player.mesh.position.copy(boat.root.position).add(new THREE.Vector3(0, 0.05, -0.75).applyEuler(boat.root.rotation));
+      player.mesh.rotation.copy(boat.root.rotation);
       footCam.look(input.mouseDX, input.mouseDY, input.wheel);
       footCam.update(boat.pos.clone().setY(boat.pos.y + 1.2), dt);
     } else if (riding && rider) {

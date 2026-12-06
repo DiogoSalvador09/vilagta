@@ -64,13 +64,13 @@ export class Boat {
 
   private build(model: THREE.Group) {
     model.scale.setScalar(0.55);
-    model.rotation.y = -Math.PI / 2;
+    model.rotation.y = Math.PI / 2;
     model.updateMatrixWorld(true);
 
-    // Hide paddles (Object_9, Object_10) and recolor any red materials/textures
+    // Hide crossed paddles on floor (Object_8) and recolor any red materials/textures
     const engineParts: THREE.Object3D[] = [];
     model.traverse((o) => {
-      if (o.name === 'Object_9' || o.name === 'Object_10') { o.visible = false; return; }
+      if (o.name === 'Object_8') { o.visible = false; return; }
       if (o.name === 'Object_2' || o.name === 'Object_3' || o.name === 'Object_7' || o.name === 'Object_14') {
         engineParts.push(o);
       }
@@ -85,8 +85,8 @@ export class Boat {
     this.root.add(model);
     this.root.updateMatrixWorld(true);
 
-    // Pivot outboard engine at the stern transom
-    this.enginePivot.position.set(0, 0.28, -1.32);
+    // Pivot outboard engine right at the stern transom
+    this.enginePivot.position.set(0, 0.25, -1.25);
     this.root.add(this.enginePivot);
     this.root.updateMatrixWorld(true);
     for (const p of engineParts) this.enginePivot.attach(p);
@@ -130,7 +130,7 @@ export class Boat {
     // Keep inside the 80x80m water basin (x: 42..118, z: -98..-22)
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, 42, 118);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -98, -22);
-    this.pos.y = WATER_LEVEL + Math.sin(this.t * 2.1) * 0.035;
+    this.pos.y = WATER_LEVEL + 0.32 + Math.sin(this.t * 2.1) * 0.035;
 
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.h;
