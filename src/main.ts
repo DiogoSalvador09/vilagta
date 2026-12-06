@@ -322,14 +322,14 @@ async function boot() {
   setLoading(0.82, 'A ligar o motor');
   const loader = new GLTFLoader();
   const [gltf, taxiG, suvG, hatchG, policeG] = await Promise.all([
-    loader.loadAsync('/assets/cars/sedan.glb'),
+    loader.loadAsync('/assets/vehicles/car/e46.glb'),
     loader.loadAsync('/assets/cars/taxi.glb'),
     loader.loadAsync('/assets/cars/suv.glb'),
     loader.loadAsync('/assets/cars/hatchback-sports.glb'),
     loader.loadAsync('/assets/cars/police.glb'),
   ]);
   const spawn = findSpawn(world, terrain);
-  const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#c83228'));
+  const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#111317'));
   scene.add(car.root);
   const breakables = new Breakables(phys, life.breakables, car, () => bikes);
   // jump ramps on the beach berm (world/ramps.ts): timber kickers + one gap jump, built before the warm-up
