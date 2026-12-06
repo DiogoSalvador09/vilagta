@@ -765,7 +765,7 @@ export class Bike {
     // dump the clutch at the limiter: the rear spins faster than the road and smokes for ~1 s while it pulls away,
     // rolling or from a stop (Diogo 5 Dec)
     const revHold = hand && thr && !this.air && !holding;
-    if (this._revHeld && !revHold && thr && !this.air) { this._spinOut = 1.0; this._spinOut0 = 1.0; this.tyreHeat = Math.max(this.tyreHeat || 0, 0.35); }
+    if (this._revHeld && !revHold && thr && !this.air && Math.abs(vF) < 4) { this._spinOut = 0.55; this._spinOut0 = 0.55; this.tyreHeat = Math.max(this.tyreHeat || 0, 0.35); }
     this._revHeld = revHold;
     const standRev = (holding && (this.burnout || av < 0.6)) || revHold || (this.air && !this.burnout);   // in the air the rear wheel spins free: revs like the clutch were in
     const UP = this.P.revUp ?? 15000, DN = this.P.revDn ?? 8000, LAUNCH = this.P.launch ?? RED * 0.45;
