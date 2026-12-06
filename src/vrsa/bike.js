@@ -549,11 +549,11 @@ export class Bike {
         // hovers at ~15-25 deg while the speed bleeds off instead of flipping in < 1 s (GTA V: stoppie balance point
         // ~-10 deg; QA 4 Dec)
         const d = frontLean && brk && vF > 3.5 ? 16.5 * this.P.stoppie * Math.min(1, vF / 12) : 0;
-        alpha = -K * (d * Math.sin(ang) - g0 * Math.cos(ang));
+        alpha = -K * (d * Math.sin(ang) - g0 * (d > 0 ? Math.cos(ang) : Math.max(0.35, Math.cos(ang))));
       }
       if (this.pitch === 0 && (rearPivot ? alpha <= 0 : alpha >= 0)) this.pv = 0;      // both wheels down, nothing lifting
       else {
-        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? 3.8 : this.P.topLoose ? 0.25 : 0.5) * dt);   // a stoppie is ridden on the lever: responsive & balanced
+        this.pv += alpha * dt; this.pv *= Math.exp(-(this.pitch < 0 ? (frontLean && brk ? 2.5 : 0.4) : this.P.topLoose ? 0.25 : 0.5) * dt);   // drops crisply as soon as you let off the brake
         if (!thr && this.pitch > 0 && this.pv > 0 && !this.P.topLoose) this.pv = 0;   // off the gas it stops rising at once   // light damping (tyre/suspension losses): slows divergence, never holds an angle
          this.pv = THREE.MathUtils.clamp(this.pv, -1.6, this.P.pitchUp ?? 0.8);   // climb rate capped ~45 deg/s: a playability limit that only slows the rise, never holds an angle
         const np = this.pitch + this.pv * dt;
