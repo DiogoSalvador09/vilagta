@@ -24,6 +24,17 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · nº 17 out to the blue-tiled block; nº 15's varanda floor
+
+- **Changed:**
+  - **nº 17** (the low white house north of nº 15) now runs out to the blue-tiled block's wall. There was a 2 m gap, because ref/b_oeiras.ts sets that block back from OSM.
+  - **nº 15:** the enclosed varanda's tiled floor now runs the whole length. It stopped at the sala, leaving a hole at the south end.
+- **Files:** `src/world/landmarks/reinaldo.ts`
+- **Built from:** Ricardo's screenshots of the gap and the hole.
+- **Commit:** this commit
+
+![nº 17 and the varanda](building-changes/2026-12-06-n17-varanda.jpg)
+
 ### 2026-12-06 · Inside nº 15: the flat redone from the listing video
 
 - **Changed:** inside the flat:

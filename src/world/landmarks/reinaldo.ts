@@ -105,7 +105,7 @@ const D = 17.1, WT = 0.25;                                  // depth, outer wall
 const KS = 1.6, KO = 1.3, GROW = (W * (KS - 1)) / 2;
 const TT: P = [(B[0] - A[0]) / W, (B[1] - A[1]) / W];
 const A2: P = [A[0] - TT[0] * GROW, A[1] - TT[1] * GROW];
-const N17_OSM: P[] = [[206.3, 626.1], [208.8, 636.6], [197.0, 639.6], [195.2, 632.4], [191.6, 633.3], [190.7, 630.2]];
+const N17_OSM: P[] = [[205.99, 624.78], [208.8, 636.6], [197.0, 639.6], [195.2, 632.4], [191.6, 633.3], [188.8, 629.3]];   // (north side out to the blue-tiled block's wall, ref/b_oeiras.ts: no gap between them)
 const N17: P[] = N17_OSM.map((p, i) => (i === 1 || i === 2 ? [p[0] + TT[0] * GROW, p[1] + TT[1] * GROW] : p));
 const SOUTH = 377019538, YARD_SHED = -23, YARD_LONG = -505;   // the low house south of nº 15; sheds behind (extra-buildings.json)
 /** Keeps the part of a footprint with dot(p - A, dir) <= lim. */
@@ -615,7 +615,8 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
   for (const [a, b] of FH) cb.win(Fi, (a + b) / 2, y2 + 0.02, b - a, 2.23, { frame: alu, glass: clear, cols: 2, ft: 0.06 });
   // white plaster on the inner half of their reveals (the yellow render is only outside)
   for (const [a, b] of FH) { box(flatWall, a - 0.01, a + 0.012, -0.08, -WT - 0.01, y2, y2 + 2.26); box(flatWall, b - 0.012, b + 0.01, -0.08, -WT - 0.01, y2, y2 + 2.26); box(flatWall, a - 0.01, b + 0.01, -0.08, -WT - 0.01, y2 + 2.24, y2 + 2.27); }
-  box(tileFloor, ms(C0 + 0.05), ms(W) - 0.15, 0, mo(0.9), y2 + 0.02, y2 + 0.03);
+  // its floor the whole length of the front (it stopped at the sala, leaving the slab's render showing at the south end)
+  box(tileFloor, WT + 0.02, ms(W) - 0.15, 0, mo(0.9), y2 + 0.02, y2 + 0.03);
   // the white door: hinge on the front jamb, swings 90° into the hall (E opens / shuts it)
   const DW = D1 - D0;
   door(Fi.W(CS1, D0), y2 + 0.005, [
