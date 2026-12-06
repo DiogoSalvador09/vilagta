@@ -132,11 +132,10 @@ async function boot() {
   const leave = (b: Bike, thrown: boolean) => {
     if (riding !== b) return;
     riding = null; (b as unknown as { audio?: BikeEngine }).audio?.setRunning(false);
-    if (!thrown && rider && rider.mounted === b && !rider.busy && Math.abs(b.speed()) < 2) {
+    if (!thrown && rider && rider.mounted === b) {
       const p = b.pos.add(new THREE.Vector3(Math.cos(b.h), 0, -Math.sin(b.h)).multiplyScalar(0.62 * mountSide));
       p.y = phys.groundY(p.x, p.z, p.y + 3) ?? 0;
-      offBike = b; footCam.behind(b.h, b.pos.clone().setY(b.pos.y + 1.45));   // the foot camera starts at the bike (it cut from 17 m mid get-off)
-      rider.startDismount(b, p.y, (sp?: THREE.Vector3) => { offBike = null; rider?.dismount(); player.spawnAt(sp ?? p, b.h); player.sync(1); footCam.behind(b.h, player.camTarget()); });   // posed the same frame (a one-frame T-pose, QA)
+      offBike = null; rider.dismount(); player.spawnAt(p, b.h); player.sync(1);
       return;
     }
     offBike = null;
