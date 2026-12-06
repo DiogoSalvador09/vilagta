@@ -137,6 +137,8 @@ function buildReal(color) {
   const steerParts = inner.getObjectByName('Empty026_61'), fw = inner.getObjectByName('Empty029_87'), rw = inner.getObjectByName('Empty028_96');
   const fCenter = fw ? g.worldToLocal(new THREE.Box3().setFromObject(fw).getCenter(new THREE.Vector3())) : G(0, -0.34, -0.85);
   const rCenter = rw ? g.worldToLocal(new THREE.Box3().setFromObject(rw).getCenter(new THREE.Vector3())) : G(0, -0.30, 0.72);
+  const rTyre = inner.getObjectByName('CAUCHO_DE_ATRAS_002_88') || rw;
+  const rTyreX = rTyre ? g.worldToLocal(new THREE.Box3().setFromObject(rTyre).getCenter(new THREE.Vector3())).x : rCenter.x;
   const fSpin = new THREE.Group(); g.add(fSpin); fSpin.position.set(fCenter.x, fCenter.y, fCenter.z);
   g.updateMatrixWorld(true); front.attach(fSpin); front.userData.spin = fSpin;
   const rear = new THREE.Group(); g.add(rear);
@@ -144,7 +146,7 @@ function buildReal(color) {
   g.updateMatrixWorld(true);
   if (steerParts) bars.attach(steerParts);              // bars + clamps stay with steering (same as dirt bike: never slide away from hands on brake dive)
   if (fw) fSpin.attach(fw);
-  if (rw) { rSpin.attach(rw); rear.position.x -= rCenter.x; }
+  if (rw) { rSpin.attach(rw); rear.position.x += fCenter.x - rTyreX; }
   rear.userData.spin = rSpin;
   // 107 meshes / 373k tris -> a few merged meshes per moving part, with a simplified far LOD (perf)
   const remap = (m) => paint.get(m) || m;
