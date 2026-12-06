@@ -437,7 +437,8 @@ export function buildReinaldo(terrain: Terrain, phys: Physics): THREE.Group {
     if (k === 1) sideAt(glazedTo, dark); else sideAt(W - 0.06, k === 2 ? clear : dark);
     // partition between the two flats' balconies
     const pt = k === 2 ? C0 - 0.05 : 9.05;
-    box(yellow, pt - 0.05, pt + 0.05, -0.02, oAt(pt) - 0.12, top, yTop, true);
+    // (in the glazing's own frame, so it meets the glass: in the flat's scaled frame it stopped half way across)
+    { const f = F.sub(pt, 0, 1), e = oAt(pt) - 0.02; cb.box(yellow, f, -0.1, e, -0.06, 0.06, k === 2 ? y : top, yTop); cb.solid(f, -0.1, e, -0.06, 0.06, k === 2 ? y : top, yTop); }
   }
   // 1st floor, open part: grey band on the back wall, two windows, the LG unit, trellis and pots
   wallS(band, 0, 0.015, 10.1, W, FL[1] + 2.15, FL[2] - 0.22, [], false);

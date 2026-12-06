@@ -24,6 +24,14 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-06 · nº 15's varanda end closed
+
+- **Changed:** the yellow partition at the end of nº 15's enclosed varanda (between the two flats) now runs from the wall to the glass and from the floor to the ceiling. It stopped half way across because it was drawn in the flat's enlarged frame while the glazing uses the true one. It is solid, so you cannot walk round it.
+- **Files:** `src/world/landmarks/reinaldo.ts`
+- **Commit:** this commit
+
+![nº 15's varanda end](building-changes/2026-12-06-n15-varanda-end.jpg)
+
 ### 2026-12-06 · nº 15's varanda without the cable and clothes lines; keypad lock on the flat door; Bloco D plant
 
 - **Changed:**
