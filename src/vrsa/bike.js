@@ -94,7 +94,7 @@ export const PROFILES = {
     // 0.775x gearing capped it at 235): 303 km/h at the limiter in 6th
     gearV: [40.0, 50.8, 61.4, 70.8, 78.1, 84.2], idle: 1250, red: 14200, revUp: 15000, revDn: 8000, launch: 6500,   // BMW S1000RR (owner's manual): ratios -> 144/183/221/255/281/303 km/h at 14,200; idle 1,250 (docs/MOTORCYCLE_RESEARCH.md §1)
     pm: 480, ag: 9.6, drag: 0.00070,   // 0.00078 balanced the power at 296 km/h: this lets it reach the 303 km/h limiter (Diogo: 300)
-    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.18, stoppie: 1, brake: 12.5, dive: 0.09,   // brake ~1.27 g, a real superbike's (Diogo 5 Dec: 'should stop you a lot faster'; 8.2 was ~0.84 g): ~31 m from 100
+    susK: 360, susC: 14, bump: 0.14, droop: 0.08, pop: 2.8, wheelieLift: 1.3, slide: 0.18, stoppie: 1, brake: 12.5, dive: 0.045,   // brake ~1.27 g, a real superbike's (Diogo 5 Dec: 'should stop you a lot faster'; 8.2 was ~0.84 g): ~31 m from 100
     liftFast: 1.2, turnFast: 0.14,
     topLoose: true,   // the top of a wheelie is live (Diogo 5 Dec: 'it holds the wheelie by itself, should be harder at the top'): off the gas the front carries on up a moment instead of stopping dead, and less damping   // Shift+W wheelies still lift at speed (Diogo: 'pull a wheelie at higher speeds'); a slightly tighter line at speed
   },
