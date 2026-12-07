@@ -1,95 +1,57 @@
 # VILA
 
-An open-world game you play in the browser, set on the real town of **Vila Real de Santo António**, in the Algarve, Portugal. Walk the streets, steal a car, ride a bike down the avenida, get chased by the police, grab a burger. It's the actual town, street by street and building by building.
+An open-world browser game set on the real town of Vila Real de Santo António, in the Algarve.
 
-**Play it: https://diogosalvador09.github.io/vilagta/** (desktop with a decent graphics card, Chrome or Edge)
+![The A22 and the bridge over the Guadiana, in the game](docs/building-changes/2026-12-05-ponte-guadiana-a22.jpg)
 
-## What you can do
+**[Play it in your browser](https://diogosalvador09.github.io/vilagta/)** · desktop, Chrome or Edge, a decent graphics card
 
-- **Walk around the whole town** on foot: run, jump, crouch, climb walls, vault over things, take cover.
-- **Drive.** Get into any car, parked or in traffic. Your own car is a rear-wheel-drive BMW with a full interior you can sit in (first-person view), working lights and wipers, and it slides like you'd expect. There's a sport bike and a dirt bike too.
-- **Fight and shoot.** Fists and a pistol, with a weapon wheel, reloads and a suppressor you screw on and off.
-- **Get into trouble.** Crimes give you wanted stars, and police cars come after you. Get far enough away for long enough and the stars drop off.
-- **Live in it.** Money, missions, health, hunger and thirst. Buy food at the burger place, buy a car at the SULDRIVE dealership.
-- **Play ball.** Football and basketball courts with balls you can actually score with, dunks included.
-- **Listen to the radio.** Live Portuguese, Algarve and Huelva stations while you drive.
-- **Watch the day go by.** Full day and night with the real stars and moon, plus weather that changes by itself: clear, cloudy, drizzle, rain, thunderstorms.
-- **Leave town.** The map goes north past Castro Marim and its castle, up the A22 and over the bridge into Spain.
+## How it was made
 
-## How the town was made
+Nothing in the town was made up. Every street, building and tree is where it is in real life, and it was built from public data, not by eye.
 
-The idea is simple: don't make up a town, use the real one.
+**The map.** The streets, squares and building outlines come from OpenStreetMap. A script downloads the town once and bakes it into the file the game loads, so every road meets every other road the way it really does.
 
-1. **The streets and buildings** come from OpenStreetMap, the free world map anyone can edit. That gives every street, every building's outline, every square.
-2. **How tall everything is** comes from a 2024 laser scan of Portugal (LiDAR) by the national mapping agency, the DGT. A plane flies over and measures the height of every point on the ground, roof and tree. So each building is exactly as tall as the real one.
-3. **What the roofs look like** comes from the DGT's 2023 aerial photos. The game reads the colour and type of each roof from above, and also finds every tree, where it stands and how big it is (about 34,000 of them).
-4. **The important places are built by hand**: the church, the obelisk in the square, the lighthouse, the hotel, the marina (with each of its boats, placed from the photo), the stadium, the bridge, the esplanadas on the avenida and a lot more. These are built from photos of the real places, many taken in town just for this.
-5. **Everything else** (textures, sounds, people, cars) comes from free libraries, and each one is credited at the bottom of this page.
+**The heights.** In 2024 Portugal's mapping agency (DGT) flew a plane over the country with a laser scanner (LiDAR) that measures the height of the ground, every roof and every tree to about half a metre. VILA reads that scan, so the ground rises and falls like the real one and every building is as tall as the one in the street.
 
-It isn't affiliated with Rockstar and uses none of their names or art. It was inspired by *Sete Colinas*, a browser game set in Lisbon, but none of its code or assets are used.
+**The roofs and the trees.** The DGT's 2023 aerial photos are sharp to 30 cm. The game reads the colour and shape of each roof from them, and finds the trees: around 34,000, each in its real spot, at its real height from the laser scan. The marina's boats were placed the same way, one by one from the photo.
 
-## Controls
+**The buildings you'd recognise.** The data gives every building a shape and a height but not a face. So the places people know were rebuilt by hand from photos: the church, the obelisk in the praça, the lighthouse, the Grande Hotel Guadiana, the esplanadas on the avenida, the stadium, the bridge to Spain, the castle in Castro Marim, and more than a thousand houses and shopfronts street by street. Where no good photo existed, someone went out and took one.
 
-| Key | On foot | In a car / on a bike |
-|---|---|---|
-| W A S D | walk | drive |
-| Shift | run | |
-| Space | jump | handbrake |
-| Ctrl (hold) | crouch | |
-| F | get in the nearest car | get out |
-| E | open doors, use shops | |
-| Q | take cover | hold for the radio wheel |
-| Tab | hold for the weapon wheel (and health, hunger, thirst, money); tap to swap weapon | |
-| 1 / 2 | fists / pistol | |
-| Right mouse (hold) | aim | |
-| Left click | punch, or shoot while aiming | |
-| R | reload | |
-| X | suppressor on / off | |
-| V / C | | change camera / look behind |
-| Z | | first person (driver's seat, or helmet on the bike) |
-| H | | headlights |
-| B | | put the car back on its wheels |
-| N | start the next mission | |
-| T | skip ahead in the day | |
-| Y | change the weather | |
-| M / Esc | map (O switches to settings) | |
-| G | free camera | |
+**Everything else.** The people, cars, textures, sounds and skies come from free libraries (Poly Haven, Rocketbox, Sketchfab, Freesound and others). The street signs are drawn in code following Portugal's real traffic sign rules. The radio plays the real stations live. The night sky uses a real star catalogue, and the moon is in the right place with the right phase.
 
-## Run it on your computer
+**The engine.** It runs in the browser with [three.js](https://threejs.org) for the 3D and [Rapier](https://rapier.rs) for the physics, written in TypeScript. No game engine and no download: the whole town streams into one web page.
+
+Inspired by *Sete Colinas*, a browser game set in Lisbon. None of its code or assets are used. Not affiliated with Rockstar Games.
+
+## Run it yourself
 
 ```bash
 npm install
-npm run dev          # http://localhost:5199, reloads when a file changes
+npm run dev          # http://localhost:5199
 npm run build        # production build to dist/
-npx vite preview     # serve the build (use this to play while someone else is editing)
 ```
 
-Needs Node 20+ and a desktop GPU (WebGL2). Every push to `main` updates the live game in about a minute.
+Needs Node 20+ and a GPU with WebGL2. Every push to `main` updates the live game in about a minute. If you're working on it, read `CLAUDE.md` and `DATA.md` first.
 
-Working on it with us? Read `CLAUDE.md` and `DATA.md` first.
-
-## How it's built
-
-- **three.js** for the 3D, **Rapier** for the physics, **TypeScript** and **Vite**. No framework: the whole game is one canvas.
-- The map data is downloaded and baked once by the scripts in `tools/` into `public/world/`, which is committed. You don't need to run them to play.
+<details>
+<summary>Project layout, map data pipeline and test tools</summary>
 
 ```
 src/
   main.ts        starts everything and runs the game loop
   core/          input, post-processing
   world/         the town: ground, roads, buildings, trees, lamps, signs, landmarks, sea, sky, weather, the north
-  sim/           what moves: the player, cars, bikes, traffic, people, physics, weapons, balls
-  game/          the game itself: money, missions, police, needs, the dealership, the burger place
+  sim/           what moves: player, cars, bikes, traffic, people, physics, weapons, balls
+  game/          money, missions, police, needs, shops
   audio/         radio, engines, rain, town sounds
   ui/            HUD, minimap, map, menus
 tools/           data pipeline and headless test scripts
-public/world/    baked map data
+public/world/    baked map data (committed, so you don't need to run the pipeline to play)
 public/assets/   models, textures, sounds, skies
 ```
 
-### Map data pipeline (only re-run to refresh)
-
-Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
+**Map data pipeline** (raw downloads go to `data/raw/`, gitignored, ~1.5 GB):
 
 | Step | Script | Output | Needs |
 |---|---|---|---|
@@ -102,21 +64,11 @@ Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
 | Marina boats | `tools/landmark-marina.mjs` | src/world/landmarks/marinaData.ts | ortho tiles |
 | Street signs + name plates | `node tools/bake-signs.mjs [--region centre\|all]` | signs.json | data/raw/osm.json |
 
-Credential files (never commit them):
-- `~/.dgt`: two lines, `login you@mail` and `password ...` (register at https://cdd.dgterritorio.gov.pt/)
-- `~/.mapillary`: one line with the client token (https://www.mapillary.com/dashboard/developers)
+Credential files, never commit them: `~/.dgt` (two lines, `login you@mail` and `password ...`, register at https://cdd.dgterritorio.gov.pt/) and `~/.mapillary` (one line, the client token from https://www.mapillary.com/dashboard/developers).
 
-### Testing (headless, doesn't take over your screen)
+**Headless tests** (they don't take over your screen): `node tools/playtest.mjs` drives a scripted route and saves screenshots to `data/playtest/`; `node tools/shot.mjs out.png "<js>" 3000` takes one screenshot after running JS in the page. `window.__vila` exposes `view()`, `goto(x,z,heading)`, `setSky(0..6)`, `info()` and the main systems. Coordinates are metres, x = east, z = south, origin at Praça Marquês de Pombal (37.19463, -7.41563).
 
-```bash
-npm run dev                                   # in one terminal
-node tools/playtest.mjs                       # scripted drive, screenshots to data/playtest/
-node tools/shot.mjs out.png "<js>" 3000       # one screenshot after running JS in the page
-```
-
-`window.__vila` exposes `view([x,y,z],[lx,ly,lz],fov)`, `goto(x,z,heading)`, `setSky(0..6)`, `info()`, plus `car, player, traffic, sky, post, trees, lamps, signs, landmarks, world`.
-
-Coordinates are in metres, **x = east, z = south**, with the origin at Praça Marquês de Pombal (37.19463, -7.41563).
+</details>
 
 ## Credits / licences
 
