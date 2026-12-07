@@ -278,11 +278,13 @@ export class Cockpit {
     const body = this.car.visualBody; if (!body) return;
     const root = new THREE.Group(); root.name = 'cockpit';
     root.position.y = Car.GROUND_Y;   // shell frame: ground at y = 0
-    // ---- the inner shell from the body's field ----
-    const shellMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.BackSide, envMapIntensity: 0.5 });
-    const shell = new THREE.Mesh(buildCabinShell(), shellMat);
-    shell.receiveShadow = true; shell.name = 'cockpit-shell';
-    root.add(shell);
+    // ---- the inner shell from the body's field (procedural hatchback only; custom GLB cars have their own roof/pillars) ----
+    if (!this.car.isCustomModel) {
+      const shellMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.BackSide, envMapIntensity: 0.5 });
+      const shell = new THREE.Mesh(buildCabinShell(), shellMat);
+      shell.receiveShadow = true; shell.name = 'cockpit-shell';
+      root.add(shell);
+    }
     // ---- the interior, fitted ----
     src.updateMatrixWorld(true);
     const drop: THREE.Object3D[] = [];

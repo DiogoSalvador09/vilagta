@@ -175,8 +175,9 @@ export class Car {
     modelWrap.position.set(-center.x, GROUND_Y - scaledBox.min.y, -center.z);
     bodyGroup.updateMatrixWorld(true);
 
-    // Shadows + carpaint tint + headlights / taillights.
+    // Shadows + carpaint tint + headlights / taillights + capture static interior node for Cockpit to toggle.
     bodyGroup.traverse((o) => {
+      if (!this.cabin && /TrafficInterior/i.test(o.name)) this.cabin = o;
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
@@ -613,6 +614,7 @@ export class Car {
    *  lining and the simple cabin seen through the glass (both hidden while you sit inside), the front wheels' steer
    *  angle (rad, + = left) and the chassis's smoothed local acceleration (m/s², car frame). */
   get visualBody(): THREE.Object3D | null { return this.visual?.body ?? this.customBody; }
+  get isCustomModel(): boolean { return !!this.customBody; }
   get lining(): THREE.Mesh | null { return this.visual?.lining ?? null; }
   cabin: THREE.Object3D | null = null;
   get steerAngle() { return this.steer; }

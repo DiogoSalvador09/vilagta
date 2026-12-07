@@ -7,7 +7,7 @@
 import './core/base';
 import * as THREE from 'three';
 import { Physics } from './sim/physics';
-import { Player, FootCam } from './sim/player';
+import { Player, FootCam, PLAYER_NEAR_CUT } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { Rider } from './vrsa/rider.js';
 import { Input } from './core/input';
@@ -322,6 +322,7 @@ async function boot() {
       if (armed) player.aimFrame({ dir: camera.getWorldDirection(new THREE.Vector3()), pos: camera.position });
     }
     cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: input.mouseDX, mouseDY: input.mouseDY }, inCar);
+    PLAYER_NEAR_CUT.value = cockpit.headOff ? 0.18 : 0;
     crashCam.update(camera, !riding && !inCar && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);
     skids.update(car, dt, camera);
     // sun + shadow box follow you
@@ -363,7 +364,7 @@ async function boot() {
     for (let i = 0; i < 4; i++) { renderer.render(scene, camera); await new Promise((r) => requestAnimationFrame(r)); }
     for (const o of hidden) o.visible = false;
   }
-  setTimeout(() => cockpit.preload(), 1500);
+  setTimeout(() => cockpit.preload((root) => renderer.compileAsync(root, camera)), 1500);
   $('loading').remove();
   (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);
