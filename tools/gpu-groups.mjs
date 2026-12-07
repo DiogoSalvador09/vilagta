@@ -22,6 +22,7 @@ await p.evaluate(() => {
 const med = async () => { await p.waitForTimeout(600); await p.evaluate(() => { window.__gpu.ms = []; }); await p.waitForTimeout(1800); return p.evaluate(() => { const a = window.__gpu.ms.slice().sort((x, y) => x - y); return [a[a.length >> 1], window.__gpu.info]; }); };
 const [base, bi] = await med();
 console.log('main pass GPU', base.toFixed(2), 'ms', bi[0], 'calls', (bi[1] / 1e6).toFixed(2), 'M tris');
+if (process.argv.includes('base')) { await b.close(); process.exit(0); }
 const groups = await p.evaluate(() => window.__vila.scene.children.map((c, i) => { let n = 0; c.traverse((o) => { if (o.isMesh) n++; }); return [i, c.name || c.type, n, c.visible]; }).filter((g) => g[3] && g[2] > 0));
 const rows = [];
 for (const [i, name, n] of groups) {

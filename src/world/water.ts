@@ -142,7 +142,8 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
       const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.Light).isLight) return;
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
       s.copy(m.geometry.boundingSphere!).applyMatrix4(m.matrixWorld);
-      if (s.radius < 2.5) small.push(m);
+      // (and merged fine detail, the tiles with a cullDist: 1 M triangles of window frames in a blurred 512 px reflection)
+      if (s.radius < 2.5 || m.userData.cullDist) small.push(m);
       else if (!(m as THREE.InstancedMesh).isInstancedMesh) sized.push({ m, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius });
     });
   };
@@ -216,7 +217,8 @@ export function limitReflection(water: Water, scene: THREE.Scene, hide: THREE.Ob
     lastCam.copy(cam.position); lastTime = now;
     const high = cam.position.y > 35, fast = speed > 40;
     const inland = !high && waterDist(cam.position.x, cam.position.z) > 100;
-    if ((frames++ % (inland ? 8 : fast || high ? 3 : 2)) !== 0) return;
+    // (every 3rd frame by the river: a blurred reflection; 2 cost ~1.7 ms a frame, perf 7 Dec)
+    if ((frames++ % (inland ? 8 : fast || high ? 4 : 3)) !== 0) return;
     if (!heavy.length) { findHeavy(); const h = heavy.splice(0); for (const o of h) expand(o, heavy); }
     if (hideAt < 0 || frames - hideAt > 300) { hideAt = frames; hideList.length = 0; for (const o of hide) if (o.parent === scene) expand(o, hideList); }
     const hidden: THREE.Object3D[] = [];

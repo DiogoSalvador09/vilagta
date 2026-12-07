@@ -157,7 +157,10 @@ export function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (ite
   const sh = shells?.(all);
   // ~140 modules came to ~8600 meshes (a batch each, a material per paint colour): merged at load (mergeStatic.ts).
   // The volumes' HIDDEN collider stand-ins are dropped (their colliders already exist).
-  const merged = mergeStatic(g, { drop: (m) => m.material === HIDDEN, tile: 240, detailTile: 80 });
+  // (perf 7 Dec, measured: a facade's frames / rails / lettering drew to the horizon, 3.5 M triangles a frame:
+  // triangles under 0.08 m^2 go with the detail, drawn within 110 m. Tiles stay big: the town is bound by draw calls
+  // (CPU), not triangles, and 120 m tiles tripled this module's calls)
+  const merged = mergeStatic(g, { drop: (m) => m.material === HIDDEN, tile: 240, detailTile: 120, detailDist: 110, smallTri: 0.08, sameMat: true });
   if (sh) merged.add(sh);
   return merged;
 }

@@ -1524,9 +1524,15 @@ async function boot() {
     scene.updateMatrixWorld();
     mark(6);
     camBlend.update(camera, camMode(), dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
+    // the sun's shadow map every other frame, and only for the main view (perf 7 Dec: ~340 draw calls a frame, the
+    // CPU's submission is what bounds the town; 60-120 Hz shadows at 120-240 fps read the same). The mirror and the
+    // cockpit mirror draw with the last one.
+    if (renderer.shadowMap.autoUpdate) renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = false;
     water.userData.prerender?.(renderer, camera);   // river mirror first, outside the main render (water.ts)
     cockpit.prerender(renderer);                     // and the rear-view mirror in first person
     mark(7);
+    renderer.shadowMap.needsUpdate = (warmFrames & 1) === 0;
     post.render(dt);
     mark(8);
     input.endFrame();
@@ -1605,6 +1611,14 @@ async function boot() {
   // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let
   // the per-person skip in peds.update() work (hidden people aren't updated).
   scene.matrixAutoUpdate = false; scene.updateMatrix();
+  // The town's static parts don't move: their whole subtrees skip the per-frame world-matrix pass (perf 7 Dec, a
+  // CPU profile: updateMatrixWorld ~1.2 ms a frame over every mesh of the town). Matrices computed once here.
+  {
+    const STATIC = new Set(['terrain', 'roads', 'norte-roads', 'kerbs', 'sidewalks', 'shore', 'buildings', 'balconies', 'facade-relief', 'ponta', 'norte']);
+    const still = (o: THREE.Object3D) => { o.updateMatrixWorld(true); o.matrixWorldAutoUpdate = false; };
+    for (const c of scene.children) if (STATIC.has(c.name)) still(c);
+    scene.getObjectByName('landmarks')?.getObjectByName('ref-builds') && still(scene.getObjectByName('landmarks')!.getObjectByName('ref-builds')!);
+  }
   peds.group.matrixAutoUpdate = false; peds.group.updateMatrix();
   // Left Ctrl crouches: Ctrl+W (crouch + walk) would close the tab and the game with it. Once playing, the browser asks
   // "Leave site?" first (it can't be blocked outright without fullscreen keyboard lock).
