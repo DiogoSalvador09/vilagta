@@ -301,6 +301,7 @@ async function boot() {
     car.sync(alpha);
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
     if (inCar) {
+      car.poseDriver(player.mesh);
       footCam.look(input.mouseDX, input.mouseDY, input.wheel);
       footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
     } else if (onBoat) {

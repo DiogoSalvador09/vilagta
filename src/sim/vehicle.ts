@@ -122,10 +122,10 @@ export class Car {
     ];
     positions.forEach(([x, z], i) => {
       this.ctrl.addWheel({ x, y: CONNECT_Y, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, REST, WHEEL_RADIUS);
-      this.ctrl.setWheelSuspensionStiffness(i, 32);
-      this.ctrl.setWheelSuspensionCompression(i, 2.6);
-      this.ctrl.setWheelSuspensionRelaxation(i, 3.2);
-      this.ctrl.setWheelMaxSuspensionTravel(i, 0.3);
+      this.ctrl.setWheelSuspensionStiffness(i, 55);
+      this.ctrl.setWheelSuspensionCompression(i, 4.8);
+      this.ctrl.setWheelSuspensionRelaxation(i, 5.4);
+      this.ctrl.setWheelMaxSuspensionTravel(i, 0.14);
       this.ctrl.setWheelMaxSuspensionForce(i, 1e5);
       this.ctrl.setWheelFrictionSlip(i, i < 2 ? spec.grip : spec.rearGrip);
       this.ctrl.setWheelSideFrictionStiffness(i, 1.0);
@@ -190,31 +190,36 @@ export class Car {
       }
     });
 
-    // Extract wheel nodes (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
-    const wheelSlots: (THREE.Object3D | undefined)[] = [undefined, undefined, undefined, undefined];
+    // Extract wheel nodes + their rim/spoke sibling parts (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
+    const wheelParts: THREE.Object3D[][] = [[], [], [], []];
     const kenneyOrder = ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'];
     bodyGroup.traverse((o) => {
-      const m = /^BMW:?w([1-4])$/.exec(o.name);
-      if (m) { wheelSlots[Number(m[1]) - 1] = o; return; }
+      const m = /^BMW:?w([1-4])(?:polySurface\d+)?$/.exec(o.name);
+      if (m) { wheelParts[Number(m[1]) - 1].push(o); return; }
       const ki = kenneyOrder.indexOf(o.name);
-      if (ki >= 0) wheelSlots[ki] = o;
+      if (ki >= 0) wheelParts[ki].push(o);
     });
 
     this.customBody = bodyGroup;
     this.root.add(bodyGroup);
     for (let i = 0; i < 4; i++) {
-      const src = wheelSlots[i];
+      const parts = wheelParts[i];
       const pivot = new THREE.Group();
-      if (src) {
-        // Detach while preserving world transform inside this.root, then centre on the pivot.
-        this.root.attach(src);
-        src.updateMatrixWorld(true);
-        const wBox = new THREE.Box3().setFromObject(src);
+      if (parts.length > 0) {
+        // Detach all parts of this wheel (tire + rim + spokes + cap) preserving world transform.
+        const wBox = new THREE.Box3();
+        for (const p of parts) {
+          this.root.attach(p);
+          p.updateMatrixWorld(true);
+          wBox.expandByObject(p);
+        }
         const wCenter = wBox.getCenter(new THREE.Vector3());
         // Match Rapier wheel connection X/Z to the actual model wheel hub.
         this.ctrl.setWheelChassisConnectionPointCs(i, { x: wCenter.x, y: CONNECT_Y, z: wCenter.z });
-        src.position.sub(wCenter);
-        pivot.add(src);
+        for (const p of parts) {
+          p.position.sub(wCenter);
+          pivot.add(p);
+        }
       }
       this.root.add(pivot);
       this.wheels.push(pivot);
@@ -396,9 +401,9 @@ export class Car {
         // The body is a damped spring (1.4 Hz, zeta 0.42): it leans in, overshoots slightly and settles, so letting
         // off the brake rocks the nose back up instead of easing flat.
         const acc = this.accL;
-        const tRoll = THREE.MathUtils.clamp(acc.x * 0.011, -0.115, 0.115);
-        const tPitch = THREE.MathUtils.clamp(acc.z < 0 ? -acc.z * 0.0085 : -acc.z * 0.0055, -0.06, 0.08);
-        const w = 2 * Math.PI * 1.4, z = 0.42;
+        const tRoll = THREE.MathUtils.clamp(acc.x * 0.0045, -0.045, 0.045);
+        const tPitch = THREE.MathUtils.clamp(acc.z < 0 ? -acc.z * 0.004 : -acc.z * 0.0025, -0.03, 0.04);
+        const w = 2 * Math.PI * 2.2, z = 0.78;
         for (let k = 0, n = Math.ceil(dt / 0.008); k < n; k++) {
           const h = dt / n;
           this.rollV += (w * w * (tRoll - this.roll) - 2 * z * w * this.rollV) * h; this.roll += this.rollV * h;
@@ -612,6 +617,15 @@ export class Car {
   get heading(): number {
     const f = new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.quaternion);
     return Math.atan2(f.x, f.z);
+  }
+
+  /** Seat the player character in the driver's seat (visible through the glass). */
+  poseDriver(mesh: THREE.Object3D) {
+    mesh.visible = true;
+    mesh.position.copy(this.root.position).add(new THREE.Vector3(0.36, -0.38, -0.18).applyQuaternion(this.root.quaternion));
+    mesh.quaternion.copy(this.root.quaternion);
+    const head = mesh.getObjectByName('Bip01_Head');
+    if (head) head.rotation.y = this.steer * 0.4;
   }
 
   /** Put the car back on its wheels (B). */
