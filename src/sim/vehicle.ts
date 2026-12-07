@@ -291,6 +291,9 @@ export class Car {
   }
   /** Real spot lights for the headlights (the test ground sets it before making the car). */
   static spotBeams = false;
+  /** The headlights' brightness on the road (x the old hatchback's 38 x 1.6); the rain and its beams see them at the
+   *  old 38 (lamp.userData.rainK), so a brighter road doesn't make the rain a white wall (Diogo 7 Dec: 'can't see shit'). */
+  static beamMul = 4;
   /** The drivetrain (the E46 gets its real one). */
   private drive6: Drivetrain = DRIVE_DEFAULT;
   /** Aero drag (N per (m/s)^2) and the small downforce push. */
@@ -979,7 +982,7 @@ export class Car {
         // texture lit gently, the clear lens over it tinted and brighter
         const on = this.brakeLights > 0 || this.reversing ? 1 : this.headOn ? 0.35 : 0;
         for (const m of this.lamps.tail) m.emissiveIntensity = on * (m.emissiveMap ? 0.55 : 1.3);
-        for (const b of this.lamps.beams) b.intensity = this.headOn ? 38 * Math.max(0.35, nightUniforms.uNight.value) * 1.6 : 0;
+        for (const b of this.lamps.beams) { b.intensity = this.headOn ? 38 * Math.max(0.35, nightUniforms.uNight.value) * 1.6 * Car.beamMul : 0; b.userData.rainK = 1 / (1.6 * Car.beamMul); }
       }
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
       // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.

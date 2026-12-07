@@ -345,7 +345,8 @@ export class Rain {
       this.v2.sub(this.v).normalize();
       SP[n].set(this.v.x, this.v.y, this.v.z, Math.cos(b.angle));
       SD[n].set(this.v2.x, this.v2.y, this.v2.z, Math.cos(b.angle * (1 - b.penumbra)));
-      SC[n].set(b.color.r, b.color.g, b.color.b).multiplyScalar(b.intensity * HEAD_K);
+      // (a lamp's share for the rain: the E46's beams are made brighter on the road than the rain should show them)
+      SC[n].set(b.color.r, b.color.g, b.color.b).multiplyScalar(b.intensity * HEAD_K * ((b.userData.rainK as number | undefined) ?? 1));
       n++;
     }
     for (; n < RAIN_SPOTS; n++) SC[n].set(0, 0, 0);

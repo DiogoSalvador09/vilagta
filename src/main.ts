@@ -501,7 +501,9 @@ async function boot() {
   car.onCrash = (at, k) => { cam.shake(k); if (k > 17) eject(k); if (k > 7) skids.shatter(at, k); if (k > 9) skids.breakParts(at, k, new THREE.Color('#c83228')); peds.crash(at, k); };
   scene.add(skids.group);
   const spray = new Spray();   // tyre spray on wet roads (sim/spray.ts)
-  let beamGain = 0.15;         // headlight beams' strength (__vila.beamGain while tuning)
+  // (0.15 -> 0.04, Diogo 7 Dec 'can't see shit with the headlights': in heavy rain the beams were a white wall in front
+  // of the car; the road is lit by the lamps themselves now, Car.beamMul)
+  let beamGain = 0.04;         // headlight beams' strength (__vila.beamGain while tuning)
   let tailGain = 1;            // tail lights in the rain / wet street (__vila.tailGain while tuning)
   scene.add(spray.mesh);
   // The water reflection only draws buildings, landmarks/boats, the car, the player and the sky.
@@ -892,7 +894,7 @@ async function boot() {
   // god mode (Cheats), the beams (Gráficos), the FPS meter (Ecrã)
   const sync = () => {
     needs.godmode = !!setting('deus');
-    beamGain = setting('feixes') ? 0.15 : 0;
+    beamGain = setting('feixes') ? 0.04 : 0;
     const on = perfUrl || !!setting('fpsMeter');
     if (on && !meter) meter = new PerfMeter();
     meter?.show(on);
