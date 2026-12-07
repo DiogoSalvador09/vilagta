@@ -243,7 +243,7 @@ async function boot() {
     if (input.pressed('KeyF')) {
       if (inCar) { inCar = false; player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
       else if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
-      else if (player.active && player.position().distanceTo(car.position) < 4.0) { inCar = true; player.seatIn(car.root); }
+      else if (player.active && player.position().distanceTo(car.position) < 4.0) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); }
       else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
       else if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
