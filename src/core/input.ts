@@ -54,6 +54,8 @@ export class Input {
   held(...codes: string[]): boolean { return codes.some((c) => this.down.has(c)); }
   pressed(code: string): boolean { if (this.hits.has(code)) { this.hits.delete(code); return true; } return false; }
   axis(neg: string[], pos: string[]): number { return (this.held(...pos) ? 1 : 0) - (this.held(...neg) ? 1 : 0); }
+  /** Vehicle steering in right-handed Y-up (+1 = left / A, -1 = right / D). */
+  steer(): number { return this.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']); }
 
   /** Nothing held or pressed (the travel flight from the map plays on its own). */
   suspend() { this.down.clear(); this.hits.clear(); this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; this.mouseDown = false; this.fireHeld = false; this.aiming = false; }

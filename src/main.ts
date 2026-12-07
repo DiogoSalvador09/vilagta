@@ -1060,7 +1060,7 @@ async function boot() {
       : {
           throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0,
           brake: input.held('KeyS', 'ArrowDown') ? 1 : 0,
-          steer: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+          steer: input.steer(),
           handbrake: input.held('Space'),
           tuck: input.held('ShiftLeft', 'ShiftRight'),
         };
@@ -1133,7 +1133,7 @@ async function boot() {
     const bikeIn = riding && !hud.wheelOpen && !fly.on && !rider?.busy
       ? {
           thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'),
-          st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+          st: input.steer(),
           // Shift + W = wheelie, Shift + S = stoppie (same modifier for both)
           back: input.held('ShiftLeft', 'ShiftRight') && !input.held('KeyS', 'ArrowDown'), frontLean: input.held('ShiftLeft', 'ShiftRight') && input.held('KeyS', 'ArrowDown'), hand: input.held('Space'),
         }

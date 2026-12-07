@@ -271,7 +271,7 @@ async function boot() {
     } else if (player.active) player.aim(false, new THREE.Vector3(0, 0, 1), new THREE.Vector3());
     const busy = !!rider?.busy;
     const bikeIn = riding && !busy ? {
-      thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+      thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer(),
       back: input.held('ShiftLeft', 'ShiftRight') && !input.held('KeyS', 'ArrowDown'), frontLean: input.held('ShiftLeft', 'ShiftRight') && input.held('KeyS', 'ArrowDown'), hand: input.held('Space'),
     } : {};
     const walk = player.active ? { forward: (input.held('KeyW') ? 1 : 0) - (input.held('KeyS') ? 1 : 0), right: (input.held('KeyD') ? 1 : 0) - (input.held('KeyA') ? 1 : 0), sprint: input.held('ShiftLeft'), jump: input.held('Space'), walk: false, camYaw: footCam.lookYaw } : null;
@@ -283,7 +283,7 @@ async function boot() {
       else if (walk) { walk.forward = 1; walk.right = 0; walk.sprint = false; walk.jump = false; walk.walk = dist < 1.2; walk.camYaw = Math.atan2(d.x, d.z); }
     }
     const alpha = phys.step(dt, (h) => {
-      if (inCar) car.drive({ throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0, brake: input.held('KeyS', 'ArrowDown') ? 1 : 0, steer: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), handbrake: input.held('Space') }, h);
+      if (inCar) car.drive({ throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0, brake: input.held('KeyS', 'ArrowDown') ? 1 : 0, steer: input.steer(), handbrake: input.held('Space') }, h);
       else car.drive({ throttle: 0, steer: 0, brake: 0, handbrake: true }, h);
       if (walk) player.step(walk as never, h);
       for (const b of bikes) {
@@ -299,7 +299,7 @@ async function boot() {
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
     car.sync(alpha);
-    boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) } : null);
+    boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
     if (inCar) {
       footCam.look(input.mouseDX, input.mouseDY, input.wheel);
       footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
