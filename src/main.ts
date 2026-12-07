@@ -709,6 +709,9 @@ async function boot() {
   // The time-of-day skies are prefiltered now too (their HDR decode + PMREM cost 70-250 ms hitches ~4-7 s in).
   packIndices(scene);   // static meshes' Uint32 indices -> Uint16 where they fit, before their first upload (lossless)
   const skiesReady = sky.prefetchAll(0);
+  // the car's cabin built now, so the town's compile passes below make its shaders as they're drawn (day and night
+  // keys); compiled on its own later it got another light count, and recompiled in the first seconds of play
+  await cockpit.preload();
   lamps.prewarm(renderer, spawn.pos.x, spawn.pos.z);   // lamp light maps painted now, not at the first dusk
   // Compile shaders in parallel up front, as the variants actually drawn: the town is rendered into the
   // post chain's off-screen buffers (no tone mapping, linear colour), which is a different shader per material
@@ -1547,32 +1550,41 @@ async function boot() {
   await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 1500))]);
   if (assetsPending() === 0) for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
   bootMark('downloads idle (' + assetsPending() + ' pending)');
+  // The work that used to start AFTER you clicked in (the sky, the car's cockpit, the people's late clips, ~1,400
+  // distant textures) froze the first seconds of play: measured 7 Dec, frames of 400-500 ms for ~3 s after the click
+  // (texture uploads 330 ms, buffers 260 ms, shader compiles 280 ms + driver time), and Diogo "had this issue for a
+  // long time". Now it all happens behind the loading screen: before 'Pronto', and the textures while it waits for you.
+  // start exactly on the sky T would give: the clock ran through the warm-up and the downloads (up to ~25 s, so
+  // ~25 game minutes off on a slow connection). "each time we load the time of the day doesnt correspond to any of
+  // the times of the day we have" (the user, 5 Dec). The loop is held while the screen waits, so the clock stops.
+  // every sky prefiltered before you play (the last ones' PMREM passes landed in the first seconds otherwise)
+  await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 8000))]);
+  await sky.apply(sky.index);
+  warmRT.dispose();
+  peds.startLate();
   setLoading(1, 'Pronto');
   holdLoop = true;
   revealAfter(new Promise<void>((r) => { smoothResolve = r; }));
-  const entered = hideLoading();
-  await entered;                     // the loading screen waits for Enter / a click
-  releaseGameAudio();
-  holdLoop = false;
-  pacer.restart();   // full refresh rate from the first frame of play (the loading frames don't count)
-  // Trickle-upload deferred distant landmark textures (6/frame) in the background so nothing stalls on first view.
+  // the distant textures upload while the screen waits for you (12 a frame); whatever's left after the click goes on
+  // at 3 a frame
+  let playing = false;
   if (lateTextures.length > 0) {
     let ti = 0;
     const uploadChunk = () => {
-      for (let k = 0; k < 6 && ti < lateTextures.length; k++) renderer.initTexture(lateTextures[ti++]);
+      for (let k = 0, n = playing ? 3 : 12; k < n && ti < lateTextures.length; k++) renderer.initTexture(lateTextures[ti++]);
       if (ti < lateTextures.length) requestAnimationFrame(uploadChunk);
-      else lateTextures.length = 0;
+      else { lateTextures.length = 0; bootMark('distant textures uploaded'); }
     };
-    setTimeout(() => requestAnimationFrame(uploadChunk), 400);
+    requestAnimationFrame(uploadChunk);
   }
-  // start exactly on the sky T would give: the clock ran through the warm-up and the downloads (up to ~25 s, so
-  // ~25 game minutes off on a slow connection). "each time we load the time of the day doesnt correspond to any of
-  // the times of the day we have" (the user, 5 Dec). The skies are loaded by now, so this is instant.
-  void sky.apply(sky.index);
+  const entered = hideLoading();
+  await entered;                     // the loading screen waits for Enter / a click
+  playing = true;
+  releaseGameAudio();
+  holdLoop = false;
+  pacer.restart();   // full refresh rate from the first frame of play (the loading frames don't count)
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
-  setTimeout(() => peds.startLate(), 3000);
-  setTimeout(() => cockpit.preload((root) => compileOffscreen(root, camera, scene).finally(() => warmRT.dispose())), 9000);   // the first Z without a stall
   scheduleTrim(scene, renderer);   // frees the CPU copies of the static town once the GPU has them (~2 GB of RAM; core/memoryTrim.ts)
   // The scene root and the people's container never move: with their own matrices auto-updated every frame, three.js
   // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let
