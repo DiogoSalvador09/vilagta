@@ -2,8 +2,6 @@
 
 An open-world browser game set on the real town of Vila Real de Santo António, in the Algarve.
 
-![The A22 and the bridge over the Guadiana, in the game](docs/building-changes/2026-12-05-ponte-guadiana-a22.jpg)
-
 **[Play it in your browser](https://diogosalvador09.github.io/vilagta/)** · desktop, Chrome or Edge, a decent graphics card
 
 ## How it was made
