@@ -405,6 +405,7 @@ export class Car {
     const staticCabin = new THREE.Group();
     staticCabin.name = 'e46-static-cabin';
     const cabinNodes: THREE.Object3D[] = [];
+    const paintMeshes: THREE.Mesh[] = [];
     bodyGroup.traverse((o) => {
       if (/TrafficInterior|GlassOpaque_Mirror/i.test(o.name) && o.parent === model.children[0]?.children[0]?.children[0]) cabinNodes.push(o);
       const m = o as THREE.Mesh;
@@ -437,7 +438,19 @@ export class Car {
         return src;
       });
       if (changed) m.material = Array.isArray(m.material) ? next : next[0];
+      if (paint && /carpaint/i.test(m.name)) paintMeshes.push(m);
     });
+    // The body's inside: its painted panels are one-sided, so from outside, through the windows, the inner faces of
+    // the roof and pillars weren't there and you saw the road through the gap between the body and the fitted cabin
+    // (Diogo 7 Dec: "a visible separation between the car chassis and interior"). The same panels' back faces in matte
+    // black (his black interior) close it: one extra draw, no shadow.
+    const lining = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0, side: THREE.BackSide, envMapIntensity: 0.15 });
+    lining.name = 'body-inside';
+    for (const m of paintMeshes) {
+      const inside = new THREE.Mesh(m.geometry, lining);
+      inside.name = m.name + '-inside'; inside.castShadow = false; inside.receiveShadow = false;
+      m.add(inside);
+    }
     if (cabinNodes.length > 0) {
       const parent = cabinNodes[0].parent!;
       parent.add(staticCabin);
