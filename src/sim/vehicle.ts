@@ -305,7 +305,7 @@ export class Car {
       const side = _gS.crossVectors(up, wf).normalize();
       const vLat = vx * side.x + vy * side.y + vz * side.z, vFwd = vx * wf.x + vy * wf.y + vz * wf.z;
       const slip = Math.atan2(Math.abs(vLat), Math.max(Math.abs(vFwd), 0.5));
-      this.tyreSlide[i] = Math.abs(vLat);
+      this.tyreSlide[i] = slip > 0.14 ? Math.abs(vLat) : 0;   // (marks only when it really slides: every turn left them)
       // the traction curve: flat at its peak up to the lateral angle, then down to min over the next one
       const over = THREE.MathUtils.clamp((slip - G.peak) / G.peak, 0, 1);
       let mu = G.latG * (1 - (1 - G.minRatio) * over) * (i < 2 ? G.bias / 0.5 : (1 - G.bias) / 0.5);
@@ -349,6 +349,8 @@ export class Car {
   readonly tyreSlide = [0, 0, 0, 0];
   /** The body's slide angle (velocity vs heading, rad), worked out each step. */
   bodySlip = 0;
+  /** seconds since the handbrake was last pulled (a drift's start) */
+  private hbT = 0;
   /** GTA-style tyres (tyreGrip): the E46. */
   private gta = false;
   /** seconds each wheel still grips after leaving the road by droop (tyreGrip) */
@@ -641,14 +643,17 @@ export class Car {
     const locS = this._v2.set(lvS.x, 0, lvS.z).applyQuaternion(this._q1.set(rS.x, rS.y, rS.z, rS.w).invert());
     const slipSigned = v > 3 ? Math.atan2(locS.x, Math.abs(locS.z)) : 0;
     this.bodySlip = Math.abs(slipSigned);
-    const maxSteer = this.gta ? (this.bodySlip > 0.17 ? GTA_E46.lock : Math.min(GTA_E46.lock, 4.2 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.08)) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
+    this.hbT = inp.handbrake ? 1.5 : Math.max(0, this.hbT - dt);
+    const sliding = this.bodySlip > 0.35 || (this.hbT > 0 && this.bodySlip > 0.17);
+    const maxSteer = this.gta ? (sliding ? GTA_E46.lock : Math.min(GTA_E46.lock, 4.2 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.08)) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
     // (stability, as GTA / a real car's ESC: braking at speed eases the lock, so the front doesn't haul the car round
     // with the weight thrown forward; turn + S lost the rear, Diogo 7 Dec)
     const braking = this.gta && inp.brake > 0 && this.speed > 3;
     // drift counter-steer assist (GTA): sliding past ~10 deg, the fronts follow where the car is going and the key
     // nudges a third of the lock either way; held into the turn at full lock they ploughed it from 70 to 13 km/h
     let want = inp.steer * maxSteer * (braking ? 0.5 : 1);
-    if (this.gta && this.bodySlip > 0.17 && this.speed > 3) {
+    // (only in a real slide: at 10 deg it switched on in ordinary hard corners and the fronts fought the turn)
+    if (this.gta && sliding && this.speed > 3) {
       const k = THREE.MathUtils.smoothstep(this.bodySlip, 0.17, 0.35);
       want = THREE.MathUtils.lerp(want, THREE.MathUtils.clamp(slipSigned + inp.steer * GTA_E46.lock * 0.35, -GTA_E46.lock, GTA_E46.lock), k);
     }
