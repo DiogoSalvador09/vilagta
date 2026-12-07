@@ -33,6 +33,9 @@ export class Pacer {
   private work: number[] = [];
   private gaps: number[] = [];
   private calm = 0;
+  /** the slowest rate that late frames forced lately (n) and when: no faster rate for 15 s after */
+  private failN = 0;
+  private failT = -1e9;
   /** decisions skipped so far (the warm-up just after loading) */
   private warm = 0;
   private forced: number;
@@ -104,13 +107,17 @@ export class Pacer {
       // misses once a second is a stutter; an even lower rate is not)
       need = 1;
       while (need < nMax && (w95 > need * vs * 0.8 || w99 > need * vs * 0.95)) need++;
-      if (!first && g90 > this.n * vs * 1.3) need = Math.max(need, this.n + 1);   // frames still late: GPU-bound or busy PC
+      // frames still late (GPU-bound, or a busy PC): straight to the rate the late frames fit (not one step a decision),
+      // and that faster rate isn't tried again for 15 s. The step back up only looks at the CPU, so a GPU-bound view
+      // (the car fills the screen) went 240 -> 120 -> 240 -> stutter -> 120 every second or two (Diogo 7 Dec: "every
+      // time I get in the car it lags for a couple of seconds")
+      if (!first && g90 > this.n * vs * 1.3) { need = Math.max(need, this.n + 1, Math.ceil(g90 / vs - 0.15)); this.failN = need; this.failT = performance.now(); }
       need = Math.min(need, nMax);
       // a faster rate only with a clear margin (no flipping between two rates on a borderline frame cost)
       room = 1; while (room < nMax && (w95 > room * vs * 0.65 || w99 > room * vs * 0.8)) room++;
     }
     if (need > this.n || this.forced) { this.n = need; this.calm = 0; }
-    else if (room < this.n && need < this.n) { if (++this.calm >= 3) { this.n--; this.calm = 0; } }
+    else if (room < this.n && need < this.n && !(this.n - 1 < this.failN && performance.now() - this.failT < 15000)) { if (++this.calm >= 3) { this.n--; this.calm = 0; } }
     else this.calm = 0;
     this.work.length = 0; this.gaps.length = 0;
   }
