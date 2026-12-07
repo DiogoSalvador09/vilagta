@@ -291,9 +291,9 @@ export class Car {
   }
   /** Real spot lights for the headlights (the test ground sets it before making the car). */
   static spotBeams = false;
-  /** The headlights' brightness on the road (x the old hatchback's 38 x 1.6); the rain and its beams see them at the
-   *  old 38 (lamp.userData.rainK), so a brighter road doesn't make the rain a white wall (Diogo 7 Dec: 'can't see shit'). */
-  static beamMul = 4;
+  /** The headlights' brightness on the road (x the old hatchback's 38 x 1.6; 4 was too bright, Diogo 7 Dec: "it was
+   *  fine before, it was just the rain glare"). The rain and its beams see them at the old 38 (lamp.userData.rainK). */
+  static beamMul = 1;
   /** The drivetrain (the E46 gets its real one). */
   private drive6: Drivetrain = DRIVE_DEFAULT;
   /** Aero drag (N per (m/s)^2) and the small downforce push. */
