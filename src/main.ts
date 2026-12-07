@@ -51,6 +51,7 @@ import { buildSkyLight, skyLightMaterials, skyLightUniforms, updateSkyLight } fr
 import { distanceCull, updateDistanceCull } from './world/instanceCull';
 import { buildClutter } from './world/clutter';
 import { Police } from './game/police';
+import { Intro } from './game/intro';
 import { buildTrees } from './world/trees';
 import { treeUniforms } from './world/trees/materials';
 import { buildTreePits } from './world/trees/pits';
@@ -853,6 +854,11 @@ async function boot() {
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
   const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null; aimAt?: number[] | null; timeScale?: number } = { cam: null };   // timeScale: slow motion for frame-by-frame tests
+  // The concept intro cutscene (game/intro.ts): only with ?intro in the URL. ?intro&capture steps the game one
+  // fixed 1/30 s frame per tools/intro-record.mjs request, so a headless recording is smooth.
+  const urlQ = new URLSearchParams(location.search);
+  let intro: Intro | null = null;
+  const capture = { on: urlQ.has('intro') && urlQ.has('capture'), budget: 0, frames: 0 };
   // Free camera (G): fly over the town to look around; the car and the player wait where they are.
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.3 };
 
@@ -942,7 +948,8 @@ async function boot() {
     if (holdLoop || document.hidden) { last = now; requestAnimationFrame(frame); return; }
     // When another window/app has focus, throttle to ~10 fps so the rest of the PC stays responsive.
     if (!document.hasFocus() && !navigator.webdriver && now - last < 100) { requestAnimationFrame(frame); return; }
-    if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }   // not this refresh: keep the frames even
+    if (capture.on && intro) { if (capture.budget <= 0) { last = now; requestAnimationFrame(frame); return; } capture.budget--; }
+    else if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }   // not this refresh: keep the frames even
     const workT0 = performance.now();
     if (paceLast) meter?.update(now - paceLast, pacer);
     paceLast = now;
@@ -951,8 +958,10 @@ async function boot() {
     if (smoothResolve) { if (now - (last || now) < 30) { if (++smoothRun >= 3) { smoothResolve(); smoothResolve = null; } } else smoothRun = 0; }
     let dt = Math.max(0, Math.min(0.1, (now - last) / 1000));   // rAF time can precede the last performance.now()
     if (debug.timeScale) dt *= debug.timeScale;
+    if (capture.on && intro) dt = 1 / 30;
     if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }            // a punch connecting: the world nearly stops for a beat
     last = now;
+    intro?.update(dt);   // a cutscene playing: it takes the keys before the game reads them
     fps.frames++; fps.acc += dt;
     if (fps.acc >= 1) { fps.value = fps.frames / fps.acc; fps.frames = 0; fps.acc = 0; }
 
@@ -1132,6 +1141,7 @@ async function boot() {
           handbrake: input.held('Space'),
           tuck: input.held('ShiftLeft', 'ShiftRight'),
         };
+    if (intro?.active) Object.assign(drive, intro.drive);
     // Weapons. Pistol: right mouse aims over the shoulder (the dot in the middle of the screen is where the bullet
     // goes), left mouse fires (from the hip when not aiming). Fists: left mouse punches.
     const armed = onFoot && player.weapon === 'pistol' && !hud.weaponWheelOpen;
@@ -1454,6 +1464,7 @@ async function boot() {
     }
     if (tele.active) { tele.update(dt, camera); if (!tele.active) document.body.classList.remove('tp-fly'); }
     crashCam.update(camera, !riding && !fly.on && !debug.cam && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);   // thrown off: the crash camera
+    intro?.camera(dt);   // a cutscene: its camera over the game's (the game's still ran, so the cockpit keeps the driver posed)
     // the aim, from where the view looks now (after the camera moved): the gun stays put on the screen in a flick
     if (player.active) {
       camera.updateMatrixWorld();
@@ -1546,6 +1557,7 @@ async function boot() {
     mark(7);
     renderer.shadowMap.needsUpdate = (warmFrames & 1) === 0;
     post.render(dt);
+    if (capture.on && intro) capture.frames++;
     mark(8);
     input.endFrame();
     pacer.done(performance.now() - workT0);
@@ -1612,6 +1624,18 @@ async function boot() {
   }
   const entered = hideLoading();
   await entered;                     // the loading screen waits for Enter / a click
+  if (urlQ.has('intro')) {
+    intro = new Intro({
+      camera, car, player, footCam, sky, weather, input,
+      carSeq: { root: car.root, groundY: car.groundY, heading: () => car.heading, openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o) },
+      heightAt: (x, z) => terrain.heightAt(x, z),
+      weatherAfter: () => (setting('tempo') > 0 ? setting('tempo') - 1 : null),
+      musicUrl: import.meta.env.BASE_URL + 'assets/loading/midnight-jersey.mp3',
+      setTailGain: (k) => { tailGain = k; },
+      beamGain: { get: () => beamGain, set: (k) => { beamGain = k; } },
+    });
+    intro.start();
+  }
   playing = true;
   releaseGameAudio();
   holdLoop = false;
@@ -1654,6 +1678,7 @@ async function boot() {
     shadowCull, memoryTrim, farTown, norte, far,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
+    get intro() { return intro; }, capture,
     info: () => ({ fps: Math.round(fps.value), x: car.position.x, y: car.position.y, z: car.position.z, kmh: Math.abs(car.speed) * 3.6, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   };
   (window as unknown as { __vila: Record<string, unknown> }).__vila.fpGlass = fpGlass;   // (tests: fpGlass.fp is the first-person flag)
