@@ -89,7 +89,19 @@ export class Skids {
         d.mesh.rotation.x += d.spin.x * dt; d.mesh.rotation.y += d.spin.y * dt; d.mesh.rotation.z += d.spin.z * dt;
       } else { d.mesh.position.y = gy + 0.08; d.vel.multiplyScalar(0); d.mesh.rotation.x = 0; d.mesh.rotation.z = 0; }
     }
-    this.debris = this.debris.filter((d) => { if (d.age > 60) { this.group.remove(d.mesh); return false; } return true; });
+    // Compact debris in place and dispose expired GPU geometry/material to prevent long-session leaks.
+    let dw = 0;
+    for (let i = 0; i < this.debris.length; i++) {
+      const d = this.debris[i];
+      if (d.age > 60) {
+        this.group.remove(d.mesh);
+        d.mesh.geometry.dispose();
+        (d.mesh.material as THREE.Material).dispose();
+      } else {
+        this.debris[dw++] = d;
+      }
+    }
+    this.debris.length = dw;
     // engine smoke from the bonnet (thin grey < 300 health, thick < 100)
     const lvl = car.smokeLevel;
     // (these sprites grow as they rise: a thin plume, not a wall: 22/s at 1.1 whited out the whole view)
@@ -109,7 +121,13 @@ export class Skids {
       this.dummy.updateMatrix();
       this.puffs.setMatrixAt(n++, this.dummy.matrix);
     }
-    this.puffData = this.puffData.filter((s) => s.age <= s.life);
+    // Compact puffData in place (zero per-frame array allocation).
+    let pw = 0;
+    for (let i = 0; i < this.puffData.length; i++) {
+      const s = this.puffData[i];
+      if (s.age <= s.life) this.puffData[pw++] = s;
+    }
+    this.puffData.length = pw;
     this.puffs.count = n;
     this.puffs.instanceMatrix.needsUpdate = true;
     (this.puffs.material as THREE.MeshBasicMaterial).opacity = 0.35;
@@ -150,7 +168,13 @@ export class Skids {
       this.dummy.position.copy(s.pos); this.dummy.rotation.copy(s.rot); this.dummy.scale.setScalar(1); this.dummy.updateMatrix();
       this.shards.setMatrixAt(n++, this.dummy.matrix);
     }
-    this.shardData = this.shardData.filter((s) => s.age < 25);
+    // Compact shardData in place (zero per-frame array allocation).
+    let sw = 0;
+    for (let i = 0; i < this.shardData.length; i++) {
+      const s = this.shardData[i];
+      if (s.age < 25) this.shardData[sw++] = s;
+    }
+    this.shardData.length = sw;
     this.shards.count = n;
     this.shards.instanceMatrix.needsUpdate = true;
   }

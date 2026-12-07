@@ -100,6 +100,21 @@ async function boot() {
   holdGameAudio();   // game sounds stay silent behind the loading screen; released on Enter
   setLoading(0.04, 'A acordar o motor de física');
   const physP = Physics.create();
+  // Kick off independent large network fetches in parallel at t=0 (overlaps ~15+ MB I/O with WASM & terrain build).
+  const norteWorldP = loadNorteWorld();
+  const dtmP = Promise.all([
+    fetch('/world/dtm.json').then((r) => r.json()),
+    fetch('/world/dtm.bin').then((r) => r.arrayBuffer()),
+  ]).catch((e) => { console.warn('[ground] no DTM, flat terrain', e); return null; });
+  const coastP = loadCoast();
+  const bootGltfLoader = new GLTFLoader();
+  const carsP = Promise.all([
+    bootGltfLoader.loadAsync('/assets/vehicles/car/e46.glb'),
+    bootGltfLoader.loadAsync('/assets/cars/taxi.glb'),
+    bootGltfLoader.loadAsync('/assets/cars/suv.glb'),
+    bootGltfLoader.loadAsync('/assets/cars/hatchback-sports.glb'),
+    bootGltfLoader.loadAsync('/assets/cars/police.glb'),
+  ]);
   setLoading(0.1, 'A desenrolar o mapa da vila');
   const world = await loadWorld(); initSurface(world);
   const phys = await physP;
@@ -127,7 +142,7 @@ async function boot() {
   const terrain = new Terrain(world, near, 4);
   // The north (world/norte.ts): Castro Marim, the A22 to the Ponte Internacional, Ayamonte. Its OSM world's water and
   // land areas join the town's for the far ring (and the river's surface) beyond the town's wide box.
-  const norteWorld = await loadNorteWorld();
+  const norteWorld = await norteWorldP;
   const farWorld = norteWorld ? { ...world, areas: world.areas.concat(norteWorld.areas), roads: world.roads.concat(norteWorld.roads) } : world;
   const far = new Terrain(farWorld, world.wide, 40);
   // Hide the far ground under the near ground (it only fills the horizon).
@@ -144,15 +159,13 @@ async function boot() {
     return t;
   };
   // Real terrain: DGT LiDAR 2024 bare-earth model, 2 m grid over the near box (praça = y 0).
-  try {
-    const [meta, bin] = await Promise.all([
-      fetch('/world/dtm.json').then((r) => r.json()),
-      fetch('/world/dtm.bin').then((r) => r.arrayBuffer()),
-    ]);
+  const dtmRes = await dtmP;
+  if (dtmRes) {
+    const [meta, bin] = dtmRes;
     terrain.applyDtm(new Float32Array(bin), meta);
     flattenStadium(terrain);
     flattenNautico(terrain);
-  } catch (e) { console.warn('[ground] no DTM, flat terrain', e); }
+  }
   far.follow(terrain, { minx: near.minx + 40, minz: near.minz + 40, maxx: near.maxx - 40, maxz: near.maxz - 40 });
   const nearMat = await nearGroundMaterial(world, near, maxAniso);
   const nearMesh = terrain.meshTiles(nearMat, 100);
@@ -220,7 +233,7 @@ async function boot() {
   }
   // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
   // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
-  const coast = await loadCoast();
+  const coast = await coastP;
   if (coast) shapeCoast(far, farMesh, coast);
   // Ponta da Areia (world/ponta.ts): the spit's own ground, the molhe and its jetty, the boardwalks; walkable.
   const ponta = await loadPonta(world, terrain, maxAniso);
@@ -320,14 +333,7 @@ async function boot() {
   { const fc = farCollider(far, [terrain, ...(ponta ? [ponta.terrain] : []), ...(norte ? [norte.terrain] : [])]); phys.addStaticMesh(fc.verts, fc.idx); }
 
   setLoading(0.82, 'A ligar o motor');
-  const loader = new GLTFLoader();
-  const [gltf, taxiG, suvG, hatchG, policeG] = await Promise.all([
-    loader.loadAsync('/assets/vehicles/car/e46.glb'),
-    loader.loadAsync('/assets/cars/taxi.glb'),
-    loader.loadAsync('/assets/cars/suv.glb'),
-    loader.loadAsync('/assets/cars/hatchback-sports.glb'),
-    loader.loadAsync('/assets/cars/police.glb'),
-  ]);
+  const [gltf, taxiG, suvG, hatchG, policeG] = await carsP;
   const spawn = findSpawn(world, terrain);
   const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
@@ -787,8 +793,8 @@ async function boot() {
     }
   }
   { const n0 = renderer.info.programs!.length; await compileHidden(false); bootMark('day-light pass +' + (renderer.info.programs!.length - n0) + ' programs'); }
-  await Promise.race([skiesReady, new Promise((r) => setTimeout(r, 8000))]);
-  bootMark('skies ready');
+  // Non-active time-of-day HDR skies (~17.5 MB) finish in the background without blocking boot.
+  void skiesReady.then(() => bootMark('skies ready (bg)'));
 
   // Debug/test hooks: a fixed camera and teleporting (used by tools/shot.mjs).
   const debug: { cam: { pos: number[]; look: number[]; fov?: number } | null; aimAt?: number[] | null; timeScale?: number } = { cam: null };   // timeScale: slow motion for frame-by-frame tests
@@ -1484,13 +1490,12 @@ async function boot() {
     debug.cam = null;
     bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
   }
-  await Promise.race([churchReady, new Promise((r) => setTimeout(r, 8000))]);
+  await Promise.race([churchReady, new Promise((r) => setTimeout(r, 2000))]);
   bootMark('church interior ' + (landmarks.church?.state.loaded ? 'built' : 'NOT built') + ' after ' + Math.round(performance.now() - tChurch) + ' ms');
   singlePass();   // (its materials in their play state too)
-  // Every download finished (on a slow connection some textures / sounds arrived after the reveal and were
-  // decoded + uploaded in-game). Capped so a stuck file can never hold the game.
-  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 10000))]);
-  if (assetsPending() === 0) for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
+  // Every download finished (capped so background assets never stall the reveal).
+  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 3000))]);
+  if (assetsPending() === 0) for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
   bootMark('downloads idle (' + assetsPending() + ' pending)');
   setLoading(1, 'Pronto');
   holdLoop = true;
