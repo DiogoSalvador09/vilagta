@@ -103,6 +103,9 @@ async function boot() {
   };
   /** headlights follow the night until you press H */
   let headAuto = true;
+  // the car's engine: the bikes' engine player (audio/bikeEngine.ts) with the inline-6 loops, pitched to car.rpm
+  const carAudio = new BikeEngine('car');
+  let carGear = 1;
   const burnKeys = [{}, {}];   // the rear tyres' rubber trails (sim/skids.ts burn)
 
   const phys = await Physics.create();
@@ -381,6 +384,12 @@ async function boot() {
     // sun + shadow box follow you
     const focus = inCar ? car.position : riding ? riding.root.position : player.mesh.position;
     sun.position.copy(focus).addScaledVector(sunDir, 70); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
+    carAudio.setRunning(inCar);
+    if (inCar) {
+      if (car.gear !== carGear) { carAudio.shift(car.gear - carGear); carGear = car.gear; }
+      carAudio.update(car.rpm, input.held('KeyW', 'ArrowUp') || car.burnHeat > 0 ? 1 : 0, car.gear, false);
+      carAudio.setSpeed(car.speed); carAudio.setPose(car.root.position, camera, cockpit.on);
+    }
     // the burnout: rubber and smoke off both rear tyres (the bikes' sim/skids.ts burn)
     for (const i of [2, 3]) {
       if (car.burnHeat > 0.02) { const c = car.tyreContact(i), f = new THREE.Vector3(0, 0, -1).applyQuaternion(car.root.quaternion); skids.burn(burnKeys[i - 2], c.x, c.y, c.z, car.burnHeat * 2, dt, { x: f.x, y: f.z }); }
@@ -426,7 +435,7 @@ async function boot() {
     for (const o of hidden) o.visible = false;
   }
   $('loading').remove();
-  (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
+  (window as unknown as { __test: unknown }).__test = { bikes, car, get inCar() { return inCar; }, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); $('loading').textContent = 'Erro: ' + (e instanceof Error ? e.message : String(e)); });

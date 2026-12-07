@@ -17,10 +17,12 @@
 import { channelBus } from '../game/settings';
 import { onAudioCtx } from './sharedCtx';
 
-type Kind = 'sport' | 'dirt';
+type Kind = 'sport' | 'dirt' | 'car';
 const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean }> = {
   sport: { man: 'eng4_sport', idleRpm: 1250, red: 14200, pops: true },    // = the drivetrain's idle / limiter (bike.js)
   dirt: { man: 'eng5_dirt', idleRpm: 2000, red: 11700, pops: false },
+  // the BMW: engine-sim's 2JZ inline-6 (a 3.0 straight-six, as the E46's), same loops + logic (Diogo 7 Dec)
+  car: { man: 'eng6_car', idleRpm: 850, red: 6800, pops: false },
 };
 const BASE = import.meta.env.BASE_URL;
 

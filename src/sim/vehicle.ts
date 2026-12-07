@@ -55,6 +55,13 @@ export interface BakedCar {
   dials: { c: [number, number, number]; r: number; n: [number, number, number] }[];
 }
 
+/** GTA V-style grip for the E46 (docs/GTA_CAR_REFERENCE.md: Sentinel XS fTractionCurveMax 2.45 / Min 2.15, Lateral
+ *  22.5 -> peak at 11.25 deg, bias front 0.487, steering lock 40 deg). GTA's grip numbers aren't literal g: `latG` is
+ *  the peak sideways grip in g, tuned with tools/car-metrics.mjs; hand / spin: the rears' share left on the
+ *  handbrake and spinning (burnout / launch); circle: how much the drive takes out of a wheel's sideways grip. */
+const GTA_E46 = { latG: 1.3, minRatio: 2.15 / 2.45, peak: 11.25 * Math.PI / 180, bias: 0.487, hand: 0.3, spin: 0.35, circle: 2.4, lock: 40 * Math.PI / 180, lockFade: 0.045 };
+const _gUp = new THREE.Vector3(), _gF = new THREE.Vector3(), _gW = new THREE.Vector3(), _gS = new THREE.Vector3();
+
 const BODY_SCALE = new THREE.Vector3(1.3, 1.35, 1.65);
 const WHEEL_RADIUS = 0.34;
 const CONNECT_Y = 0.55;
@@ -249,8 +256,56 @@ export class Car {
     w.updateWorldMatrix(true, false);
     return w.getWorldPosition(out).addScaledVector(this._v2.set(0, 1, 0).applyQuaternion(this.root.quaternion), -(this.baked?.tyreR ?? 0.31));
   }
+  /**
+   * GTA V-style sideways grip (docs/GTA_CAR_REFERENCE.md, the Sentinel XS as the E46): each tyre's sideways speed
+   * at its contact patch is cancelled by an impulse, capped at its grip x the load on it. The grip holds its peak up
+   * to fTractionCurveLateral / 2 = 11.25 deg of slip, then falls toward Min / Max = 2.15 / 2.45 of it as the tyre
+   * slides (a slide is held, not a spin); front / rear share 0.487 / 0.513; the handbrake and wheelspin take grip off
+   * the rears. Rapier's own side friction is turned right down (it gave 2-3 g at 60-100 km/h and scrubbed 100 -> 34
+   * km/h in 2 s of lock, measured): it keeps the suspension, drive and brakes.
+   */
+  private tyreGrip(dt: number, hb: boolean, throttle: number) {
+    const G = GTA_E46;
+    const lv = this.body.linvel(), av = this.body.angvel(), com = this.body.worldCom(), r = this.body.rotation();
+    const q = this._q1.set(r.x, r.y, r.z, r.w);
+    const up = _gUp.set(0, 1, 0).applyQuaternion(q), fwdC = _gF.set(0, 0, 1).applyQuaternion(q);
+    const m4 = this.body.mass() / 4, g = 9.81;
+
+    for (let i = 0; i < 4; i++) {
+      if (!this.ctrl.wheelIsInContact(i)) continue;
+      const cp = this.ctrl.wheelContactPoint(i); if (!cp) continue;
+      const rx = cp.x - com.x, ry = cp.y - com.y, rz = cp.z - com.z;
+      // the contact patch's velocity: the body's plus its spin's (w x r)
+      const vx = lv.x + av.y * rz - av.z * ry, vy = lv.y + av.z * rx - av.x * rz, vz = lv.z + av.x * ry - av.y * rx;
+      const wf = _gW.copy(fwdC).applyAxisAngle(up, this.ctrl.wheelSteering(i) ?? 0);
+      const side = _gS.crossVectors(up, wf).normalize();
+      const vLat = vx * side.x + vy * side.y + vz * side.z, vFwd = vx * wf.x + vy * wf.y + vz * wf.z;
+      const slip = Math.atan2(Math.abs(vLat), Math.max(Math.abs(vFwd), 0.5));
+      // the traction curve: flat at its peak up to the lateral angle, then down to min over the next one
+      const over = THREE.MathUtils.clamp((slip - G.peak) / G.peak, 0, 1);
+      let mu = G.latG * (1 - (1 - G.minRatio) * over) * (i < 2 ? G.bias / 0.5 : (1 - G.bias) / 0.5);
+      if (i >= 2) {
+        if (hb) mu *= G.hand;                                    // the handbrake locks the rears: they slide
+        if (this.burning || this.launchT > 0) mu *= G.spin;      // spinning rears hold little sideways
+
+      }
+      const load = THREE.MathUtils.clamp(this.ctrl.wheelSuspensionForce(i) ?? m4 * g, 0, 3 * m4 * g);
+      // one grip budget per tyre (the friction circle): what the engine is pushing through a driven wheel isn't
+      // there to hold it sideways, so full throttle in a low gear steps the tail out and a high gear barely does
+      const push = Math.abs(this.ctrl.wheelEngineForce(i) ?? 0) / Math.max(1, load) * G.circle;
+      if (push > 0) mu = Math.max(mu * 0.2, Math.sqrt(Math.max(0, mu * mu - push * push)));
+      const jMax = mu * load * dt;
+      const j = THREE.MathUtils.clamp(-vLat * m4 * 0.9, -jMax, jMax);
+      // pushed at the centre of mass's height, not the road's (GTA's roll centres): from the contact patch, ~0.5 m
+      // under it, the sideways push rolled the car onto its outside wheels and lifted the inside ones (measured)
+      const lift = (com.x - cp.x) * up.x + (com.y - cp.y) * up.y + (com.z - cp.z) * up.z;
+      this.body.applyImpulseAtPoint({ x: side.x * j, y: side.y * j, z: side.z * j }, { x: cp.x + up.x * lift, y: cp.y + up.y * lift, z: cp.z + up.z * lift }, true);
+    }
+  }
   /** Real spot lights for the headlights (the test ground sets it before making the car). */
   static spotBeams = false;
+  /** GTA-style tyres (tyreGrip): the E46. */
+  private gta = false;
   /** Rear-wheel drive (the E46); the hatchback drives its fronts. */
   private rwd = false;
   /** Firmer springs and less body roll / dive (the E46: "too spongy", Diogo 7 Dec). */
@@ -401,7 +456,10 @@ export class Car {
     this.splitLamps(bodyGroup);
     // the E46 drives its rear wheels (a real one does; and a burnout needs it), on firmer springs than the hatchback
     this.rwd = true; this.firm = true;
-    this.body.setAngularDamping(0.38);   // (0.6 killed a slide's yaw: a drift has to carry)
+    this.body.setAngularDamping(0.45);
+    // sideways grip is ours (tyreGrip); Rapier's side friction kept only as a trace
+    this.gta = true;
+    for (let i = 0; i < 4; i++) this.ctrl.setWheelSideFrictionStiffness(i, 0.02);
     for (let i = 0; i < 4; i++) {
       this.ctrl.setWheelSuspensionStiffness(i, 85);
       this.ctrl.setWheelSuspensionCompression(i, 7.5);
@@ -505,7 +563,10 @@ export class Car {
     // Steering: lock shrinks with speed, eased in quickly; the inner wheel turns more (Ackermann).
     // steer > 0 turns left (A), so the left wheel (index 0, +x) is the inner one.
     // (the E46 keeps more lock at speed: it "barely turned" under power, Diogo 7 Dec)
-    const maxSteer = (34.5 * Math.PI / 180) / (1 + v * (this.rwd ? 0.028 : 0.045));
+    // the E46 (GTA-style): full lock (a key is always full) shrinks with speed to ~1.35x the angle its grip can turn
+    // at (wheelbase x grip / v^2), so a press turns as hard as the tyres allow with a little slide to play with,
+    // instead of ploughing the fronts (40 deg at 30 km/h asked for ~2.2 g and scrubbed it to a stop, measured)
+    const maxSteer = this.gta ? Math.min(GTA_E46.lock, 1.35 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.035) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
     this.steer += (inp.steer * maxSteer - this.steer) * Math.min(1, dt * 6);
     const inner = this.steer * 1.08, outer = this.steer * 0.92;
     this.ctrl.setWheelSteering(0, this.steer > 0 ? inner : outer);
@@ -561,13 +622,6 @@ export class Car {
     const ct = this.body.translation(), cr = this.body.rotation();
     const qv = this.gv, qq = this.gq.set(cr.x, cr.y, cr.z, cr.w);
     let gm = 0;
-    // the slide's angle (velocity vs heading, car frame): as it grows past ~20 deg the rears bite again (a real drift
-    // holds; with the grip simply cut it went from gripping to a full spin, measured), and past ~50 deg a counter-yaw
-    // catches it, so a drift is held and steered with the throttle instead of spinning out
-    const lvl = this._v2.set(this.body.linvel().x, 0, this.body.linvel().z).applyQuaternion(this._q1.set(cr.x, cr.y, cr.z, cr.w).invert());
-    const slipA = v > 3 ? Math.abs(Math.atan2(lvl.x, Math.abs(lvl.z))) : 0;
-    const holdK = 1 - THREE.MathUtils.smoothstep(slipA, 0.35, 0.8);
-    if (this.rwd && slipA > 0.55) { const av = this.body.angvel(); const k = (slipA - 0.55) * 4; this.body.setAngvel({ x: av.x, y: av.y * (1 - Math.min(0.6, k * dt * 10)), z: av.z }, true); }
     for (let i = 0; i < 4; i++) {
       qv.set(i % 2 === 0 ? s.track : -s.track, 0, i < 2 ? s.wheelbase : -s.wheelbase).applyQuaternion(qq);
       const m = gripAt(ct.x + qv.x, ct.z + qv.z);
@@ -576,11 +630,7 @@ export class Car {
       // 1.36x); dry asphalt unchanged
       if (m < 0.99) this.ctrl.setWheelBrake(i, (this.ctrl.wheelBrake(i) ?? 0) * m);
       gm += m / 4;
-      // the E46: fronts that bite (it pushed wide), and power oversteer: throttle with steering lock above walking
-      // pace takes grip off the rears (wheelspin), so the tail steps out and holds a drift you steer with the throttle
-      // and opposite lock (Diogo 7 Dec: "I want to be able to drift")
-      const slide = this.rwd && i >= 2 ? 1 - 0.5 * holdK * Math.max(0, throttle) * Math.min(1, Math.abs(inp.steer)) * THREE.MathUtils.smoothstep(v, 3, 9) : 1;
-      const base = i < 2 ? s.grip * (this.rwd ? 1.25 : 1) : (hb ? s.handbrakeGrip : s.rearGrip * (this.rwd ? 0.92 : 1)) * slide;
+      const base = i < 2 ? s.grip : hb ? s.handbrakeGrip : s.rearGrip;
       const flat = this.tyreFlat[i] ? 1 - 0.65 * this.deflate[i] : 1; // a flat keeps ~35% of its grip
       this.ctrl.setWheelFrictionSlip(i, base * m * flat);
       // rolling drag of a flat: extra brake on that wheel while moving
@@ -615,6 +665,7 @@ export class Car {
       this.body.applyImpulse({ x: -lv.x * k, y: -lv.y * k, z: -lv.z * k }, true);
       this.body.applyImpulse({ x: 0, y: -sp * sp * 0.6 * dt, z: 0 }, true);
     }
+    if (this.gta) this.tyreGrip(dt, !!hb, throttle);
     this.ctrl.updateVehicle(dt);
     const t = this.body.translation(), r = this.body.rotation();
     this.curPos.set(t.x, t.y, t.z); this.curRot.set(r.x, r.y, r.z, r.w);

@@ -1,0 +1,88 @@
+// Car handling metrics on the test ground (as tools/bike-metrics.mjs for the bikes): numbers to tune the player's
+// car against GTA V (docs/GTA_CAR_REFERENCE.md). On open ground south of the start, each run from a fresh teleport:
+//   accel   0-100 km/h and top speed (full throttle up to 30 s)
+//   brake   100-0 km/h distance
+//   lock30/60/100  full lock with the throttle off from 30 / 60 / 100 km/h: peak yaw rate, lateral g, slip, speed left
+//   power50 full throttle + full lock from 50 km/h for 3 s: does the tail come round, and is it held or a spin
+//   hand60  handbrake + full lock from 60 km/h for 1 s, then let go: peak slip, speed kept, time to straighten
+// Usage: node tools/car-metrics.mjs [url] [only=accel,brake,...]   (test.html on a dev server or a preview)
+import { chromium } from 'playwright';
+
+const url = process.argv[2] ?? 'http://127.0.0.1:5480/test.html';
+const only = (process.argv.find((a) => a.startsWith('only=')) ?? '').slice(5).split(',').filter(Boolean);
+const b = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 640, height: 360 } });
+await p.goto(url);
+await p.waitForFunction(() => !document.getElementById('loading') && window.__test?.car, null, { timeout: 120000 });
+await p.waitForTimeout(1000);
+const key = async (k, ms = 60) => { await p.keyboard.down(k); await p.waitForTimeout(ms); await p.keyboard.up(k); };
+await key('Digit5'); await p.waitForTimeout(500);
+
+// in-page sampler: every frame, the car's state
+await p.evaluate(() => {
+  const T = window.__test, car = T.car, V = T.V3;
+  window.__s = { rec: false, log: [] };
+  const loop = () => {
+    const q = car.root.quaternion, f = new V(0, 0, 1).applyQuaternion(q), side = new V(1, 0, 0).applyQuaternion(q);
+    const lv = car.body.linvel(), av = car.body.angvel(), vel = new V(lv.x, 0, lv.z);
+    const fw = vel.dot(f), lat = vel.dot(side), sp = vel.length();
+    const slip = sp > 1.5 ? Math.atan2(lat, Math.abs(fw)) * 57.3 : 0;
+    const s = { t: performance.now() / 1000, x: car.root.position.x, z: car.root.position.z, kmh: sp * 3.6, fw, yaw: av.y * 57.3, latg: Math.abs(sp * av.y) / 9.81, slip };
+    window.__s.now = s;
+    if (window.__s.rec) window.__s.log.push(s);
+    requestAnimationFrame(loop);
+  };
+  loop();
+});
+const start = () => p.evaluate(() => { const T = window.__test; T.car.teleport(new T.V3(-950, 0.6, -600), Math.PI / 2); window.__s.log = []; window.__s.rec = true; });
+const stop = () => p.evaluate(() => { window.__s.rec = false; return window.__s.log; });
+const now = () => p.evaluate(() => window.__s.now);
+const upTo = async (kmh, max = 20000) => { await p.keyboard.down('KeyW'); try { await p.waitForFunction((v) => window.__s.now.kmh >= v, kmh, { timeout: max, polling: 16 }); } catch { /* never got there */ } };
+const settle = async () => { await start(); await p.waitForTimeout(800); };
+const out = {};
+const want = (k) => !only.length || only.includes(k);
+
+if (want('accel')) {
+  await settle();
+  await p.keyboard.down('KeyW');
+  await p.waitForTimeout(30000);
+  await p.keyboard.up('KeyW');
+  const L = await stop(), t0 = L[0].t;
+  const hit = (v) => L.find((s) => s.kmh >= v);
+  out.accel = { '0-60 s': hit(60) ? +(hit(60).t - t0).toFixed(2) : null, '0-100 s': hit(100) ? +(hit(100).t - t0).toFixed(2) : null, 'top km/h': +Math.max(...L.map((s) => s.kmh)).toFixed(0) };
+}
+if (want('brake')) {
+  await settle(); await upTo(100); await p.keyboard.up('KeyW');
+  const a = await now(); await p.keyboard.down('KeyS');
+  await p.waitForFunction(() => window.__s.now.kmh < 1, null, { timeout: 15000, polling: 16 }).catch(() => {});
+  const z = await now(); await p.keyboard.up('KeyS'); await stop();
+  out.brake = { 'from km/h': +a.kmh.toFixed(0), '100-0 m': +Math.hypot(z.x - a.x, z.z - a.z).toFixed(1), 's': +(z.t - a.t).toFixed(2) };
+}
+for (const v of [30, 60, 100]) {
+  if (!want('lock' + v)) continue;
+  await settle(); await upTo(v); await p.keyboard.up('KeyW');
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyD'); await p.waitForTimeout(2000); await p.keyboard.up('KeyD');
+  const L = await stop();
+  const at1 = L.find((s) => s.t - L[0].t >= 1) ?? L[L.length - 1];
+  out['lock' + v] = { 'peak yaw deg/s': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0), 'lat g @1s': +at1.latg.toFixed(2), 'max lat g': +Math.max(...L.map((s) => s.latg)).toFixed(2), 'max slip deg': +Math.max(...L.map((s) => Math.abs(s.slip))).toFixed(0), 'km/h after 2s': +L[L.length - 1].kmh.toFixed(0) };
+}
+if (want('power50')) {
+  await settle(); await upTo(50);
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyD'); await p.waitForTimeout(3000); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW');
+  const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
+  out.power50 = { 'max slip deg': +Math.max(...sl).toFixed(0), 'slip at end': +sl[sl.length - 1].toFixed(0), 'spun (>90)': Math.max(...sl) > 90, 'peak yaw deg/s': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
+}
+if (want('hand60')) {
+  await settle(); await upTo(60); await p.keyboard.up('KeyW');
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyD'); await p.keyboard.down('Space'); await p.waitForTimeout(1000); await p.keyboard.up('Space'); await p.keyboard.up('KeyD');
+  const tRel = (await now()).t;
+  await p.waitForTimeout(3000);
+  const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
+  const rec = L.find((s) => s.t > tRel + 0.1 && Math.abs(s.slip) < 5);
+  out.hand60 = { 'max slip deg': +Math.max(...sl).toFixed(0), 'spun (>90)': Math.max(...sl) > 90, 'km/h at release': +(L.find((s) => s.t >= tRel)?.kmh ?? 0).toFixed(0), 'straight after s': rec ? +(rec.t - tRel).toFixed(2) : null };
+}
+console.log(JSON.stringify(out, null, 1));
+await b.close();

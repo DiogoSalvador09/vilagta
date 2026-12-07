@@ -519,6 +519,8 @@ async function boot() {
   const cam = new ChaseCam(camera, phys);
   // first person in the car (Z): the cabin, the wheel, the gauges, the mirror (sim/cockpit.ts)
   const cockpit = new Cockpit(car, camera, player, scene);
+  const carAudio = new BikeEngine('car');   // the car's engine (audio/bikeEngine.ts, inline-6 loops)
+  let carGear = 1;
   cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : [])];
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -1259,6 +1261,16 @@ async function boot() {
     if (onFoot) hud.weaponHud(dt, { weapon: player.weapon, aiming: player.aimingNow, onPed, ammo: player.ammo, reloading: player.reloading, used: fired });
     else hud.weaponHudOff();
     for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera, b === riding && cockpit.bike && !!rider && !rider.busy); } }   // engine sound: wind / tyres by speed, heard from where the bike is (in the helmet view: straight, centred)
+    // the car's engine (the bikes' engine player with the inline-6 loops), while you drive it
+    {
+      const driving = !player.active && !player.inCarSeq && !riding && !fly.on;
+      carAudio.setRunning(driving);
+      if (driving) {
+        if (car.gear !== carGear) { carAudio.shift(car.gear - carGear); carGear = car.gear; }
+        carAudio.update(car.rpm, input.held('KeyW', 'ArrowUp') || car.burnHeat > 0 ? 1 : 0, car.gear, false);
+        carAudio.setSpeed(car.speed); carAudio.setPose(car.root.position, camera, cockpit.on);
+      }
+    }
     if (riding && rider) {
       if (rider.mounted !== riding) rider.mountBike(riding, false);   // no get-on animation for now (Diogo 5 Dec)
       riding.root.updateMatrixWorld(true);

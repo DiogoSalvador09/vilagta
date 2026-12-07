@@ -218,7 +218,7 @@ Known issues / next:
     fire by serøutōnin--deprivəd, body hit by magnuswaker (CC0)
   - Bike engines (src/audio/bikeEngine.ts): steady RPM loops rendered with engine-sim by Ange Yaghi (MIT,
     https://github.com/ange-yaghi/engine-sim): its Suzuki Hayabusa inline-4 for the superbike, a YZ450F-style single re-tuned from its Honda TRX520 script (tools/engine-sim/)
-    for the dirt bike; the overrun pops from "Large backfiring motorbike passes by." by mudflea2 (CC0)
+    for the dirt bike, its 2JZ inline-6 (unchanged) for the BMW (public/assets/sfx/eng6_car_*); the overrun pops from "Large backfiring motorbike passes by." by mudflea2 (CC0)
 - HUD font (money, weapon wheel): "Barlow Condensed" by The Barlow Project Authors (SIL Open Font License 1.1,
   `public/assets/fonts/BarlowCondensed-OFL.txt`); the cash icon is drawn in code
 - Money font: "Anton" by Vernon Adams and the Anton Project Authors (SIL Open Font License 1.1, `public/assets/fonts/Anton-OFL.txt`);
