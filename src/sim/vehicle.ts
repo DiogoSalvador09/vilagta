@@ -153,22 +153,26 @@ export class Car {
 
   /** Use a real GLB car model (e.g. BMW E46) directly instead of the procedural hatchback. */
   private setupCustomModel(model: THREE.Object3D, paint?: THREE.Color) {
+    // Keep bodyGroup at position (0,0,0) and scale (1,1,1) just like buildCarVisual's vis.body
+    // so Cockpit attaches the interior and seated driver in 1:1 metres (not scaled by 100x!).
     const bodyGroup = new THREE.Group();
-    bodyGroup.add(model);
+    const modelWrap = new THREE.Group();
+    modelWrap.add(model);
+    bodyGroup.add(modelWrap);
     bodyGroup.updateMatrixWorld(true);
 
     // Normalize scale (Sketchfab FBX-to-GLB exports often have a 0.01 cm->m root matrix).
-    const rawBox = new THREE.Box3().setFromObject(bodyGroup);
+    const rawBox = new THREE.Box3().setFromObject(modelWrap);
     const rawSize = rawBox.getSize(new THREE.Vector3());
     const horizMax = Math.max(rawSize.x, rawSize.z);
     const scale = horizMax > 1e-4 ? 4.49 / horizMax : 1;
-    bodyGroup.scale.setScalar(scale);
+    modelWrap.scale.setScalar(scale);
     bodyGroup.updateMatrixWorld(true);
 
     // Seat the car on GROUND_Y and centre horizontally.
-    const scaledBox = new THREE.Box3().setFromObject(bodyGroup);
+    const scaledBox = new THREE.Box3().setFromObject(modelWrap);
     const center = scaledBox.getCenter(new THREE.Vector3());
-    bodyGroup.position.set(-center.x, GROUND_Y - scaledBox.min.y, -center.z);
+    modelWrap.position.set(-center.x, GROUND_Y - scaledBox.min.y, -center.z);
     bodyGroup.updateMatrixWorld(true);
 
     // Shadows + carpaint tint + headlights / taillights.
@@ -643,37 +647,6 @@ export class Car {
   get heading(): number {
     const f = new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.quaternion);
     return Math.atan2(f.x, f.z);
-  }
-
-  /** Seat the player character in the driver's seat (visible through the glass, no floor clipping). */
-  poseDriver(mesh: THREE.Object3D) {
-    mesh.visible = true;
-    mesh.quaternion.copy(this.root.quaternion);
-    // Hide legs below the seat pan so a standing rig never pokes through the floor under the car.
-    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) {
-      const b = mesh.getObjectByName(n);
-      if (b) b.scale.setScalar(0.001);
-    }
-    const head = mesh.getObjectByName('Bip01_Head');
-    if (head) {
-      head.rotation.y = this.steer * 0.4;
-      mesh.updateMatrixWorld(true);
-      const curHead = new THREE.Vector3();
-      head.getWorldPosition(curHead);
-      // Left-hand drive E46 head target in car.root local space (+X left, +Y up, +Z forward).
-      const wantHead = this.root.localToWorld(new THREE.Vector3(0.38, 1.08, -0.24));
-      mesh.position.add(wantHead.sub(curHead));
-    } else {
-      mesh.position.copy(this.root.localToWorld(new THREE.Vector3(0.36, 0.2, -0.18)));
-    }
-  }
-
-  /** Restore leg scale when exiting the car. */
-  unposeDriver(mesh: THREE.Object3D) {
-    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) {
-      const b = mesh.getObjectByName(n);
-      if (b) b.scale.setScalar(1);
-    }
   }
 
   /** Put the car back on its wheels (B). */

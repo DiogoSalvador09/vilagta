@@ -241,9 +241,9 @@ async function boot() {
     const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
     meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
-      if (inCar) { inCar = false; car.unposeDriver(player.mesh); player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
+      if (inCar) { inCar = false; player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
       else if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
-      else if (player.active && player.position().distanceTo(car.position) < 4.0) { inCar = true; player.seatIn(car.root); if (player.rig) { player.rig.loco.setTarget({ Idle: 1 }, 0); player.rig.loco.applyWeights(1); player.rig.loco.mixer.update(0); } }
+      else if (player.active && player.position().distanceTo(car.position) < 4.0) { inCar = true; player.seatIn(car.root); }
       else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
       else if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
@@ -251,8 +251,8 @@ async function boot() {
         if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }
       }
     }
-    if (input.pressed('Digit4') && !player.downed) { drop(); if (inCar) car.unposeDriver(player.mesh); inCar = false; onBoat = true; player.ride(); }
-    if (input.pressed('Digit5') && !player.downed) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); if (player.rig) { player.rig.loco.setTarget({ Idle: 1 }, 0); player.rig.loco.applyWeights(1); player.rig.loco.mixer.update(0); } }
+    if (input.pressed('Digit4') && !player.downed) { drop(); inCar = false; onBoat = true; player.ride(); }
+    if (input.pressed('Digit5') && !player.downed) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
     const armed = player.active && player.weapon !== 'fists';
     const back = (input.pressed('KeyR') && !armed) ? riding ?? bikes[0] : input.pressed('Digit1') ? bikes[0] : input.pressed('Digit2') ? bikes[1] : null;
@@ -301,11 +301,8 @@ async function boot() {
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
     if (inCar) {
       if (!cockpit.on) {
-        car.poseDriver(player.mesh);
         footCam.look(input.mouseDX, input.mouseDY, input.wheel);
         footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
-      } else {
-        car.unposeDriver(player.mesh);
       }
     } else if (onBoat) {
       boat.poseDriver(player.mesh);
@@ -348,7 +345,7 @@ async function boot() {
         jump = null;
       }
     }
-    camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
+    if (!cockpit.on) camBlend.update(camera, inCar ? 'car' : riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     (window as unknown as { __frameHook?: (dt: number) => void }).__frameHook?.(dt);   // QA tools: animation previews
     (window as unknown as { __camHook?: (c: THREE.Camera) => void }).__camHook?.(camera);   // QA tools (tools/climb-qa.mjs) aim the camera
     cockpit.prerender(renderer);
@@ -366,6 +363,7 @@ async function boot() {
     for (let i = 0; i < 4; i++) { renderer.render(scene, camera); await new Promise((r) => requestAnimationFrame(r)); }
     for (const o of hidden) o.visible = false;
   }
+  setTimeout(() => cockpit.preload(), 1500);
   $('loading').remove();
   (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);
