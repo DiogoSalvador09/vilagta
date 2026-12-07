@@ -95,7 +95,7 @@ export class Car {
   private stallT = 0; private stallCd = 3;
   readonly lights: { tail: THREE.MeshStandardMaterial[]; head: THREE.MeshStandardMaterial[] } = { tail: [], head: [] };
 
-  constructor(phys: Physics, model: THREE.Object3D, pos: THREE.Vector3, heading: number, readonly spec: CarSpec = DEFAULT_SPEC, paint?: THREE.Color) {
+  constructor(phys: Physics, model: THREE.Object3D, pos: THREE.Vector3, heading: number, readonly spec: CarSpec = DEFAULT_SPEC, paint?: THREE.Color, useModel = false) {
     const R = phys.R;
     this.phys = phys;
     this.body = phys.world.createRigidBody(
@@ -130,20 +130,92 @@ export class Car {
       this.ctrl.setWheelSideFrictionStiffness(i, 1.0);
     });
 
-    try {
-      const vis = buildCarVisual(paint ?? new THREE.Color('#e6e1d6'), GROUND_Y);
-      this.visual = vis;
-      this.root.add(vis.body);
-      this.addInterior();
-      mergeChildren(this.root); // ~71 -> ~35 draw calls per car (wheels stay separate groups)
-      this.wheels = vis.wheels;
-      this.spins = vis.spins ?? null;
-    } catch (e) {
-      console.error('procedural car failed, using fallback model', e);
-      this.setupModel(model, paint);
+    if (useModel) {
+      this.setupCustomModel(model, paint);
+    } else {
+      try {
+        const vis = buildCarVisual(paint ?? new THREE.Color('#e6e1d6'), GROUND_Y);
+        this.visual = vis;
+        this.root.add(vis.body);
+        this.addInterior();
+        mergeChildren(this.root); // ~71 -> ~35 draw calls per car (wheels stay separate groups)
+        this.wheels = vis.wheels;
+        this.spins = vis.spins ?? null;
+      } catch (e) {
+        console.error('procedural car failed, using fallback model', e);
+        this.setupModel(model, paint);
+      }
     }
     this.curPos.copy(pos); this.prevPos.copy(pos);
     this.curRot.copy(quatY3(heading)); this.prevRot.copy(this.curRot);
+  }
+
+  /** Use a real GLB car model (e.g. BMW E46) directly instead of the procedural hatchback. */
+  private setupCustomModel(model: THREE.Object3D, paint?: THREE.Color) {
+    const bodyGroup = new THREE.Group();
+    bodyGroup.add(model);
+    bodyGroup.updateMatrixWorld(true);
+
+    // Normalize scale (Sketchfab FBX-to-GLB exports often have a 0.01 cm->m root matrix).
+    const rawBox = new THREE.Box3().setFromObject(bodyGroup);
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+    const horizMax = Math.max(rawSize.x, rawSize.z);
+    const scale = horizMax > 1e-4 ? 4.49 / horizMax : 1;
+    bodyGroup.scale.setScalar(scale);
+    bodyGroup.updateMatrixWorld(true);
+
+    // Seat the car on GROUND_Y and centre horizontally.
+    const scaledBox = new THREE.Box3().setFromObject(bodyGroup);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    bodyGroup.position.set(-center.x, GROUND_Y - scaledBox.min.y, -center.z);
+    bodyGroup.updateMatrixWorld(true);
+
+    // Shadows + optional carpaint tint (leave glass, lights, badges, grille, interior, wheels intact).
+    bodyGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      if (paint && /carpaint/i.test(m.name)) {
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        const next = mats.map((src) => {
+          const mat = (src as THREE.MeshStandardMaterial).clone();
+          mat.color.copy(paint);
+          mat.roughness = 0.22;
+          mat.metalness = 0.45;
+          return mat;
+        });
+        m.material = Array.isArray(m.material) ? next : next[0];
+      }
+    });
+
+    // Extract wheel nodes (e.g. BMW:w1..w4 or wheel-front-left..right) into steering/spinning pivots.
+    const wheelMap = new Map<string, THREE.Object3D>();
+    bodyGroup.traverse((o) => {
+      if (/^(BMW:w[1-4]|wheel-(front|back)-(left|right))$/.test(o.name)) wheelMap.set(o.name, o);
+    });
+    const order = wheelMap.has('BMW:w1')
+      ? ['BMW:w1', 'BMW:w2', 'BMW:w3', 'BMW:w4']
+      : ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'];
+
+    this.root.add(bodyGroup);
+    for (let i = 0; i < 4; i++) {
+      const src = wheelMap.get(order[i]);
+      const pivot = new THREE.Group();
+      if (src) {
+        // Detach while preserving world transform inside this.root, then centre on the pivot.
+        this.root.attach(src);
+        src.updateMatrixWorld(true);
+        const wBox = new THREE.Box3().setFromObject(src);
+        const wCenter = wBox.getCenter(new THREE.Vector3());
+        // Match Rapier wheel connection X/Z to the actual model wheel hub.
+        this.ctrl.setWheelChassisConnectionPointCs(i, { x: wCenter.x, y: CONNECT_Y, z: wCenter.z });
+        src.position.sub(wCenter);
+        pivot.add(src);
+      }
+      this.root.add(pivot);
+      this.wheels.push(pivot);
+    }
   }
 
   private setupModel(model: THREE.Object3D, paint?: THREE.Color) {

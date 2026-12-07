@@ -185,7 +185,7 @@ async function boot() {
   };
   const game = { phys: phys.world, scene, toast: say, onBikeCrash: (b: Bike) => leave(b, true), skids };
   const [, , , e46Gltf] = await Promise.all([Bike.preload(), Boat.preload(), player.ready, new GLTFLoader().loadAsync('/assets/vehicles/car/e46.glb')]);
-  const car = new Car(phys, e46Gltf.scene, new THREE.Vector3(-8, 0, -4), 0, undefined, new THREE.Color('#111317'));
+  const car = new Car(phys, e46Gltf.scene, new THREE.Vector3(-8, 0, -4), 0, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
   let inCar = false;
   const boat = new Boat(new THREE.Vector3(75, WATER_LEVEL, -55), 0); scene.add(boat.root);

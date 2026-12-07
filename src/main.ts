@@ -329,7 +329,7 @@ async function boot() {
     loader.loadAsync('/assets/cars/police.glb'),
   ]);
   const spawn = findSpawn(world, terrain);
-  const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#111317'));
+  const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
   const breakables = new Breakables(phys, life.breakables, car, () => bikes);
   // jump ramps on the beach berm (world/ramps.ts): timber kickers + one gap jump, built before the warm-up
