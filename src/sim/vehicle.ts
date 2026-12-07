@@ -63,6 +63,7 @@ export class Car {
   private wheels: THREE.Object3D[] = [];
   private spins: THREE.Object3D[] | null = null;
   private visual: CarVisual | null = null;
+  private customBody: THREE.Group | null = null;
   private prevVel = new THREE.Vector3();
   private phys: Physics;
   /** Damage 0..1 per body panel. */
@@ -189,18 +190,20 @@ export class Car {
       }
     });
 
-    // Extract wheel nodes (e.g. BMW:w1..w4 or wheel-front-left..right) into steering/spinning pivots.
-    const wheelMap = new Map<string, THREE.Object3D>();
+    // Extract wheel nodes (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
+    const wheelSlots: (THREE.Object3D | undefined)[] = [undefined, undefined, undefined, undefined];
+    const kenneyOrder = ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'];
     bodyGroup.traverse((o) => {
-      if (/^(BMW:w[1-4]|wheel-(front|back)-(left|right))$/.test(o.name)) wheelMap.set(o.name, o);
+      const m = /^BMW:?w([1-4])$/.exec(o.name);
+      if (m) { wheelSlots[Number(m[1]) - 1] = o; return; }
+      const ki = kenneyOrder.indexOf(o.name);
+      if (ki >= 0) wheelSlots[ki] = o;
     });
-    const order = wheelMap.has('BMW:w1')
-      ? ['BMW:w1', 'BMW:w2', 'BMW:w3', 'BMW:w4']
-      : ['wheel-front-left', 'wheel-front-right', 'wheel-back-left', 'wheel-back-right'];
 
+    this.customBody = bodyGroup;
     this.root.add(bodyGroup);
     for (let i = 0; i < 4; i++) {
-      const src = wheelMap.get(order[i]);
+      const src = wheelSlots[i];
       const pivot = new THREE.Group();
       if (src) {
         // Detach while preserving world transform inside this.root, then centre on the pivot.
@@ -374,12 +377,15 @@ export class Car {
       if (this.spins) this.spins[i].rotation.x = this.ctrl.wheelRotation(i) ?? 0;
       else w.rotateX(this.ctrl.wheelRotation(i) ?? 0);
     }
-    if (this.visual) {
+    const bodyObj = this.visual?.body ?? this.customBody;
+    if (bodyObj) {
       const now = performance.now();
       const dt = this.lastSync ? Math.min(0.1, (now - this.lastSync) / 1000) : 1;
       this.lastSync = now;
-      this.visual.setBrake(this.brakeLights > 0);
-      this.visual.update?.(dt);
+      if (this.visual) {
+        this.visual.setBrake(this.brakeLights > 0);
+        this.visual.update?.(dt);
+      }
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
       // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.
       const v = this.body.linvel();
@@ -398,7 +404,7 @@ export class Car {
           this.rollV += (w * w * (tRoll - this.roll) - 2 * z * w * this.rollV) * h; this.roll += this.rollV * h;
           this.pitchV += (w * w * (tPitch - this.pitch) - 2 * z * w * this.pitchV) * h; this.pitch += this.pitchV * h;
         }
-        this.visual.body.rotation.set(this.pitch, 0, this.roll);
+        bodyObj.rotation.set(this.pitch, 0, this.roll);
       }
       // Crash damage: a sudden speed change dents the body around the impact point.
       const dv = vel.clone().sub(this.prevVel);
