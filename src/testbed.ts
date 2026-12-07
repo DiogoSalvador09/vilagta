@@ -459,7 +459,13 @@ async function boot() {
       offBike.root.updateMatrixWorld(true); rider.animateRider(offBike, dt, {});
       footCam.look(input.mouseDX, input.mouseDY, 0); footCam.update(rider.mounted ? offBike.pos.clone().setY(offBike.pos.y + 1.45) : player.camTarget(), dt);
     } else {
+      // (a fist fight: the fight framing, keeping the man swinging / being hit in view)
+      const foe = !armed && player.active ? (arena.focus(player.position()) ?? player.fightFoe) : null;
+      footCam.fight = !!foe; footCam.focus = foe;
+      player.meleeAim = (near, h, from) => arena.aimPoint(near, h, from);
+      player.meleeTrack = (near) => arena.track(near);
       footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt);
+      arena.hideNear(camera.position);
       if (armed) player.aimFrame({ dir: camera.getWorldDirection(new THREE.Vector3()), pos: camera.position });
     }
     cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: input.mouseDX, mouseDY: input.mouseDY }, inCar);

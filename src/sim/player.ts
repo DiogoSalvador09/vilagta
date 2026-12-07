@@ -488,7 +488,13 @@ const C_SUPPORT: Curl = [[0.9, 1.0, 0.45], [1.0, 1.1, 0.5], [1.05, 1.1, 0.5], [1
 interface Blow { clip: string; hit: number; chain: number; end: number; push: number; knock: boolean; aim: 'head' | 'body'; stop: number;
   /** the clip's own speed (1 = as captured); `range`: thrown from close in, or a lunge that covers ground (freeflow
    *  picks by distance); `kick` (the freeflow brings kicks in as the combo grows) */
-  speed?: number; range?: 'close' | 'lunge'; kick?: boolean }
+  speed?: number; range?: 'close' | 'lunge'; kick?: boolean;
+  /** where and when it connects (measured on the clip at load, game seconds / metres): the fighter steps to `reach`
+   *  and turns by `lat` so this limb lands on the man; a combo has one per blow in it */
+  hits?: FightContact[] }
+/** A blow's contact: when (s), which bone strikes, and where that bone is then, from the fighter's own spot (m):
+ *  `reach` ahead, `lat` to his right, `y` over the ground. */
+export interface FightContact { t: number; limb: string; reach: number; lat: number; y: number }
 // `aim`: where it lands (the jab snaps the head back, the cross digs into the body and doubles them over);
 // `stop`: hit-stop on contact, seconds (heavier blow, longer freeze)
 const COMBO: Blow[] = [
@@ -496,24 +502,47 @@ const COMBO: Blow[] = [
   { clip: 'PunchCross', hit: 0.27, chain: 0.4, end: 0.68, push: 4, knock: false, aim: 'body', stop: 0.1 },   // right cross
   { clip: 'Power', hit: 0.27, chain: 0.5, end: 0.75, push: 7, knock: true, aim: 'head', stop: 0.15 },        // left power straight
 ];
-/** Lock-on: a target this far away is stepped in on during the wind-up, to land at about PUNCH_RANGE. */
-const LOCK_RANGE = 3.2, PUNCH_RANGE = 0.95;
+/** Lock-on: a target this far away is stepped in on during the wind-up, to land at about PUNCH_RANGE (a blow with
+ *  measured contacts steps to its own reach, CONTACT_DEPTH into him: the fist meets his face, not the air before it). */
+const LOCK_RANGE = 3.2, PUNCH_RANGE = 0.95, CONTACT_DEPTH = 0.06, CONTACT_DEPTH_BODY = 0.12, MIN_GAP = 0.62;
 /**
  * The freeflow moves (Batman Arkham x GTA, Diogo 7 Dec): real fight mocap, Ubisoft LaFAN1 fight1 / fightAndSports1
  * takes (CC BY-NC-ND, Diogo's call; credited in README), found by tools/bvh-strikes.mjs, cut by tools/bvh-cut.mjs to
  * public/assets/chars/lafan/fight_*.bvh: 0.45 s before the hit to 0.55 s after. Played a little faster than captured.
  * Added to COMBO once loaded (late, with the climbs).
  */
-const FIGHT_MOVES: { file: string; speed: number; push: number; knock: boolean; aim: 'head' | 'body'; stop: number; range: 'close' | 'lunge'; kick?: boolean }[] = [
-  { file: 'overhand', speed: 1.35, push: 6, knock: false, aim: 'head', stop: 0.11, range: 'close' },
-  { file: 'hook', speed: 1.4, push: 5, knock: false, aim: 'head', stop: 0.1, range: 'close' },
-  { file: 'uppercut', speed: 1.35, push: 7, knock: false, aim: 'head', stop: 0.13, range: 'close' },
+/** `hitT`: when the blow lands in the clip (s; the cuts put it at 0.45; < 0 = found: the striking hand / foot furthest
+ *  out); `tail`: how long after the hit the move runs before the guard takes over (s, default to the clip's ~1 s). */
+type FightMove = { file: string; speed: number; push: number; knock: boolean; aim: 'head' | 'body'; stop: number; range: 'close' | 'lunge'; kick?: boolean; zUp?: boolean; hitT?: number; tail?: number;
+  /** the striking part (default hands, feet for a kick; the knee strike lands with the knee), how many blows the clip
+   *  throws (a 1-2 is 2), and for a library clip how long before the first blow it starts (s) */
+  limb?: 'hands' | 'feet' | 'knees'; count?: number; lead?: number };
+// Diogo's picks (7 Dec, from the move reel, tools/fight-reel.mjs): the overhand, hook, uppercut, roundhouse, lunging
+// cross and body shot dropped ("bad animation, not how it is in real life"); the lead hook to the body and the teep
+// added. The jab / cross / power straight above stay.
+const FIGHT_MOVES: FightMove[] = [
   { file: 'knee', speed: 1.35, push: 6, knock: false, aim: 'body', stop: 0.12, range: 'close', kick: true },
-  { file: 'roundhouse', speed: 1.25, push: 8, knock: true, aim: 'head', stop: 0.16, range: 'close', kick: true },
-  { file: 'lungecross', speed: 1.3, push: 6, knock: false, aim: 'head', stop: 0.1, range: 'lunge' },
-  { file: 'bodyshot', speed: 1.3, push: 5, knock: false, aim: 'body', stop: 0.1, range: 'lunge' },
+  { file: 'bodyhook', speed: 1.35, push: 5, knock: false, aim: 'body', stop: 0.1, range: 'close' },
   { file: 'frontkick', speed: 1.3, push: 9, knock: false, aim: 'body', stop: 0.12, range: 'lunge', kick: true },
+  { file: 'teep', speed: 1.3, push: 9, knock: false, aim: 'body', stop: 0.12, range: 'lunge', kick: true },
   { file: 'highkick', speed: 1.25, push: 8, knock: true, aim: 'head', stop: 0.16, range: 'lunge', kick: true },
+];
+/**
+ * Diogo's picks from the free Motifect Combat Motion Pack (round 3 of the move reel, 7 Dec: "these are good for now").
+ * Baked by tools/fight-bake.mjs (retargeted onto our rig, fitted, cut to the strike, contacts measured) into
+ * public/assets/chars/fight_pack.json: the pack's raw files stay out of the repo (its licence: no redistributing them).
+ * `src`: the clip in the pack. The game loads the bake; the bake tool reads these.
+ */
+export const PACK_MOVES: (FightMove & { src: string })[] = [
+  { src: 'jab_right', file: 'mf_jab', speed: 1.1, push: 4, knock: false, aim: 'head', stop: 0.08, range: 'close', hitT: -1, lead: 0.4, tail: 0.55 },
+  { src: 'cross_left', file: 'mf_cross_l', speed: 1.1, push: 5, knock: false, aim: 'head', stop: 0.1, range: 'close', hitT: -1, lead: 0.4, tail: 0.55 },
+  { src: 'cross_right', file: 'mf_cross_r', speed: 1.1, push: 5, knock: false, aim: 'head', stop: 0.1, range: 'close', hitT: -1, lead: 0.4, tail: 0.55 },
+  { src: 'uppercut_left', file: 'mf_upper_l', speed: 1.1, push: 6, knock: false, aim: 'head', stop: 0.12, range: 'close', hitT: -1, lead: 0.4, tail: 0.6 },
+  { src: 'uppercut_right', file: 'mf_upper_r', speed: 1.1, push: 6, knock: false, aim: 'head', stop: 0.12, range: 'close', hitT: -1, lead: 0.4, tail: 0.6 },
+  { src: 'combo_jab_cross', file: 'mf_onetwo', speed: 1.1, push: 5, knock: false, aim: 'head', stop: 0.1, range: 'close', hitT: -1, count: 2, lead: 0.4, tail: 0.6 },
+  { src: 'knee_strike', file: 'mf_knee', speed: 1.1, push: 6, knock: false, aim: 'body', stop: 0.12, range: 'close', kick: true, limb: 'knees', hitT: -1, lead: 0.5, tail: 0.6 },
+  { src: 'side_kick_right', file: 'mf_sidekick', speed: 1.1, push: 9, knock: false, aim: 'body', stop: 0.14, range: 'lunge', kick: true, hitT: -1, lead: 0.55, tail: 0.7 },
+  { src: 'jump_kick', file: 'mf_jumpkick', speed: 1.1, push: 8, knock: true, aim: 'body', stop: 0.16, range: 'lunge', kick: true, hitT: -1, lead: 0.8, tail: 0.7 },
 ];
 /**
  * A fight clip fitted to our character: the mocap keeps where the fighter stood in the capture room (4-6 m off), how
@@ -522,9 +551,11 @@ const FIGHT_MOVES: { file: string; speed: number; push: number; knock: boolean; 
  * pinned to its rest spot, the whole move turned so the guard (the first 0.3 s) faces forward, and lifted so the
  * planted foot (the lower quarter of the lowest foot over the move) stands on the rest pose's ground.
  */
-export function fitFightClip(c: THREE.AnimationClip, rest: THREE.Object3D, kick = false) {
+const STRIKE_BONES = { hands: ['Bip01_L_Hand', 'Bip01_R_Hand'], feet: ['Bip01_L_Foot', 'Bip01_R_Foot'], knees: ['Bip01_L_Calf', 'Bip01_R_Calf'] };
+export function fitFightClip(c: THREE.AnimationClip, rest: THREE.Object3D, kick = false, hitT = 0.45,
+  opts: { limb?: 'hands' | 'feet' | 'knees'; count?: number } = {}): FightContact[] {
   const posT = c.tracks.find((t) => t.name === 'Bip01.position'), qT = c.tracks.find((t) => t.name === 'Bip01_Pelvis.quaternion');
-  if (!posT || !qT) { console.warn('fight clip: no root tracks', c.name); return; }
+  if (!posT || !qT) { console.warn('fight clip: no root tracks', c.name); return []; }
   // (a fresh copy of the untouched rest rig each time: the retarget leaves the shared rig posed in the last clip, and
   // measured on it each clip came out further off than the one before, 4.7 -> 16.6 m)
   const probe = SkeletonUtils.clone(rest); probe.position.set(0, 0, 0); probe.rotation.set(0, 0, 0); probe.updateMatrixWorld(true);
@@ -533,16 +564,37 @@ export function fitFightClip(c: THREE.AnimationClip, rest: THREE.Object3D, kick 
   const feet = ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].map(bn).filter((x): x is THREE.Object3D => !!x);
   // (the striking limbs: hands for a punch, feet for a kick; an uppercut's stepping foot reached further out than
   // its fist and turned the move 88 deg off)
-  const ends = (kick ? ['Bip01_L_Foot', 'Bip01_R_Foot'] : ['Bip01_L_Hand', 'Bip01_R_Hand']).map(bn).filter((x): x is THREE.Object3D => !!x);
-  if (!root || !pel || !feet.length || !ends.length) return;
+  const ends = STRIKE_BONES[opts.limb ?? (kick ? 'feet' : 'hands')].map(bn).filter((x): x is THREE.Object3D => !!x);
+  if (!root || !pel || !feet.length || !ends.length) return [];
   const v = new THREE.Vector3(), lowFoot = () => Math.min(...feet.map((f) => f.getWorldPosition(v).y));
-  const restFoot = lowFoot(), restPos = root.position.clone();
+  const restFoot = lowFoot(), restPos = root.position.clone(), restRoot = root.getWorldPosition(new THREE.Vector3());
   // 1. pinned in place
   for (let i = 0; i < posT.values.length; i += 3) { posT.values[i] = restPos.x; posT.values[i + 2] = restPos.z; }
   const mix = new THREE.AnimationMixer(probe), a = mix.clipAction(c); a.play();
+  // (a clip from a library: each blow lands where the striking limbs reach furthest from the hips, the `count`
+  // highest peaks of that reach, at least 0.27 s apart, all within 75% of the best)
+  let hits = [hitT];
+  if (hitT < 0) {
+    const curve: number[] = [];
+    for (let k = 0; k / 30 <= c.duration; k++) {
+      mix.setTime(k / 30); probe.updateMatrixWorld(true);
+      const hp0 = pel.getWorldPosition(new THREE.Vector3());
+      let r = 0; for (const e of ends) { const d = e.getWorldPosition(new THREE.Vector3()).sub(hp0); r = Math.max(r, Math.hypot(d.x, d.z)); }
+      curve.push(r);
+    }
+    const peaks = curve.map((r, k) => k).filter((k) => k > 0 && k < curve.length - 1 && curve[k] >= curve[k - 1] && curve[k] > curve[k + 1]).sort((a, b) => curve[b] - curve[a]);
+    const pick: number[] = [];
+    for (const k of peaks) {
+      // (a 1-2's jab reaches less far than its cross: 55% of the best counts in a combo)
+      if (pick.length >= (opts.count ?? 1) || curve[k] < curve[peaks[0]] * ((opts.count ?? 1) > 1 ? 0.55 : 0.75)) break;
+      if (!pick.some((j) => Math.abs(j - k) < 8)) pick.push(k);
+    }
+    hitT = pick.length ? pick[0] / 30 : 0.45;   // (the furthest: the clip is aimed by it)
+    hits = pick.length ? pick.sort((a, b) => a - b).map((k) => k / 30) : [0.45];
+  }
   // 2. the strike forward: at the hit (0.45 s in), the hand / foot furthest out from the hips points straight ahead (a
   // fighter's guard is bladed, ~35-40 deg off: squaring the guard sent the blow off to one side)
-  mix.setTime(Math.min(0.45, c.duration)); probe.updateMatrixWorld(true);
+  mix.setTime(Math.min(hitT, c.duration)); probe.updateMatrixWorld(true);
   const hp = pel.getWorldPosition(new THREE.Vector3());
   let best = 0, yaw = 0;
   for (const e of ends) { const d = e.getWorldPosition(new THREE.Vector3()).sub(hp); const h = Math.hypot(d.x, d.z); if (h > best) { best = h; yaw = Math.atan2(d.x, d.z); } }
@@ -556,7 +608,30 @@ export function fitFightClip(c: THREE.AnimationClip, rest: THREE.Object3D, kick 
   lows.sort((x, y) => x - y);
   const dy = restFoot - lows[Math.floor(lows.length * 0.25)], sc = root.parent ? root.parent.getWorldScale(new THREE.Vector3()).y : 1;
   for (let i = 1; i < posT.values.length; i += 3) posT.values[i] += dy / sc;
+  // 4. the contacts: at each blow, where the striking bone is from the fighter's own spot (+z ahead, +x his right)
+  const out = hits.map((t) => contactAt(mix, probe, pel, ends, restRoot, restFoot, Math.min(t, c.duration)));
   mix.stopAllAction(); mix.uncacheRoot(probe);
+  return out;
+}
+function contactAt(mix: THREE.AnimationMixer, probe: THREE.Object3D, pel: THREE.Object3D, ends: THREE.Object3D[], restRoot: THREE.Vector3, ground: number, t: number): FightContact {
+  mix.setTime(t); probe.updateMatrixWorld(true);
+  const hp = pel.getWorldPosition(new THREE.Vector3());
+  let best = -1, at = new THREE.Vector3(), limb = ends[0].name;
+  for (const e of ends) { const p = e.getWorldPosition(new THREE.Vector3()), h = Math.hypot(p.x - hp.x, p.z - hp.z); if (h > best) { best = h; at = p; limb = e.name; } }
+  return { t, limb, reach: at.z - restRoot.z, lat: at.x - restRoot.x, y: at.y - ground };
+}
+/** The contact of a clip that isn't fitted (the hand-animated jab / cross / power straight): measured as it plays. */
+function measureContact(c: THREE.AnimationClip, rest: THREE.Object3D, t: number, limb: 'hands' | 'feet' | 'knees' = 'hands'): FightContact | null {
+  const probe = SkeletonUtils.clone(rest); probe.position.set(0, 0, 0); probe.rotation.set(0, 0, 0); probe.updateMatrixWorld(true);
+  const pel = probe.getObjectByName('Bip01_Pelvis'), root = probe.getObjectByName('Bip01');
+  const ends = STRIKE_BONES[limb].map((n) => probe.getObjectByName(n)).filter((x): x is THREE.Object3D => !!x);
+  const feet = ['Bip01_L_Foot', 'Bip01_R_Foot', 'Bip01_L_Toe0', 'Bip01_R_Toe0'].map((n) => probe.getObjectByName(n)).filter((x): x is THREE.Object3D => !!x);
+  if (!pel || !root || !ends.length || !feet.length) return null;
+  const ground = Math.min(...feet.map((f) => f.getWorldPosition(new THREE.Vector3()).y)), restRoot = root.getWorldPosition(new THREE.Vector3());
+  const mix = new THREE.AnimationMixer(probe); mix.clipAction(c).play();
+  const r = contactAt(mix, probe, pel, ends, restRoot, ground, Math.min(t, c.duration));
+  mix.stopAllAction(); mix.uncacheRoot(probe);
+  return r;
 }
 /** Freeflow: how far a strike picks a target (and dashes to it), and past what distance it dashes first. */
 const FREE_RANGE = 6.5, DASH_MIN = 2.3;
@@ -566,6 +641,8 @@ const COMBO_GRACE = 0.35;
 const DODGE_T = 0.35, DODGE_DIST = 0.8;
 /** The evade roll (double Space in a fight): its length (s) and how far it carries him (m). */
 const EVADE_T = 0.65, EVADE_DIST = 3.2;
+/** The step-out (double Space): its length (s) and how far it carries him (m). */
+const STEP_OUT_T = 0.4, STEP_OUT_DIST = 2.0;
 
 /** Bones the pistol pose drives (the legs stay on the locomotion). */
 const UPPER_BODY = /Spine|Neck|Head$|Clavicle|UpperArm|Forearm|Hand$|Finger/;
@@ -807,6 +884,8 @@ export class Player {
   private blowT = 0;
   private blowQueued = false;
   private blowLanded = false;
+  /** the next of the current blow's contacts (a 1-2 has two) */
+  private hitIdx = 0;
   /** Which way to turn for this blow (toward whoever is being punched), or null. */
   private blowYaw: number | null = null;
   /** The combo's next blow, and how much longer a click carries the combo on. */
@@ -1369,6 +1448,7 @@ export class Player {
     const has = dir.lengthSq() > 0.01 && !SB.still; if (has) dir.normalize();
     this.keyYaw = has ? Math.atan2(dir.x, dir.z) : null;
     if (this.comboT > 0 && (this.comboT -= dt) <= 0 && this.combo) { this.combo = 0; this.onCombo?.(0); }
+    this.foeT += dt;
     const gait = inp.sprint ? 'sprint' : 'walk';
     this.sprintNow = inp.sprint && has;
     if (this.counterT > 0) this.counterT -= dt;
@@ -1438,8 +1518,8 @@ export class Player {
     } else if (this.dodgeS && loco) {
       // Dodge: a 0.35 s sidestep / lean-back away from the fighter, still facing him; or the evade roll (~3 m)
       const D = this.dodgeS; D.t += dt;
-      const T = D.roll ? EVADE_T : DODGE_T, u = Math.min(1, D.t / T);
-      const v = ((D.roll ? EVADE_DIST : DODGE_DIST) * Math.PI / (2 * T)) * Math.sin(Math.PI * u);
+      const T = D.roll ? EVADE_T : D.big ? STEP_OUT_T : DODGE_T, u = Math.min(1, D.t / T);
+      const v = ((D.roll ? EVADE_DIST : D.big ? STEP_OUT_DIST : DODGE_DIST) * Math.PI / (2 * T)) * Math.sin(Math.PI * u);
       if (D.face !== null) this.facing += THREE.MathUtils.clamp(wrap(D.face - this.facing), -12 * dt, 12 * dt);
       this.speed = 0;
       if (D.roll && loco.act.Roll) {
@@ -1467,7 +1547,10 @@ export class Player {
         this.facing += THREE.MathUtils.clamp(wrap(Math.atan2(dx, dz) - this.facing), -14 * dt, 14 * dt);
         // (13 m/s, handing over ~2.6 m out: the strike's own step-in then lunges the last stretch; at 10 m/s to 1.9 m it
         // read as a jog that stopped and then punched, QA 7 Dec)
-        if (d > 2.6 && this.dashT < 0.7) {
+        // (hands over where the strike's own step-in can still close the gap: a 1-2's jab comes 0.23 s in, and from
+        // 2.6 m it fell 0.45 m short)
+        const H0 = B.hits?.[0], over = H0 ? Math.min(2.6, Math.hypot(H0.reach, H0.lat) + 0.12 + 6 * H0.t) : 2.6;
+        if (d > over && this.dashT < 0.7) {
           loco.state = 'run'; loco.setTarget({ Sprint: 1 }, 0.06); loco.applyWeights(dt);
           const sa = loco.act.Sprint; if (sa) sa.time = (sa.time + dt * 1.7) % sa.getClip().duration;
           loco.mixer.update(0);
@@ -1478,22 +1561,55 @@ export class Player {
       if (!this.dashing) {
       this.blowT += dt;
       this.speed *= Math.exp(-8 * dt);
-      // lock-on: step in on the target during the wind-up so the fist lands at punching distance
+      // lock-on: during the wind-up, step to where THIS blow's fist / foot / knee lands on him (its measured reach:
+      // in, or back when too close), turned so that limb, not the chest, lines up with him (Diogo, 7 Dec: "make sure
+      // they contact correctly on the NPC")
       let lunge: THREE.Vector3 | null = null;
-      if (this.blowTgt && this.blowT < B.hit) {
+      const H = B.hits?.[this.hitIdx], tHit = H ? H.t : B.hit;
+      // (where he is now: a 1-2's jab shoves him back, and the cross aimed at where he stood fell 0.5 m short)
+      if (this.blowTgt && this.meleeTrack) { const n = this.meleeTrack(this.blowTgt); if (n) this.blowTgt.set(n.x, this.blowTgt.y, n.z); }
+      if (this.blowTgt && this.blowT < tHit) {
         const me = this.position(), dx = this.blowTgt.x - me.x, dz = this.blowTgt.z - me.z, d = Math.hypot(dx, dz);
-        if (d > PUNCH_RANGE + 0.05 && d < Math.max(LOCK_RANGE + 0.5, 3.4)) {
-          this.blowYaw = Math.atan2(dx, dz);
-          const v = Math.min(8.5, (d - PUNCH_RANGE) / Math.max(0.06, B.hit - this.blowT));
-          lunge = new THREE.Vector3(dx / d, 0, dz / d).multiplyScalar(v);
+        // (never closer than two bodies allow: a knee's reach put him half inside the man, QA 7 Dec)
+        const D = Math.max(MIN_GAP, H ? Math.hypot(H.reach, H.lat) + (H.y > 1.35 ? CONTACT_DEPTH : CONTACT_DEPTH_BODY) : PUNCH_RANGE);
+        if (d < Math.max(LOCK_RANGE + 0.5, 3.4)) {
+          this.blowYaw = Math.atan2(dx, dz) - (H ? Math.atan2(H.lat, Math.max(0.05, H.reach)) : 0);
+          if (Math.abs(d - D) > 0.03) {
+            // (arriving 0.06 s before the hit: aimed at the hit itself, the body's smoothed motion got there ~15 cm short)
+            const v = THREE.MathUtils.clamp((d - D) / Math.max(0.05, tHit - this.blowT - 0.06), -3, 9);
+            lunge = new THREE.Vector3(dx / d, 0, dz / d).multiplyScalar(v);
+          }
         }
       }
       const want = this.blowYaw ?? (has ? Math.atan2(dir.x, dir.z) : null);
-      if (want !== null && this.blowT < B.hit) this.facing += THREE.MathUtils.clamp(wrap(want - this.facing), -9 * dt, 9 * dt);
+      if (want !== null && this.blowT < tHit) this.facing += THREE.MathUtils.clamp(wrap(want - this.facing), -12 * dt, 12 * dt);
       const a = loco.act[B.clip];
       if (a) a.time = Math.min(a.getClip().duration, this.blowT * (B.speed ?? 1));
       loco.applyWeights(dt); loco.mixer.update(0);
-      if (!this.blowLanded && this.blowT >= B.hit) { this.blowLanded = true; this.land(B); }
+      // contact IK: over the last 0.12 s the striking fist / foot is drawn onto the part of him it's meant for (his
+      // face, chest, belly or thigh) and let go just after; the step-in has to bring it within ~0.3 m (no stretching
+      // a limb across the gap). The knee strike lands as the clip has it.
+      if (H && this.blowTgt && this.model && this.meleeAim && !/Calf/.test(H.limb)) {
+        const S = THREE.MathUtils.smoothstep;
+        const w0 = S(this.blowT, tHit - 0.12, tHit) * (1 - S(this.blowT, tHit + 0.04, tHit + 0.16));
+        const end = this.model.getObjectByName(H.limb), mid = end?.parent, top = mid?.parent;
+        if (w0 > 0.01 && end && mid && top) {
+          const P = this.meleeAim(this.blowTgt, B.aim === 'body' ? Math.min(H.y, 1.2) : H.y, this.position());
+          if (P) {
+            this.model.updateMatrixWorld(true);
+            const E = end.getWorldPosition(new THREE.Vector3()), M = mid.getWorldPosition(new THREE.Vector3()), T0 = top.getWorldPosition(new THREE.Vector3());
+            // (a punch lands with the knuckles, ~8 cm past the wrist the chain ends at: steered by the wrist, every
+            // head shot went 5-7 cm into the face)
+            const K = this.strikePoint(H.limb), tgtW = K ? P.clone().sub(K.sub(E)) : P;
+            const w = w0 * THREE.MathUtils.clamp(1 - (E.distanceTo(tgtW) - 0.3) / 0.25, 0, 1);
+            twoBone(top, mid, end, tgtW, M.sub(T0.add(E).multiplyScalar(0.5)), w);
+          }
+        }
+      }
+      if (B.hits) {
+        // each blow in the clip lands as it connects (a 1-2: twice)
+        while (this.hitIdx < B.hits.length && this.blowT >= B.hits[this.hitIdx].t) { this.blowLanded = true; this.land(B, B.hits[this.hitIdx]); this.hitIdx++; }
+      } else if (!this.blowLanded && this.blowT >= B.hit) { this.blowLanded = true; this.land(B); }
       if (this.blowQueued && this.blowT >= B.chain) {
         // freeflow: the next target the keys point at, a fresh move; the old combo: the next in line
         if (COMBO.length > 3 && this.blowKind === 'combo') { const t = this.meleeTarget?.(this.position(), this.keyYaw ?? this.facing, FREE_RANGE) ?? null; this.startBlow(this.pickMove(t), 'combo', t ?? undefined); }
@@ -1768,25 +1884,115 @@ export class Player {
   /** The freeflow moves (FIGHT_MOVES): each BVH retargeted in place onto the bind-pose rig, played on the live model. */
   private async loadFight(model: THREE.Object3D) {
     const rest = SkeletonUtils.clone(model);   // (the rest pose, before any retarget poses the rig)
-    for (const M of FIGHT_MOVES) {
-      try {
-        const name = 'Fight_' + M.file;
-        if (this.loco?.act[name]) continue;
-        const r = await new BVHLoader().loadAsync('/assets/chars/lafan/fight_' + M.file + '.bvh');
-        const src = new THREE.Group(); src.add(r.skeleton.bones[0]);
-        const AU = THREE.AnimationUtils, nF = Math.round(r.clip.duration * 30) + 1;
-        const clips = [AU.subclip(r.clip, 'A_TPose', 0, 2, 30), AU.subclip(r.clip, name, 2, nF, 30)];
-        const c = retargetClips(src, clips, model, [name], 30, { root: { [name]: 'inplace' } })[name];
-        if (!c || !this.loco) continue;
-        fitFightClip(c, rest, !!M.kick);
-        const a = this.loco.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
-        this.loco.act[name] = a; this.loco.w.set(a, 0);
-        // the cut puts the hit 0.45 s in; times in game seconds at the move's speed
-        const sp = M.speed;
-        COMBO.push({ clip: name, hit: 0.45 / sp, chain: 0.62 / sp, end: Math.min(c.duration, 0.98) / sp, push: M.push, knock: M.knock, aim: M.aim, stop: M.stop, speed: sp, range: M.range, kick: M.kick });
-      } catch (e) { console.warn('fight move', M.file, e); }
+    this.fightRig = { model, rest };
+    // the hand-animated jab / cross / power straight: where their fists are at the hit
+    for (const B of COMBO.slice(0, 3)) {
+      const a = this.loco?.act[B.clip]; if (!a) continue;
+      const h = measureContact(a.getClip(), rest, B.hit * (B.speed ?? 1));
+      if (h) B.hits = [{ ...h, t: B.hit }];
     }
+    for (const M of FIGHT_MOVES) await this.addFightMove(M, '/assets/chars/lafan/fight_' + M.file + '.bvh');
+    await this.loadFightPack();
   }
+  /** The baked moves (PACK_MOVES, tools/fight-bake.mjs): ready clips, no retarget at load. */
+  private async loadFightPack() {
+    try {
+      const txt = await new THREE.FileLoader().loadAsync('/assets/chars/fight_pack.json') as string;
+      const pack = JSON.parse(txt) as { moves: { M: FightMove; clip: THREE.AnimationClipJSON; hits: FightContact[] }[] };
+      for (const e of pack.moves) {
+        const clip = THREE.AnimationClip.parse(e.clip);
+        if (this.loco?.act[clip.name]) continue;
+        this.addFightAction(e.M, clip, e.hits);
+      }
+    } catch (e) { console.warn('fight pack', e); }
+  }
+  private fightRig: { model: THREE.Object3D; rest: THREE.Object3D } | null = null;
+  /** One fight move from a cut BVH (tools/bvh-cut.mjs: the hit 0.45 s in), retargeted, fitted and added to the
+   *  freeflow as 'Fight_<file>'. Public for the tools (tools/fight-reel.mjs films candidate moves with it). */
+  async addFightMove(M: FightMove, url: string): Promise<boolean> {
+    const name = 'Fight_' + M.file, R = this.fightRig;
+    if (!R || !this.loco) return false;
+    if (this.loco.act[name]) return true;
+    try {
+      const r = await new BVHLoader().loadAsync(url);
+      const src = new THREE.Group(); src.add(r.skeleton.bones[0]);
+      // (Blender writes its BVH Z-up: the moves animated on our own rig, tools/fight-anim/author.py, stand up here)
+      if (M.zUp) { src.rotation.x = -Math.PI / 2; src.updateMatrixWorld(true); }
+      const AU = THREE.AnimationUtils, nF = Math.round(r.clip.duration * 30) + 1;
+      const clips = [AU.subclip(r.clip, 'A_TPose', 0, 2, 30), AU.subclip(r.clip, name, 2, nF, 30)];
+      const c = retargetClips(src, clips, R.model, [name], 30, { root: { [name]: 'inplace' } })[name];
+      if (!c || !this.loco) return false;
+      this.pushFightClip(M, c);
+      return true;
+    } catch (e) { console.warn('fight move', M.file, e); return false; }
+  }
+  /** A retargeted fight clip fitted (placed, aimed, grounded) and added to the freeflow, times in game seconds at
+   *  the move's speed (the cuts put the hit 0.45 s in). */
+  private pushFightClip(M: FightMove, c: THREE.AnimationClip) {
+    if (!this.loco || !this.fightRig) return;
+    const auto = (M.hitT ?? 0.45) < 0;
+    const hits = fitFightClip(c, this.fightRig.rest, !!M.kick, M.hitT ?? 0.45, { limb: M.limb, count: M.count });
+    if (!hits.length) return;
+    // a library clip: cut to the strike (from a little before the first blow to a little after the last)
+    let clip = c, t0 = 0;
+    if (auto) {
+      t0 = Math.max(0, hits[0].t - (M.lead ?? (M.kick ? 0.55 : 0.4)));
+      const t1 = Math.min(c.duration, hits[hits.length - 1].t + (M.tail ?? 0.6));
+      clip = THREE.AnimationUtils.subclip(c, c.name, Math.round(t0 * 30), Math.round(t1 * 30), 30);
+    }
+    this.addFightAction(M, clip, hits.map((h) => ({ ...h, t: h.t - t0 })));
+  }
+  /** A ready fight clip (fitted, cut) into the mixer and the freeflow; `hits` in clip seconds. */
+  private addFightAction(M: FightMove, clip: THREE.AnimationClip, hits: FightContact[]) {
+    if (!this.loco) return;
+    const a = this.loco.mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
+    this.loco.act[clip.name] = a; this.loco.w.set(a, 0);
+    const sp = M.speed, last = hits[hits.length - 1].t;
+    const end = (M.hitT ?? 0.45) < 0 ? clip.duration : M.tail !== undefined ? Math.min(clip.duration, last + M.tail) : Math.min(clip.duration, 0.98);
+    COMBO.push({ clip: clip.name, hit: hits[0].t / sp, chain: (last + 0.17) / sp, end: end / sp, push: M.push, knock: M.knock, aim: M.aim, stop: M.stop, speed: sp, range: M.range, kick: M.kick,
+      hits: hits.map((h) => ({ ...h, t: h.t / sp })) });
+  }
+  /** One fight move from a glb clip library (e.g. Quaternius UAL2's Melee_Hook), retargeted, fitted and added as
+   *  'Fight_<file>' (`clip` = the clip's name in the library; the hit taken at 0.45 s in, as the BVH cuts). */
+  async addGlbMove(M: FightMove, url: string, clip: string): Promise<boolean> {
+    const name = 'Fight_' + M.file, R = this.fightRig;
+    if (!R || !this.loco) return false;
+    if (this.loco.act[name]) return true;
+    try {
+      const g = await gltfLoader().loadAsync(url);
+      const src = g.animations.find((a) => a.name === clip);
+      if (!src) return false;
+      // (the library's rest pose for the retarget: 'A_TPose' (Quaternius) or 'TPose' (Cosindra))
+      const tp = g.animations.filter((a) => a.name === 'A_TPose' || a.name === 'TPose').slice(0, 1).map((a) => { const t = a.clone(); t.name = 'A_TPose'; return t; });
+      const c = retargetClips(g.scene, [...tp, src.clone()], R.model, [clip], 30, { root: { [clip]: 'inplace' } })[clip];
+      if (!c || !this.loco) return false;
+      c.name = name;
+      this.pushFightClip(M, c);
+      return true;
+    } catch (e) { console.warn('fight move', M.file, e); return false; }
+  }
+  /** Tools: throw one named move (a COMBO clip) on the spot (at no one), or at `tgt` (a man's position: stepped to
+   *  and aimed at as in a fight). Its length in seconds, or 0. */
+  demoMove(clip: string, tgt?: THREE.Vector3): number {
+    const i = COMBO.findIndex((B) => B.clip === clip);
+    if (i < 0 || !this.loco?.act[clip] || !this.active) return 0;
+    this.dodgeS = null; this.blow = -1; this.dashing = false;
+    this.startBlow(i, 'combo', tgt);
+    if (!tgt) { this.blowTgt = null; this.blowYaw = null; }
+    return COMBO[i].end;
+  }
+  /** Tools (tools/fight-bake.mjs): a loaded fight move as the game's pack stores it (the fitted, cut clip and its
+   *  contacts in clip seconds), or null. */
+  fightBake(clip: string) {
+    const B = COMBO.find((b) => b.clip === clip), a = this.loco?.act[clip];
+    if (!B || !a || !B.hits) return null;
+    const sp = B.speed ?? 1;
+    return { clip: THREE.AnimationClip.toJSON(a.getClip()), hits: B.hits.map((h) => ({ ...h, t: h.t * sp })) };
+  }
+  /** Tools: a fight move's measured contacts (game seconds, metres). */
+  fightHits(clip: string) { return COMBO.find((B) => B.clip === clip)?.hits ?? null; }
+  /** Tools: the clip names the freeflow can throw. */
+  get fightClips() { return COMBO.map((B) => B.clip); }
 
   private async loadClimbs(model: THREE.Object3D) {
     const g = await gltfLoader().loadAsync('/assets/chars/climb.glb');
@@ -3891,7 +4097,8 @@ export class Player {
     const ok: number[] = [];
     COMBO.forEach((B, i) => {
       if (!this.loco?.act[B.clip] || this.lastMoves.includes(i)) return;
-      if (far ? B.range !== 'lunge' : B.range === 'lunge') return;
+      // (far: the dash brings him in, so anything goes, the kicks thrown from range first; near: no range kicks)
+      if (!far && B.range === 'lunge') return;
       if (B.kick && this.combo < 2) return;
       if (B.knock && i !== 2 && this.combo < 4) return;
       ok.push(i);
@@ -3908,7 +4115,8 @@ export class Player {
     const t = this.counterTarget?.(this.position());
     if (!t) return false;
     this.dodgeS = null; this.blow = -1;
-    const i = COMBO.findIndex((B) => B.clip === 'Fight_hook');
+    // (the power straight: the hook it used was dropped, Diogo 7 Dec)
+    const i = COMBO.findIndex((B) => B.clip === 'Power');
     this.startBlow(i >= 0 ? i : 2, 'counter', t);
     return true;
   }
@@ -3924,6 +4132,24 @@ export class Player {
     this.startBlow(i >= 0 ? i : 2, 'finisher', t);
     return true;
   }
+  /** Set by the game: the point on the man at `near` a blow at height `h` (m over the ground) should land on (his
+   *  face, chest, belly or nearer thigh, on the side facing `from`), or null (no contact IK). */
+  meleeAim?: (near: THREE.Vector3, h: number, from: THREE.Vector3) => THREE.Vector3 | null;
+  /** Set by the game: where the man nearest `near` stands now (the blow follows him), or null. */
+  meleeTrack?: (near: THREE.Vector3) => THREE.Vector3 | null;
+  /** The part that hits for a striking bone, in the world now: a hand's knuckles (the middle finger's base), else
+   *  null (feet and knees strike with the bone itself). */
+  private strikePoint(limb: string): THREE.Vector3 | null {
+    if (!/Hand$/.test(limb) || !this.model) return null;
+    const k = this.model.getObjectByName(limb.replace('Hand', 'Finger2'));
+    return k ? k.getWorldPosition(new THREE.Vector3()) : null;
+  }
+  /** Tools: where the last blow landed (the striking bone's world position at contact). */
+  lastContact: THREE.Vector3 | null = null;
+  /** The man last struck at, for 3 s (the fight camera keeps him in view), else null. */
+  get fightFoe() { return this.foeT < 3 ? this.foe : null; }
+  private foe: THREE.Vector3 | null = null;
+  private foeT = 99;
   /** What the current blow is: a combo blow, the counter after a dodge, or the takedown from behind. */
   private blowKind: 'combo' | 'counter' | 'takedown' | 'finisher' = 'combo';
   get lastBlowKind() { return this.blowKind; }
@@ -3934,18 +4160,23 @@ export class Player {
     const B = COMBO[i], a = loco.act[B.clip];
     a.time = 0; a.timeScale = 0;
     loco.setTarget({ [B.clip]: 1 }, this.blow >= 0 ? 0.08 : 0.1);
-    this.blow = i; this.blowT = 0; this.blowQueued = false; this.blowLanded = false;
+    this.blow = i; this.blowT = 0; this.blowQueued = false; this.blowLanded = false; this.hitIdx = 0;
     const t = tgt ?? this.meleeTarget?.(this.position(), this.facing, LOCK_RANGE);
     this.blowTgt = t ?? null;
+    if (t) { this.foe = t.clone(); this.foeT = 0; }
     this.blowYaw = t ? Math.atan2(t.x - this.mesh.position.x, t.z - this.mesh.position.z) : null;
     // far away: dash in first (Arkham's flying approach), the strike starts once in range
     const me = this.position();
     this.dashing = !!t && Math.hypot(t.x - me.x, t.z - me.z) > DASH_MIN; this.dashT = 0;
   }
   /** The fist lands: tell the game where (in front of the chest), how hard, and whether it's the knockdown. */
-  private land(B: Blow) {
+  private land(B: Blow, H?: FightContact) {
     const f = new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
-    const at = this.position().addScaledVector(f, 0.9); at.y += this.blowKind === 'finisher' ? 0.35 : B.aim === 'head' ? 1.55 : 1.1;   // (the finisher: at the man on the ground)
+    // where the blow lands: the striking bone itself, where the pose has it now (else a point ahead of the chest)
+    const bone = H && this.model ? this.model.getObjectByName(H.limb) : null;
+    const at = bone && this.blowKind !== 'finisher' ? (this.strikePoint(H!.limb) ?? bone.getWorldPosition(new THREE.Vector3())) : this.position().addScaledVector(f, 0.9);
+    if (!bone || this.blowKind === 'finisher') at.y = this.position().y + (this.blowKind === 'finisher' ? 0.35 : B.aim === 'head' ? 1.55 : 1.1);   // (the finisher: at the man on the ground)
+    this.lastContact = at.clone();
     const k = this.blowKind, heavy = k !== 'combo';
     const stop = k === 'counter' ? 0.18 : k === 'takedown' ? 0.15 : k === 'finisher' ? 0.22 : B.stop;
     const r = this.onStrike?.(at, f.multiplyScalar(heavy ? 7 : B.push).setY(B.knock || heavy ? 2.5 : 0.5), B.knock || heavy, stop, this.blow);
@@ -3955,13 +4186,13 @@ export class Player {
   }
 
   // ---- The fist-fight dodge (Space), counter and takedown (crouch is the Ctrl-held layer above) ----
-  private dodgeS: { t: number; dir: THREE.Vector3; face: number | null; roll?: boolean } | null = null;
+  private dodgeS: { t: number; dir: THREE.Vector3; face: number | null; roll?: boolean; big?: boolean } | null = null;
   /** Seconds left in which a punch is the counter (set when a jab was dodged). */
   private counterT = 0;
   /** Set by the game: someone standing unaware with their back to us within reach, or null. */
   takedownTarget?: (from: THREE.Vector3, facing: number) => THREE.Vector3 | null;
   /** In the invulnerable part of a dodge (0.05-0.3 s): a jab landing now misses. */
-  get dodging() { return !!this.dodgeS && (this.dodgeS.roll ? this.dodgeS.t <= EVADE_T : this.dodgeS.t >= 0.05 && this.dodgeS.t <= 0.3); }
+  get dodging() { return !!this.dodgeS && (this.dodgeS.roll ? this.dodgeS.t <= EVADE_T : this.dodgeS.big ? this.dodgeS.t >= 0.03 && this.dodgeS.t <= STEP_OUT_T : this.dodgeS.t >= 0.05 && this.dodgeS.t <= 0.3); }
   get inDodge() { return !!this.dodgeS; }
   get inCombo() { return this.blow >= 0 || this.comboGrace > 0; }
   /** A jab was slipped: the next punch within 0.6 s is the counter. */
@@ -3981,10 +4212,12 @@ export class Player {
     this.dodgeS = { t: 0, dir, face: from ? Math.atan2(from.x - me.x, from.z - me.z) : null };
     return true;
   }
-  /** Double Space (Arkham's evade): a roll ~3 m the way the keys point (else away from `from`), untouchable through it. */
+  /** Double Space (the evade): a fast step out ~2 m to the side (the keys' way, else past the attacker, a little away
+   *  from him), still facing him and untouchable through it; a fighter's step-out, not a roll (the roll flipped end over
+   *  end and ended with his back to the attacker, QA 7 Dec). */
   evade(from: THREE.Vector3 | null): boolean {
     const loco = this.loco;
-    if (!this.active || this.down || !loco?.act.Roll || this.trav || this.cover || !this.grounded || this.aimingNow || this.dodgeS?.roll) return false;
+    if (!this.active || this.down || !loco || this.trav || this.cover || !this.grounded || this.aimingNow || this.dodgeS?.big) return false;
     this.crouched = false; this.blow = -1; this.blowQueued = false; this.comboGrace = 0; this.dashing = false;
     const me = this.mesh.position;
     // the keys' way, else sideways past the attacker (a little away from him), else back
@@ -3992,8 +4225,7 @@ export class Player {
     if (this.keyYaw !== null) dir = new THREE.Vector3(Math.sin(this.keyYaw), 0, Math.cos(this.keyYaw));
     else if (from) { const away = new THREE.Vector3(me.x - from.x, 0, me.z - from.z).normalize(); dir = new THREE.Vector3(away.z, 0, -away.x).multiplyScalar(Math.random() < 0.5 ? -1 : 1).addScaledVector(away, 0.35).normalize(); }
     else dir = new THREE.Vector3(-Math.sin(this.facing), 0, -Math.cos(this.facing));
-    this.dodgeS = { t: 0, dir, face: Math.atan2(dir.x, dir.z), roll: true };
-    const a = loco.act.Roll; a.time = 0; a.timeScale = 0; loco.setTarget({ Roll: 1 }, 0.06);
+    this.dodgeS = { t: 0, dir, face: from ? Math.atan2(from.x - me.x, from.z - me.z) : this.facing, big: true };
     return true;
   }
   private resetMoves() { this.dodgeS = null; this.counterT = 0; }
@@ -4021,7 +4253,17 @@ export class FootCam {
     armedLow: { d: 1.13, side: 0.33, h: 0.039, fov: 56, tilt: 0.1136 },
     aim: { d: 1.41, side: 0.4, h: 0.121, fov: 53, tilt: 0.1136 },
     aimLow: { d: 0.98, side: 0.33, h: 0.142, fov: 53, tilt: 0.1136 },
+    // a fist fight (Arkham's freeflow camera: further out, higher, wider, both men in frame; at the walk's 2.7 m a
+    // man between the lens and the player hid the fight, and one falling filled the screen, QA 7 Dec)
+    // (0.6 m to his right: straight behind him his own back hid the swing, the counter and the finisher, QA 7 Dec)
+    fight: { d: 4.0, side: 0.6, h: 0.3, fov: 60, tilt: 0.15 },
   };
+  /** Set by the game each frame: a fist fight on (eased into `fightE`), and the man to keep in view across it. */
+  fight = false;
+  fightE = 0;
+  focus: THREE.Vector3 | null = null;
+  /** seconds since the mouse last turned the view (the fight framing only turns it after a moment's rest) */
+  private lookT = 9;
   yaw = 0;
   pitch = FootCam.PITCH;
   /** The wheel's zoom: the walking distance (the other framings scale with it, aiming excepted). */
@@ -4040,6 +4282,7 @@ export class FootCam {
 
   look(dx: number, dy: number, wheel: number) {
     const s = 0.0022 * (1 - 0.45 * this.aim);   // finer while aiming
+    if (dx || dy) this.lookT = 0;
     this.yaw -= dx * s;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * s, -0.9, 1.2);
     if (!this.aiming) this.dist = THREE.MathUtils.clamp(this.dist + wheel * 0.4, 1.8, 9);
@@ -4061,13 +4304,25 @@ export class FootCam {
     // the shot's kick goes into the view for real (you pull it back down), the sideways part settles
     if (this.kickP) { const s = this.kickP * Math.min(1, dt * 14); this.pitch = THREE.MathUtils.clamp(this.pitch + s, -0.9, 1.2); this.kickP -= s; }
     if (this.kickY) { const s = this.kickY * Math.min(1, dt * 14); this.yaw += s; this.kickY -= s; }
+    // a fight: the man in focus stays ahead, past the player (turned to within ~25 deg of the view's middle, gently,
+    // and only while the mouse rests: it never fights the hand)
+    this.lookT += dt;
+    this.fightE += ((this.fight ? 1 : 0) - this.fightE) * Math.min(1, dt * 3);
+    if (this.fight && this.focus && this.lookT > 0.8 && this.aim < 0.05) {
+      const fx = this.focus.x - target.x, fz = this.focus.z - target.z;
+      if (fx * fx + fz * fz > 0.64) {
+        const off = Math.atan2(Math.sin(Math.atan2(fx, fz) - this.lookYaw), Math.cos(Math.atan2(fx, fz) - this.lookYaw));
+        const ex = Math.abs(off) > 0.45 ? off - Math.sign(off) * 0.45 : 0;
+        this.yaw += ex * (1 - Math.exp(-dt * 2.5));
+      }
+    }
     const dir = this.dir();
-    // The framing: walk / armed by the gun, then the aim (standing / crouched) over it.
+    // The framing: walk (or the fight's) / armed by the gun, then the aim (standing / crouched) over it.
     this.armedE += ((this.armed ? 1 : 0) - this.armedE) * Math.min(1, dt * 5);
     const ae = this.armedE * this.armedE * (3 - 2 * this.armedE), F = this.F, L = THREE.MathUtils.lerp, k = this.dist / F.walk.d;
     const mode = (key: 'd' | 'side' | 'h' | 'fov' | 'tilt', zoom: boolean) => {
-      const z = zoom ? k : 1, c = this.low;
-      return L(L(F.walk[key] * z, L(F.armed[key], F.armedLow[key], c) * z, ae), L(F.aim[key], F.aimLow[key], c), e);
+      const z = zoom ? k : 1, c = this.low, fe = this.fightE * this.fightE * (3 - 2 * this.fightE);
+      return L(L(L(F.walk[key], F.fight[key], fe) * z, L(F.armed[key], F.armedLow[key], c) * z, ae), L(F.aim[key], F.aimLow[key], c), e);
     };
     const d0 = mode('d', true), h0 = mode('h', false);
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));

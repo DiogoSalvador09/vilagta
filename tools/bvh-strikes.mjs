@@ -11,6 +11,9 @@ const top = Number((args.find((a) => a.startsWith('--top=')) ?? '--top=60').slic
 // --dump=file.json: for the shown candidates, the skeleton (fighter's frame: x across, y up, z forward, metres) at 6
 // moments around the hit, for tools/strike-sheet.py to draw as stick figures
 const dump = (args.find((a) => a.startsWith('--dump=')) ?? '').slice(7);
+// --low: kicks down to 0.12 m over the floor too (calf kicks land at shin height; the default floor of 0.45 m is for
+// thigh kicks and up)
+const kickFloor = args.includes('--low') ? 0.12 : 0.45;
 const JOINTS = ['Hips', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToe', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToe'];
 const OFFS = [-0.5, -0.3, -0.15, 0, 0.15, 0.35];
 const takes = {};
@@ -49,9 +52,9 @@ for (const f of files) {
       if (!(sp[i] > sp[i - 1] && sp[i] >= sp[i + 1] && sp[i] > (limb[1] === 'H' ? 4 : 3.5))) continue;
       let j = i, best = rel[i].f; for (let k = i; k < Math.min(n, i + 6); k++) if (rel[k].f > best) { best = rel[k].f; j = k; }
       const hand = limb[1] === 'H';
-      if (hand ? best < 0.45 : (best < 0.35 || rel[j].y < 0.45)) continue;
+      if (hand ? best < 0.45 : (best < 0.35 || rel[j].y < kickFloor)) continue;
       const y = rel[j].y;
-      const kind = hand ? (y > 1.35 ? 'head punch' : y > 0.95 ? 'body punch' : 'low punch') : (y > 1.2 ? 'high kick' : y > 0.7 ? 'mid kick / knee' : 'low kick');
+      const kind = hand ? (y > 1.35 ? 'head punch' : y > 0.95 ? 'body punch' : 'low punch') : (y > 1.2 ? 'high kick' : y > 0.7 ? 'mid kick / knee' : y > 0.45 ? 'low kick' : 'calf kick');
       out.push({ f: f.replace(/^.*[\\/]/, '').replace('.bvh', ''), t: j / fps, limb, sp: sp[i], reach: best, y, kind });
     }
   }

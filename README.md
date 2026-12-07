@@ -116,8 +116,13 @@ Credential files, never commit them: `~/.dgt` (two lines, `login you@mail` and `
     https://github.com/ubisoft/ubisoft-laforge-animation-dataset, CC BY-NC-ND 4.0 (NonCommercial, NoDerivatives),
     takes obstacles2_subject2 and obstacles5_subject2, cut and retargeted onto the hero
   - Fight moves and the fight area's guard stance (public/assets/chars/lafan/fight_*.bvh): the same LaFAN1 dataset and
-    licence, takes fight1_subject2 / 3 / 5 and fightAndSports1_subject1 / 4, strikes found by tools/bvh-strikes.mjs, cut
-    and retargeted onto the hero and the Rocketbox opponents
+    licence: knee, lead hook to the body and teep (fightAndSports1_subject4), front kick (fight1_subject5), high kick
+    (fight1_subject2) and the guard (fight1_subject3), found by tools/bvh-strikes.mjs, cut and retargeted onto the hero
+    and the Rocketbox opponents
+  - Fight moves in public/assets/chars/fight_pack.json (jab, crosses, uppercuts, 1-2, knee, side kick, jump kick):
+    "Motifect Combat Motion Pack" by Motifect, https://motifect.itch.io/motifect-combat-motion-pack (free for personal
+    and commercial use; AI-generated motions; the raw files may not be redistributed, so only our retargeted, fitted,
+    cut clips are in the repo, baked by tools/fight-bake.mjs)
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
   - Water normal map: three.js examples (MIT)
 - Facade walls and stone trims: photo-scanned textures from Poly Haven (CC0): "Painted Plaster Wall"

@@ -19,7 +19,7 @@ await p.goto(url);
 await p.waitForFunction(() => !document.getElementById('loading') && window.__test?.arena, null, { timeout: 120000 });
 await p.addStyleTag({ content: 'body > *:not(canvas) { visibility: hidden !important; } body > div[style*="right:28px"] { visibility: visible !important; }' }).catch(() => {});
 // the fight moves load a few seconds in (with the climbs); the men with the crowd
-await p.waitForFunction(() => window.__test.player.loco?.act?.Fight_hook && window.__test.arena.dummies.length === 3, null, { timeout: 60000 });
+await p.waitForFunction(() => window.__test.player.loco?.act?.Fight_highkick && window.__test.arena.dummies.length === 3, null, { timeout: 60000 });
 const S = (label) => p.evaluate((label) => { const T = window.__test, P = T.player, A = T.arena; return `${label}: combo ${P.combo} | ` + A.dummies.map((d, i) => `${i}:${d.state} hp${Math.round(d.hp)}`).join(' ') + ` | me ${P.position().x.toFixed(1)},${P.position().z.toFixed(1)}`; }, label);
 const log = [];
 // start: on the mat's near edge, facing the men; they don't swing yet

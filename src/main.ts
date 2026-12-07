@@ -1433,6 +1433,8 @@ async function boot() {
       if (hud.weaponWheelOpen) footCam.look(0, 0, 0);
       else if (player.scopeW >= 0.99) { const k = scopeFov / 56; footCam.look(input.mouseDX * k, input.mouseDY * k, 0); scopeFov = THREE.MathUtils.clamp(scopeFov * (1 + input.wheel * 0.15), 4, 40); }
       else footCam.look(input.mouseDX, input.mouseDY, hud.wheelOpen ? 0 : input.wheel);
+      // a fist fight: the fight framing, the man last struck at kept in view
+      footCam.fight = player.weapon === 'fists' && !!player.fightFoe; footCam.focus = footCam.fight ? player.fightFoe : null;
       footCam.update(player.camTarget(), dt);
       // the binoculars: the view from the eyes along the camera's line, zoomed (the wheel: in / out)
       const cd = camera.getWorldDirection(new THREE.Vector3());

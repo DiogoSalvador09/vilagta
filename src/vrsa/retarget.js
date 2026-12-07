@@ -38,7 +38,16 @@ const MAP_BVH = {
   LeftUpLeg: 'Bip01_L_Thigh', LeftLeg: 'Bip01_L_Calf', LeftFoot: 'Bip01_L_Foot', LeftToe: 'Bip01_L_Toe0', LeftToeBase: 'Bip01_L_Toe0',
   RightUpLeg: 'Bip01_R_Thigh', RightLeg: 'Bip01_R_Calf', RightFoot: 'Bip01_R_Foot', RightToe: 'Bip01_R_Toe0', RightToeBase: 'Bip01_R_Toe0',
 };
+// Motifect's BVH skeleton (SMPL-like: 'LeftLeg' is the thigh, 'LeftShin' the calf)
+const MAP_MOTIFECT = {
+  Hips: 'Bip01_Pelvis', Spine1: 'Bip01_Spine', Spine2: 'Bip01_Spine1', Chest: 'Bip01_Spine2', Neck1: 'Bip01_Neck', Head: 'Bip01_Head',
+  LeftShoulder: 'Bip01_L_Clavicle', LeftArm: 'Bip01_L_UpperArm', LeftForeArm: 'Bip01_L_Forearm', LeftHand: 'Bip01_L_Hand',
+  RightShoulder: 'Bip01_R_Clavicle', RightArm: 'Bip01_R_UpperArm', RightForeArm: 'Bip01_R_Forearm', RightHand: 'Bip01_R_Hand',
+  LeftLeg: 'Bip01_L_Thigh', LeftShin: 'Bip01_L_Calf', LeftFoot: 'Bip01_L_Foot', LeftToeBase: 'Bip01_L_Toe0',
+  RightLeg: 'Bip01_R_Thigh', RightShin: 'Bip01_R_Calf', RightFoot: 'Bip01_R_Foot', RightToeBase: 'Bip01_R_Toe0',
+};
 const RIG = {
+  motifect: { map: MAP_MOTIFECT, hips: 'Hips', feet: ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'], fingers: ['LeftHandMiddle1', 'RightHandMiddle1'] },
   mixamo: { map: MAP_MIXAMO, hips: 'mixamorigHips', feet: ['mixamorigLeftFoot', 'mixamorigRightFoot', 'mixamorigLeftToeBase', 'mixamorigRightToeBase'], fingers: ['mixamorigLeftHandMiddle1', 'mixamorigRightHandMiddle1'] },
   def: { map: MAP, hips: 'DEF-hips', feet: ['DEF-foot.L', 'DEF-foot.R', 'DEF-toe.L', 'DEF-toe.R'], fingers: ['DEF-f_middle.01.L', 'DEF-f_middle.01.R'] },
   ue: { map: MAP_UE, hips: 'pelvis', feet: ['foot_l', 'foot_r', 'ball_l', 'ball_r'], fingers: ['middle_01_l', 'middle_01_r'] },
@@ -68,7 +77,7 @@ function facingYaw(get, L, R, LT, RT) {
 // opts.mirror[name]: play it mirrored left-right (each bone takes its opposite twin's motion, reflected)
 export function retargetClips(src, srcClips, tgt, names, fps = 30, opts = {}) {
   const sGet = (n) => src.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(n)), tGet = (n) => tgt.getObjectByName(n);
-  const rig0 = src.getObjectByName('mixamorigHips') ? RIG.mixamo : src.getObjectByName('pelvis') ? RIG.ue : src.getObjectByName('Hips') ? RIG.bvh : RIG.def;
+  const rig0 = src.getObjectByName('mixamorigHips') ? RIG.mixamo : src.getObjectByName('pelvis') ? RIG.ue : src.getObjectByName('LeftShin') ? RIG.motifect : src.getObjectByName('Hips') ? RIG.bvh : RIG.def;
   // (CMU names its toes 'LeftToeBase')
   const rig = rig0 === RIG.bvh && !src.getObjectByName('LeftToe') ? { ...rig0, feet: ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'] } : rig0;
   // (BVH: only the bones this skeleton has, so LaFAN's 'LeftToe' and CMU's 'LeftToeBase' don't shadow each other)
