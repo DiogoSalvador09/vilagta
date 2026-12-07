@@ -283,7 +283,7 @@ async function boot() {
       else if (walk) { walk.forward = 1; walk.right = 0; walk.sprint = false; walk.jump = false; walk.walk = dist < 1.2; walk.camYaw = Math.atan2(d.x, d.z); }
     }
     const alpha = phys.step(dt, (h) => {
-      if (inCar) car.drive({ throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0, brake: input.held('KeyS', 'ArrowDown') ? 1 : 0, steer: input.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']), handbrake: input.held('Space') }, h);
+      if (inCar) car.drive({ throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0, brake: input.held('KeyS', 'ArrowDown') ? 1 : 0, steer: input.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), handbrake: input.held('Space') }, h);
       else car.drive({ throttle: 0, steer: 0, brake: 0, handbrake: true }, h);
       if (walk) player.step(walk as never, h);
       for (const b of bikes) {
