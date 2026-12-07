@@ -438,7 +438,7 @@ async function boot() {
     for (const o of hidden) o.visible = false;
   }
   $('loading').remove();
-  (window as unknown as { __test: unknown }).__test = { bikes, car, get inCar() { return inCar; }, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
+  (window as unknown as { __test: unknown }).__test = { bikes, car, skids, get inCar() { return inCar; }, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); $('loading').textContent = 'Erro: ' + (e instanceof Error ? e.message : String(e)); });

@@ -176,7 +176,7 @@ export class RayCar {
             if (Math.abs(fL) >= fMax) { fL = Math.sign(fL) * fMax; fS = 0; }
             else fS = Math.sign(fS) * Math.sqrt(fMax * fMax - fL * fL);
           }
-          if (slipX > 0.25) w.slideV = Math.abs(vS);
+          if (slipX > 0.3) w.slideV = Math.abs(vS);   // (a tyre at its working angle doesn't mark)
           w.ws = vF;
         }
       }

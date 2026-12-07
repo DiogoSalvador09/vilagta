@@ -77,9 +77,9 @@ const E46_TUNE: RayCarTune = {
   springLen: 0.41, maxLen: 0.42, bumpLen: 0.19,
   kF: 31000, kR: 31000, cF: 2600, cR: 2500,
   arbF: 22000, arbR: 14000,
-  muF: 1.6, muR: 1.65,
+  muF: 2.0, muR: 2.15,
   curve: [[0, 1], [0.18, 1], [0.35, 0.92], [0.6, 0.85], [1, 0.8]],
-  handF: 2500, rcH: 0.3,
+  handF: 3500, rcH: 0.3,
   brakeF: 6400, brakeR: 2600,
   roll: 0.012,
 };
@@ -427,6 +427,15 @@ export class Car {
           mat.clearcoat = 1; mat.clearcoatRoughness = 0.03; mat.envMapIntensity = 0.7;
           return mat;
         }
+        if (std.name === 'BMWphong8SG1') {
+          // the window seals, the post between the door and quarter glass, the wipers: black rubber / plastic on a real
+          // E46, smooth aluminium in this model. Silver, they framed every window in a bright line that read as a gap
+          // between the body and the cabin (Diogo 7 Dec, "the interior being separated")
+          changed = true;
+          const mat = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.55, metalness: 0, envMapIntensity: 0.4, side: std.side });
+          mat.name = std.name;
+          return mat;
+        }
         if (std.name === 'BMWphong10SG1' && false) {   // (a flat red slab over the split lamps' glow: off)
           changed = true;
           const mat = std.clone();
@@ -444,10 +453,42 @@ export class Car {
     // the roof and pillars weren't there and you saw the road through the gap between the body and the fitted cabin
     // (Diogo 7 Dec: "a visible separation between the car chassis and interior"). The same panels' back faces in matte
     // black (his black interior) close it: one extra draw, no shadow.
+    // It's also shrunk a little toward the middle of the cabin (~3 cm in at the pillars): the shell had no thickness,
+    // and a slot was left between the pillars' edges and the fitted cabin's trim that you saw straight through at an
+    // angle (measured by picking the pixels: paint -> nothing -> cabin leather). Real pillars are that thick. (Pushing it
+    // in along the normals instead poked it out through the hood: the model's normals aren't consistent.)
+    // The mirrors are separate islands of the mesh and the only parts out past the body's sides: their shrunk copy
+    // peeked out over them, so the lining leaves out every island reaching past the doors' width (body frame).
+    const toBodyInv = bodyGroup.matrixWorld.clone().invert();
     const lining = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0, side: THREE.BackSide, envMapIntensity: 0.15 });
     lining.name = 'body-inside';
     for (const m of paintMeshes) {
-      const inside = new THREE.Mesh(m.geometry, lining);
+      const g = m.geometry; g.computeBoundingBox();
+      const bb = g.boundingBox!, c = bb.getCenter(new THREE.Vector3());
+      c.y = bb.min.y + (bb.max.y - bb.min.y) * 0.72;   // the middle of the greenhouse, in the mesh's own frame
+      const k = 0.963;
+      const toBody = toBodyInv.clone().multiply(m.matrixWorld);
+      const pos = g.attributes.position, n = pos.count, v = new THREE.Vector3();
+      const bx = new Float32Array(n);
+      // the doors' half width: the widest point between ~0.35 and ~0.8 m up (below the mirrors)
+      let halfW = 0;
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(toBody); bx[i] = Math.abs(v.x); if (v.y > GROUND_Y + 0.35 && v.y < GROUND_Y + 0.8) halfW = Math.max(halfW, bx[i]); }
+      // islands: vertices welded by position (glTF splits them at seams), triangles joined
+      const weld = new Map<string, number>(), id = new Int32Array(n);
+      for (let i = 0; i < n; i++) { const kk = `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`; let w = weld.get(kk); if (w === undefined) weld.set(kk, w = weld.size); id[i] = w; }
+      const par = new Int32Array(weld.size).map((_, i) => i);
+      const root = (a: number) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+      const idx = g.index, triN = (idx ? idx.count : n) / 3, at = (j: number) => idx ? idx.getX(j) : j;
+      for (let t = 0; t < triN; t++) { const a = root(id[at(3 * t)]); par[root(id[at(3 * t + 1)])] = a; par[root(id[at(3 * t + 2)])] = a; }
+      const reach = new Map<number, number>();
+      for (let i = 0; i < n; i++) { const r = root(id[i]); reach.set(r, Math.max(reach.get(r) ?? 0, bx[i])); }
+      const keep: number[] = [];
+      for (let t = 0; t < triN; t++) { const a = at(3 * t); if ((reach.get(root(id[a])) ?? 0) <= halfW + 0.02) keep.push(a, at(3 * t + 1), at(3 * t + 2)); }
+      const lg = new THREE.BufferGeometry();
+      for (const name of Object.keys(g.attributes)) lg.setAttribute(name, g.attributes[name]);
+      lg.setIndex(keep);
+      const inside = new THREE.Mesh(lg, lining);
+      inside.scale.setScalar(k); inside.position.copy(c).multiplyScalar(1 - k);
       inside.name = m.name + '-inside'; inside.castShadow = false; inside.receiveShadow = false;
       m.add(inside);
     }
@@ -732,7 +773,7 @@ export class Car {
     // easing off or letting go comes back fast too (a real wheel spins back through the hands as a slide ends: held
     // at 33 deg after the slide was over, it snapped the car the other way, measured)
     const easing = Math.abs(target) < Math.abs(this.steer) - 1e-3 || target * this.steer < 0;
-    const rate = (counter || easing ? 7 : 2.6) * dt;
+    const rate = (counter || easing ? 7 : 3.2) * dt;
     this.steer += THREE.MathUtils.clamp(target - this.steer, -rate, rate);
     const inner = this.steer * 1.08, outer = this.steer * 0.92;   // Ackermann: the inside wheel turns more
     ray.setWheelSteering(0, this.steer > 0 ? inner : outer);

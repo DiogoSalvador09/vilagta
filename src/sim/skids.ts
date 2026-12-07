@@ -73,7 +73,9 @@ export class Skids {
       const fwd = Math.abs(ctrl.wheelForwardImpulse(i) ?? 0);
       // (a car on its own tyre model: only a real sideways slide or wheelspin marks the road; the engine's push and
       // plain braking left marks on every straight, Diogo 7 Dec)
-      const slip = !contact ? 0 : car.ownTyres ? side * 0.0055 + (i >= 2 ? car.burnHeat * 2 : 0) : side * 0.0055 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004;
+      // (own tyres: a mark from ~4 m/s of real slide, a drift, a handbrake, hard understeer, a burnout; a tyre working
+      // near its grip always slides a little and left marks in every hard corner, Diogo 7 Dec: "too many skid marks")
+      const slip = !contact ? 0 : car.ownTyres ? Math.max(0, car.tyreSlide[i] - 2.5) * 0.5 + (i >= 2 ? car.burnHeat * 2 : 0) : side * 0.0055 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004;
       const p = ctrl.wheelContactPoint(i);
       if (slip > 0.75 && p && speed > 2.5) {
         const cur = new THREE.Vector3(p.x, p.y + 0.02, p.z);
