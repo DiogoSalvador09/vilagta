@@ -1,89 +1,94 @@
-# VILA — open-world game on the real map of Vila Real de Santo António
+# VILA
 
-A browser open-world game (walk, drive, radio, day/night) set 1:1 on the real town of **Vila Real de
-Santo António** (Algarve, Portugal): every street, building, tree and roof comes from open data
-(OpenStreetMap, the 2023 DGT aerial photos and the 2024 DGT LiDAR survey).
+An open-world game you play in the browser, set on the real town of **Vila Real de Santo António**, in the Algarve, Portugal. Walk the streets, steal a car, ride a bike down the avenida, get chased by the police, grab a burger. It's the actual town, street by street and building by building.
 
-**Play it: https://diogosalvador09.github.io/vilagta/** · Merging with a friend's project: read CLAUDE.md and DATA.md.
+**Play it: https://diogosalvador09.github.io/vilagta/** (desktop with a decent graphics card, Chrome or Edge)
 
-Inspired by "Sete Colinas" (gtalisbon.vercel.app, a Lisbon browser game). **None of its code or
-assets are used**: everything here is our own code plus CC0 / open data. The game is not called
-"GTA" and must not use GTA names or art (Rockstar trademark).
+## What you can do
 
-## Run it
+- **Walk around the whole town** on foot: run, jump, crouch, climb walls, vault over things, take cover.
+- **Drive.** Get into any car, parked or in traffic. Your own car is a rear-wheel-drive BMW with a full interior you can sit in (first-person view), working lights and wipers, and it slides like you'd expect. There's a sport bike and a dirt bike too.
+- **Fight and shoot.** Fists and a pistol, with a weapon wheel, reloads and a suppressor you screw on and off.
+- **Get into trouble.** Crimes give you wanted stars, and police cars come after you. Get far enough away for long enough and the stars drop off.
+- **Live in it.** Money, missions, health, hunger and thirst. Buy food at the burger place, buy a car at the SULDRIVE dealership.
+- **Play ball.** Football and basketball courts with balls you can actually score with, dunks included.
+- **Listen to the radio.** Live Portuguese, Algarve and Huelva stations while you drive.
+- **Watch the day go by.** Full day and night with the real stars and moon, plus weather that changes by itself: clear, cloudy, drizzle, rain, thunderstorms.
+- **Leave town.** The map goes north past Castro Marim and its castle, up the A22 and over the bridge into Spain.
 
-```bash
-npm install
-npm run dev          # http://localhost:5199 (hot reload: the page reloads whenever a file changes)
-npm run build        # production build to dist/
-npx vite preview     # serve the build (no reloads; use this to PLAY while someone is editing)
-```
+## How the town was made
 
-Needs Node 20+ and a desktop GPU (WebGL2). Loads in ~2–5 s.
+The idea is simple: don't make up a town, use the real one.
+
+1. **The streets and buildings** come from OpenStreetMap, the free world map anyone can edit. That gives every street, every building's outline, every square.
+2. **How tall everything is** comes from a 2024 laser scan of Portugal (LiDAR) by the national mapping agency, the DGT. A plane flies over and measures the height of every point on the ground, roof and tree. So each building is exactly as tall as the real one.
+3. **What the roofs look like** comes from the DGT's 2023 aerial photos. The game reads the colour and type of each roof from above, and also finds every tree, where it stands and how big it is (about 34,000 of them).
+4. **The important places are built by hand**: the church, the obelisk in the square, the lighthouse, the hotel, the marina (with each of its boats, placed from the photo), the stadium, the bridge, the esplanadas on the avenida and a lot more. These are built from photos of the real places, many taken in town just for this.
+5. **Everything else** (textures, sounds, people, cars) comes from free libraries, and each one is credited at the bottom of this page.
+
+It isn't affiliated with Rockstar and uses none of their names or art. It was inspired by *Sete Colinas*, a browser game set in Lisbon, but none of its code or assets are used.
 
 ## Controls
 
-| Key | On foot | In a car |
+| Key | On foot | In a car / on a bike |
 |---|---|---|
 | W A S D | walk | drive |
 | Shift | run | |
 | Space | jump | handbrake |
-| Ctrl | crouch while held (spam it as you like). Walk, run (Shift) and aim crouched; Space jumps out of it | |
-| F | get in the nearest car (parked or traffic) | get out |
-| Q (hold) | | radio wheel (live Portuguese, Algarve and Huelva stations) |
-| V / C | | camera view / look behind |
-| Z | | first person: the driver's seat (mouse looks round, C over the shoulder); on the motorbike, the helmet view |
+| Ctrl (hold) | crouch | |
+| F | get in the nearest car | get out |
+| E | open doors, use shops | |
+| Q | take cover | hold for the radio wheel |
+| Tab | hold for the weapon wheel (and health, hunger, thirst, money); tap to swap weapon | |
+| 1 / 2 | fists / pistol | |
+| Right mouse (hold) | aim | |
+| Left click | punch, or shoot while aiming | |
+| R | reload | |
+| X | suppressor on / off | |
+| V / C | | change camera / look behind |
+| Z | | first person (driver's seat, or helmet on the bike) |
+| H | | headlights |
 | B | | put the car back on its wheels |
-| T | skip ahead in the day (continuous day/night) | |
-| Y | rain on/off | |
-| Left click | punch (on foot); shoot while aiming | |
-| Right mouse (hold) | aim pistol | |
-| R | reload the pistol: a full two-handed move, standing or on the run; it takes the aim down until it's done | |
-| X | screw the pistol's suppressor off / back on (same: a full move, no aiming until it's done) | |
-| M / Esc | map | |
-| F9 | toggle ambient occlusion | |
+| N | start the next mission | |
+| T | skip ahead in the day | |
+| Y | change the weather | |
+| M / Esc | map (O switches to settings) | |
+| G | free camera | |
 
-## Tech
+## Run it on your computer
 
-Vite + TypeScript + **three.js r187** + **Rapier** (WASM physics) + pmndrs **postprocessing**.
-No React/Next: the game is one canvas.
+```bash
+npm install
+npm run dev          # http://localhost:5199, reloads when a file changes
+npm run build        # production build to dist/
+npx vite preview     # serve the build (use this to play while someone else is editing)
+```
+
+Needs Node 20+ and a desktop GPU (WebGL2). Every push to `main` updates the live game in about a minute.
+
+Working on it with us? Read `CLAUDE.md` and `DATA.md` first.
+
+## How it's built
+
+- **three.js** for the 3D, **Rapier** for the physics, **TypeScript** and **Vite**. No framework: the whole game is one canvas.
+- The map data is downloaded and baked once by the scripts in `tools/` into `public/world/`, which is committed. You don't need to run them to play.
 
 ```
 src/
-  main.ts            boot, game loop, wiring of every system, test hooks (window.__vila)
-  core/              input.ts, post.ts (SSAO, bloom, ACES, SMAA; `directRender` = composer off)
-  world/
-    data.ts          loads public/world/world.json (baked OSM)
-    ground.ts + ground/   terrain from LiDAR, calçada, praça radial pattern, kerbs, decals
-    roads.ts         asphalt ribbons, markings, zebra crossings
-    buildings.ts     extruded footprints, LiDAR heights, roof kind/colour from the aerial photo,
-                     tile roofs with eaves, Pombaline facades, interior-mapped windows
-    facadeTextures.ts photo-scanned wall/stone materials, packed in one texture array
-    trees.ts + trees/     ~34k real trees (positions from the photo, heights from LiDAR), wind, LOD
-    lamps.ts + lamps/     ~3.5k street lamps, halos, night lamp map (lighting.ts contract)
-    signs.ts         street signs (Portuguese RST, drawn in code) + slate street-name plates, 3 draw calls
-    landmarks.ts + landmarks/  obelisk, lighthouse, marina (243 boats from the photo), ferry, quays, church
-    sky.ts           real HDR skies (Poly Haven), sun found in the HDR, fog
-    water.ts         Guadiana / marina water
-    sea.ts           the Atlantic: beach-shaped far ground, sea, surf, wet sand, the breakwaters (OSM coastline)
-    lighting.ts      shared night-lighting uniforms + GLSL (lampLight)
-  sim/
-    physics.ts       Rapier world, terrain heightfield, building trimesh
-    player.ts        on-foot character (CC0 Quaternius GLB, idle/walk/run)
-    vehicle.ts + car/     drivable car + procedural realistic hatchback (PT plates)
-    traffic.ts, peds.ts   AI traffic and pedestrians
-    motorcycle.ts    sport bike (currently NOT used by main.ts; kept for later)
-    camera.ts        chase camera
-  audio/radio.ts     live radio streams
-  ui/                HUD, minimap, azulejo street plaque, pause map
-tools/               data pipeline + headless test scripts (see below)
-public/world/        baked game data (committed)
-public/assets/       skies, textures, car/character models (all CC0)
+  main.ts        starts everything and runs the game loop
+  core/          input, post-processing
+  world/         the town: ground, roads, buildings, trees, lamps, signs, landmarks, sea, sky, weather, the north
+  sim/           what moves: the player, cars, bikes, traffic, people, physics, weapons, balls
+  game/          the game itself: money, missions, police, needs, the dealership, the burger place
+  audio/         radio, engines, rain, town sounds
+  ui/            HUD, minimap, map, menus
+tools/           data pipeline and headless test scripts
+public/world/    baked map data
+public/assets/   models, textures, sounds, skies
 ```
 
-## Data pipeline (already baked; only re-run to refresh)
+### Map data pipeline (only re-run to refresh)
 
-Baked outputs are committed in `public/world/`, so **you do not need to run these to play**.
 Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
 
 | Step | Script | Output | Needs |
@@ -91,7 +96,7 @@ Raw downloads go to `data/raw/` (gitignored, ~1.5 GB).
 | OSM streets/buildings/areas | `node tools/fetch-osm.mjs` → `node tools/bake.mjs` | world.json | nothing |
 | Aerial photo 2023 (30 cm, DGT) | `tools/fetch-ortho.mjs` → `tools/bake-ortho.mjs` | ortho.jpg, roofs.json, trees.json | nothing |
 | LiDAR 2024 (50 cm, DGT) | `tools/fetch-lidar.mjs` → `tools/bake-lidar.mjs` | heights.json, dtm.bin/json, tree heights | free DGT account in `~/.dgt` |
-| Ponta da Areia (DGT 2023 photo CC BY 4.0 + OSM) | `tools/fetch-ponta.mjs` → `tools/bake-ponta.mjs` | ponta.json/bin/webp, ponta-mask.png | nothing |
+| Ponta da Areia (DGT 2023 photo + OSM) | `tools/fetch-ponta.mjs` → `tools/bake-ponta.mjs` | ponta.json/bin/webp, ponta-mask.png | nothing |
 | Street photos (Mapillary) | `tools/*mapillary*` | facades.json (real wall colours) | free Mapillary token in `~/.mapillary` |
 | Skies + textures | `tools/fetch-assets.mjs`, `tools/fetch-ground-assets.mjs` | public/assets | nothing |
 | Marina boats | `tools/landmark-marina.mjs` | src/world/landmarks/marinaData.ts | ortho tiles |
@@ -101,32 +106,17 @@ Credential files (never commit them):
 - `~/.dgt`: two lines, `login you@mail` and `password ...` (register at https://cdd.dgterritorio.gov.pt/)
 - `~/.mapillary`: one line with the client token (https://www.mapillary.com/dashboard/developers)
 
-## Testing (headless, never steals your screen)
+### Testing (headless, doesn't take over your screen)
 
 ```bash
 npm run dev                                   # in one terminal
 node tools/playtest.mjs                       # scripted drive, screenshots to data/playtest/
 node tools/shot.mjs out.png "<js>" 3000       # one screenshot after running JS in the page
 ```
-`window.__vila` exposes: `view([x,y,z],[lx,ly,lz],fov)` fixed camera, `goto(x,z,heading)`,
-`setSky(0..6)`, `info()`, plus `car, player, traffic, sky, post, trees, lamps, signs, landmarks, world`.
 
-Coordinates: metres, **x = east, z = south**, origin = Praça Marquês de Pombal (37.19463, -7.41563).
+`window.__vila` exposes `view([x,y,z],[lx,ly,lz],fov)`, `goto(x,z,heading)`, `setSky(0..6)`, `info()`, plus `car, player, traffic, sky, post, trees, lamps, signs, landmarks, world`.
 
-## Status (2 Dec 2026)
-
-Done: real map, LiDAR heights + terrain, roofs from the photo, Pombaline/Algarve facades, calçada +
-praça, trees, lamps, landmarks + marina, real skies, live radio, on-foot character, enter/steal cars,
-traffic, pedestrians, minimap/map.
-
-Known issues / next:
-- Post-processing (`post.directRender = true`) is off by default after a black-screen report; it
-  works in tests. Re-enable with a black-frame fallback.
-- Night lamp *pools* on the ground: the GPU-painted lamp map comes out empty (halos/heads work).
-- Salt pans render as deep pits (all water areas use the river level).
-- Mapillary facade colours: pipeline may still be in progress; buildings.ts doesn't read facades.json yet.
-- Character is cartoony next to the realistic town (improve in Blender, keep clips Idle/Walk/Run).
-- Missions, wanted level/GNR, money: planned after visuals.
+Coordinates are in metres, **x = east, z = south**, with the origin at Praça Marquês de Pombal (37.19463, -7.41563).
 
 ## Credits / licences
 
@@ -201,7 +191,8 @@ Known issues / next:
   - Ground photo, and where its trees and scrub stand: DGT OrtoSat 2023 © Direção-Geral do Território (CC BY 4.0)
   - Roads, buildings, water: OpenStreetMap contributors (ODbL)
   - The A22's welcome arch and exit 18 sign (`src/world/a22.ts`): drawn in code after the 2021 KartaView sequence
-    3854741 (CC BY-SA 4.0, reference only); the Turismo do Algarve's logo left out- Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
+    3854741 (CC BY-SA 4.0, reference only); the Turismo do Algarve's logo left out
+- Lawn grass: "Bermuda Grass 01", Poly Haven (CC0), repacked into cards by `tools/bake-vegetation.mjs`
 - Flower beds: "Gazania" (flower_gazania), Poly Haven (CC0), simplified by `tools/bake-shrubs.mjs`; the Mata's
   understory and the town's hedges are leaf-card bushes drawn from the trees' own procedural foliage atlas
 - Weapons:
