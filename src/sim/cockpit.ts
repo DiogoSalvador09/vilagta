@@ -251,8 +251,8 @@ export class Cockpit {
     if (this.root) this.root.visible = fp;
     const lining = this.car.lining; if (lining) lining.visible = !fp;
     if (this.car.cabin) this.car.cabin.visible = !fp;
-    // the body: seated and visible in both 3rd person (with head) and 1st person (head clipped by PLAYER_NEAR_CUT)
-    if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = true;
+    // the body: seated and hidden while driving in third person; drawn (head off) in first person
+    if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = fp;
   }
 
   /** Load and build the cabin ahead of the first Z (main.ts, a few seconds into play) and compile its shaders with
@@ -293,11 +293,11 @@ export class Cockpit {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (DROP.test(mat.name)) { drop.push(m); return; }
+      if (DROP.test(mat.name) || (this.car.isCustomModel && /miror|belts/i.test(mat.name))) { drop.push(m); return; }
       m.castShadow = false; m.receiveShadow = true;
       mat.envMapIntensity = 0.55;   // under a roof: the sky lights it through the glass only
       if (mat.name === 'M_dashboard.001') cluster = m;
-      if (mat.name === 'miror') mirrorMesh = m;
+      if (mat.name === 'miror' && !this.car.isCustomModel) mirrorMesh = m;
     });
     for (const m of drop) m.removeFromParent();
     // the source's own pillar trims stand above its waist line at its own angles (shards in our windows): the doors and
@@ -451,16 +451,7 @@ export class Cockpit {
     if (!this.on && this.headHidden) {
       if (this.camera.position.distanceToSquared(wpos(this.headHidden, _v)) > 0.5 * 0.5) this.showHead();
     }
-    if (!this.on || !this.root) {
-      // Keep the IK-posed driver seated in the car in 3rd-person view too.
-      if (this.canBeOn() && this.root) {
-        const lock = this.car.steerAngle / (34.5 * Math.PI / 180);
-        this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
-        if (this.spin) this.spin.rotation.z = this.wheelRot;
-        this.poseDriver(dt);
-      }
-      return;
-    }
+    if (!this.on || !this.root) return;
     const car = this.car, body = car.visualBody!;
     // ---- the wheel: about ±90° at standstill full lock (less at speed, as the lock shrinks); the hands go round with
     // it as far as a wrist goes, then the rim slides through them (poseDriver) ----
