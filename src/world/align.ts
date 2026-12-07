@@ -143,5 +143,39 @@ export async function applyAlign(r: RawWorld, keepB: (id: number, pts: Float32Ar
   for (const [b] of orig) if (onRoad(b.p)) revert.add(A.g[b.id]);
   for (const [b, p] of orig) if (revert.has(A.g[b.id])) { b.p = p; orig.delete(b); }
   const moved = orig.size;
-  console.info(`align: ${moved} buildings on the LiDAR (${revert.size} blocks left on OSM: they'd stand on a road), ${widened} roads to measured width (${split} split), ${nm} road points moved, ${pinnedRoads.size} roads pinned by landmarks`);
+  // Narrow residential streets without a LiDAR width (e.g. Rua dos Flamingos, Travessa da Cegonha):
+  // clamp road width against flanking building facades so house walls & doorsteps never cut into the asphalt.
+  const bGrid = new Map<number, number[]>();
+  const bkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+  for (const b of r.buildings) {
+    for (let i = 0; i < b.p.length; i += 2) {
+      const bx = b.p[i] / 10, bz = b.p[i + 1] / 10;
+      const k = bkey(Math.floor(bx / 30), Math.floor(bz / 30));
+      let arr = bGrid.get(k); if (!arr) bGrid.set(k, (arr = []));
+      arr.push(bx, bz);
+    }
+  }
+  let narrowed = 0;
+  for (const rd of r.roads) {
+    if (!rd.d || (rd.c !== 'residential' && rd.c !== 'living_street' && rd.c !== 'unclassified') || rd.w <= 4.0) continue;
+    let minD = rd.w / 2;
+    for (let i = 0; i + 3 < rd.p.length; i += 2) {
+      const ax = rd.p[i] / 10, az = rd.p[i + 1] / 10, bx = rd.p[i + 2] / 10, bz = rd.p[i + 3] / 10;
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const cx0 = Math.floor((Math.min(ax, bx) - 6) / 30), cx1 = Math.floor((Math.max(ax, bx) + 6) / 30);
+      const cz0 = Math.floor((Math.min(az, bz) - 6) / 30), cz1 = Math.floor((Math.max(az, bz) + 6) / 30);
+      for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+        const pts = bGrid.get(bkey(cx, cz)); if (!pts) continue;
+        for (let k = 0; k < pts.length; k += 2) {
+          const px = pts[k], pz = pts[k + 1];
+          const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
+          const d = Math.hypot(px - ax - dx * t, pz - az - dz * t);
+          if (d < minD) minD = d;
+        }
+      }
+    }
+    const maxW = Math.max(3.6, (minD - 0.55) * 2);
+    if (maxW < rd.w - 0.2) { rd.w = +maxW.toFixed(2); narrowed++; }
+  }
+  console.info(`align: ${moved} buildings on the LiDAR (${revert.size} blocks left on OSM: they'd stand on a road), ${widened} roads to measured width (${split} split), ${narrowed} narrow alleys clamped to facades, ${nm} road points moved, ${pinnedRoads.size} roads pinned by landmarks`);
 }

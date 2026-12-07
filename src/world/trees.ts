@@ -451,10 +451,9 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
       kind = pickW(h1, [[Kind.Plane, 0.22], [Kind.Broad, 0.24], [Kind.Jacaranda, 0.2], [Kind.Ficus, 0.16], [Kind.Olive, 0.06], [Kind.Carob, 0.06], [Kind.StoneA, 0.06]]);
     }
 
-    // Street trees: crown centres often hang over the road; their trunks stand on the pavement, clear of
-    // the asphalt the game draws (its exact SDF in the near box, the street centrelines beyond it).
-    // (The north's were kept off its roads and roofs by their bake.)
-    if (!forest && !north) {
+    // All trees (including Mata Nacional forest corridors like Av. das Comunidades Portuguesas & Estrada da Mata):
+    // keep trunks off drivable asphalt; only street trees get calçada tree pits.
+    if (!north) {
       const palm = kind === Kind.Phoenix || kind === Kind.Washingtonia;
       const NEED = palm ? 0.85 : 0.7;
       if (sdfAt && inMasks(x, z)) {
@@ -491,7 +490,7 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
       }
       if (inBuilding(x, z)) continue;
       // a pit where the trunk stands in calçada (sidewalk, plaza, pedestrian street), square to the street
-      if (pit > 0 && paved(x, z)) {
+      if (!forest && pit > 0 && paved(x, z)) {
         let yaw = pracaYaw, bd = Infinity;
         if (!inPraca) for (const s of roadQuery(x, z)) { const sd = segDist(s, x, z)[0]; if (sd < bd) { bd = sd; yaw = -Math.atan2(s.bz - s.az, s.bx - s.ax); } }
         pits.push(x, z, pit, yaw);
