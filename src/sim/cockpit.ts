@@ -303,7 +303,7 @@ export class Cockpit {
     // the source's own pillar trims stand above its waist line at its own angles (shards in our windows): the doors and
     // pillars up there are the shell's (the mirror's mount in the middle stays)
     const yClip = this.car.isCustomModel ? 0.88 : 1.03;
-    src.getObjectByName('corolla_e180_interior1')?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !/miror|belts/.test((m.material as THREE.Material).name)) clipWhere(m, (p) => p.y > yClip && Math.abs(p.x) > 0.25); });
+    src.getObjectByName('corolla_e180_interior1')?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !/miror|belts/.test((m.material as THREE.Material).name)) clipWhere(m, (p) => p.y > yClip && (this.car.isCustomModel || Math.abs(p.x) > 0.25)); });
     // and the trims at the dash's ends that climb its A-pillars
     for (const n of ['corolla_e180_interior_front', 'corolla_e180_dashboard', 'corolla_e180_dashboard.001', 'corolla_e180_dashboard001']) {
       src.getObjectByName(n)?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) clipWhere(m, (p) => Math.abs(p.x) > 0.55 && p.y > yClip); });
