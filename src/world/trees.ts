@@ -488,7 +488,10 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
         }
         if (skip) continue;
       }
-      if (inBuilding(x, z)) continue;
+      // Final hard centerline guard: never let a trunk sit on drivable asphalt (e.g. narrow divided-avenue medians).
+      let onRoad = false;
+      for (const s of roadQuery(x, z)) { if (segDist(s, x, z)[0] < s.hw + 0.55) { onRoad = true; break; } }
+      if (onRoad || inBuilding(x, z)) continue;
       // a pit where the trunk stands in calçada (sidewalk, plaza, pedestrian street), square to the street
       if (!forest && pit > 0 && paved(x, z)) {
         let yaw = pracaYaw, bd = Infinity;
