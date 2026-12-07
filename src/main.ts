@@ -929,7 +929,9 @@ async function boot() {
   const frame = (now: number) => {
     // warmed up and waiting on the loading screen for Enter: hold the game still so the slideshow (zoom, image
     // switches) has the machine to itself; it resumes on the first frame after Enter (shaders already built)
-    if (holdLoop) { last = now; requestAnimationFrame(frame); return; }
+    if (holdLoop || document.hidden) { last = now; requestAnimationFrame(frame); return; }
+    // When another window/app has focus, throttle to ~10 fps so the rest of the PC stays responsive.
+    if (!document.hasFocus() && !navigator.webdriver && now - last < 100) { requestAnimationFrame(frame); return; }
     if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }   // not this refresh: keep the frames even
     const workT0 = performance.now();
     if (paceLast) meter?.update(now - paceLast, pacer);

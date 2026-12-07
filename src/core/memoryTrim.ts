@@ -198,5 +198,5 @@ export function scheduleTrim(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
       if (stats.attrs + stats.images > before) console.info(`[memoryTrim] freed ${(stats.geoBytes / 1e6).toFixed(0)} MB vertex data (${stats.attrs} buffers), ${(stats.texBytes / 1e6).toFixed(0)} MB images (${stats.images})`);
     }
   };
-  run([10000, 10000, 40000, 60000]).catch((e) => console.warn('[memoryTrim]', e));
+  run([2000, 8000, 25000, 50000]).catch((e) => console.warn('[memoryTrim]', e));
 }
