@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { nightUniforms } from '../world/lighting';
 import { channelBus } from '../game/settings';
+import { onAudioCtx } from '../audio/sharedCtx';
 
 export type WeaponId = 'fists' | 'pistol';
 /** The weapon wheel's slots (8 around the ring, 0 at the top, clockwise). */
@@ -512,13 +513,12 @@ export class Sfx {
   volume = 0.8;
   constructor() {
     for (const s of SOUNDS) fetch(`/assets/sfx/${s}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) { this.raw.set(s, b); this.decode(s); } }).catch(() => {});
-    const start = () => { this.start(); removeEventListener('pointerdown', start); removeEventListener('keydown', start); };
-    addEventListener('pointerdown', start); addEventListener('keydown', start);
+    onAudioCtx((c) => this.start(c));
   }
-  private start() {
+  private start(c: AudioContext) {
     if (this.ctx) return;
     try {
-      this.ctx = new AudioContext();
+      this.ctx = c;
       this.master = this.ctx.createGain(); this.master.gain.value = this.volume; this.master.connect(channelBus(this.ctx, 'effects'));
       for (const s of this.raw.keys()) this.decode(s);
     } catch { this.ctx = null; }

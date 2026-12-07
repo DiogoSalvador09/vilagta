@@ -15,6 +15,7 @@
 // sit ~0.8 m over the engine there, and that close every lean or turn of the head swung the panner's azimuth from one
 // ear to the other (equal-power panning by the direction's sideways part).
 import { channelBus } from '../game/settings';
+import { onAudioCtx } from './sharedCtx';
 
 type Kind = 'sport' | 'dirt';
 const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean }> = {
@@ -24,9 +25,7 @@ const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: bool
 const BASE = import.meta.env.BASE_URL;
 
 let ctx: AudioContext | null = null;
-function startCtx() { if (ctx) return; try { ctx = new AudioContext(); } catch { ctx = null; } }
-addEventListener('pointerdown', startCtx, { once: true });
-addEventListener('keydown', startCtx, { once: true });
+onAudioCtx((c) => { ctx = c; });
 
 interface Entry { rpm: number; file: string; len: number }
 interface Manifest { on: Entry[]; off: Entry[]; idle: Entry }

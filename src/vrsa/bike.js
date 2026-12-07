@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { gripAt, surfaceAt } from '../sim/surface';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../core/gltf';
 import { mergeSubtree, optimizerReady } from './optimize.js';
 
 // Ported from VRSA. Arcade motorbike: kinematic controller for collisions, custom dynamics for
@@ -312,14 +312,14 @@ function buildModel(color = 0x9b1b1b) {
 
 export class Bike {
   static async preload() {
-    try { const [gl] = await Promise.all([new GLTFLoader().loadAsync('/assets/vehicles/bike/panigale.glb'), optimizerReady]); TEMPLATE = gl.scene;
+    try { const [gl] = await Promise.all([gltfLoader().loadAsync('/assets/vehicles/bike/panigale.glb'), optimizerReady]); TEMPLATE = gl.scene;
       // Transmissive glass makes three.js re-draw the WHOLE scene into a transmission buffer every frame
       // (~340 extra draw calls) for one windscreen. Plain alpha glass looks the same at this size.
       TEMPLATE.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) if (m.transmission > 0) {
         m.transmission = 0; m.transparent = true; m.opacity = 0.35; m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.1); m.needsUpdate = true; } });
     }
     catch (e) { console.warn('bike model failed, using the built-in one', e); }
-    try { TEMPLATE_DIRT = (await new GLTFLoader().loadAsync('/assets/vehicles/dirt/yz450f.glb')).scene; }
+    try { TEMPLATE_DIRT = (await gltfLoader().loadAsync('/assets/vehicles/dirt/yz450f.glb')).scene; }
     catch (e) { console.warn('dirt bike model failed, it uses the superbike body', e); }
   }
   static GEARS = [2.65, 1.95, 1.58, 1.36, 1.21, 1.1];

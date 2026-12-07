@@ -1,7 +1,7 @@
 import { assetsIdle, assetsPending } from './core/base';
 import { installUploadMarks, packIndices, scheduleTrim, memoryTrim } from './core/memoryTrim';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from './core/gltf';
 import { loadWorld } from './world/data';
 import { updateDoors } from './world/doors';
 import { DoorPrompt } from './ui/doorPrompt';
@@ -107,7 +107,7 @@ async function boot() {
     fetch('/world/dtm.bin').then((r) => r.arrayBuffer()),
   ]).catch((e) => { console.warn('[ground] no DTM, flat terrain', e); return null; });
   const coastP = loadCoast();
-  const bootGltfLoader = new GLTFLoader();
+  const bootGltfLoader = gltfLoader();
   const carsP = Promise.all([
     bootGltfLoader.loadAsync('/assets/vehicles/car/e46.glb'),
     bootGltfLoader.loadAsync('/assets/cars/taxi.glb'),
@@ -115,12 +115,24 @@ async function boot() {
     bootGltfLoader.loadAsync('/assets/cars/hatchback-sports.glb'),
     bootGltfLoader.loadAsync('/assets/cars/police.glb'),
   ]);
+  const bikesPreloadP = Bike.preload();
   setLoading(0.1, 'A desenrolar o mapa da vila');
   const world = await loadWorld(); initSurface(world);
   const phys = await physP;
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // First visit on an integrated or software GPU: start with a lighter profile so weak PCs stay smooth out of the box.
+  try {
+    if (!localStorage.getItem('vila.set')) {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+      if (/Intel.*(HD|UHD|GMA)|SwiftShader|llvmpipe|Software|Microsoft Basic/i.test(gpu)) {
+        setSetting('res', 80); setSetting('ao', 0); setSetting('aa', 1); setSetting('bloom', 0);
+      }
+    }
+  } catch { /* ignore */ }
   installUploadMarks();   // core/memoryTrim.ts: know which buffers the GPU already has (static town RAM trim after the reveal)
   (window as unknown as { __vilaR: THREE.WebGLRenderer }).__vilaR = renderer;   // test hook: boot-lag probes diff programs before/after the reveal
   // ?res=150 / ?res=200: supersampling (render at 1.5x / 2x the screen's resolution each way and scale down), the
@@ -654,7 +666,7 @@ async function boot() {
   const bikeGame = { phys: phys.world, scene, toast: (m: string) => hud.say(m), onBikeCrash: (b: Bike) => leaveBike(b, true), skids };   // skids: burnout smoke + rubber
   // Awaited before the shader compile + texture upload below: when the bikes arrived after it, their materials
   // (glass, paint) compiled and their textures uploaded in the first gameplay frames (a 150-300 ms hitch).
-  const bikesReady = Bike.preload().then(() => {
+  const bikesReady = bikesPreloadP.then(() => {
     const f = new THREE.Vector3(Math.sin(spawn.heading), 0, Math.cos(spawn.heading));
     const start = new THREE.Vector3(spawn.pos.x + 2.2, 0, spawn.pos.z);
     // the red Panigale (sport physics) and the Yamaha YZ450F dirt bike (bars only, rider counterweights)
@@ -741,6 +753,7 @@ async function boot() {
   // after you start) and each far building's the first time you got near it (0.8 s, 4 Dec).
   singlePass();
   await compileHidden(true);
+  tri.dispose();
   bootMark('compiled ' + renderer.info.programs!.length + ' programs');
   // Upload every texture in the scene now (objects off-camera at spawn would otherwise upload theirs on the
   // first frame they come into view: a hitch when you turn round or drive into a new area).
@@ -833,6 +846,10 @@ async function boot() {
   bindSetting('hora', () => Math.min(23.5, Math.round(sky.hours * 2) / 2), (h) => { sky.hours = h; sky.tick(0); });
   bindSetting('relogio', () => (clockStop ? 1 : 0), (v) => { clockStop = !!v; });
   bindSetting('lento', () => (debug.timeScale === SLOW ? 1 : 0), (v) => { debug.timeScale = v ? SLOW : undefined; });
+  bindAction('perfPreset', () => {
+    setSetting('res', 70); setSetting('ao', 0); setSetting('aa', 1); setSetting('bloom', 0); setSetting('feixes', 0); setSetting('fpsCap', 2);
+    hud.say('Modo desempenho ativado (70 % · SMAA · sem AO/bloom)');
+  });
   bindAction('dinheiro', () => game.addMoney(10000));
   bindAction('procurado', () => { game.stars = 0; police.clear(); });
   bindAction('estrela', () => game.addWanted(Math.min(5, police.wanted + 1)));   // (game.stars follows police.wanted only while the game runs)
@@ -1511,7 +1528,7 @@ async function boot() {
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
   setTimeout(() => peds.startLate(), 3000);
-  setTimeout(() => cockpit.preload((root) => compileOffscreen(root, camera, scene)), 9000);   // the first Z without a stall
+  setTimeout(() => cockpit.preload((root) => compileOffscreen(root, camera, scene).finally(() => warmRT.dispose())), 9000);   // the first Z without a stall
   scheduleTrim(scene, renderer);   // frees the CPU copies of the static town once the GPU has them (~2 GB of RAM; core/memoryTrim.ts)
   // The scene root and the people's container never move: with their own matrices auto-updated every frame, three.js
   // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let

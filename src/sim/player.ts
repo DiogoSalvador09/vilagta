@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../core/gltf';
 import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import type { Physics } from './physics';
@@ -176,7 +177,7 @@ async function loadCharacter() {
   let ual: Awaited<ReturnType<GLTFLoader['loadAsync']>> | null = null;
   try {
     // Quaternius Universal Animation Library (CC0, already in this repo): jumps and a jab, retargeted.
-    ual = await new GLTFLoader().loadAsync('/assets/chars/anims.glb');
+    ual = await gltfLoader().loadAsync('/assets/chars/anims.glb');
     // The standing hop: UAL's jump with the knees brought forward (it throws them out sideways) and its own hip
     // lift taken out (the physics lifts the body). Running jumps don't use these: they leap off the run cycle.
     const extra = retargetClips(ual.scene, ual.animations, model, ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Punch_Jab', 'Punch_Cross', 'Swim_Fwd_Loop', 'Swim_Idle_Loop'], 30, {
@@ -1641,7 +1642,7 @@ export class Player {
   private climbClips: Record<string, ClimbClip> = {};
   /** Load + retarget the Mixamo climbs (onto `model`: an untouched copy of the character's rig) and find, in each, the moment and place the hands land on the edge. */
   private async loadClimbs(model: THREE.Object3D) {
-    const g = await new GLTFLoader().loadAsync('/assets/chars/climb.glb');
+    const g = await gltfLoader().loadAsync('/assets/chars/climb.glb');
     const names = g.animations.map((a) => a.name);
     const out = retargetClips(g.scene, g.animations, model, names, 30, { root: Object.fromEntries(names.map((n) => [n, 'still'])) });
     for (const name of names) {

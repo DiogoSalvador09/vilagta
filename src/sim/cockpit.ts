@@ -5,7 +5,7 @@
 // cluster is backlit at night; the rear-view mirror shows the road behind (a small render target, every third frame).
 // Loaded on the first Z; nothing of it is drawn or updated while you're not in it.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../core/gltf';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { firstPerson } from './firstPerson';
 import { CockpitCam } from './camera';
@@ -264,7 +264,7 @@ export class Cockpit {
 
   private load() {
     if (this.loading) return;
-    const gl = new GLTFLoader();
+    const gl = gltfLoader();
     this.loading = Promise.all([
       gl.loadAsync('/assets/cockpit/interior.glb'),
       gl.loadAsync('/assets/cockpit/gearknob.glb').catch((e) => { console.warn('gear knob failed', e); return null; }),
@@ -773,7 +773,19 @@ function mergeStatic(src: THREE.Object3D, keep: (THREE.Object3D | null | undefin
   });
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const merged = mergeGeometries(list.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld)), false);
+    const dequant = (srcGeo: THREE.BufferGeometry) => {
+      const g = srcGeo.clone();
+      for (const k of Object.keys(g.attributes)) {
+        const a = g.attributes[k] as THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+        if ((a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute || a.normalized || !(a.array instanceof Float32Array)) {
+          const out = new Float32Array(a.count * a.itemSize);
+          for (let i = 0; i < a.count; i++) for (let j = 0; j < a.itemSize; j++) out[i * a.itemSize + j] = a.getComponent(i, j);
+          g.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize));
+        }
+      }
+      return g;
+    };
+    const merged = mergeGeometries(list.map((m) => dequant(m.geometry).applyMatrix4(m.matrixWorld)), false);
     if (!merged) continue;
     merged.computeBoundingSphere();
     const out = new THREE.Mesh(merged, list[0].material);

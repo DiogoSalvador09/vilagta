@@ -129,12 +129,20 @@ function enter() {
   const fade = () => {
     const k = Math.max(0, 1 - (performance.now() - t0) / 900);
     if (gain) gain.gain.value = v0 * k; else song.volume = v0 * k;
-    if (k > 0) requestAnimationFrame(fade); else song.pause();
+    if (k > 0) requestAnimationFrame(fade);
+    else {
+      song.pause();
+      song.removeAttribute('src');
+      song.load();
+      an = null; buf = null; gain = null;
+      if (actx) { void actx.close().catch(() => {}); actx = null; }
+    }
   };
   fade();
-  // Drop the heavy layers at once (big zooming artwork, blur-backed volume pill, tips): composited over the
-  // game for the whole fade they cost every early frame. Only a plain black sheet fades out, quickly.
+  // Drop the heavy layers at once (big zooming artwork, blur-backed volume pill, tips) and release decoded bitmaps.
   for (const el of [stage, $('ld-shade'), $('ld-hud'), vol, $('credit')]) el.style.display = 'none';
+  decoded.length = 0;
+  stage.replaceChildren();
   root.style.transition = 'opacity .35s ease';
   enterResolve?.();
   // the game wakes up behind the black sheet (its first frames are the heavy ones); lift it once it runs smooth

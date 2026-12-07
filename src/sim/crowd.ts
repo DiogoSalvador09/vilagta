@@ -5,7 +5,7 @@
 // Assets: tools/fetch-rocketbox.py -> public/assets/chars/rocketbox/npc/.
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfLoader } from '../core/gltf';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { retargetClips } from '../vrsa/retarget.js';
 import { prepareClips } from '../vrsa/locomotion.js';
@@ -107,7 +107,7 @@ export function loadCrowd(): Promise<CrowdTemplate[]> {
     const tl = new THREE.TextureLoader();
     const mocapNames = Object.keys(MOCAP);
     const [ual, ...mocap] = await Promise.all([
-      new GLTFLoader().loadAsync('/assets/chars/anims.glb'),
+      gltfLoader().loadAsync('/assets/chars/anims.glb'),
       ...mocapNames.map((n) => fbx.loadAsync(BASE + 'anim/' + MOCAP[n] + '.fbx')),
     ]);
     const models = await Promise.all(ROSTER.map((r) => fbx.loadAsync(NPC + r.fbx + '.fbx')));

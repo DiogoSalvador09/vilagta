@@ -42,6 +42,7 @@ export const SETTINGS: Setting[] = [
   { id: 'bgMute', tab: 'som', group: 'Janela', label: 'Silenciar em segundo plano', desc: 'O som do jogo quando passas para outra janela ou outro separador.', kind: 'toggle', def: 0,
     says: ['O rádio e a cidade continuam a tocar por trás das outras janelas.', 'Tudo se cala quando sais do jogo e volta quando regressas.'] },
 
+  { id: 'perfPreset', tab: 'graficos', group: 'Imagem', label: 'Modo desempenho (PC fraco)', desc: 'Desce a resolução para 70 %, desliga AO, brilho e feixes e usa SMAA para ganhar muito FPS em PCs mais fracos.', kind: 'action', btn: 'Ativar', def: 0 },
   { id: 'res', tab: 'graficos', group: 'Imagem', label: 'Resolução', desc: 'A resolução a que o jogo é desenhado, em relação ao ecrã. Menos é mais rápido, mais é mais nítido (pede uma placa gráfica forte).', kind: 'range', min: 50, max: 150, step: 10, def: 100, fmt: pct },
   { id: 'fpsCap', tab: 'graficos', group: 'Imagem', label: 'Limite de FPS', desc: 'Quantas imagens por segundo o jogo desenha, no máximo.', kind: 'choice', opts: ['Automático', '30', '60', '120', 'Máximo'], def: 0,
     says: ['O ritmo mais alto que o PC aguenta sem falhar imagens, para o movimento sair sempre igual.', 'Metade do trabalho da placa gráfica: para portáteis e PCs fracos.', 'Até 60 por segundo. Num ecrã rápido, poupa a placa gráfica e o ventilador.', 'Até 120 por segundo, para ecrãs de 120 Hz ou mais.', 'Uma imagem a cada atualização do ecrã, mesmo quando algumas chegam tarde.'] },

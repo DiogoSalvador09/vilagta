@@ -9,6 +9,7 @@
 // mostly the roof, the street muffled through the glass. Volume follows the rain's intensity (fades with it).
 import { channelBus } from '../game/settings';
 import { firstPerson } from '../sim/firstPerson';
+import { onAudioCtx, sharedAudioCtx } from './sharedCtx';
 
 type Layer = 'street' | 'near' | 'roof' | 'light';
 const FILES: Record<Layer, string> = { street: 'rain_street', near: 'rain_near', roof: 'rain_car_roof', light: 'rain_light' };
@@ -17,15 +18,9 @@ const TRIM: Record<Layer, number> = { street: 1, near: 1.9, roof: 1.35, light: 1
 const ss = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 let ctx: AudioContext | null = null;
-// Browsers keep audio off until the player interacts: the context starts on the first key or click.
-function startCtx() {
-  if (ctx) return;
-  try { ctx = new AudioContext(); } catch { ctx = null; }
-}
-addEventListener('pointerdown', startCtx, { once: true });
-addEventListener('keydown', startCtx, { once: true });
-/** The game's audio context once the player has interacted (shared with the thunder, audio/thunder.ts). */
-export function audioCtx(): AudioContext | null { return ctx; }
+onAudioCtx((c) => { ctx = c; });
+/** The game's shared audio context once the player has interacted. */
+export function audioCtx(): AudioContext | null { return sharedAudioCtx(); }
 
 /** A buffer that loops without a seam: the last `fade` seconds are crossfaded (equal power) into the start. */
 function loopable(c: AudioContext, b: AudioBuffer, fade = 1.5): AudioBuffer {

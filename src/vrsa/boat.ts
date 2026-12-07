@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { gltfLoader } from '../core/gltf';
 import { WATER_LEVEL } from '../world/ground';
 
 let BOAT_TEMPLATE: THREE.Group | null = null;
@@ -50,7 +50,7 @@ export class Boat {
 
   static async preload() {
     if (BOAT_TEMPLATE) return;
-    const gl = await new GLTFLoader().loadAsync('/assets/vehicles/boat/motor_boat.glb');
+    const gl = await gltfLoader().loadAsync('/assets/vehicles/boat/motor_boat.glb');
     BOAT_TEMPLATE = gl.scene;
   }
 

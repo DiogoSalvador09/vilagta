@@ -21,6 +21,7 @@ import { WATER_LEVEL } from './world/ground';
 import { Boat } from './vrsa/boat';
 import { Car } from './sim/vehicle';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { gltfLoader } from './core/gltf';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -183,7 +184,7 @@ async function boot() {
     return st;
   };
   const game = { phys: phys.world, scene, toast: say, onBikeCrash: (b: Bike) => leave(b, true), skids };
-  const [, , , e46Gltf] = await Promise.all([Bike.preload(), Boat.preload(), player.ready, new GLTFLoader().loadAsync('/assets/vehicles/car/e46.glb')]);
+  const [, , , e46Gltf] = await Promise.all([Bike.preload(), Boat.preload(), player.ready, gltfLoader().loadAsync('/assets/vehicles/car/e46.glb')]);
   const car = new Car(phys, e46Gltf.scene, new THREE.Vector3(-8, 0, -4), 0, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
   let inCar = false;
