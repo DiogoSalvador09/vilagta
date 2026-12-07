@@ -1,6 +1,7 @@
 // A drivable car: Rapier ray-cast vehicle + the procedural hatchback visual (carModel.ts). The Kenney model
 // passed in is only a fallback if the procedural build fails.
 import * as THREE from 'three';
+import { nightUniforms } from '../world/lighting';
 import { gripAt } from './surface';
 import { mergeChildren } from '../core/mergeChildren';
 import { buildCarVisual, type CarVisual, type CarPanel, type PanelName } from './carModel';
@@ -296,7 +297,7 @@ export class Car {
         const w = _gW.set(c.x, c.y - (this.ctrl.wheelSuspensionRestLength(i) ?? REST) - WHEEL_RADIUS, c.z).applyQuaternion(q);
         cp = { x: cp.x + w.x, y: cp.y + w.y, z: cp.z + w.z };
       }
-      if (!cp) continue;
+      if (!cp) { this.tyreSlide[i] = 0; continue; }
       const rx = cp.x - com.x, ry = cp.y - com.y, rz = cp.z - com.z;
       // the contact patch's velocity: the body's plus its spin's (w x r)
       const vx = lv.x + av.y * rz - av.z * ry, vy = lv.y + av.z * rx - av.x * rz, vz = lv.z + av.x * ry - av.y * rx;
@@ -304,6 +305,7 @@ export class Car {
       const side = _gS.crossVectors(up, wf).normalize();
       const vLat = vx * side.x + vy * side.y + vz * side.z, vFwd = vx * wf.x + vy * wf.y + vz * wf.z;
       const slip = Math.atan2(Math.abs(vLat), Math.max(Math.abs(vFwd), 0.5));
+      this.tyreSlide[i] = Math.abs(vLat);
       // the traction curve: flat at its peak up to the lateral angle, then down to min over the next one
       const over = THREE.MathUtils.clamp((slip - G.peak) / G.peak, 0, 1);
       let mu = G.latG * (1 - (1 - G.minRatio) * over) * (i < 2 ? G.bias / 0.5 : (1 - G.bias) / 0.5);
@@ -337,6 +339,10 @@ export class Car {
   private dragK = -1; private downK = 0.6;
   /** Brake strength x (the E46: ~38 m from 100 km/h, as the real one) */
   private brakeK = 1;
+  /** The window meshes (the cockpit hides them in first person: their edges showed over the cabin as a smoky band). */
+  readonly glass: THREE.Mesh[] = [];
+  /** Each tyre's sideways slide at its patch, m/s (tyreGrip): the skid marks and smoke go by it. */
+  readonly tyreSlide = [0, 0, 0, 0];
   /** GTA-style tyres (tyreGrip): the E46. */
   private gta = false;
   /** seconds each wheel still grips after leaving the road by droop (tyreGrip) */
@@ -397,9 +403,11 @@ export class Car {
     // out changes every shader's light count and rebuilds them all: a freeze)
     // (opt-in, Car.spotBeams: in the town every extra light costs every lit pixel; the game has its own beams)
     if (Car.spotBeams) for (const side of [1, -1]) {
-      const s = new THREE.SpotLight(0xfff1d8, 0, 45, 0.42, 0.55, 1.6);
-      s.position.set(side * 0.58, GROUND_Y + 0.62, 2.0);
-      s.target.position.set(side * 0.9, GROUND_Y - 0.4, 14);
+      // (as the old hatchback's: 70 m, the same cone; the town's lighting and its rain beams were made with them)
+      const s = new THREE.SpotLight(0xfff1dc, 0, 70, 0.48, 0.55, 1.4);
+      s.position.set(side * 0.6, GROUND_Y + 0.66, 2.0);
+      s.target.position.set(side * 0.6, GROUND_Y - 0.6, 18);
+      s.castShadow = false;
       this.root.add(s, s.target);
       this.lamps.beams.push(s);
     }
@@ -448,13 +456,16 @@ export class Car {
         const std = src as THREE.MeshStandardMaterial;
         if (paint && /carpaint/i.test(m.name)) {
           changed = true;
-          const mat = std.clone();
-          mat.color.copy(paint);
-          mat.roughness = 0.22;
-          mat.metalness = 0.45;
+          // gloss black, not matte (Diogo 7 Dec): no metal flake (metalness darkened it to a flat black), a smooth
+          // base under a clear coat, so it's the reflections that read as black paint
+          const mat = new THREE.MeshPhysicalMaterial({ map: std.map ?? null, normalMap: std.normalMap ?? null });
+          mat.name = std.name;
+          mat.color.copy(paint).multiplyScalar(0.8);
+          mat.roughness = 0.14; mat.metalness = 0.0;
+          mat.clearcoat = 1; mat.clearcoatRoughness = 0.03; mat.envMapIntensity = 0.7;
           return mat;
         }
-        if (std.name === 'BMWphong10SG1') {
+        if (std.name === 'BMWphong10SG1' && false) {   // (a flat red slab over the split lamps' glow: off)
           changed = true;
           const mat = std.clone();
           mat.emissive = new THREE.Color(0xff1818);
@@ -483,7 +494,8 @@ export class Car {
         if (p.isMeshPhysicalMaterial && p.transmission > 0) {
           // (clean: its own texture maps read as a dirty film over the windscreens, Diogo 7 Dec)
           p.map = null; p.roughnessMap = null; p.metalnessMap = null; p.normalMap = null; p.aoMap = null; p.alphaMap = null;
-          p.transmission = 0; p.transparent = true; p.opacity = 0.18; p.depthWrite = false;
+          p.transmission = 0; p.transparent = true; p.opacity = 0.1; p.depthWrite = false;
+          if (/^BMWphong(4|11)SG1$/.test(p.name)) this.glass.push(m);   // the windows (hidden from inside: cockpit)
           p.color.set(0x0a0d10); p.roughness = 0.03; p.metalness = 0; p.clearcoat = 0; p.needsUpdate = true;
         }
       }
@@ -499,13 +511,9 @@ export class Car {
     this.drive6 = DRIVE_E46; this.dragK = 0.36; this.downK = 0.1; this.brakeK = 1.4;
     this.body.setLinearDamping(0);   // (0.02 of it was a second drag: ~1.3 kN at 170 km/h, the 'tops out at 160')
     // droop: with the firm springs it sagged only 2.5 cm, so the wheels had 2.5 cm to drop before leaving the road:
-    // braking in a turn lifted a rear wheel off and the rear slid on one tyre (measured). 8 cm more rest length,
-    // the mounts 8 cm higher: the same ride height and firmness, ~10 cm of droop.
-    for (let i = 0; i < 4; i++) {
-      const c = this.ctrl.wheelChassisConnectionPointCs(i)!;
-      this.ctrl.setWheelChassisConnectionPointCs(i, { x: c.x, y: c.y + 0.08, z: c.z });
-      this.ctrl.setWheelSuspensionRestLength(i, REST + 0.08);
-    }
+    // braking in a turn lifted a rear wheel off and the rear slid on one tyre (measured): 8 cm more rest length (the
+    // mounts are set after the wheels, below, for the ride height)
+    for (let i = 0; i < 4; i++) this.ctrl.setWheelSuspensionRestLength(i, REST + 0.08);
     const k = 1395 / this.spec.mass;
     this.body.collider(0).setMassProperties(1395, { x: 0, y: 0.25, z: 0.05 }, { x: 1800 * k, y: 2050 * k, z: 480 * k }, { x: 0, y: 0, z: 0, w: 1 });
     for (let i = 0; i < 4; i++) this.ctrl.setWheelSideFrictionStiffness(i, 0.02);
@@ -561,6 +569,13 @@ export class Car {
       this.wheels.push(pivot);
       this.spins.push(spinGroup);
     }
+    // the ride height: the mounts where the resting suspension (0.377 m, measured) puts the road at the model's own
+    // tyres (GROUND_Y), 1.2 cm lower for the 328i Sport's springs. It floated 12.5 cm high ("on lifts", measured):
+    // the extra rest length had raised it, and the physics' resting road never matched the model's
+    if (this.gta) for (let i = 0; i < 4; i++) {
+      const c = this.ctrl.wheelChassisConnectionPointCs(i)!;
+      this.ctrl.setWheelChassisConnectionPointCs(i, { x: c.x, y: GROUND_Y + 0.012 + 0.377 + WHEEL_RADIUS, z: c.z });
+    }
   }
 
   private setupModel(model: THREE.Object3D, paint?: THREE.Color) {
@@ -612,10 +627,10 @@ export class Car {
     // Steering: lock shrinks with speed, eased in quickly; the inner wheel turns more (Ackermann).
     // steer > 0 turns left (A), so the left wheel (index 0, +x) is the inner one.
     // (the E46 keeps more lock at speed: it "barely turned" under power, Diogo 7 Dec)
-    // the E46 (GTA-style): full lock (a key is always full) shrinks with speed to ~1.7x the angle its grip can turn
+    // the E46 (GTA-style): full lock (a key is always full) shrinks with speed to ~3x the angle its grip (+4 deg; Diogo: 'really capped at high speeds') can turn
     // at (wheelbase x grip / v^2), so a press turns as hard as the tyres allow with a little slide to play with,
     // instead of ploughing the fronts (40 deg at 30 km/h asked for ~2.2 g and scrubbed it to a stop, measured)
-    const maxSteer = this.gta ? Math.min(GTA_E46.lock, 1.7 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.035) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
+    const maxSteer = this.gta ? Math.min(GTA_E46.lock, 3.0 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.07) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
     // (stability, as GTA / a real car's ESC: braking at speed eases the lock, so the front doesn't haul the car round
     // with the weight thrown forward; turn + S lost the rear, Diogo 7 Dec)
     const braking = this.gta && inp.brake > 0 && this.speed > 3;
@@ -761,9 +776,11 @@ export class Car {
       // the E46's lamps: headlights when on; tail lights dim with them, bright on the brake; reverse = bright too
       if (this.lamps.head.length) {
         for (const m of this.lamps.head) m.emissiveIntensity = this.headOn ? 1.4 : 0;
-        const tail = this.brakeLights > 0 || this.reversing ? 1.6 : this.headOn ? 0.55 : 0;
-        for (const m of this.lamps.tail) m.emissiveIntensity = tail;
-        for (const b of this.lamps.beams) b.intensity = this.headOn ? 60 : 0;
+        // the tail lamps glow through their lenses (the texture's own pattern shows), not a flat red slab: the housing
+        // texture lit gently, the clear lens over it tinted and brighter
+        const on = this.brakeLights > 0 || this.reversing ? 1 : this.headOn ? 0.35 : 0;
+        for (const m of this.lamps.tail) m.emissiveIntensity = on * (m.emissiveMap ? 0.55 : 1.3);
+        for (const b of this.lamps.beams) b.intensity = this.headOn ? 38 * Math.max(0.35, nightUniforms.uNight.value) * 1.6 : 0;
       }
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
       // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.

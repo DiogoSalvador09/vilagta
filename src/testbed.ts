@@ -6,6 +6,7 @@
 // (without it the live test page loaded no character and the stand-in bikes)
 import './core/base';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Physics } from './sim/physics';
 import { Player, FootCam, PLAYER_NEAR_CUT } from './sim/player';
 import { Bike } from './vrsa/bike.js';
@@ -72,6 +73,8 @@ async function boot() {
   scene.background = new THREE.Color(0x9cc3e4); scene.fog = new THREE.Fog(0x9cc3e4, 250, 900);
   const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.1, 2000);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+  // reflections (the town has its sky's): without any, gloss paint read as a flat matte black here (Diogo 7 Dec)
+  { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3; pm.dispose(); }
   const hemi = new THREE.HemisphereLight(0xdfefff, 0x6b6150, 1.4);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff2dd, 3.2); sun.castShadow = true;
@@ -97,7 +100,7 @@ async function boot() {
     if (night > 0.5) sunDir.set(-0.3, 0.7, 0.4).normalize();   // the moon
     hemi.intensity = 1.4 * (1 - 0.85 * night); hemi.color.set(0xdfefff).lerp(new THREE.Color(0x30406a), night);
     nightUniforms.uNight.value = night;
-    car.headOn = headAuto ? night > 0.35 : car.headOn;
+    car.headOn = headAuto ? night > 0.06 : car.headOn;   // (from dusk, as real auto lights: Diogo wanted them in the darker parts too)
     const hl = document.getElementById('hourVal'); if (hl) hl.textContent = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
     const hs = document.getElementById('hourIn') as HTMLInputElement | null; if (hs && +hs.value !== hour) hs.value = String(hour);
   };

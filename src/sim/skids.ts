@@ -68,7 +68,8 @@ export class Skids {
     const speed = Math.abs(car.speed);
     for (let i = 0; i < 4; i++) {
       const contact = ctrl.wheelIsInContact(i);
-      const side = Math.abs(ctrl.wheelSideImpulse(i) ?? 0);
+      // (a car on its own tyre model reports its slide; Rapier's side impulse is ~0 there: no marks on a handbrake turn)
+      const side = car.tyreSlide.some((x) => x > 0) ? car.tyreSlide[i] * 100 : Math.abs(ctrl.wheelSideImpulse(i) ?? 0);
       const fwd = Math.abs(ctrl.wheelForwardImpulse(i) ?? 0);
       const slip = contact ? side * 0.0055 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004 : 0;
       const p = ctrl.wheelContactPoint(i);

@@ -16,7 +16,7 @@ import { Car } from './sim/vehicle';
 import { ChaseCam } from './sim/camera';
 import { Cockpit } from './sim/cockpit';
 import { findSpawn } from './world/spawn';
-import { Player, FootCam, PLAYER_NEAR_CUT, type CarSeqHost } from './sim/player';
+import { Player, FootCam, PLAYER_NEAR_CUT } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { BikeSim } from './vrsa/bikeSim.js';
 // The bikes are real rigid bodies (vrsa/bikeSim.js: physical crashes, bike-shaped hitbox, real suspension / tyres);
@@ -85,6 +85,7 @@ import { buildBeachRamps } from './world/ramps';
 import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
+import { nightUniforms } from './world/lighting';
 import { FPS_CAPS, bindAction, bindSetting, onSetting, setSetting, setting, holdGameAudio, releaseGameAudio } from './game/settings';
 import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 import { Pacer, PerfMeter } from './core/pacer';
@@ -355,6 +356,7 @@ async function boot() {
   setLoading(0.82, 'A ligar o motor');
   const [gltf, taxiG, suvG, hatchG, policeG] = await carsP; bootMark('carsP');
   const spawn = findSpawn(world, terrain);
+  Car.spotBeams = true;   // the E46's headlights light the road (the old hatchback's two spot lights did; the town's lights count on them)
   const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
   const breakables = new Breakables(phys, life.breakables, car, () => bikes);
@@ -521,6 +523,7 @@ async function boot() {
   const cockpit = new Cockpit(car, camera, player, scene);
   const carAudio = new BikeEngine('car');   // the car's engine (audio/bikeEngine.ts, inline-6 loops)
   let carGear = 1;
+  let headAuto = true;   // the car's lamps follow the dark until you press H
   cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : [])];
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
@@ -691,10 +694,6 @@ async function boot() {
   // TAA: what moves on its own gets its own motion vectors (core/taa.ts), so it doesn't smear
   post.taa.movers = () => [player.mesh, car.root, traffic.group, peds.group, police.group, balls.group, ...bikes.map((b) => (b as unknown as { root: THREE.Object3D }).root)];
 
-  const carSeq: CarSeqHost = {
-    root: car.root, groundY: car.groundY, heading: () => car.heading,
-    openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o),
-  };
   // The character must be in before the wall comes down (it loaded in the background and you could start
   // invisible for a few seconds). Capped so a broken model can never keep the game from starting.
   setLoading(0.93, 'A vestir a personagem');
@@ -1082,8 +1081,9 @@ async function boot() {
         // getting in / out already: F does nothing until it's done
       } else if (!player.active) {
         if (Math.abs(car.speed) < 3 && car.upright) {
-          // GTA: open the door, swing the legs out, stand up beside it, turn away from the car
-          player.exitCar(carSeq, () => footCam.behind(player.heading, player.camTarget()));
+          // straight out beside the driver's door (the get-in / get-out animation is scrapped for now, Diogo 7 Dec;
+          // player.exitCar / enterCar stay for later)
+          player.spawnAt(car.root.localToWorld(new THREE.Vector3(1.7, 0, 0.1)), car.heading);
           footCam.behind(car.heading, player.camTarget());
         } else {
           const cp = car.position;
@@ -1092,7 +1092,7 @@ async function boot() {
         }
       } else {
         if (pp.distanceTo(car.position) < 4.5) {
-          player.enterCar(carSeq, () => {});
+          player.seatIn(car.root);   // straight in (no get-in animation for now)
         } else {
           // Steal nearest traffic car if close
           const near = traffic.cars.find((tc) => tc.pos.distanceTo(pp) < 4.5);
@@ -1261,6 +1261,9 @@ async function boot() {
     if (onFoot) hud.weaponHud(dt, { weapon: player.weapon, aiming: player.aimingNow, onPed, ammo: player.ammo, reloading: player.reloading, used: fired });
     else hud.weaponHudOff();
     for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera, b === riding && cockpit.bike && !!rider && !rider.busy); } }   // engine sound: wind / tyres by speed, heard from where the bike is (in the helmet view: straight, centred)
+    // the car's lamps: on by themselves from dusk (the darker parts too, not only at night); H switches them yourself
+    if (input.pressed('KeyH') && !player.active && !riding) { headAuto = false; car.headOn = !car.headOn; }
+    if (headAuto) car.headOn = nightUniforms.uNight.value > 0.06;
     // the car's engine (the bikes' engine player with the inline-6 loops), while you drive it
     {
       const driving = !player.active && !player.inCarSeq && !riding && !fly.on;

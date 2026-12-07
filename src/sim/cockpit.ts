@@ -257,6 +257,7 @@ export class Cockpit {
     if (this.root) this.root.visible = fp || !!this.car.baked || this.fitted;
     const lining = this.car.lining; if (lining) lining.visible = !fp;
     if (this.car.cabin) this.car.cabin.visible = !fp && !this.fitted;
+    for (const g of this.car.glass) g.visible = !fp;   // no windows from inside (their edges read as a smoky band)
     // the body: seated and visible in both 3rd person (with head) and 1st person (head clipped by PLAYER_NEAR_CUT)
     if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = true;
   }
@@ -393,7 +394,7 @@ export class Cockpit {
       root.add(cabin);
       this.fitted = true;
       if (car.cabin) car.cabin.visible = false;   // the body's own low-detail cabin, for good
-      this.dress(root, knob);
+      this.dress(root);
     }
     body.add(root);
     root.updateMatrix();
@@ -412,7 +413,6 @@ export class Cockpit {
     if (node) spin.attach(node);
     this.spin = spin; this.pivot = pivot;
     this.rim = S.r * 0.9; this.rimZ = -0.012;
-    this.makeRoundel(spin, S.r);
     // the driver: eyes over the seat behind the wheel as in the source car (0.31 m above its centre, 0.49 m behind),
     // feet on the pedals 0.31 m ahead of it, either side of the column (all in the cockpit root's frame)
     this.drv.eye = [wc.x, wc.y + 0.31, wc.z - 0.49];
@@ -437,14 +437,9 @@ export class Cockpit {
     this.eye.set(this.drv.eye[0], this.drv.eye[1], this.drv.eye[2]).applyMatrix4(root.matrix);
   }
 
-  /** The cabin's look (the download has no textures): a leather grain on the leather and cloth, a finer one on the
-   *  plastics (the gear knob's own leather normal map), and an inner glow lifted in first person so the dash reads
-   *  instead of going black under the roof (cheaper than a light, and no shader rebuild when it changes). */
-  private dress(root: THREE.Object3D, knob: THREE.Object3D | null) {
-    let grain: THREE.Texture | null = null;
-    knob?.traverse((o) => { const m = o as THREE.Mesh; const mt = m.isMesh ? m.material as THREE.MeshStandardMaterial : null; if (!grain && mt?.normalMap) grain = mt.normalMap; });
-    const tile = (rep: number) => { if (!grain) return null; const g = (grain as THREE.Texture).clone(); g.wrapS = g.wrapT = THREE.RepeatWrapping; g.repeat.set(rep, rep); g.needsUpdate = true; return g; };
-    const leather = tile(6), plastic = tile(22);
+  /** The cabin's look (the download has no textures): plain black, and an inner glow lifted in first person so
+   *  the dash reads instead of going black under the roof (cheaper than a light, and no shader rebuild). */
+  private dress(root: THREE.Object3D) {
     const done = new Set<THREE.Material>();
     root.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
@@ -454,44 +449,20 @@ export class Cockpit {
         if (done.has(s) || !s.isMeshStandardMaterial) continue;
         done.add(s);
         const soft = /^(leather|cloth|carpet)$/.test(s.name), hard = /^(black|trim|satin)$/.test(s.name);
-        if (soft && leather) { s.normalMap = leather; s.normalScale.set(0.6, 0.6); }
-        if (hard && plastic) { s.normalMap = plastic; s.normalScale.set(0.25, 0.25); }
+        // (no grain: it striped the long door panels, Diogo 7 Dec: plain)
         if (soft || hard) {
-          s.color.multiplyScalar(1.2);   // the source's near-black greys read as holes
+          // black, as the real car's (Diogo 7 Dec: "black instead of grey")
+          s.color.setRGB(0.018, 0.018, 0.02).multiplyScalar(soft ? 1 : 1.3);
           s.emissive.copy(s.color); s.emissiveIntensity = 0;
           this.fill.push(s);
         }
-        s.envMapIntensity = 0.7;
+        s.envMapIntensity = 0.12; s.metalness = 0;   // (under a roof: reflecting the sky it all read grey; the satin strip lit up like chrome)
       }
     });
   }
   /** Cabin materials lifted in first person (emissive = their colour, by `firstPerson.k`). */
   private fill: THREE.MeshStandardMaterial[] = [];
 
-  /** A BMW roundel on the steering wheel's hub, facing the driver (`spin`'s frame: z down the column). */
-  private makeRoundel(spin: THREE.Object3D, r: number) {
-    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
-    const g = cv.getContext('2d')!, C = N / 2;
-    g.fillStyle = '#111'; g.beginPath(); g.arc(C, C, C, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#c8c8c8'; g.lineWidth = 6; g.beginPath(); g.arc(C, C, C - 4, 0, Math.PI * 2); g.stroke();
-    const inner = C * 0.6;
-    for (let q = 0; q < 4; q++) {   // blue and white quarters, blue top-left / bottom-right
-      g.fillStyle = q % 2 === 0 ? '#f4f4f4' : '#1c69d4';
-      g.beginPath(); g.moveTo(C, C); g.arc(C, C, inner, -Math.PI / 2 + q * Math.PI / 2, q * Math.PI / 2); g.closePath(); g.fill();
-    }
-    g.strokeStyle = '#c8c8c8'; g.lineWidth = 4; g.beginPath(); g.arc(C, C, inner, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#f4f4f4'; g.font = '700 46px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const word = 'BMW', a0 = -Math.PI * 0.72, step = Math.PI * 0.22;
-    for (let i = 0; i < 3; i++) {
-      const a = a0 + i * step; g.save(); g.translate(C + Math.cos(a) * C * 0.8, C + Math.sin(a) * C * 0.8); g.rotate(a + Math.PI / 2); g.fillText(word[i], 0, 0); g.restore();
-    }
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const badge = new THREE.Mesh(new THREE.CircleGeometry(r * 0.17, 40), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.2 }));
-    badge.name = 'roundel';
-    // on the hub, toward the driver, facing him (the circle faces +z: turn it round to face -z)
-    badge.position.z = -0.045; badge.rotation.y = Math.PI;
-    spin.add(badge);
-  }
 
   /** The speedometer (0-260 km/h) and rev counter (0-7000, red from 6500) of the E46: black faces with white marks
    *  (orange-lit at night), drawn on canvases over the model's blank dial faces, and one needle each. */
