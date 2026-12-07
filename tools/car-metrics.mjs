@@ -74,6 +74,28 @@ if (want('power50')) {
   const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
   out.power50 = { 'max slip deg': +Math.max(...sl).toFixed(0), 'slip at end': +sl[sl.length - 1].toFixed(0), 'spun (>90)': Math.max(...sl) > 90, 'peak yaw deg/s': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
 }
+if (want('powerturn60')) {
+  // turning while accelerating vs coasting, from 60 km/h for 1.5 s (Diogo: "it doesn't turn very well when it's
+  // accelerating"): peak / mean yaw rate and the slip, each way
+  for (const gas of [false, true]) {
+    await settle(); await upTo(60); if (!gas) await p.keyboard.up('KeyW');
+    await p.evaluate(() => { window.__s.log = []; });
+    await p.keyboard.down('KeyD'); await p.waitForTimeout(1500); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW');
+    const L = await stop(), y = L.map((s) => Math.abs(s.yaw));
+    out[gas ? 'turn60 on gas' : 'turn60 coasting'] = { 'mean yaw deg/s': +(y.reduce((a, b) => a + b, 0) / y.length).toFixed(0), 'peak yaw': +Math.max(...y).toFixed(0), 'max slip': +Math.max(...L.map((s) => Math.abs(s.slip))).toFixed(0), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
+  }
+}
+if (want('drift')) {
+  // a handbrake flick into a turn at 70 km/h, then throttle held with the lock on for 3 s: is the slide held (slip
+  // over 15 deg for how long) or does it snap straight / spin
+  await settle(); await upTo(70);
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyD'); await p.keyboard.down('Space'); await p.waitForTimeout(350); await p.keyboard.up('Space');
+  await p.waitForTimeout(3000); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW');
+  const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
+  const held = L.filter((s) => Math.abs(s.slip) > 15).length / Math.max(1, L.length) * 3.35;
+  out.drift = { 'max slip': +Math.max(...sl).toFixed(0), 'spun (>110)': Math.max(...sl) > 110, 'seconds over 15 deg': +held.toFixed(2), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
+}
 if (want('brake80')) {
   // braking in a turn: lock for 0.5 s at 80 km/h, then the brake with the lock still on (Diogo: "turn + S loses the
   // rear super easily, whiplash"): the peak slip, whether it spun, and the yaw kick (peak yaw rate)
