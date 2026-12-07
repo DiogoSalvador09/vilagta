@@ -18,11 +18,12 @@ import { channelBus } from '../game/settings';
 import { onAudioCtx } from './sharedCtx';
 
 type Kind = 'sport' | 'dirt' | 'car';
-const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean }> = {
+const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean; idle?: number; low?: number }> = {
   sport: { man: 'eng4_sport', idleRpm: 1250, red: 14200, pops: true },    // = the drivetrain's idle / limiter (bike.js)
   dirt: { man: 'eng5_dirt', idleRpm: 2000, red: 11700, pops: false },
   // the BMW: engine-sim's 2JZ inline-6 (a 3.0 straight-six, as the E46's), same loops + logic (Diogo 7 Dec)
-  car: { man: 'eng6_car', idleRpm: 850, red: 6800, pops: false },
+  // (idle / low: its idle and low-rev levels; a saloon ticks over quietly, Diogo 7 Dec: 'idle is too loud for car')
+  car: { man: 'eng6_car', idleRpm: 850, red: 6800, pops: false, idle: 0.14, low: 0.55 },
 };
 const BASE = import.meta.env.BASE_URL;
 
@@ -219,7 +220,8 @@ export class BikeEngine {
     // loudness: louder with revs and much louder on the gas (the loops are level-matched, the game sets the balance);
     // a dip on the shift / limiter cut
     const cut = 1 - 0.5 * this.dip; this.dip = Math.max(0, this.dip - 0.1);
-    const gOn = (0.5 + 0.5 * rr) * cut, gOff = (0.32 + 0.3 * rr) * cut, gIdle = 0.42 * cut;
+    const low = S.low ?? 1;
+    const gOn = (0.5 * low + (1 - 0.5 * low) * rr) * cut, gOff = (0.32 * low + 0.3 * rr) * cut, gIdle = (S.idle ?? 0.42) * cut;
     this.idle.set(now, rpm, idleW * gIdle);
     const lOn = ladder(this.on_, rpm), lOff = ladder(this.off_, rpm);
     this.on_.forEach((l, i) => l.set(now, rpm, lOn[i] * wOn * gOn));
