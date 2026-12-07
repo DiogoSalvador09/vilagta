@@ -446,7 +446,11 @@ export class WeaponFx {
       if (c.t > 8) continue;
       this.casings.setMatrixAt(n++, this.m4.compose(c.p, c.q, new THREE.Vector3(1, 1, 1)));
     }
-    this.brass = this.brass.filter((c) => c.t <= 8);
+    if (this.brass.length > 0) {
+      let bw = 0;
+      for (let i = 0; i < this.brass.length; i++) if (this.brass[i].t <= 8) this.brass[bw++] = this.brass[i];
+      this.brass.length = bw;
+    }
     if (n !== this.casings.count || n) { this.casings.count = n; this.casings.instanceMatrix.needsUpdate = true; }
     // dropped magazines: fall spinning, the first hard hit clatters, a couple of small bounces, then flat on a side;
     // a second after the first hit they shrink away (cleared off the ground)
@@ -478,7 +482,14 @@ export class WeaponFx {
       if (gone >= 1 || d.t > 10) continue;
       this.mags.setMatrixAt(m++, this.m4.compose(d.p, d.q, gone > 0 ? sc.setScalar(1 - gone) : one));
     }
-    this.dropped = this.dropped.filter((d) => d.t <= 10 && !(d.hitT >= 1.2));
+    if (this.dropped.length > 0) {
+      let dw = 0;
+      for (let i = 0; i < this.dropped.length; i++) {
+        const d = this.dropped[i];
+        if (d.t <= 10 && !(d.hitT >= 1.2)) this.dropped[dw++] = d;
+      }
+      this.dropped.length = dw;
+    }
     if (m !== this.mags.count || m) { this.mags.count = m; this.mags.instanceMatrix.needsUpdate = true; }
   }
 }

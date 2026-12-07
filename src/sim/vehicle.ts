@@ -57,6 +57,7 @@ export class Car {
   /** Mean tyre grip multiplier under the wheels (1 = dry asphalt), sim/surface.ts. */
   gripMul = 1;
   private gv = new THREE.Vector3(); private gq = new THREE.Quaternion();
+  private _v1 = new THREE.Vector3(); private _v2 = new THREE.Vector3(); private _q1 = new THREE.Quaternion();
   readonly root = new THREE.Group();
   readonly body: RAPIER.RigidBody;
   readonly ctrl: RAPIER.DynamicRayCastVehicleController;
@@ -378,7 +379,7 @@ export class Car {
     let pull = 0;
     for (let i = 0; i < 4; i++) if (this.tyreFlat[i]) pull += (i % 2 === 0 ? 1 : -1) * (i < 2 ? 1 : 0.6) * this.deflate[i];
     if (pull !== 0 && v > 1) {
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qq);
+      const up = this._v1.set(0, 1, 0).applyQuaternion(qq);
       const k = pull * Math.min(v, 25) * 28 * dt * Math.sign(this.speed);
       this.body.applyTorqueImpulse({ x: up.x * k, y: up.y * k, z: up.z * k }, true);
     }
@@ -398,7 +399,7 @@ export class Car {
     this.curPos.set(t.x, t.y, t.z); this.curRot.set(r.x, r.y, r.z, r.w);
     // local acceleration this step, low-passed (~25 Hz) so single-step contact spikes don't kick the body
     const nv = this.body.linvel();
-    const a = new THREE.Vector3((nv.x - this.stepVel.x) / dt, (nv.y - this.stepVel.y) / dt, (nv.z - this.stepVel.z) / dt).applyQuaternion(this.curRot.clone().invert());
+    const a = this._v1.set((nv.x - this.stepVel.x) / dt, (nv.y - this.stepVel.y) / dt, (nv.z - this.stepVel.z) / dt).applyQuaternion(this._q1.copy(this.curRot).invert());
     this.stepVel.set(nv.x, nv.y, nv.z);
     if (a.lengthSq() < 4e4) this.accL.lerp(a, Math.min(1, dt * 25));
   }
@@ -434,7 +435,7 @@ export class Car {
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
       // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.
       const v = this.body.linvel();
-      const vel = new THREE.Vector3(v.x, v.y, v.z);
+      const vel = this._v1.set(v.x, v.y, v.z);
       if (dt > 0 && dt < 0.2) {
         // Targets from measured gradients (a family hatch rolls ~5-7 deg/g; it dives ~2-4 deg/g under braking and
         // squats less under power), shown a little larger as GTA does so the weight reads from the chase camera.
@@ -452,10 +453,13 @@ export class Car {
         bodyObj.rotation.set(this.pitch, 0, this.roll);
       }
       // Crash damage: a sudden speed change dents the body around the impact point.
-      const dv = vel.clone().sub(this.prevVel);
-      if (dv.length() > 5.5 && dt < 0.2) this.onCrash?.(this.root.position.clone(), dv.length());
-      if (dv.length() > 5.5 && dt < 0.2) this.damageEngine(dv.lengthSq() * 2);   // a ~60 km/h hit: ~580 (smoking, weaker); two of them and it dies
-      if (dv.length() > 5.5 && dt < 0.2) this.dent(dv.clone().applyQuaternion(this.root.quaternion.clone().invert()), dv.length());
+      const dv = this._v2.copy(vel).sub(this.prevVel);
+      const dvLen = dv.length();
+      if (dvLen > 5.5 && dt < 0.2) {
+        this.onCrash?.(this.root.position.clone(), dvLen);
+        this.damageEngine(dvLen * dvLen * 2);   // a ~60 km/h hit: ~580 (smoking, weaker); two of them and it dies
+        this.dent(dv.clone().applyQuaternion(this._q1.copy(this.root.quaternion).invert()), dvLen);
+      }
       this.prevVel.copy(vel);
     }
     for (const l of LOOSE) {
