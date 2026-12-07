@@ -18,12 +18,13 @@ import { channelBus } from '../game/settings';
 import { onAudioCtx } from './sharedCtx';
 
 type Kind = 'sport' | 'dirt' | 'car';
-const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean; idle?: number; low?: number }> = {
+const SETS: Record<Kind, { man: string; idleRpm: number; red: number; pops: boolean; idle?: number; low?: number; tone?: number; gas?: number }> = {
   sport: { man: 'eng4_sport', idleRpm: 1250, red: 14200, pops: true },    // = the drivetrain's idle / limiter (bike.js)
   dirt: { man: 'eng5_dirt', idleRpm: 2000, red: 11700, pops: false },
   // the BMW: engine-sim's 2JZ inline-6 (a 3.0 straight-six, as the E46's), same loops + logic (Diogo 7 Dec)
   // (idle / low: its idle and low-rev levels; a saloon ticks over quietly, Diogo 7 Dec: 'idle is too loud for car')
-  car: { man: 'eng6_car', idleRpm: 850, red: 6800, pops: false, idle: 0.14, low: 0.55 },
+  // tone / gas: a muffled road car (its filter well down, less of a jump on the throttle): 'too aggressive for the revs'
+  car: { man: 'eng6_car', idleRpm: 850, red: 6800, pops: false, idle: 0.14, low: 0.55, tone: 0.3, gas: 0.6 },
 };
 const BASE = import.meta.env.BASE_URL;
 
@@ -221,13 +222,15 @@ export class BikeEngine {
     // a dip on the shift / limiter cut
     const cut = 1 - 0.5 * this.dip; this.dip = Math.max(0, this.dip - 0.1);
     const low = S.low ?? 1;
-    const gOn = (0.5 * low + (1 - 0.5 * low) * rr) * cut, gOff = (0.32 * low + 0.3 * rr) * cut, gIdle = (S.idle ?? 0.42) * cut;
+    const gas = S.gas ?? 1;
+    const gOn = (0.5 * low + (1 - 0.5 * low) * rr) * cut * (1 - (1 - gas) * (1 - rr)), gOff = (0.32 * low + 0.3 * rr) * cut, gIdle = (S.idle ?? 0.42) * cut;
     this.idle.set(now, rpm, idleW * gIdle);
     const lOn = ladder(this.on_, rpm), lOff = ladder(this.off_, rpm);
     this.on_.forEach((l, i) => l.set(now, rpm, lOn[i] * wOn * gOn));
     this.off_.forEach((l, i) => l.set(now, rpm, lOff[i] * wOff * gOff));
     // open on the gas, a little duller on the overrun
-    this.tone!.frequency.setTargetAtTime(5000 + 9000 * ld + 2000 * rr, now, 0.05);
+    const tn = S.tone ?? 1;
+    this.tone!.frequency.setTargetAtTime((5000 + 9000 * ld + 2000 * rr) * tn + (1 - tn) * 900 * (1 + rr), now, 0.05);
     // overrun crackle (superbike): throttle shut, revs high and falling
     if (S.pops && this.popB && ld < 0.2 && rpm > 6000 && this.rpm < this.rpmPrev) {
       this.popT -= 1 / 60;

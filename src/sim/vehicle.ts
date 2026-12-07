@@ -29,13 +29,25 @@ export const DEFAULT_SPEC: CarSpec = { mass: 1250, torque: 1, drag: 0.42, grip: 
 const TORQUE: [number, number][] = [[800, 140], [2000, 230], [3000, 290], [4200, 290], [5500, 250], [7000, 170]];
 const RATIOS = [3.4, 2.1, 1.45, 1.1, 0.88, 0.72];
 const FINAL = 3.9, IDLE_RPM = 850, SHIFT_UP = 6300, SHIFT_DOWN = 3800;
-function torqueAt(rpm: number): number {
-  if (rpm <= TORQUE[0][0]) return TORQUE[0][1];
-  for (let i = 1; i < TORQUE.length; i++) {
-    const [a, ta] = TORQUE[i - 1], [b, tb] = TORQUE[i];
+/** A drivetrain: torque curve (rpm, Nm at the crank), gearbox, final drive, idle, auto-shift points, the share of
+ *  the torque that reaches the wheels. */
+interface Drivetrain { torque: [number, number][]; ratios: number[]; final: number; idle: number; up: number; down: number; eff: number }
+const DRIVE_DEFAULT: Drivetrain = { torque: TORQUE, ratios: RATIOS, final: FINAL, idle: IDLE_RPM, up: SHIFT_UP, down: SHIFT_DOWN, eff: 1 };
+/** The E46 328i's real one (Diogo 7 Dec: "why does it top out at 160, check the actual specs"): M52TU straight-six,
+ *  193 hp (142 kW) at 5,500 rpm and 280 Nm at 3,950 (BMW / auto-data.net), redline ~6,500; ZF 5-speed 4.23 / 2.52 /
+ *  1.66 / 1.22 / 1.00 with the manual 328i's 3.07 final drive (unixnerd.co.uk E46 mechanics), scaled by 0.34 / 0.316
+ *  (the physics wheel vs a real 205/55 R16) so every gear reaches its real road speed; ~15% drivetrain loss. */
+const DRIVE_E46: Drivetrain = {
+  torque: [[800, 200], [1500, 235], [2500, 265], [3950, 280], [4800, 268], [5500, 246], [6200, 222], [6800, 190]],
+  ratios: [4.23, 2.52, 1.66, 1.22, 1.0], final: 3.07 * 0.34 / 0.316, idle: 800, up: 6300, down: 3300, eff: 0.85,
+};
+function torqueAt(rpm: number, tq: [number, number][] = TORQUE): number {
+  if (rpm <= tq[0][0]) return tq[0][1];
+  for (let i = 1; i < tq.length; i++) {
+    const [a, ta] = tq[i - 1], [b, tb] = tq[i];
     if (rpm <= b) return ta + (tb - ta) * (rpm - a) / (b - a);
   }
-  return 150;
+  return tq[tq.length - 1][1] * 0.8;   // past the last point: falling off (the limiter's side)
 }
 
 /** The measurements tools/bake-e46.py writes into a baked car (metres; the model's frame: x left, y up from the
@@ -59,7 +71,7 @@ export interface BakedCar {
  *  22.5 -> peak at 11.25 deg, bias front 0.487, steering lock 40 deg). GTA's grip numbers aren't literal g: `latG` is
  *  the peak sideways grip in g, tuned with tools/car-metrics.mjs; hand / spin: the rears' share left on the
  *  handbrake and spinning (burnout / launch); circle: how much the drive takes out of a wheel's sideways grip. */
-const GTA_E46 = { latG: 1.3, minRatio: 2.15 / 2.45, peak: 11.25 * Math.PI / 180, bias: 0.487, hand: 0.3, spin: 0.35, circle: 2.4, lock: 40 * Math.PI / 180, lockFade: 0.045 };
+const GTA_E46 = { latG: 1.7, minRatio: 0.95, peak: 11.25 * Math.PI / 180, bias: 0.487, hand: 0.45, spin: 0.35, circle: 1.2, lock: 40 * Math.PI / 180, lockFade: 0.045 };
 const _gUp = new THREE.Vector3(), _gF = new THREE.Vector3(), _gW = new THREE.Vector3(), _gS = new THREE.Vector3();
 
 const BODY_SCALE = new THREE.Vector3(1.3, 1.35, 1.65);
@@ -272,8 +284,19 @@ export class Car {
     const m4 = this.body.mass() / 4, g = 9.81;
 
     for (let i = 0; i < 4; i++) {
-      if (!this.ctrl.wheelIsInContact(i)) continue;
-      const cp = this.ctrl.wheelContactPoint(i); if (!cp) continue;
+      // a wheel just lifted by the suspension's droop (hard braking in a turn unloads the inside rear past its rest
+      // length) keeps gripping for a moment while its axle partner is on the road, at where its patch would be: the
+      // raycast suspension can't hold a wheel down, and the rear slid on one tyre (measured). Airborne cars aren't
+      // touched (both wheels of an axle off).
+      let cp: { x: number; y: number; z: number } | null = null;
+      if (this.ctrl.wheelIsInContact(i)) { cp = this.ctrl.wheelContactPoint(i); this.touchT[i] = 2; }
+      else if ((this.touchT[i] -= dt) > 0 && this.ctrl.wheelIsInContact(i ^ 1)) {
+        const c = this.ctrl.wheelChassisConnectionPointCs(i)!;
+        cp = this.body.translation();
+        const w = _gW.set(c.x, c.y - (this.ctrl.wheelSuspensionRestLength(i) ?? REST) - WHEEL_RADIUS, c.z).applyQuaternion(q);
+        cp = { x: cp.x + w.x, y: cp.y + w.y, z: cp.z + w.z };
+      }
+      if (!cp) continue;
       const rx = cp.x - com.x, ry = cp.y - com.y, rz = cp.z - com.z;
       // the contact patch's velocity: the body's plus its spin's (w x r)
       const vx = lv.x + av.y * rz - av.z * ry, vy = lv.y + av.z * rx - av.x * rz, vz = lv.z + av.x * ry - av.y * rx;
@@ -286,16 +309,20 @@ export class Car {
       let mu = G.latG * (1 - (1 - G.minRatio) * over) * (i < 2 ? G.bias / 0.5 : (1 - G.bias) / 0.5);
       if (i >= 2) {
         if (hb) mu *= G.hand;                                    // the handbrake locks the rears: they slide
+        else if (this.brakeLights > 0) mu *= 1.25;               // braking: the rears hold (stability control)
         if (this.burning || this.launchT > 0) mu *= G.spin;      // spinning rears hold little sideways
 
       }
-      const load = THREE.MathUtils.clamp(this.ctrl.wheelSuspensionForce(i) ?? m4 * g, 0, 3 * m4 * g);
+      // the load: mostly the car's weight at rest, only 35% of what braking / cornering shifts (GTA's stability):
+      // on the raw load, braking in a turn emptied the rears and swung the car to 88 deg at 247 deg/s (measured)
+      const load = m4 * g * 0.65 + 0.35 * THREE.MathUtils.clamp(this.ctrl.wheelSuspensionForce(i) ?? m4 * g, 0, 3 * m4 * g);
       // one grip budget per tyre (the friction circle): what the engine is pushing through a driven wheel isn't
       // there to hold it sideways, so full throttle in a low gear steps the tail out and a high gear barely does
       const push = Math.abs(this.ctrl.wheelEngineForce(i) ?? 0) / Math.max(1, load) * G.circle;
       if (push > 0) mu = Math.max(mu * 0.2, Math.sqrt(Math.max(0, mu * mu - push * push)));
       const jMax = mu * load * dt;
-      const j = THREE.MathUtils.clamp(-vLat * m4 * 0.9, -jMax, jMax);
+      // (a share of the slide per step, not all of it: grip coming back eases the car straight instead of whipping it)
+      const j = THREE.MathUtils.clamp(-vLat * m4 * 0.55, -jMax, jMax);
       // pushed at the centre of mass's height, not the road's (GTA's roll centres): from the contact patch, ~0.5 m
       // under it, the sideways push rolled the car onto its outside wheels and lifted the inside ones (measured)
       const lift = (com.x - cp.x) * up.x + (com.y - cp.y) * up.y + (com.z - cp.z) * up.z;
@@ -304,8 +331,16 @@ export class Car {
   }
   /** Real spot lights for the headlights (the test ground sets it before making the car). */
   static spotBeams = false;
+  /** The drivetrain (the E46 gets its real one). */
+  private drive6: Drivetrain = DRIVE_DEFAULT;
+  /** Aero drag (N per (m/s)^2) and the small downforce push. */
+  private dragK = -1; private downK = 0.6;
+  /** Brake strength x (the E46: ~38 m from 100 km/h, as the real one) */
+  private brakeK = 1;
   /** GTA-style tyres (tyreGrip): the E46. */
   private gta = false;
+  /** seconds each wheel still grips after leaving the road by droop (tyreGrip) */
+  private touchT = [0, 0, 0, 0];
   /** Rear-wheel drive (the E46); the hatchback drives its fronts. */
   private rwd = false;
   /** Firmer springs and less body roll / dive (the E46: "too spongy", Diogo 7 Dec). */
@@ -459,12 +494,26 @@ export class Car {
     this.body.setAngularDamping(0.45);
     // sideways grip is ours (tyreGrip); Rapier's side friction kept only as a trace
     this.gta = true;
+    // the real 328i: its drivetrain, 1,395 kg (E46 coupe), drag 0.5 x 1.2 x Cd 0.29 x 2.0 m^2 = 0.35 v^2 (+ a little
+    // for the tyres' rolling), and next to no 'downforce' (it was 0.6 v^2 of fake push down)
+    this.drive6 = DRIVE_E46; this.dragK = 0.36; this.downK = 0.1; this.brakeK = 1.4;
+    this.body.setLinearDamping(0);   // (0.02 of it was a second drag: ~1.3 kN at 170 km/h, the 'tops out at 160')
+    // droop: with the firm springs it sagged only 2.5 cm, so the wheels had 2.5 cm to drop before leaving the road:
+    // braking in a turn lifted a rear wheel off and the rear slid on one tyre (measured). 8 cm more rest length,
+    // the mounts 8 cm higher: the same ride height and firmness, ~10 cm of droop.
+    for (let i = 0; i < 4; i++) {
+      const c = this.ctrl.wheelChassisConnectionPointCs(i)!;
+      this.ctrl.setWheelChassisConnectionPointCs(i, { x: c.x, y: c.y + 0.08, z: c.z });
+      this.ctrl.setWheelSuspensionRestLength(i, REST + 0.08);
+    }
+    const k = 1395 / this.spec.mass;
+    this.body.collider(0).setMassProperties(1395, { x: 0, y: 0.25, z: 0.05 }, { x: 1800 * k, y: 2050 * k, z: 480 * k }, { x: 0, y: 0, z: 0, w: 1 });
     for (let i = 0; i < 4; i++) this.ctrl.setWheelSideFrictionStiffness(i, 0.02);
     for (let i = 0; i < 4; i++) {
       this.ctrl.setWheelSuspensionStiffness(i, 85);
       this.ctrl.setWheelSuspensionCompression(i, 7.5);
       this.ctrl.setWheelSuspensionRelaxation(i, 8.5);
-      this.ctrl.setWheelMaxSuspensionTravel(i, 0.11);
+      this.ctrl.setWheelMaxSuspensionTravel(i, 0.2);   // (0.11: braking lifted a rear wheel off the road and the rear slid on one tyre)
     }
 
     // Extract wheel nodes + their rim/spoke sibling parts (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
@@ -563,11 +612,14 @@ export class Car {
     // Steering: lock shrinks with speed, eased in quickly; the inner wheel turns more (Ackermann).
     // steer > 0 turns left (A), so the left wheel (index 0, +x) is the inner one.
     // (the E46 keeps more lock at speed: it "barely turned" under power, Diogo 7 Dec)
-    // the E46 (GTA-style): full lock (a key is always full) shrinks with speed to ~1.35x the angle its grip can turn
+    // the E46 (GTA-style): full lock (a key is always full) shrinks with speed to ~1.7x the angle its grip can turn
     // at (wheelbase x grip / v^2), so a press turns as hard as the tyres allow with a little slide to play with,
     // instead of ploughing the fronts (40 deg at 30 km/h asked for ~2.2 g and scrubbed it to a stop, measured)
-    const maxSteer = this.gta ? Math.min(GTA_E46.lock, 1.35 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.035) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
-    this.steer += (inp.steer * maxSteer - this.steer) * Math.min(1, dt * 6);
+    const maxSteer = this.gta ? Math.min(GTA_E46.lock, 1.7 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.035) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
+    // (stability, as GTA / a real car's ESC: braking at speed eases the lock, so the front doesn't haul the car round
+    // with the weight thrown forward; turn + S lost the rear, Diogo 7 Dec)
+    const braking = this.gta && inp.brake > 0 && this.speed > 3;
+    this.steer += (inp.steer * maxSteer * (braking ? 0.5 : 1) - this.steer) * Math.min(1, dt * 6);
     const inner = this.steer * 1.08, outer = this.steer * 0.92;
     this.ctrl.setWheelSteering(0, this.steer > 0 ? inner : outer);
     this.ctrl.setWheelSteering(1, this.steer > 0 ? outer : inner);
@@ -601,23 +653,25 @@ export class Car {
     if (this.launchT > 0) this.spinExtra += dt * 25 * (this.launchT / 0.6);
 
     // Gearbox + torque curve -> force at the front wheels.
+    const D = this.drive6;
     const wheelRpm = v / (2 * Math.PI * WHEEL_RADIUS) * 60;
     let g = this.gear;
     if (throttle < 0) g = 1;
-    else if (g < RATIOS.length && wheelRpm * RATIOS[g - 1] * FINAL > SHIFT_UP) g++;
-    else if (g > 1 && wheelRpm * RATIOS[g - 2] * FINAL < SHIFT_DOWN) g--;
+    else if (g < D.ratios.length && wheelRpm * D.ratios[g - 1] * D.final > D.up) g++;
+    else if (g > 1 && wheelRpm * D.ratios[g - 2] * D.final < D.down) g--;
     this.gear = g;
-    const rpmTarget = Math.max(IDLE_RPM, wheelRpm * RATIOS[g - 1] * FINAL) + Math.abs(throttle) * 600;
+    const rpmTarget = Math.max(D.idle, wheelRpm * D.ratios[g - 1] * D.final) + Math.abs(throttle) * 600;
     this.rpm += (rpmTarget - this.rpm) * Math.min(1, dt * 8);
     const weak = this.engineHealth < 400 ? 0.5 + this.engineHealth / 800 : 1;
-    const force = throttle * torqueAt(this.rpm) * s.torque * weak * RATIOS[g - 1] * FINAL / WHEEL_RADIUS;
+    const force = throttle * torqueAt(this.rpm, D.torque) * D.eff * s.torque * weak * D.ratios[g - 1] * D.final / WHEEL_RADIUS;
     const dr = this.rwd ? 2 : 0;   // the driven pair: rears (E46) or fronts
     for (let i = 0; i < 4; i++) this.ctrl.setWheelEngineForce(i, i === dr || i === dr + 1 ? force / 2 : 0);
 
     // Brakes biased to the front; the handbrake locks the rear and lets it slide.
     const hb = inp.handbrake ? 1 : 0;
     const coast = throttle === 0 && brake === 0 && !hb ? 3 : 0; // engine braking
-    for (let i = 0; i < 4; i++) this.ctrl.setWheelBrake(i, i < 2 ? brake * s.brake + coast : brake * s.brake * 0.45 + hb * s.handbrake);
+    const bk = s.brake * this.brakeK;
+    for (let i = 0; i < 4; i++) this.ctrl.setWheelBrake(i, i < 2 ? brake * bk + coast : brake * bk * (this.gta ? 0.28 : 0.45) + hb * s.handbrake);
     // Surface + rain grip (sim/surface.ts): each wheel's friction slip x the multiplier under it.
     const ct = this.body.translation(), cr = this.body.rotation();
     const qv = this.gv, qq = this.gq.set(cr.x, cr.y, cr.z, cr.w);
@@ -661,9 +715,9 @@ export class Car {
     const lv = this.body.linvel();
     const sp = Math.hypot(lv.x, lv.y, lv.z);
     if (sp > 0.1) {
-      const k = s.drag * sp * dt;
+      const k = (this.dragK >= 0 ? this.dragK : s.drag) * sp * dt;
       this.body.applyImpulse({ x: -lv.x * k, y: -lv.y * k, z: -lv.z * k }, true);
-      this.body.applyImpulse({ x: 0, y: -sp * sp * 0.6 * dt, z: 0 }, true);
+      this.body.applyImpulse({ x: 0, y: -sp * sp * this.downK * dt, z: 0 }, true);
     }
     if (this.gta) this.tyreGrip(dt, !!hb, throttle);
     this.ctrl.updateVehicle(dt);
