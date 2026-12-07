@@ -125,7 +125,6 @@ async function boot() {
   const footCam = new FootCam(camera, phys);
   const input = new Input(canvas);
   const skids = new Skids(); scene.add(skids.group);
-  const noCar = { ctrl: { wheelIsInContact: () => false, wheelSideImpulse: () => 0, wheelForwardImpulse: () => 0, wheelContactPoint: () => null }, speed: 0, brakeLights: false, position: new THREE.Vector3(), smokeLevel: 0, bonnetPoint: (v: THREE.Vector3) => v };
   let riding: Bike | null = null, rider: Rider | null = null;
   const say = (m: string) => { const el = $('toast'); el.textContent = m; el.classList.add('on'); clearTimeout((say as unknown as { t: number }).t); (say as unknown as { t: number }).t = window.setTimeout(() => el.classList.remove('on'), 2500); };
   // Getting off and being thrown off exactly as in the game (main.ts leaveBike): a calm get-off when stopped (foot
@@ -231,7 +230,7 @@ async function boot() {
   // ---- even frames on high-refresh screens + the frame-time meter (core/pacer.ts) ----
   const pacer = new Pacer(), meter = new PerfMeter();
   const camBlend = new CamBlend(), crashCam = new CrashCam();
-  const cockpit = new Cockpit(noCar as never, camera, player, scene);
+  const cockpit = new Cockpit(car, camera, player, scene);
 
   // ---- loop ----
   let last = 0;
@@ -297,13 +296,17 @@ async function boot() {
     waterMesh.position.y = WATER_LEVEL + Math.sin(now * 0.0018) * 0.03;
     player.sync(alpha);
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
-    if (input.pressed('KeyZ') && riding) cockpit.bike = !cockpit.bike;
+    if (input.pressed('KeyZ')) { if (riding) cockpit.bike = !cockpit.bike; else if (inCar) cockpit.toggle(); }
     car.sync(alpha);
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
     if (inCar) {
-      car.poseDriver(player.mesh);
-      footCam.look(input.mouseDX, input.mouseDY, input.wheel);
-      footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
+      if (!cockpit.on) {
+        car.poseDriver(player.mesh);
+        footCam.look(input.mouseDX, input.mouseDY, input.wheel);
+        footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
+      } else {
+        car.unposeDriver(player.mesh);
+      }
     } else if (onBoat) {
       boat.poseDriver(player.mesh);
       footCam.look(input.mouseDX, input.mouseDY, input.wheel);
@@ -321,16 +324,20 @@ async function boot() {
       footCam.look(input.mouseDX, input.mouseDY, input.wheel); footCam.update(player.camTarget(), dt);
       if (armed) player.aimFrame({ dir: camera.getWorldDirection(new THREE.Vector3()), pos: camera.position });
     }
-    cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: input.mouseDX, mouseDY: input.mouseDY }, false);
-    crashCam.update(camera, !riding && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);
-    skids.update(noCar as never, dt, camera);
+    cockpit.update(dt, { lookBack: input.held('KeyC'), mouseDX: input.mouseDX, mouseDY: input.mouseDY }, inCar);
+    crashCam.update(camera, !riding && !inCar && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);
+    skids.update(car, dt, camera);
     // sun + shadow box follow you
-    const focus = riding ? riding.root.position : player.mesh.position;
+    const focus = inCar ? car.position : riding ? riding.root.position : player.mesh.position;
     sun.position.set(focus.x + 30, focus.y + 60, focus.z + 20); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
     // HUD: speed, gear + revs, last jump, keypress monitor
     for (const el of document.querySelectorAll<HTMLElement>('#keys .k')) el.classList.toggle('on', input.held(el.dataset.k!));
     const B = riding as unknown as { gear?: number; rpm?: number; P?: { red: number }; air?: boolean; downed?: boolean } | null;
-    $('speed').textContent = riding ? `${Math.round((B?.air ? Math.hypot((riding as unknown as { vel: THREE.Vector2 }).vel.x, (riding as unknown as { vel: THREE.Vector2 }).vel.y) : Math.abs(riding.speed())) * 3.6)} km/h · ${riding.speed() < -0.3 && !(riding as unknown as { _bumpT?: number })._bumpT ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm` : 'a pé · F perto de uma mota';
+    $('speed').textContent = inCar
+      ? `${Math.round(Math.abs(car.speed) * 3.6)} km/h · ${car.speed < -0.3 ? 'R' : car.gear}ª · ${Math.round(car.rpm)} rpm`
+      : riding
+        ? `${Math.round((B?.air ? Math.hypot((riding as unknown as { vel: THREE.Vector2 }).vel.x, (riding as unknown as { vel: THREE.Vector2 }).vel.y) : Math.abs(riding.speed())) * 3.6)} km/h · ${riding.speed() < -0.3 && !(riding as unknown as { _bumpT?: number })._bumpT ? 'R' : B?.gear ?? 1}ª · ${Math.round(B?.rpm ?? 0)} rpm`
+        : 'a pé · F perto de um veículo';
     if (riding && B) {
       const p = riding.root.position;
       if (B.air && !jump) jump = { t: now, x: p.x, z: p.z, y0: p.y, top: p.y };
@@ -344,6 +351,7 @@ async function boot() {
     camBlend.update(camera, riding ? 'bike' : offBike ? 'off' : player.downed ? 'down' : 'foot', dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     (window as unknown as { __frameHook?: (dt: number) => void }).__frameHook?.(dt);   // QA tools: animation previews
     (window as unknown as { __camHook?: (c: THREE.Camera) => void }).__camHook?.(camera);   // QA tools (tools/climb-qa.mjs) aim the camera
+    cockpit.prerender(renderer);
     renderer.render(scene, camera);
     input.endFrame();
     pacer.done(performance.now() - t0);

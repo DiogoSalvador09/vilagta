@@ -171,23 +171,43 @@ export class Car {
     bodyGroup.position.set(-center.x, GROUND_Y - scaledBox.min.y, -center.z);
     bodyGroup.updateMatrixWorld(true);
 
-    // Shadows + optional carpaint tint (leave glass, lights, badges, grille, interior, wheels intact).
+    // Shadows + carpaint tint + headlights / taillights.
     bodyGroup.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
-      if (paint && /carpaint/i.test(m.name)) {
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        const next = mats.map((src) => {
-          const mat = (src as THREE.MeshStandardMaterial).clone();
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      let changed = false;
+      const next = mats.map((src) => {
+        const std = src as THREE.MeshStandardMaterial;
+        if (paint && /carpaint/i.test(m.name)) {
+          changed = true;
+          const mat = std.clone();
           mat.color.copy(paint);
           mat.roughness = 0.22;
           mat.metalness = 0.45;
           return mat;
-        });
-        m.material = Array.isArray(m.material) ? next : next[0];
-      }
+        }
+        if (std.name === 'BMWphong5SG1') {
+          changed = true;
+          const mat = std.clone();
+          mat.emissive = new THREE.Color(0xfff6e0);
+          mat.emissiveIntensity = 1.4;
+          this.lights.head.push(mat);
+          return mat;
+        }
+        if (std.name === 'BMWphong10SG1') {
+          changed = true;
+          const mat = std.clone();
+          mat.emissive = new THREE.Color(0xff1818);
+          mat.emissiveIntensity = 0.45;
+          this.lights.tail.push(mat);
+          return mat;
+        }
+        return src;
+      });
+      if (changed) m.material = Array.isArray(m.material) ? next : next[0];
     });
 
     // Extract wheel nodes + their rim/spoke sibling parts (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
@@ -201,28 +221,39 @@ export class Car {
     });
 
     this.customBody = bodyGroup;
+    this.spins = [];
     this.root.add(bodyGroup);
     for (let i = 0; i < 4; i++) {
       const parts = wheelParts[i];
       const pivot = new THREE.Group();
+      const spinGroup = new THREE.Group();
+      pivot.add(spinGroup);
       if (parts.length > 0) {
-        // Detach all parts of this wheel (tire + rim + spokes + cap) preserving world transform.
+        // Detach all parts of this wheel preserving world transform.
         const wBox = new THREE.Box3();
-        for (const p of parts) {
+        const partBoxes = parts.map((p) => {
           this.root.attach(p);
           p.updateMatrixWorld(true);
-          wBox.expandByObject(p);
-        }
+          const pb = new THREE.Box3().setFromObject(p);
+          wBox.union(pb);
+          return pb;
+        });
         const wCenter = wBox.getCenter(new THREE.Vector3());
         // Match Rapier wheel connection X/Z to the actual model wheel hub.
         this.ctrl.setWheelChassisConnectionPointCs(i, { x: wCenter.x, y: CONNECT_Y, z: wCenter.z });
-        for (const p of parts) {
+        for (let k = 0; k < parts.length; k++) {
+          const p = parts[k];
+          const pSize = partBoxes[k].getSize(new THREE.Vector3());
+          const pCenter = partBoxes[k].getCenter(new THREE.Vector3());
+          // Brake calipers are small and offset from the wheel hub: steer + move with suspension, do NOT spin.
+          const isCaliper = pSize.z < 0.22 && Math.abs(pCenter.z - wCenter.z) > 0.05;
           p.position.sub(wCenter);
-          pivot.add(p);
+          (isCaliper ? pivot : spinGroup).add(p);
         }
       }
       this.root.add(pivot);
       this.wheels.push(pivot);
+      this.spins.push(spinGroup);
     }
   }
 
@@ -390,6 +421,9 @@ export class Car {
       if (this.visual) {
         this.visual.setBrake(this.brakeLights > 0);
         this.visual.update?.(dt);
+      } else if (this.lights.tail.length) {
+        const ei = this.brakeLights > 0 ? 2.4 : 0.45;
+        for (const m of this.lights.tail) m.emissiveIntensity = ei;
       }
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
       // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.
