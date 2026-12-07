@@ -72,7 +72,7 @@ export interface BakedCar {
  *  22.5 -> peak at 11.25 deg, bias front 0.487, steering lock 40 deg). GTA's grip numbers aren't literal g: `latG` is
  *  the peak sideways grip in g, tuned with tools/car-metrics.mjs; hand / spin: the rears' share left on the
  *  handbrake and spinning (burnout / launch); circle: how much the drive takes out of a wheel's sideways grip. */
-const GTA_E46 = { latG: 1.7, minRatio: 0.95, peak: 11.25 * Math.PI / 180, bias: 0.487, hand: 0.22, spin: 0.35, circle: 1.2, lock: 40 * Math.PI / 180, lockFade: 0.045 };
+const GTA_E46 = { latG: 1.7, minRatio: 0.95, peak: 11.25 * Math.PI / 180, bias: 0.487, hand: 0.22, spin: 0.35, circle: 0.5, lock: 40 * Math.PI / 180, lockFade: 0.045 };
 const _gUp = new THREE.Vector3(), _gF = new THREE.Vector3(), _gW = new THREE.Vector3(), _gS = new THREE.Vector3();
 
 const BODY_SCALE = new THREE.Vector3(1.3, 1.35, 1.65);
@@ -313,7 +313,9 @@ export class Car {
         if (hb) mu *= G.hand;                                    // the handbrake locks the rears: they slide
         // a drift held on the throttle: once the rear is out past ~12 deg, the throttle keeps it loose (wheelspin);
         // lift and it grips again and the car straightens (it snapped straight in 0.5 s and never drifted, measured)
-        else if (throttle > 0.3 && this.bodySlip > 0.2) mu *= 1 - 0.45 * THREE.MathUtils.smoothstep(this.bodySlip, 0.2, 0.45);
+        // (only a drift started with the handbrake: on its own it stepped out in ordinary turns, Diogo 7 Dec: "make it
+        // feel like a regular car")
+        else if (throttle > 0.3 && this.hbT > 0 && this.bodySlip > 0.2) mu *= 1 - 0.45 * THREE.MathUtils.smoothstep(this.bodySlip, 0.2, 0.45);
         else if (this.brakeLights > 0) mu *= 1.25;               // braking: the rears hold (stability control)
         if (this.burning || this.launchT > 0) mu *= G.spin;      // spinning rears hold little sideways
 
@@ -324,7 +326,8 @@ export class Car {
       if (i < 2 && throttle > 0) load = Math.max(load, m4 * g);   // (accelerating lifts the nose: the fronts kept less grip and it pushed wide)
       // one grip budget per tyre (the friction circle): what the engine is pushing through a driven wheel isn't
       // there to hold it sideways, so full throttle in a low gear steps the tail out and a high gear barely does
-      const push = Math.abs(this.ctrl.wheelEngineForce(i) ?? 0) / Math.max(1, load) * G.circle;
+      // (stronger in a handbrake-started drift: that's when the throttle should hold the tail out)
+      const push = Math.abs(this.ctrl.wheelEngineForce(i) ?? 0) / Math.max(1, load) * G.circle * (this.hbT > 0 ? 2.4 : 1);
       if (push > 0) mu = Math.max(mu * 0.2, Math.sqrt(Math.max(0, mu * mu - push * push)));
       const jMax = mu * load * dt;
       // (a share of the slide per step, not all of it: grip coming back eases the car straight instead of whipping it)
@@ -351,6 +354,8 @@ export class Car {
   bodySlip = 0;
   /** seconds since the handbrake was last pulled (a drift's start) */
   private hbT = 0;
+  /** Skid marks / smoke for this car come only from tyreSlide and burnHeat (sim/skids.ts), not Rapier's impulses. */
+  get ownTyres() { return this.gta; }
   /** GTA-style tyres (tyreGrip): the E46. */
   private gta = false;
   /** seconds each wheel still grips after leaving the road by droop (tyreGrip) */
@@ -643,7 +648,7 @@ export class Car {
     const locS = this._v2.set(lvS.x, 0, lvS.z).applyQuaternion(this._q1.set(rS.x, rS.y, rS.z, rS.w).invert());
     const slipSigned = v > 3 ? Math.atan2(locS.x, Math.abs(locS.z)) : 0;
     this.bodySlip = Math.abs(slipSigned);
-    this.hbT = inp.handbrake ? 1.5 : Math.max(0, this.hbT - dt);
+    this.hbT = inp.handbrake ? 1.5 : this.hbT > 0 && this.bodySlip > 0.25 ? Math.max(this.hbT, 0.3) : Math.max(0, this.hbT - dt);
     const sliding = this.bodySlip > 0.35 || (this.hbT > 0 && this.bodySlip > 0.17);
     const maxSteer = this.gta ? (sliding ? GTA_E46.lock : Math.min(GTA_E46.lock, 4.2 * 2.73 * GTA_E46.latG * 9.81 / Math.max(1, v * v) + 0.08)) : (34.5 * Math.PI / 180) / (1 + v * 0.045);
     // (stability, as GTA / a real car's ESC: braking at speed eases the lock, so the front doesn't haul the car round

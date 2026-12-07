@@ -71,7 +71,9 @@ export class Skids {
       // (a car on its own tyre model reports its slide; Rapier's side impulse is ~0 there: no marks on a handbrake turn)
       const side = car.tyreSlide.some((x) => x > 0) ? car.tyreSlide[i] * 100 : Math.abs(ctrl.wheelSideImpulse(i) ?? 0);
       const fwd = Math.abs(ctrl.wheelForwardImpulse(i) ?? 0);
-      const slip = contact ? side * 0.0055 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004 : 0;
+      // (a car on its own tyre model: only a real sideways slide or wheelspin marks the road; the engine's push and
+      // plain braking left marks on every straight, Diogo 7 Dec)
+      const slip = !contact ? 0 : car.ownTyres ? side * 0.0055 + (i >= 2 ? car.burnHeat * 2 : 0) : side * 0.0055 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004;
       const p = ctrl.wheelContactPoint(i);
       if (slip > 0.75 && p && speed > 2.5) {
         const cur = new THREE.Vector3(p.x, p.y + 0.02, p.z);
