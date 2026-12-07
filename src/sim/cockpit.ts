@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { firstPerson } from './firstPerson';
 import { CockpitCam } from './camera';
 import { buildCabinShell } from './carModel';
-import { Car } from './vehicle';
+import { Car, type BakedCar } from './vehicle';
 import { nightUniforms } from '../world/lighting';
 import { setting } from '../game/settings';
 import { twoBone, rotW, wpos, aimBone, setWorldQ } from './seqKit';
@@ -254,9 +254,9 @@ export class Cockpit {
   /** The cabin pieces in, the outside-only ones out (and back). */
   private show(fp: boolean) {
     // (a baked car's dials and gear lever are part of its cabin, seen through the glass too)
-    if (this.root) this.root.visible = fp || !!this.car.baked;
+    if (this.root) this.root.visible = fp || !!this.car.baked || this.fitted;
     const lining = this.car.lining; if (lining) lining.visible = !fp;
-    if (this.car.cabin) this.car.cabin.visible = !fp;
+    if (this.car.cabin) this.car.cabin.visible = !fp && !this.fitted;
     // the body: seated and visible in both 3rd person (with head) and 1st person (head clipped by PLAYER_NEAR_CUT)
     if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = true;
   }
@@ -271,10 +271,21 @@ export class Cockpit {
   private load() {
     if (this.loading) return;
     const gl = gltfLoader();
+    const knobP = gl.loadAsync('/assets/cockpit/gearknob.glb').then((k) => k.scene, (e) => { console.warn('gear knob failed', e); return null; });
     if (this.car.baked) {
       // a baked car brings its own interior, wheel and dials: only the gear knob to fetch
-      this.loading = gl.loadAsync('/assets/cockpit/gearknob.glb').then((k) => k.scene, (e) => { console.warn('gear knob failed', e); return null; })
-        .then((k) => { this.buildBaked(k); this.show(this.on); }).catch((e) => console.warn('cockpit failed', e));
+      this.loading = knobP.then((k) => { this.buildE46(k, null, this.car.baked!); this.show(this.on); }).catch((e) => console.warn('cockpit failed', e));
+      return;
+    }
+    if (this.car.isCustomModel) {
+      // the E46 (its own textured body): the detailed E46 cabin (tools/bake-e46.py --cabin) fitted inside it
+      this.loading = Promise.all([gl.loadAsync('/assets/vehicles/car/e46_cabin.glb'), knobP]).then(([g, k]) => {
+        let spec: BakedCar | null = null;
+        g.scene.traverse((o) => { if (!spec && typeof o.userData.vila === 'string') spec = JSON.parse(o.userData.vila); });
+        if (!spec) throw new Error('e46_cabin.glb: no measurements');
+        this.buildE46(k, g.scene, spec);
+        this.show(this.on);
+      }).catch((e) => console.warn('cockpit failed', e));
       return;
     }
     this.loading = Promise.all([
@@ -363,17 +374,31 @@ export class Cockpit {
     }
     const night = nightUniforms.uNight.value;
     for (const m of this.glow) m.emissiveIntensity = m === this.glow[0] ? 0.35 + 1.4 * night : 0.12 + 1.5 * night;
+    for (const m of this.fill) m.emissiveIntensity = 0.3 * firstPerson.k * (1 - 0.6 * night);
   }
 
   /** A baked car's cockpit (vehicle.ts BakedCar): its own interior stays as it is; here its steering wheel goes on a
    *  pivot turning about its column, the gear lever stands on its console (its own shifter hidden), the two dials get
    *  drawn faces and one live needle each, and the driver's eye, rim and pedals come from its measurements. */
-  private buildBaked(knob: THREE.Object3D | null) {
-    const car = this.car, spec = car.baked!, body = car.visualBody; if (!body) return;
+  private buildE46(knob: THREE.Object3D | null, cabin: THREE.Object3D | null, spec: BakedCar) {
+    const car = this.car, body = car.visualBody; if (!body) return;
     const root = new THREE.Group(); root.name = 'cockpit';
     root.position.y = car.groundY;   // the model's frame: ground at y = 0
+    if (cabin) {
+      // fitted into the car's own body: scaled so its axles land on the body's (wheelbase), centred between them
+      const f = car.ctrl.wheelChassisConnectionPointCs(0)!, r = car.ctrl.wheelChassisConnectionPointCs(2)!;
+      const s = (f.z - r.z) / (spec.wheels.FL[2] - spec.wheels.RL[2]);
+      root.scale.setScalar(s);
+      root.position.z = (f.z + r.z) / 2 - s * (spec.wheels.FL[2] + spec.wheels.RL[2]) / 2;
+      root.add(cabin);
+      this.fitted = true;
+      if (car.cabin) car.cabin.visible = false;   // the body's own low-detail cabin, for good
+      this.dress(root, knob);
+    }
     body.add(root);
+    root.updateMatrix();
     body.updateWorldMatrix(true, true);
+    const parts = cabin ?? body;
     const V = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]);
     // the wheel: pivot at the rim's centre, local z down the column (away from the driver), x to the car's left
     const S = spec.steering, wc = V(S.c);
@@ -383,25 +408,89 @@ export class Cockpit {
     pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
     root.add(pivot); pivot.add(spin);
     pivot.updateMatrixWorld(true);
-    const node = body.getObjectByName('steering');
+    const node = parts.getObjectByName('steering');
     if (node) spin.attach(node);
     this.spin = spin; this.pivot = pivot;
     this.rim = S.r * 0.9; this.rimZ = -0.012;
+    this.makeRoundel(spin, S.r);
     // the driver: eyes over the seat behind the wheel as in the source car (0.31 m above its centre, 0.49 m behind),
-    // feet on the pedals 0.31 m ahead of it, either side of the column
+    // feet on the pedals 0.31 m ahead of it, either side of the column (all in the cockpit root's frame)
     this.drv.eye = [wc.x, wc.y + 0.31, wc.z - 0.49];
-    this.eye.set(this.drv.eye[0], this.drv.eye[1] + car.groundY, this.drv.eye[2]);
+    this.eyeIn(root);
     this.feet = [new THREE.Vector3(wc.x + 0.09, 0.3, wc.z + 0.31), new THREE.Vector3(wc.x - 0.1, 0.3, wc.z + 0.33)];
     // the gear lever on the console over the car's own (hidden) shifter
-    const own = body.getObjectByName('shifter'); if (own) own.visible = false;
+    const own = parts.getObjectByName('shifter'); if (own) own.visible = false;
     const lever = new GearLever(knob);
     lever.gate.position.set(spec.shifter[0], spec.shifter[1] + 0.1, spec.shifter[2]);
     root.add(lever.group);
     this.lever = lever;
     // the model's own dial faces are blank (its textures weren't in the download): ours replace them
-    body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) for (const mt of ([] as THREE.Material[]).concat(m.material)) if (mt.name === 'dial') mt.visible = false; });
+    parts.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) for (const mt of ([] as THREE.Material[]).concat(m.material)) if (mt.name === 'dial') mt.visible = false; });
     this.makeBakedGauges(root, spec);
     this.root = root;
+  }
+  /** The E46 cabin is fitted (scaled into the car's own body): its root's frame is not the body's. */
+  private fitted = false;
+  /** The camera's eye in the car body's frame, from `drv.eye` in the cockpit root's frame. */
+  private eyeIn(root: THREE.Object3D) {
+    root.updateMatrix();
+    this.eye.set(this.drv.eye[0], this.drv.eye[1], this.drv.eye[2]).applyMatrix4(root.matrix);
+  }
+
+  /** The cabin's look (the download has no textures): a leather grain on the leather and cloth, a finer one on the
+   *  plastics (the gear knob's own leather normal map), and an inner glow lifted in first person so the dash reads
+   *  instead of going black under the roof (cheaper than a light, and no shader rebuild when it changes). */
+  private dress(root: THREE.Object3D, knob: THREE.Object3D | null) {
+    let grain: THREE.Texture | null = null;
+    knob?.traverse((o) => { const m = o as THREE.Mesh; const mt = m.isMesh ? m.material as THREE.MeshStandardMaterial : null; if (!grain && mt?.normalMap) grain = mt.normalMap; });
+    const tile = (rep: number) => { if (!grain) return null; const g = (grain as THREE.Texture).clone(); g.wrapS = g.wrapT = THREE.RepeatWrapping; g.repeat.set(rep, rep); g.needsUpdate = true; return g; };
+    const leather = tile(6), plastic = tile(22);
+    const done = new Set<THREE.Material>();
+    root.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh) return;
+      m.castShadow = false; m.receiveShadow = true;
+      for (const mt of ([] as THREE.Material[]).concat(m.material)) {
+        const s = mt as THREE.MeshStandardMaterial;
+        if (done.has(s) || !s.isMeshStandardMaterial) continue;
+        done.add(s);
+        const soft = /^(leather|cloth|carpet)$/.test(s.name), hard = /^(black|trim|satin)$/.test(s.name);
+        if (soft && leather) { s.normalMap = leather; s.normalScale.set(0.6, 0.6); }
+        if (hard && plastic) { s.normalMap = plastic; s.normalScale.set(0.25, 0.25); }
+        if (soft || hard) {
+          s.color.multiplyScalar(1.2);   // the source's near-black greys read as holes
+          s.emissive.copy(s.color); s.emissiveIntensity = 0;
+          this.fill.push(s);
+        }
+        s.envMapIntensity = 0.7;
+      }
+    });
+  }
+  /** Cabin materials lifted in first person (emissive = their colour, by `firstPerson.k`). */
+  private fill: THREE.MeshStandardMaterial[] = [];
+
+  /** A BMW roundel on the steering wheel's hub, facing the driver (`spin`'s frame: z down the column). */
+  private makeRoundel(spin: THREE.Object3D, r: number) {
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const g = cv.getContext('2d')!, C = N / 2;
+    g.fillStyle = '#111'; g.beginPath(); g.arc(C, C, C, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#c8c8c8'; g.lineWidth = 6; g.beginPath(); g.arc(C, C, C - 4, 0, Math.PI * 2); g.stroke();
+    const inner = C * 0.6;
+    for (let q = 0; q < 4; q++) {   // blue and white quarters, blue top-left / bottom-right
+      g.fillStyle = q % 2 === 0 ? '#f4f4f4' : '#1c69d4';
+      g.beginPath(); g.moveTo(C, C); g.arc(C, C, inner, -Math.PI / 2 + q * Math.PI / 2, q * Math.PI / 2); g.closePath(); g.fill();
+    }
+    g.strokeStyle = '#c8c8c8'; g.lineWidth = 4; g.beginPath(); g.arc(C, C, inner, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#f4f4f4'; g.font = '700 46px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const word = 'BMW', a0 = -Math.PI * 0.72, step = Math.PI * 0.22;
+    for (let i = 0; i < 3; i++) {
+      const a = a0 + i * step; g.save(); g.translate(C + Math.cos(a) * C * 0.8, C + Math.sin(a) * C * 0.8); g.rotate(a + Math.PI / 2); g.fillText(word[i], 0, 0); g.restore();
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const badge = new THREE.Mesh(new THREE.CircleGeometry(r * 0.17, 40), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.2 }));
+    badge.name = 'roundel';
+    // on the hub, toward the driver, facing him (the circle faces +z: turn it round to face -z)
+    badge.position.z = -0.045; badge.rotation.y = Math.PI;
+    spin.add(badge);
   }
 
   /** The speedometer (0-260 km/h) and rev counter (0-7000, red from 6500) of the E46: black faces with white marks
@@ -584,9 +673,9 @@ export class Cockpit {
           const lock = this.car.steerAngle / (34.5 * Math.PI / 180);
           this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
           if (this.spin) this.spin.rotation.z = this.wheelRot;
-          if (this.car.baked) this.liveParts(dt, true);
+          if (this.car.baked || this.fitted) this.liveParts(dt, true);
           this.poseDriver(dt);
-          if (this.car.isCustomModel && !this.car.baked) {
+          if (this.car.isCustomModel && !this.car.baked && !this.fitted) {
             // Sit slightly lower & forward in the E46 coupe cabin so head clears the lower roofline cleanly.
             const off = new THREE.Vector3(0, -0.08, 0.14).applyQuaternion(this.car.root.quaternion);
             this.seat.mesh.position.add(off);
@@ -601,12 +690,13 @@ export class Cockpit {
     const lock = car.steerAngle / (34.5 * Math.PI / 180);
     this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
     if (this.spin) this.spin.rotation.z = this.wheelRot;
-    this.liveParts(dt, firstPerson.k > 0.5 || !!car.baked);
+    this.liveParts(dt, firstPerson.k > 0.5 || !!car.baked || this.fitted);
     // ---- the view ----
     if (cameraOwned) {
       this.cam.look(input.mouseDX, input.mouseDY);
       let susp = 0; for (let i = 0; i < 4; i++) susp += car.suspension(i) / 4;
-      this.eye.set(this.drv.eye[0], this.drv.eye[1] + this.car.groundY, this.drv.eye[2]);
+      if (this.car.baked || this.fitted) this.eyeIn(this.root);
+      else this.eye.set(this.drv.eye[0], this.drv.eye[1] + this.car.groundY, this.drv.eye[2]);
       this.cam.lens = setting('fovFp'); this.cam.tilt = this.drv.tilt;
       this.cam.update({ chassis: car.root, body, steer: car.steerAngle, speed: car.speed, acc: car.accel, susp }, this.eye, dt, input.lookBack);
     }

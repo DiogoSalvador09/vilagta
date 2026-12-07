@@ -15,6 +15,9 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 SRC, OUT = argv[0], argv[1]
+# --cabin: only the inside (dashboard, seats, bench, headliner, door cards, wheel, shifter), uncut, for fitting into
+# another E46 body (the game's car keeps its own textured body; Diogo 7 Dec)
+CABIN = '--cabin' in argv
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
@@ -262,6 +265,17 @@ def join(objs, name):
     return objs[0]
 join([o for n in BODY for o in groups[n]], 'body')
 join([o for n in INTERIOR for o in groups[n]], 'interior')
+bmn, bmx = bbox([bpy.data.objects['body']])   # the body's box (the centring), before a cabin bake drops the body
+if CABIN:
+    cards = {P(n) for n in ('014', '001', '006', '009', '843', '004', '534', '008')}
+    for o in list(bpy.data.objects):
+        if o.type != 'MESH': continue
+        src = next((n for n, l in groups.items() if o in l), None)
+        if o.name == 'body' or o.name.startswith('wheel') or (o.parent and o.parent.name.startswith('door') and src not in cards):
+            bpy.data.objects.remove(o, do_unlink=True)
+    for n in ('wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'):
+        e = bpy.data.objects.get(n)
+        if e: bpy.data.objects.remove(e, do_unlink=True)
 
 # ---- decimate the heavy meshes -------------------------------------------------------------------------------------
 before = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
@@ -275,6 +289,7 @@ for o in bpy.data.objects:
     if o.name.startswith('wheel'): budget = 1600
     if o.name == 'body': budget = 70000
     if o.name == 'interior': budget = 60000   # (cut harder, the instrument hood folded down over the dials)
+    if CABIN: budget = 30000   # the inside up close: only the very heavy pieces are cut
     if n > budget:
         mod = o.modifiers.new('dec', 'DECIMATE'); mod.ratio = max(budget / n, 0.12); mod.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = o
@@ -286,7 +301,6 @@ car = bpy.data.objects.new('E46', None); bpy.context.scene.collection.objects.li
 for o in bpy.data.objects:
     if o is not car and o.parent is None:
         mw = o.matrix_world.copy(); o.parent = car; o.matrix_world = mw
-bmn, bmx = bbox([bpy.data.objects['body']])
 cy = (bmn.y + bmx.y) / 2
 car.location = (0, -cy, 0)
 def g(v, dy=True):   # blender point -> game frame (x left, y up, z forward), after the centring

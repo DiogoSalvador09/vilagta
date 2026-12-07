@@ -7,7 +7,7 @@
 import './core/base';
 import * as THREE from 'three';
 import { Physics } from './sim/physics';
-import { Player, FootCam, PLAYER_NEAR_CUT, type CarSeqHost } from './sim/player';
+import { Player, FootCam, PLAYER_NEAR_CUT } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { Rider } from './vrsa/rider.js';
 import { Input } from './core/input';
@@ -20,6 +20,7 @@ import { Cockpit } from './sim/cockpit';
 import { WATER_LEVEL } from './world/ground';
 import { Boat } from './vrsa/boat';
 import { Car } from './sim/vehicle';
+import { nightUniforms } from './world/lighting';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { gltfLoader } from './core/gltf';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
@@ -71,10 +72,38 @@ async function boot() {
   scene.background = new THREE.Color(0x9cc3e4); scene.fog = new THREE.Fog(0x9cc3e4, 250, 900);
   const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.1, 2000);
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
-  scene.add(new THREE.HemisphereLight(0xdfefff, 0x6b6150, 1.4));
+  const hemi = new THREE.HemisphereLight(0xdfefff, 0x6b6150, 1.4);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff2dd, 3.2); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 }); sun.shadow.bias = -0.0004;
   scene.add(sun, sun.target);
+  // ---- time of day (Diogo 7 Dec): the panel's Hora slider, T steps day -> golden hour -> dusk -> night ----
+  // the sun's arc (up at 13:00, under the horizon 20:30-6:30), its colour and strength, the sky / fog, the ambient,
+  // and the night value the dials' backlight and the car's headlights go by (world/lighting.ts nightUniforms)
+  const sunDir = new THREE.Vector3(0.4, 0.8, 0.27).normalize();
+  const SKY = { day: new THREE.Color(0x9cc3e4), gold: new THREE.Color(0xe6b88a), dusk: new THREE.Color(0x3a4a6e), night: new THREE.Color(0x070b16) };
+  let hour = 13;
+  const setHour = (h: number) => {
+    hour = ((h % 24) + 24) % 24;
+    const a = (hour - 6.5) / 14 * Math.PI;                 // 0 at sunrise, PI at sunset
+    const el = Math.sin(a), up = Math.max(0, el);
+    sunDir.set(Math.cos(a) * 0.8, Math.max(0.05, el), 0.35).normalize();
+    const night = THREE.MathUtils.clamp(1 - (el + 0.15) / 0.3, 0, 1);   // 0 with the sun up, 1 well after sunset
+    const gold = THREE.MathUtils.clamp(1 - Math.abs(el - 0.12) / 0.2, 0, 1) * (1 - night);
+    const sky = SKY.day.clone().lerp(SKY.gold, gold * 0.8).lerp(SKY.dusk, THREE.MathUtils.clamp(night * 1.6, 0, 1)).lerp(SKY.night, THREE.MathUtils.clamp(night * 2 - 1, 0, 1));
+    (scene.background as THREE.Color).copy(sky); scene.fog!.color.copy(sky);
+    sun.intensity = 3.2 * Math.min(1, up * 3) * (1 - night) + 0.25 * night;   // moonlight at night
+    sun.color.setRGB(1, 0.95 - 0.3 * gold, 0.87 - 0.45 * gold).lerp(new THREE.Color(0x9fb4ff), night);
+    if (night > 0.5) sunDir.set(-0.3, 0.7, 0.4).normalize();   // the moon
+    hemi.intensity = 1.4 * (1 - 0.85 * night); hemi.color.set(0xdfefff).lerp(new THREE.Color(0x30406a), night);
+    nightUniforms.uNight.value = night;
+    car.headOn = headAuto ? night > 0.35 : car.headOn;
+    const hl = document.getElementById('hourVal'); if (hl) hl.textContent = `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+    const hs = document.getElementById('hourIn') as HTMLInputElement | null; if (hs && +hs.value !== hour) hs.value = String(hour);
+  };
+  /** headlights follow the night until you press H */
+  let headAuto = true;
+  const burnKeys = [{}, {}];   // the rear tyres' rubber trails (sim/skids.ts burn)
 
   const phys = await Physics.create();
   // the ground: 2 x 2 km flat with an 80 x 80 m water basin (x: 40..120, z: -100..-20) for swimming & boats
@@ -186,14 +215,10 @@ async function boot() {
   };
   const game = { phys: phys.world, scene, toast: say, onBikeCrash: (b: Bike) => leave(b, true), skids };
   const [, , , e46Gltf] = await Promise.all([Bike.preload(), Boat.preload(), player.ready, gltfLoader().loadAsync('/assets/vehicles/car/e46.glb')]);
+  Car.spotBeams = true;   // real headlight beams here (the town has its own)
   const car = new Car(phys, e46Gltf.scene, new THREE.Vector3(-8, 0, -4), 0, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
   let inCar = false;
-  // getting in / out as in the game (player.enterCar / exitCar: walk to the door, open it, in, shut it)
-  const carSeq: CarSeqHost = {
-    root: car.root, groundY: car.groundY, heading: () => car.heading,
-    openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o),
-  };
   const boat = new Boat(new THREE.Vector3(75, WATER_LEVEL, -55), 0); scene.add(boat.root);
   let onBoat = false;
   const bikes: Bike[] = (['sport', 'dirt'] as const).map((kind, k) => {
@@ -231,6 +256,15 @@ async function boot() {
     inp.addEventListener('keydown', (e) => e.preventDefault());   // arrows / WASD stay with the game
     panel.appendChild(row);
   }
+  {   // the time of day
+    const row = document.createElement('label');
+    row.innerHTML = `<span>Hora (T)</span><input id="hourIn" type="range" min="0" max="24" step="0.25" value="${hour}"><b id="hourVal"></b>`;
+    const inp = row.querySelector('input')!;
+    inp.addEventListener('input', () => setHour(+inp.value));
+    inp.addEventListener('keydown', (e) => e.preventDefault());
+    panel.appendChild(row);
+    setHour(hour);
+  }
   const jumpEl = $('jump');
   let jump: { t: number; x: number; z: number; y0: number; top: number } | null = null;
 
@@ -250,12 +284,13 @@ async function boot() {
     if (input.pressed('KeyF')) {
       if (player.inCarSeq) { /* getting in / out already: F waits till it's done */ }
       else if (inCar) {
+        // (the get-in / get-out animation is scrapped for now, Diogo 7 Dec: straight out beside the driver's door)
         inCar = false;
-        if (Math.abs(car.speed) < 3) { player.exitCar(carSeq, () => footCam.behind(player.heading, player.camTarget())); footCam.behind(car.heading, player.camTarget()); }
-        else { player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
+        player.spawnAt(car.root.localToWorld(new THREE.Vector3(1.7, 0, 0.1)), car.heading); player.sync(1);
+        footCam.behind(car.heading, player.camTarget());
       }
       else if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
-      else if (player.active && player.position().distanceTo(car.position) < 4.5) { drop(); onBoat = false; player.enterCar(carSeq, () => { inCar = true; }); }
+      else if (player.active && player.position().distanceTo(car.position) < 4.5) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); }
       else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
       else if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
@@ -263,6 +298,9 @@ async function boot() {
         if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }
       }
     }
+    // T: day -> golden hour -> dusk -> night -> day; H: headlights on / off (they stop following the night)
+    if (input.pressed('KeyT')) { const steps = [13, 18.75, 20.25, 23]; const k = steps.findIndex((x) => x > hour + 0.01); setHour(steps[k < 0 ? 0 : k]); }
+    if (input.pressed('KeyH')) { headAuto = false; car.headOn = !car.headOn; say(car.headOn ? 'Luzes ligadas' : 'Luzes desligadas'); }
     if (input.pressed('Digit4') && !player.downed) { drop(); inCar = false; onBoat = true; player.ride(); }
     if (input.pressed('Digit5') && !player.downed) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
@@ -342,7 +380,12 @@ async function boot() {
     skids.update(car, dt, camera);
     // sun + shadow box follow you
     const focus = inCar ? car.position : riding ? riding.root.position : player.mesh.position;
-    sun.position.set(focus.x + 30, focus.y + 60, focus.z + 20); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
+    sun.position.copy(focus).addScaledVector(sunDir, 70); sun.target.position.copy(focus); sun.target.updateMatrixWorld();
+    // the burnout: rubber and smoke off both rear tyres (the bikes' sim/skids.ts burn)
+    for (const i of [2, 3]) {
+      if (car.burnHeat > 0.02) { const c = car.tyreContact(i), f = new THREE.Vector3(0, 0, -1).applyQuaternion(car.root.quaternion); skids.burn(burnKeys[i - 2], c.x, c.y, c.z, car.burnHeat * 2, dt, { x: f.x, y: f.z }); }
+      else skids.burnEnd(burnKeys[i - 2]);
+    }
     // HUD: speed, gear + revs, last jump, keypress monitor
     for (const el of document.querySelectorAll<HTMLElement>('#keys .k')) el.classList.toggle('on', input.held(el.dataset.k!));
     const B = riding as unknown as { gear?: number; rpm?: number; P?: { red: number }; air?: boolean; downed?: boolean } | null;

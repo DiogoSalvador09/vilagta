@@ -243,6 +243,78 @@ export class Car {
     if (dFL && h) { wrap.updateMatrixWorld(true); dFL.worldToLocal(this.handleOnDoor.copy(wrap.localToWorld(new THREE.Vector3(h[0], h[1], h[2])))); }
   }
 
+  /** Where rear tyre `i` (2 left, 3 right) touches the road (world), for the burnout's rubber and smoke. */
+  tyreContact(i: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const w = this.wheels[i]; if (!w) return out.copy(this.root.position);
+    w.updateWorldMatrix(true, false);
+    return w.getWorldPosition(out).addScaledVector(this._v2.set(0, 1, 0).applyQuaternion(this.root.quaternion), -(this.baked?.tyreR ?? 0.31));
+  }
+  /** Real spot lights for the headlights (the test ground sets it before making the car). */
+  static spotBeams = false;
+  /** Rear-wheel drive (the E46); the hatchback drives its fronts. */
+  private rwd = false;
+  /** Firmer springs and less body roll / dive (the E46: "too spongy", Diogo 7 Dec). */
+  private firm = false;
+  /** Headlights on (H; the test ground and the game also switch them on at night). */
+  headOn = false;
+  /** Reversing (the reverse lights). */
+  get reversing() { return this.speed < -0.3; }
+  /** Burnout: W + S held at a standstill: fronts braked, rears spinning; 0..1 how hot it's got (smoke, revs). */
+  burnHeat = 0;
+  private burning = false;
+  /** a smoky launch for a moment after letting go of S */
+  private launchT = 0;
+  /** the rear wheels' own extra turn while they spin in place (the physics only turns them with the car's travel) */
+  private spinExtra = 0;
+  private lamps: { head: THREE.MeshStandardMaterial[]; tail: THREE.MeshStandardMaterial[]; beams: THREE.SpotLight[] } = { head: [], tail: [], beams: [] };
+
+  /** The E46's lamps are one textured mesh (housings + lenses, front and back) under one glass: split each by front /
+   *  back, the fronts glowing as headlights, the backs as tail / brake lights, each in its own texture's colour. */
+  private splitLamps(body: THREE.Object3D) {
+    body.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(body.matrixWorld).invert();
+    const meshes: THREE.Mesh[] = [];
+    body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !Array.isArray(m.material) && /^BMWphong(5|12)SG1$/.test(m.material.name)) meshes.push(m); });
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), toBody = new THREE.Matrix4();
+    for (const m of meshes) {
+      const g = m.geometry, pos = g.attributes.position as THREE.BufferAttribute, idx = g.index;
+      if (!idx) continue;
+      toBody.multiplyMatrices(inv, m.matrixWorld);
+      const front: number[] = [], back: number[] = [];
+      for (let t = 0; t < idx.count; t += 3) {
+        const i0 = idx.getX(t), i1 = idx.getX(t + 1), i2 = idx.getX(t + 2);
+        a.fromBufferAttribute(pos, i0).applyMatrix4(toBody); b.fromBufferAttribute(pos, i1).applyMatrix4(toBody); c.fromBufferAttribute(pos, i2).applyMatrix4(toBody);
+        ((a.z + b.z + c.z) / 3 > 0 ? front : back).push(i0, i1, i2);
+      }
+      const src = m.material as THREE.MeshStandardMaterial;
+      const make = (list: number[], head: boolean) => {
+        const ng = g.clone(); ng.setIndex(list);
+        const mat = src.clone();
+        if (mat.map) { mat.emissiveMap = mat.map; mat.emissive.set(0xffffff); }
+        else mat.emissive.set(head ? 0xfff1d8 : 0xff2010);
+        if (!head) mat.emissive.set(0xff2414);   // (the tail texture is pale: tinted, it glowed pink-white)
+        mat.emissiveIntensity = 0;
+        (head ? this.lamps.head : this.lamps.tail).push(mat);
+        const nm = new THREE.Mesh(ng, mat); nm.name = m.name + (head ? '_head' : '_tail');
+        nm.position.copy(m.position); nm.quaternion.copy(m.quaternion); nm.scale.copy(m.scale);
+        nm.castShadow = false; nm.receiveShadow = false;
+        m.parent!.add(nm);
+      };
+      make(front, true); make(back, false);
+      m.removeFromParent();
+    }
+    // the beams: two spot lights from the headlights, kept in the scene and only dimmed (a light switched in or
+    // out changes every shader's light count and rebuilds them all: a freeze)
+    // (opt-in, Car.spotBeams: in the town every extra light costs every lit pixel; the game has its own beams)
+    if (Car.spotBeams) for (const side of [1, -1]) {
+      const s = new THREE.SpotLight(0xfff1d8, 0, 45, 0.42, 0.55, 1.6);
+      s.position.set(side * 0.58, GROUND_Y + 0.62, 2.0);
+      s.target.position.set(side * 0.9, GROUND_Y - 0.4, 14);
+      this.root.add(s, s.target);
+      this.lamps.beams.push(s);
+    }
+  }
+
   /** Use a real GLB car model (e.g. BMW E46) directly instead of the procedural hatchback. */
   private setupCustomModel(model: THREE.Object3D, paint?: THREE.Color) {
     let spec: BakedCar | null = null;
@@ -309,6 +381,29 @@ export class Car {
       parent.add(staticCabin);
       for (const n of cabinNodes) staticCabin.add(n);
       this.cabin = staticCabin;
+    }
+    // Glass: plain see-through, not transmission. Transmission makes three draw the whole scene a second time into a
+    // buffer whenever the glass is on screen (every frame near the car), and the first time it did, ~12 shaders
+    // compiled at once: the freeze getting in (Diogo 7 Dec; measured: car materials recompiled as srgb-linear / no
+    // tone mapping, the transmission buffer's).
+    bodyGroup.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh) return;
+      for (const mt of ([] as THREE.Material[]).concat(m.material)) {
+        const p = mt as THREE.MeshPhysicalMaterial;
+        if (p.isMeshPhysicalMaterial && p.transmission > 0) {
+          p.transmission = 0; p.transparent = true; p.opacity = 0.3; p.depthWrite = false;
+          p.color.multiplyScalar(0.35); p.roughness = 0.05; p.metalness = 0; p.needsUpdate = true;
+        }
+      }
+    });
+    this.splitLamps(bodyGroup);
+    // the E46 drives its rear wheels (a real one does; and a burnout needs it), on firmer springs than the hatchback
+    this.rwd = true; this.firm = true;
+    for (let i = 0; i < 4; i++) {
+      this.ctrl.setWheelSuspensionStiffness(i, 85);
+      this.ctrl.setWheelSuspensionCompression(i, 7.5);
+      this.ctrl.setWheelSuspensionRelaxation(i, 8.5);
+      this.ctrl.setWheelMaxSuspensionTravel(i, 0.11);
     }
 
     // Extract wheel nodes + their rim/spoke sibling parts (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
@@ -427,9 +522,18 @@ export class Car {
 
     // Pedals: W drives (or brakes while rolling backwards); S brakes, then reverses once stopped.
     let throttle = 0, brake = 0;
+    // Burnout (rear-wheel drive only): W + S held, nearly stopped: the fronts held on the brake, the rears spin
+    // in place, revs up near the limiter, heat (smoke) building; let go of S and it launches with the rears still
+    // spinning for a moment (as the bikes do)
+    const wasBurning = this.burning;
+    this.burning = this.rwd && engineOn && inp.throttle > 0 && inp.brake > 0 && v < 2.5;
+    if (wasBurning && !this.burning && inp.throttle > 0) this.launchT = 0.6;
+    this.launchT = Math.max(0, this.launchT - dt);
+    this.burnHeat = THREE.MathUtils.clamp(this.burnHeat + (this.burning ? dt / 1.2 : -dt / 0.5), 0, 1);
     if (inp.throttle > 0) { if (this.speed < -0.5) brake = inp.throttle; else throttle = inp.throttle; }
     if (inp.brake > 0) { if (this.speed > 0.5) brake = Math.max(brake, inp.brake); else throttle = -0.6 * inp.brake; }
     if (!engineOn) throttle = 0;
+    if (this.launchT > 0) this.spinExtra += dt * 25 * (this.launchT / 0.6);
 
     // Gearbox + torque curve -> force at the front wheels.
     const wheelRpm = v / (2 * Math.PI * WHEEL_RADIUS) * 60;
@@ -442,10 +546,8 @@ export class Car {
     this.rpm += (rpmTarget - this.rpm) * Math.min(1, dt * 8);
     const weak = this.engineHealth < 400 ? 0.5 + this.engineHealth / 800 : 1;
     const force = throttle * torqueAt(this.rpm) * s.torque * weak * RATIOS[g - 1] * FINAL / WHEEL_RADIUS;
-    this.ctrl.setWheelEngineForce(0, force / 2);
-    this.ctrl.setWheelEngineForce(1, force / 2);
-    this.ctrl.setWheelEngineForce(2, 0);
-    this.ctrl.setWheelEngineForce(3, 0);
+    const dr = this.rwd ? 2 : 0;   // the driven pair: rears (E46) or fronts
+    for (let i = 0; i < 4; i++) this.ctrl.setWheelEngineForce(i, i === dr || i === dr + 1 ? force / 2 : 0);
 
     // Brakes biased to the front; the handbrake locks the rear and lets it slide.
     const hb = inp.handbrake ? 1 : 0;
@@ -478,7 +580,17 @@ export class Car {
       this.body.applyTorqueImpulse({ x: up.x * k, y: up.y * k, z: up.z * k }, true);
     }
     this.gripMul = gm;
-    this.brakeLights = brake > 0 ? 1 : 0;
+    this.brakeLights = brake > 0 || this.burning ? 1 : 0;
+    if (this.burning) {
+      // (over what the pedals set above: the fronts hold on the brake, the rears push and spin on little grip)
+      this.rpm += (5600 + Math.sin(performance.now() * 0.023) * 250 - this.rpm) * Math.min(1, dt * 6);
+      this.spinExtra += dt * (20 + 30 * this.burnHeat);   // ~3-8 turns a second
+      for (let i = 0; i < 4; i++) {
+        this.ctrl.setWheelEngineForce(i, i < 2 ? 0 : 1200);
+        this.ctrl.setWheelBrake(i, i < 2 ? s.brake * 3 : 0);
+        this.ctrl.setWheelFrictionSlip(i, i < 2 ? s.grip * 2 : 0.35);
+      }
+    }
 
     // Aero drag + a touch of downforce for stability.
     const lv = this.body.linvel();
@@ -511,7 +623,7 @@ export class Car {
       const sq = 1 - 0.3 * this.deflate[i];
       w.scale.set(1, sq, sq); // deflated tyre: smaller round, hub sits lower with the physics radius
       w.rotateY(this.ctrl.wheelSteering(i) ?? 0);
-      if (this.spins) this.spins[i].rotation.x = this.ctrl.wheelRotation(i) ?? 0;
+      if (this.spins) this.spins[i].rotation.x = (this.ctrl.wheelRotation(i) ?? 0) + (i >= 2 && this.rwd ? this.spinExtra : 0);
       else w.rotateX(this.ctrl.wheelRotation(i) ?? 0);
     }
     const bodyObj = this.visual?.body ?? this.customBody;
@@ -526,6 +638,13 @@ export class Car {
         const ei = this.brakeLights > 0 ? 1.5 : 0;
         for (const m of this.lights.tail) m.emissiveIntensity = ei;
       }
+      // the E46's lamps: headlights when on; tail lights dim with them, bright on the brake; reverse = bright too
+      if (this.lamps.head.length) {
+        for (const m of this.lamps.head) m.emissiveIntensity = this.headOn ? 1.4 : 0;
+        const tail = this.brakeLights > 0 || this.reversing ? 1.6 : this.headOn ? 0.55 : 0;
+        for (const m of this.lamps.tail) m.emissiveIntensity = tail;
+        for (const b of this.lamps.beams) b.intensity = this.headOn ? 60 : 0;
+      }
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
       // braking / squats under throttle, from the chassis's local acceleration, on a soft spring.
       const v = this.body.linvel();
@@ -536,9 +655,11 @@ export class Car {
         // The body is a damped spring (1.4 Hz, zeta 0.42): it leans in, overshoots slightly and settles, so letting
         // off the brake rocks the nose back up instead of easing flat.
         const acc = this.accL;
-        const tRoll = THREE.MathUtils.clamp(acc.x * 0.0045, -0.045, 0.045);
-        const tPitch = THREE.MathUtils.clamp(acc.z < 0 ? -acc.z * 0.004 : -acc.z * 0.0025, -0.03, 0.04);
-        const w = 2 * Math.PI * 2.2, z = 0.78;
+        // (the E46 firmer: a sporty saloon rolls ~3-4 deg/g, not the hatchback's 5-7)
+        const kr = this.firm ? 0.55 : 1;
+        const tRoll = THREE.MathUtils.clamp(acc.x * 0.0045 * kr, -0.045 * kr, 0.045 * kr);
+        const tPitch = THREE.MathUtils.clamp((acc.z < 0 ? -acc.z * 0.004 : -acc.z * 0.0025) * kr, -0.03 * kr, 0.04 * kr);
+        const w = 2 * Math.PI * (this.firm ? 3.0 : 2.2), z = this.firm ? 0.85 : 0.78;
         for (let k = 0, n = Math.ceil(dt / 0.008); k < n; k++) {
           const h = dt / n;
           this.rollV += (w * w * (tRoll - this.roll) - 2 * z * w * this.rollV) * h; this.roll += this.rollV * h;
