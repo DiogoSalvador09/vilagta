@@ -77,9 +77,9 @@ const E46_TUNE: RayCarTune = {
   springLen: 0.41, maxLen: 0.42, bumpLen: 0.19,
   kF: 31000, kR: 31000, cF: 2600, cR: 2500,
   arbF: 22000, arbR: 14000,
-  muF: 1.3, muR: 1.35,
-  curve: [[0, 1], [0.18, 1], [0.35, 0.85], [0.6, 0.72], [1, 0.65]],
-  handGrip: 0.72,
+  muF: 1.6, muR: 1.65,
+  curve: [[0, 1], [0.18, 1], [0.35, 0.92], [0.6, 0.85], [1, 0.8]],
+  handF: 2500, rcH: 0.3,
   brakeF: 6400, brakeR: 2600,
   roll: 0.012,
 };
@@ -467,7 +467,7 @@ export class Car {
     // (a second drag that capped it at ~160)
     this.rwd = true; this.firm = true; this.gta = true;
     this.drive6 = DRIVE_E46; this.dragK = 0.36; this.downK = 0;
-    this.body.setLinearDamping(0); this.body.setAngularDamping(0.35);
+    this.body.setLinearDamping(0); this.body.setAngularDamping(0.1);
     const k = 1395 / this.spec.mass;
     // (the centre of mass is given in the COLLIDER's frame, whose box sits 0.95 m up: the old 0.25 / 0.42 put it 1.2-1.4 m
     // over the road, roof height, which rolled the car onto two wheels in turns and lifted the rears under braking:
@@ -698,14 +698,15 @@ export class Car {
     const ray = this.ray!, D = this.drive6, T = ray.tune;
     this.prevPos.copy(this.curPos); this.prevRot.copy(this.curRot);
     this.speed = ray.currentVehicleSpeed();
-    const v = Math.abs(this.speed);
-    // the slide angle (velocity vs heading)
+    // the car's speed over the road (not just along its nose: sideways in a drift that's ~0, and the slide read 0 deg)
     const lv = this.body.linvel(), rq = this.body.rotation();
+    const v = Math.hypot(lv.x, lv.z);
+    // the slide angle (velocity vs heading)
     const loc = this._v2.set(lv.x, 0, lv.z).applyQuaternion(this._q1.set(rq.x, rq.y, rq.z, rq.w).invert());
     this.bodySlip = v > 3 ? Math.abs(Math.atan2(loc.x, Math.abs(loc.z))) : 0;
     // ---- steering ----
-    const LOCK = 36 * Math.PI / 180;
-    const gripLock = 2.73 * T.muF * 9.81 / Math.max(1, v * v) + 0.16;
+    const LOCK = 40 * Math.PI / 180;
+    const gripLock = 2.73 * T.muF * 9.81 / Math.max(1, v * v) + 0.19;
     const lv2 = this.body.linvel(), r2 = this.body.rotation();
     const l2 = this._v1.set(lv2.x, 0, lv2.z).applyQuaternion(this._q1.set(r2.x, r2.y, r2.z, r2.w).invert());
     const slipSigned = v > 3 ? Math.atan2(l2.x, Math.abs(l2.z)) : 0;
@@ -713,15 +714,12 @@ export class Car {
     // yanked the car fully sideways (measured: 140 deg/s under the handbrake)
     const counter = this.bodySlip > 0.3 && inp.steer * slipSigned > 0;
     const maxSteer = counter ? LOCK : Math.min(LOCK, gripLock);
-    let target = inp.steer * maxSteer;
-    // counter-steer assist, only in a handbrake drift (GTA; a key can't counter-steer by degrees): the fronts follow
-    // where the car is going and the key adds or takes a third of the lock (in normal driving it's never on: it made
-    // the fronts fight ordinary corners before)
-    if (this.hbT > 0 && this.bodySlip > 0.2 && !inp.handbrake) {
-      const k = THREE.MathUtils.smoothstep(this.bodySlip, 0.2, 0.4);
-      target = THREE.MathUtils.lerp(target, THREE.MathUtils.clamp(slipSigned + inp.steer * LOCK * 0.35, -LOCK, LOCK), k);
-    }
-    const rate = 2.6 * dt;   // ~0.25 s to full lock
+    const target = inp.steer * maxSteer;
+    // ~0.25 s to full lock; a counter-steer swings over faster (a driver flicks the wheel to catch a slide), and
+    // easing off or letting go comes back fast too (a real wheel spins back through the hands as a slide ends: held
+    // at 33 deg after the slide was over, it snapped the car the other way, measured)
+    const easing = Math.abs(target) < Math.abs(this.steer) - 1e-3 || target * this.steer < 0;
+    const rate = (counter || easing ? 7 : 2.6) * dt;
     this.steer += THREE.MathUtils.clamp(target - this.steer, -rate, rate);
     const inner = this.steer * 1.08, outer = this.steer * 0.92;   // Ackermann: the inside wheel turns more
     ray.setWheelSteering(0, this.steer > 0 ? inner : outer);
@@ -744,21 +742,36 @@ export class Car {
     if (wasBurning && !this.burning && inp.throttle > 0) this.launchT = 0.6;
     this.launchT = Math.max(0, this.launchT - dt);
     let throttle = 0, brake = 0;
-    if (inp.throttle > 0) { if (this.speed < -0.5) brake = inp.throttle; else throttle = inp.throttle; }
+    // W brakes only when the car is really rolling backwards (sideways in a drift its nose speed dips below 0: W was
+    // braking mid-drift, measured, and scrubbed the speed off)
+    const backwards = loc.z < -0.5 && Math.abs(loc.z) > Math.abs(loc.x);
+    if (inp.throttle > 0) { if (backwards) brake = inp.throttle; else throttle = inp.throttle; }
     if (inp.brake > 0 && !this.burning) { if (this.speed > 0.5) brake = Math.max(brake, inp.brake); else throttle = -0.6 * inp.brake; }
     if (!engineOn) throttle = 0;
     // ---- gearbox + torque curve -> the rear wheels ----
-    const wheelRpm = v / (2 * Math.PI * WHEEL_RADIUS) * 60;
+    // the revs follow the rear wheels (spinning in a drift or a burnout, they rev up); the gear holds while the car
+    // slides (it hunted up and down as the speed along the car's nose dropped in a drift: the odd sound)
+    const rw = ray.wheels;
+    const rearWs = (Math.abs(rw[2].ws) + Math.abs(rw[3].ws)) / 2;
+    const wheelRpm = Math.max(v, rearWs) / (2 * Math.PI * WHEEL_RADIUS) * 60;
+    const sliding = rw[2].sliding || rw[3].sliding || this.bodySlip > 0.2;
     let g = this.gear;
     if (throttle < 0) g = 1;
-    else if (g < D.ratios.length && wheelRpm * D.ratios[g - 1] * D.final > D.up) g++;
-    else if (g > 1 && wheelRpm * D.ratios[g - 2] * D.final < D.down) g--;
+    else if (!sliding && g < D.ratios.length && wheelRpm * D.ratios[g - 1] * D.final > D.up) g++;
+    else if (!sliding && g > 1 && wheelRpm * D.ratios[g - 2] * D.final < D.down) g--;
     this.gear = g;
-    const rpmTarget = this.burning ? 5600 + Math.sin(performance.now() * 0.023) * 250 : Math.max(D.idle, wheelRpm * D.ratios[g - 1] * D.final) + Math.abs(throttle) * 600;
-    this.rpm += (rpmTarget - this.rpm) * Math.min(1, dt * 8);
+    // clutch in (handbrake): the engine revs free on the throttle
+    const clutchIn = inp.handbrake;
+    const rpmTarget = clutchIn ? D.idle + Math.abs(throttle) * 4200 : Math.max(D.idle, wheelRpm * D.ratios[g - 1] * D.final) + (wheelRpm * D.ratios[g - 1] * D.final < 2200 ? Math.abs(throttle) * 600 : 0);
+    this.rpm += (rpmTarget - this.rpm) * Math.min(1, dt * 12);
     const weak = this.engineHealth < 400 ? 0.5 + this.engineHealth / 800 : 1;
     const thr = this.burning ? 1 : throttle;
-    const force = thr * torqueAt(this.rpm, D.torque) * D.eff * weak * D.ratios[g - 1] * D.final / WHEEL_RADIUS;
+    // rev limiter (6,900), and a burnout held around 5,500 like a driver feathering it
+    const cut = this.rpm > 6900 || (this.burning && this.rpm > 5500);
+    const force = cut ? 0 : thr * torqueAt(this.rpm, D.torque) * D.eff * weak * D.ratios[g - 1] * D.final / WHEEL_RADIUS;
+    // the rear wheels' inertia: the wheel + brake (~1.2 kg m^2) and, clutch out, the engine's share through the gearbox
+    const inertia = 1.2 + (clutchIn ? 0 : 0.15 * (D.ratios[g - 1] * D.final) ** 2 / 2);
+    rw[2].inertia = inertia; rw[3].inertia = inertia;
     // (the handbrake dips the clutch, as drivers do: the engine pushing the rears kept them from locking, no drift)
     for (let i = 0; i < 4; i++) ray.setWheelEngineForce(i, i >= 2 && !inp.handbrake ? force / 2 : 0);
     // ---- brakes (0..1 of each wheel's maximum), engine braking off the throttle, the handbrake, the burnout ----
@@ -769,9 +782,15 @@ export class Car {
     // have to be allowed to spin)
     this.hbT = inp.handbrake ? 2 : this.bodySlip > 0.25 && this.hbT > 0 ? Math.max(this.hbT, 0.5) : Math.max(0, this.hbT - dt);
     ray.tc = !this.burning && this.hbT <= 0;
-    // a drift held on the throttle (GTA): in drift mode, sliding past ~9 deg, the throttle keeps the rears loose; lift
-    // off and they grip and the car straightens (a 328i alone hasn't the power to hold one at 70 km/h)
-    ray.rearGrip = this.hbT > 0 && throttle > 0.3 ? 1 - 0.3 * THREE.MathUtils.smoothstep(this.bodySlip, 0.15, 0.4) : 1;
+    // drift mode on the throttle: the rears, while sliding sideways, keep less grip (GTA lets them stay loose; a real
+    // 328i would need a clutch kick, its ~2.5 kN a wheel can't break ~6 kN of grip). A tyre property only: it never
+    // steers or turns the car for you. Lift off and they hook up again.
+    // and the throttle feathered as a driver's foot would (a key is only on / off): up to ~25 deg of slide the rears
+    // stay loose and spin, past ~35 deg they get their grip back (wheelspin capped near road speed), so the drift
+    // settles instead of swapping ends. Measured: without it a 0.2 s tap barely slid (19 deg), 0.25 s spun round.
+    const loose = THREE.MathUtils.smoothstep(this.bodySlip, 0.08, 0.25) * (1 - THREE.MathUtils.smoothstep(this.bodySlip, 0.42, 0.65));
+    ray.rearSlideGrip = this.hbT > 0 ? 1 - 0.35 * Math.max(0, throttle) * loose : 1;
+    ray.spinCap = this.hbT > 0 ? 1.03 + 0.4 * loose : 0;
     // ---- surface grip under each wheel (rain, dirt) ----
     let gm = 0;
     for (let i = 0; i < 4; i++) {
@@ -787,18 +806,11 @@ export class Car {
       const k = this.dragK * sp * dt;
       this.body.applyImpulse({ x: -lv.x * k, y: -lv.y * k, z: -lv.z * k }, true);
     }
-    // drift angle limiter (GTA): in drift mode, past ~30 deg the car resists rotating further, so a drift settles at
-    // 30-45 deg instead of going fully sideways and scrubbing off its speed
-    if (this.hbT > 0 && this.bodySlip > 0.5 && v > 4) {
-      const av = this.body.angvel(), k = Math.min(0.6, (this.bodySlip - 0.5) * 3) * Math.min(1, dt * 12);
-      this.body.setAngvel({ x: av.x, y: av.y * (1 - k), z: av.z }, true);
-    }
     ray.step(dt);
     // ---- what the rest of the game reads: tyre slide (skid marks), burnout heat (smoke), the wheels' extra spin ----
     let spin = false;
     for (let i = 0; i < 4; i++) { this.tyreSlide[i] = ray.wheels[i].slideV; if (i >= 2 && ray.wheels[i].spinning) spin = true; }
     this.burnHeat = THREE.MathUtils.clamp(this.burnHeat + (this.burning || (spin && v < 15) ? dt / 1.2 : -dt / 0.5), 0, 1);
-    if (this.burning) this.spinExtra += dt * (20 + 30 * this.burnHeat);
     const t = this.body.translation(), r = this.body.rotation();
     this.curPos.set(t.x, t.y, t.z); this.curRot.set(r.x, r.y, r.z, r.w);
     const nv = this.body.linvel();

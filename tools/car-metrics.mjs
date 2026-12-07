@@ -118,6 +118,21 @@ if (want('drift2')) {
   let turned = Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) * 57.3;
   out.drift2 = { 'max slip': +Math.max(...sl).toFixed(0), 'seconds over 15 deg': +(L.filter((s) => Math.abs(s.slip) > 15).length / Math.max(1, L.length) * 3.5).toFixed(2), 'km/h end': +L[L.length - 1].kmh.toFixed(0), 'heading turned deg': +turned.toFixed(0) };
 }
+if (want('drift3')) {
+  // a player's drift: 70 km/h, D + a handbrake tap (TAP ms), D held a moment (HOLD), counter-steer A (CS ms), then
+  // hands off on full throttle
+  await settle(); await upTo(70);
+  const h0 = await p.evaluate(() => { const q = window.__test.car.root.quaternion, T = window.__test; const f = new T.V3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); });
+  await p.evaluate(() => { window.__s.log = []; });
+  const tap = +(process.env.TAP || 250);
+  await p.keyboard.down('KeyD'); await p.keyboard.down('Space'); await p.waitForTimeout(tap); await p.keyboard.up('Space');
+  await p.waitForTimeout(+(process.env.HOLD || 200)); await p.keyboard.up('KeyD');
+  await p.keyboard.down('KeyA'); await p.waitForTimeout(+(process.env.CS || 600)); await p.keyboard.up('KeyA'); await p.waitForTimeout(2400); await p.keyboard.up('KeyA'); await p.keyboard.up('KeyW');
+  const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
+  const h1 = await p.evaluate(() => { const q = window.__test.car.root.quaternion, T = window.__test; const f = new T.V3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); });
+  const rpm = await p.evaluate(() => Math.round(window.__test.car.rpm));
+  out.drift3 = { 'max slip': +Math.max(...sl).toFixed(0), 'seconds over 15 deg': +(L.filter((s) => Math.abs(s.slip) > 15).length / Math.max(1, L.length) * 3.5).toFixed(2), 'km/h end': +L[L.length - 1].kmh.toFixed(0), 'heading turned deg': +(Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) * 57.3).toFixed(0), 'rpm end': rpm };
+}
 if (want('brake80')) {
   // braking in a turn: lock for 0.5 s at 80 km/h, then the brake with the lock still on (Diogo: "turn + S loses the
   // rear super easily, whiplash"): the peak slip, whether it spun, and the yaw kick (peak yaw rate)

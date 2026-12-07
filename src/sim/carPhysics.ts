@@ -31,8 +31,11 @@ export interface RayCarTune {
   muF: number; muR: number;
   /** grip factor by how much of the tyre's velocity is sideways (0 rolling .. 1 fully sideways) */
   curve: [number, number][];
-  /** rear grip share left with the handbrake pulled (the rears lock and slide) */
-  handGrip: number;
+  /** handbrake force per rear wheel (it locks them: a locked tyre slides and loses its sideways grip) */
+  handF: number;
+  /** the sideways tyre force acts this far above the road (GTA's roll-centre height: less body roll, no tipping
+   *  onto two wheels at GTA grip) */
+  rcH: number;
   /** most brake force per wheel, front / rear */
   brakeF: number; brakeR: number;
   /** rolling resistance (x load) */
@@ -44,6 +47,10 @@ interface Wheel {
   steer: number; engine: number; brake: number;
   contact: boolean; len: number; point: THREE.Vector3; normal: THREE.Vector3; load: number;
   rot: number; sideImp: number; fwdImp: number; slideV: number; spinning: boolean;
+  /** driven wheels: the tyre's surface speed (m/s) and whether it's sliding on the road (wheelspin / locked) */
+  ws: number; sliding: boolean;
+  /** driven wheels: wheel + drivetrain inertia at the wheel (kg m^2; the engine's share depends on the gear) */
+  inertia: number;
 }
 
 const _hp = new THREE.Vector3(), _up = new THREE.Vector3(), _fw = new THREE.Vector3(), _wf = new THREE.Vector3(), _ws = new THREE.Vector3();
@@ -54,8 +61,11 @@ export class RayCar {
   /** grip multiplier per wheel from the surface under it (sim/surface.ts), set each step by the car */
   surface = [1, 1, 1, 1];
   handbrake = false;
-  /** the rears' grip share on top (a drift held on the throttle, set by the car) */
-  rearGrip = 1;
+  /** the rears' grip while they slide sideways (drift mode on the throttle, set by the car; 1 = normal) */
+  rearSlideGrip = 1;
+  /** wheelspin limit for a slide (a keyboard can't feather the throttle): the driven tyre's surface speed stays under
+   *  road speed x this + 3 m/s (0 = no limit; set by the car in drift mode) */
+  spinCap = 0;
   /** traction control: the drive never asks a tyre for more than its grip (off for a burnout) */
   tc = true;
   constructor(private phys: Physics, private body: RAPIER.RigidBody, public tune: RayCarTune) {}
@@ -64,7 +74,7 @@ export class RayCar {
     this.wheels.push({
       conn: new THREE.Vector3(conn.x, conn.y, conn.z), radius, front, driven, steer: 0, engine: 0, brake: 0,
       contact: false, len: this.tune.maxLen, point: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0), load: 0,
-      rot: 0, sideImp: 0, fwdImp: 0, slideV: 0, spinning: false,
+      rot: 0, sideImp: 0, fwdImp: 0, slideV: 0, spinning: false, ws: 0, sliding: false, inertia: 1.2,
     });
   }
 
@@ -118,11 +128,19 @@ export class RayCar {
       }
     }
     // ---- 2 + 3. tyres: sideways grip, drive and brakes, one grip budget each ----
+    // A tyre either grips (its surface turns with the road: the forces are what keeps it rolling straight, up to the
+    // grip) or slides. A driven wheel slides when the engine or the handbrake asks more than the grip: it then spins
+    // at its own speed (ws, from the engine's torque, the road's drag and the brakes), and the road's force points
+    // against the patch's slide, so a wheel spinning hard has little sideways grip left. That is a drift: more
+    // throttle, more wheelspin, more angle; lift and the rears hook up again.
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i];
       w.sideImp = 0; w.fwdImp = 0; w.slideV = 0; w.spinning = false;
-      // the wheel turns with the road under it (and spins faster while it's spinning up)
-      if (!w.contact || w.load <= 0) { w.rot += (w.engine !== 0 ? Math.sign(w.engine) * 40 : 0) * dt; continue; }
+      if (!w.contact || w.load <= 0) {   // in the air: a driven wheel spins up / down freely
+        if (w.driven) w.ws += (w.engine - Math.sign(w.ws) * Math.min(Math.abs(w.ws) * w.inertia / (w.radius * w.radius) / dt, w.brake * T.brakeR + (this.handbrake ? T.handF : 0))) * w.radius * w.radius / w.inertia * dt;
+        w.rot += (w.driven ? w.ws : 0) / w.radius * dt;
+        continue;
+      }
       const n = w.normal;
       _wf.copy(fwdC).applyAxisAngle(up, w.steer); _wf.addScaledVector(n, -_wf.dot(n)).normalize();
       _ws.crossVectors(n, _wf).normalize();   // the wheel's left
@@ -135,34 +153,63 @@ export class RayCar {
       _r.set(w.point.x - com.x, w.point.y - com.y, w.point.z - com.z);
       const lS = _v2.crossVectors(_r, _ws).dot(up), lF = _v2.crossVectors(_r, _wf).dot(up);
       const mS = 1 / (1 / share + lS * lS / Iy), mF = 1 / (1 / share + lF * lF / Iy);
-      const slipX = Math.abs(vS) / Math.max(1.5, Math.hypot(vF, vS));
-      let mu = (w.front ? T.muF : T.muR) * curve(T.curve, slipX) * this.surface[i];
+      const peak = (w.front ? T.muF : T.muR) * this.surface[i];
       const hand = this.handbrake && !w.front;
-      if (hand) mu *= T.handGrip;
-      if (!w.front) mu *= this.rearGrip;
-      const fMax = mu * w.load;
-      // sideways: cancel the slide
-      let fS = -vS * mS / dt;
-      // along: drive, brakes (cancel the rolling velocity up to their maximum), rolling resistance
-      let drive = w.engine;
-      if (w.driven && this.tc && Math.abs(drive) > fMax * 0.95) drive = Math.sign(drive) * fMax * 0.95;
-      const stop = -vF * mF / dt;
-      const bMax = hand ? fMax : w.brake * (w.front ? T.brakeF : T.brakeR);
-      let fB = THREE.MathUtils.clamp(stop, -bMax, bMax);
-      if (w.engine === 0 && w.brake === 0 && !hand) fB += THREE.MathUtils.clamp(stop, -T.roll * w.load, T.roll * w.load);
-      let fL = drive + fB;
-      // the friction circle: drive / brake and side share one grip; the drive keeps its share (that's wheelspin),
-      // the side gets what's left
-      const tot = Math.hypot(fL, fS);
-      if (tot > fMax) {
-        if (Math.abs(fL) >= fMax) { w.spinning = w.driven && Math.abs(drive) > Math.abs(fB); fL = Math.sign(fL) * fMax; fS = 0; }
-        else fS = Math.sign(fS) * Math.sqrt(fMax * fMax - fL * fL);
+      const bMax = (w.brake * (w.front ? T.brakeF : T.brakeR)) + (hand ? T.handF : 0);
+      let fL = 0, fS = 0;
+      if (!w.sliding) {
+        // ---- gripping ----
+        const slipX = Math.abs(vS) / Math.max(1.5, Math.hypot(vF, vS));
+        const fMax = peak * curve(T.curve, slipX) * w.load * (!w.front && slipX > 0.15 ? this.rearSlideGrip : 1);
+        fS = -vS * mS / dt;   // sideways: cancel the slide
+        let drive = w.engine;
+        if (w.driven && this.tc && Math.abs(drive) > fMax * 0.95) drive = Math.sign(drive) * fMax * 0.95;
+        const stop = -vF * mF / dt;   // brakes cancel the rolling velocity, up to their maximum
+        let fB = THREE.MathUtils.clamp(stop, -bMax, bMax);
+        if (w.engine === 0 && bMax === 0) fB += THREE.MathUtils.clamp(stop, -T.roll * w.load, T.roll * w.load);
+        fL = drive + fB;
+        if (w.driven && Math.abs(fL) > fMax && (Math.abs(drive) > fMax || (hand && Math.abs(vF) > 1))) {
+          w.sliding = true; w.ws = vF;   // asks more than the grip: it breaks loose (the slide below takes over)
+        } else {
+          // the friction circle: along and across share one grip; along keeps its share, across gets what's left
+          if (Math.hypot(fL, fS) > fMax) {
+            if (Math.abs(fL) >= fMax) { fL = Math.sign(fL) * fMax; fS = 0; }
+            else fS = Math.sign(fS) * Math.sqrt(fMax * fMax - fL * fL);
+          }
+          if (slipX > 0.25) w.slideV = Math.abs(vS);
+          w.ws = vF;
+        }
       }
-      if (slipX > 0.25) w.slideV = Math.abs(vS);
+      if (w.sliding) {
+        // ---- sliding (driven wheel spinning or locked) ----
+        const sx = vF - w.ws;   // the patch's slide along the road (negative = wheelspin)
+        const slip = Math.hypot(sx, vS);
+        const x = Math.min(1, slip / Math.max(2, Math.abs(w.ws), Math.hypot(vF, vS)));
+        const fMax = peak * curve(T.curve, Math.max(0.18, x)) * w.load * (Math.abs(vS) > 0.15 * Math.hypot(vF, vS) ? this.rearSlideGrip : 1);
+        fL = slip > 1e-3 ? -fMax * sx / slip : 0;
+        fS = slip > 1e-3 ? -fMax * vS / slip : 0;
+        fS = THREE.MathUtils.clamp(fS, -Math.abs(vS) * mS / dt, Math.abs(vS) * mS / dt);   // never past stopping it
+        // the wheel: engine torque in, the road's drag and the brakes out (as forces at the tyre's radius)
+        const mw = w.inertia / (w.radius * w.radius);
+        const before = w.ws - vF;
+        w.ws += (w.engine - fL) / mw * dt;
+        if (this.spinCap > 0 && w.engine > 0) w.ws = Math.min(w.ws, Math.hypot(vF, vS) * this.spinCap + 1.5);
+        const bd = bMax / mw * dt;
+        w.ws = Math.abs(w.ws) <= bd ? 0 : w.ws - Math.sign(w.ws) * bd;
+        // back to gripping once it turns with the road again and isn't asked for more than the grip
+        const after = w.ws - vF;
+        if ((Math.sign(after) !== Math.sign(before) || Math.abs(after) < 0.3) && Math.abs(w.engine) <= fMax && !(hand && Math.abs(vF) > 1)) {
+          w.sliding = false; w.ws = vF;
+        }
+        w.spinning = w.ws - vF > 1.5;
+        w.slideV = slip;
+      }
       w.sideImp = fS * dt; w.fwdImp = fL * dt;
-      body.applyImpulseAtPoint({ x: (_wf.x * fL + _ws.x * fS) * dt, y: (_wf.y * fL + _ws.y * fS) * dt, z: (_wf.z * fL + _ws.z * fS) * dt },
-        { x: w.point.x, y: w.point.y, z: w.point.z }, true);
-      w.rot += (vF / w.radius + (w.spinning ? 30 : 0)) * dt;
+      // along: at the contact patch; across: at the roll centre (rcH up)
+      body.applyImpulseAtPoint({ x: _wf.x * fL * dt, y: _wf.y * fL * dt, z: _wf.z * fL * dt }, { x: w.point.x, y: w.point.y, z: w.point.z }, true);
+      _hp.copy(w.point).addScaledVector(up, T.rcH);
+      body.applyImpulseAtPoint({ x: _ws.x * fS * dt, y: _ws.y * fS * dt, z: _ws.z * fS * dt }, { x: _hp.x, y: _hp.y, z: _hp.z }, true);
+      w.rot += w.ws / w.radius * dt;
     }
   }
 
