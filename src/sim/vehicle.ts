@@ -391,14 +391,17 @@ export class Car {
       for (const mt of ([] as THREE.Material[]).concat(m.material)) {
         const p = mt as THREE.MeshPhysicalMaterial;
         if (p.isMeshPhysicalMaterial && p.transmission > 0) {
-          p.transmission = 0; p.transparent = true; p.opacity = 0.3; p.depthWrite = false;
-          p.color.multiplyScalar(0.35); p.roughness = 0.05; p.metalness = 0; p.needsUpdate = true;
+          // (clean: its own texture maps read as a dirty film over the windscreens, Diogo 7 Dec)
+          p.map = null; p.roughnessMap = null; p.metalnessMap = null; p.normalMap = null; p.aoMap = null; p.alphaMap = null;
+          p.transmission = 0; p.transparent = true; p.opacity = 0.18; p.depthWrite = false;
+          p.color.set(0x0a0d10); p.roughness = 0.03; p.metalness = 0; p.clearcoat = 0; p.needsUpdate = true;
         }
       }
     });
     this.splitLamps(bodyGroup);
     // the E46 drives its rear wheels (a real one does; and a burnout needs it), on firmer springs than the hatchback
     this.rwd = true; this.firm = true;
+    this.body.setAngularDamping(0.38);   // (0.6 killed a slide's yaw: a drift has to carry)
     for (let i = 0; i < 4; i++) {
       this.ctrl.setWheelSuspensionStiffness(i, 85);
       this.ctrl.setWheelSuspensionCompression(i, 7.5);
@@ -501,7 +504,8 @@ export class Car {
     const v = Math.abs(this.speed);
     // Steering: lock shrinks with speed, eased in quickly; the inner wheel turns more (Ackermann).
     // steer > 0 turns left (A), so the left wheel (index 0, +x) is the inner one.
-    const maxSteer = (34.5 * Math.PI / 180) / (1 + v * 0.045);
+    // (the E46 keeps more lock at speed: it "barely turned" under power, Diogo 7 Dec)
+    const maxSteer = (34.5 * Math.PI / 180) / (1 + v * (this.rwd ? 0.028 : 0.045));
     this.steer += (inp.steer * maxSteer - this.steer) * Math.min(1, dt * 6);
     const inner = this.steer * 1.08, outer = this.steer * 0.92;
     this.ctrl.setWheelSteering(0, this.steer > 0 ? inner : outer);
@@ -557,6 +561,13 @@ export class Car {
     const ct = this.body.translation(), cr = this.body.rotation();
     const qv = this.gv, qq = this.gq.set(cr.x, cr.y, cr.z, cr.w);
     let gm = 0;
+    // the slide's angle (velocity vs heading, car frame): as it grows past ~20 deg the rears bite again (a real drift
+    // holds; with the grip simply cut it went from gripping to a full spin, measured), and past ~50 deg a counter-yaw
+    // catches it, so a drift is held and steered with the throttle instead of spinning out
+    const lvl = this._v2.set(this.body.linvel().x, 0, this.body.linvel().z).applyQuaternion(this._q1.set(cr.x, cr.y, cr.z, cr.w).invert());
+    const slipA = v > 3 ? Math.abs(Math.atan2(lvl.x, Math.abs(lvl.z))) : 0;
+    const holdK = 1 - THREE.MathUtils.smoothstep(slipA, 0.35, 0.8);
+    if (this.rwd && slipA > 0.55) { const av = this.body.angvel(); const k = (slipA - 0.55) * 4; this.body.setAngvel({ x: av.x, y: av.y * (1 - Math.min(0.6, k * dt * 10)), z: av.z }, true); }
     for (let i = 0; i < 4; i++) {
       qv.set(i % 2 === 0 ? s.track : -s.track, 0, i < 2 ? s.wheelbase : -s.wheelbase).applyQuaternion(qq);
       const m = gripAt(ct.x + qv.x, ct.z + qv.z);
@@ -565,7 +576,11 @@ export class Car {
       // 1.36x); dry asphalt unchanged
       if (m < 0.99) this.ctrl.setWheelBrake(i, (this.ctrl.wheelBrake(i) ?? 0) * m);
       gm += m / 4;
-      const base = i < 2 ? s.grip : hb ? s.handbrakeGrip : s.rearGrip;
+      // the E46: fronts that bite (it pushed wide), and power oversteer: throttle with steering lock above walking
+      // pace takes grip off the rears (wheelspin), so the tail steps out and holds a drift you steer with the throttle
+      // and opposite lock (Diogo 7 Dec: "I want to be able to drift")
+      const slide = this.rwd && i >= 2 ? 1 - 0.5 * holdK * Math.max(0, throttle) * Math.min(1, Math.abs(inp.steer)) * THREE.MathUtils.smoothstep(v, 3, 9) : 1;
+      const base = i < 2 ? s.grip * (this.rwd ? 1.25 : 1) : (hb ? s.handbrakeGrip : s.rearGrip * (this.rwd ? 0.92 : 1)) * slide;
       const flat = this.tyreFlat[i] ? 1 - 0.65 * this.deflate[i] : 1; // a flat keeps ~35% of its grip
       this.ctrl.setWheelFrictionSlip(i, base * m * flat);
       // rolling drag of a flat: extra brake on that wheel while moving
