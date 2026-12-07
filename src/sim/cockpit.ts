@@ -251,8 +251,8 @@ export class Cockpit {
     if (this.root) this.root.visible = fp;
     const lining = this.car.lining; if (lining) lining.visible = !fp;
     if (this.car.cabin) this.car.cabin.visible = !fp;
-    // the body: seated and hidden while driving in third person; drawn (head off) in first person
-    if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = fp;
+    // the body: seated and visible in both 3rd person (with head) and 1st person (head clipped by PLAYER_NEAR_CUT)
+    if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = true;
   }
 
   /** Load and build the cabin ahead of the first Z (main.ts, a few seconds into play) and compile its shaders with
@@ -451,7 +451,23 @@ export class Cockpit {
     if (!this.on && this.headHidden) {
       if (this.camera.position.distanceToSquared(wpos(this.headHidden, _v)) > 0.5 * 0.5) this.showHead();
     }
-    if (!this.on || !this.root) return;
+    if (!this.on || !this.root) {
+      if (this.canBeOn()) {
+        if (!this.loading) this.load();
+        if (this.root) {
+          const lock = this.car.steerAngle / (34.5 * Math.PI / 180);
+          this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
+          if (this.spin) this.spin.rotation.z = this.wheelRot;
+          this.poseDriver(dt);
+          if (this.car.isCustomModel) {
+            // Sit slightly lower & forward in the E46 coupe cabin so head clears the lower roofline cleanly.
+            const off = new THREE.Vector3(0, -0.08, 0.14).applyQuaternion(this.car.root.quaternion);
+            this.seat.mesh.position.add(off);
+          }
+        }
+      }
+      return;
+    }
     const car = this.car, body = car.visualBody!;
     // ---- the wheel: about ±90° at standstill full lock (less at speed, as the lock shrinks); the hands go round with
     // it as far as a wrist goes, then the rim slides through them (poseDriver) ----
