@@ -700,6 +700,15 @@ export interface CarSeqHost {
 }
 
 export class Player {
+  /** The test ground sets this before `new Player`: the late clip jobs (crouch, aim, climbs) then run while it loads,
+   *  not as hitches in the first seconds of play. The game keeps them late (shorter load). */
+  static lateNow = false;
+  /** With `lateNow`: the late jobs still running (the loading screen waits for them). */
+  readonly lateWork: Promise<unknown>[] = [];
+  private later(fn: () => unknown, ms: number) {
+    if (Player.lateNow) this.lateWork.push(Promise.resolve().then(fn).catch((e) => console.warn('late job', e)));
+    else setTimeout(fn, ms);
+  }
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
   readonly mesh = new THREE.Group();
@@ -775,7 +784,7 @@ export class Player {
     this.ready = Promise.all([loadCharacter(), loadPistol().catch((e) => { console.warn('pistol model failed', e); return null; })]).then(([{ model, clips, meta, arms, ual, rig }, gun]) => {
       // The get-up's crouch is retargeted after the game has started (it isn't needed until the first knockdown),
       // so it adds nothing to the load.
-      if (ual) setTimeout(() => {
+      if (ual) this.later(() => {
         try {
           const late = retargetClips(ual.scene, ual.animations, model, ['Crouch_Idle_Loop'], 10, { root: { Crouch_Idle_Loop: 'inplace' } }) as Record<string, THREE.AnimationClip>;
           const c = late.Crouch_Idle_Loop;
@@ -783,7 +792,7 @@ export class Player {
         } catch (e) { console.warn('late crouch', e); }
       }, 4000);
       // cover's crouch-walk, a little later still (one clip per slice: no hitch)
-      if (ual) setTimeout(() => {
+      if (ual) this.later(() => {
         try {
           const late = retargetClips(ual.scene, ual.animations, model, ['Crouch_Fwd_Loop'], 30, { root: { Crouch_Fwd_Loop: 'inplace' } }) as Record<string, THREE.AnimationClip>;
           const c = late.Crouch_Fwd_Loop;
@@ -795,7 +804,7 @@ export class Player {
         } catch (e) { console.warn('late crouch walk', e); }
       }, 5500);
       // the pistol aim (Quaternius UAL, CC0): straight ahead, up and down, blended by the aim's pitch (raiseArms)
-      if (ual) setTimeout(() => {
+      if (ual) this.later(() => {
         try {
           const names = ['Pistol_Aim_Neutral', 'Pistol_Aim_Up', 'Pistol_Aim_Down'];
           const late = retargetClips(ual.scene, ual.animations, model, names, 10, { root: Object.fromEntries(names.map((n) => [n, 'inplace'])) });
@@ -809,7 +818,7 @@ export class Player {
       // bind-pose copy from loadCharacter (onto the live model the result depended on what it was doing at that
       // moment: the same clip came out up to 0.4 m lower from one load to the next); the clips play on the live model
       (this as unknown as { climbRig: THREE.Object3D }).climbRig = rig;   // (QA tools inspect it)
-      setTimeout(() => { this.loadClimbs(rig).catch((e) => console.warn('climb clips', e)); }, 3000);
+      this.later(() => this.loadClimbs(rig).catch((e) => console.warn('climb clips', e)), 3000);
       this.model = model;
       this.mesh.add(model);
       this.loco = new Locomotion(model, clips, meta);

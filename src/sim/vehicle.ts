@@ -38,6 +38,23 @@ function torqueAt(rpm: number): number {
   return 150;
 }
 
+/** The measurements tools/bake-e46.py writes into a baked car (metres; the model's frame: x left, y up from the
+ *  ground under the tyres, z forward, centred on the body). */
+export interface BakedCar {
+  length: number; width: number; height: number; tyreR: number;
+  wheels: Record<'FL' | 'FR' | 'RL' | 'RR', [number, number, number]>;
+  /** each door's hinge (x, z) and height span; the driver's door also its handle */
+  doors: Record<string, { hinge: [number, number]; z: [number, number]; handle?: [number, number, number] }>;
+  /** the driver's seat's box (min / max corners) */
+  seat: { min: [number, number, number]; max: [number, number, number] };
+  /** the steering wheel's centre, its column axis (forward and down, away from the driver) and outer radius */
+  steering: { c: [number, number, number]; axis: [number, number, number]; r: number };
+  /** the gear lever's pivot under the console */
+  shifter: [number, number, number];
+  /** the speedometer then the rev counter: centre, half width, the face's normal (away from the driver) */
+  dials: { c: [number, number, number]; r: number; n: [number, number, number] }[];
+}
+
 const BODY_SCALE = new THREE.Vector3(1.3, 1.35, 1.65);
 const WHEEL_RADIUS = 0.34;
 const CONNECT_Y = 0.55;
@@ -152,8 +169,85 @@ export class Car {
     this.curRot.copy(quatY3(heading)); this.prevRot.copy(this.curRot);
   }
 
+  /** A car baked with its own measurements (tools/bake-e46.py writes them into the root's extras as `vila`): the
+   *  real doors on their hinges, wheels on the measured hubs, its own interior. Null for the other models. */
+  baked: BakedCar | null = null;
+  /** The baked car's doors (pivots on the hinges, rotation y = the swing) and the driver's handle on its door. */
+  private bakedDoors = new Map<string, THREE.Object3D>();
+  private handleOnDoor = new THREE.Vector3();
+  /** How much lower than GROUND_Y the ground sits under a baked car (its true tyre radius is under WHEEL_RADIUS). */
+  private groundDrop = 0;
+  /** The ground under the wheels at rest, car-root frame y (GROUND_Y, less a baked car's smaller tyre). */
+  get groundY() { return GROUND_Y - this.groundDrop; }
+
+  /** A car from tools/bake-e46.py: metres already, ground at y 0, centred, named parts (body, interior, doorFL/FR/RL/RR,
+   *  wheelFL/FR/RL/RR, steering, shifter) and the `vila` measurements on its root. */
+  private setupBakedModel(model: THREE.Object3D, spec: BakedCar, paint?: THREE.Color) {
+    this.baked = spec;
+    const bodyGroup = new THREE.Group(), wrap = new THREE.Group();
+    wrap.add(model); bodyGroup.add(wrap);
+    // the physics wheel takes the model's own tyre radius, so the ground sits that much lower in the car frame
+    this.groundDrop = WHEEL_RADIUS - spec.tyreR;
+    for (let i = 0; i < 4; i++) this.ctrl.setWheelRadius(i, spec.tyreR);
+    wrap.position.y = this.groundY;
+    const shared = new Map<THREE.Material, THREE.Material>();
+    const own = (src: THREE.Material) => {
+      let m = shared.get(src);
+      if (m) return m;
+      const std = (src as THREE.MeshStandardMaterial).clone();
+      switch (std.name) {
+        case 'paint': if (paint) std.color.copy(paint); std.roughness = 0.22; std.metalness = 0.45; break;
+        case 'tail': std.emissive.set(0xff1818); std.emissiveIntensity = 0; this.lights.tail.push(std); break;
+        case 'lamp': this.lights.head.push(std); break;
+      }
+      if (/^(glass|lamp|tail|amber)$/.test(std.name)) {
+        std.transparent = true; std.depthWrite = false;
+        std.opacity = std.name === 'glass' ? 0.32 : std.name === 'lamp' ? 0.5 : 0.85;
+        if (std.name === 'glass') { std.roughness = 0.05; std.metalness = 0; }
+      }
+      shared.set(src, std);
+      return std;
+    };
+    bodyGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true; m.receiveShadow = true;
+      m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
+    });
+    this.customBody = bodyGroup;
+    this.root.add(bodyGroup);
+    this.root.updateMatrixWorld(true);
+    // wheels: FL, FR, RL, RR = the order addWheel used (+x left, +z forward)
+    this.spins = [];
+    (['FL', 'FR', 'RL', 'RR'] as const).forEach((k, i) => {
+      const pivot = new THREE.Group(), spinGroup = new THREE.Group();
+      pivot.add(spinGroup);
+      const node = model.getObjectByName('wheel' + k);
+      if (node) {
+        const c = node.getWorldPosition(new THREE.Vector3());   // = the hub (root frame: the root is at the origin here)
+        this.ctrl.setWheelChassisConnectionPointCs(i, { x: c.x, y: CONNECT_Y, z: c.z });
+        spinGroup.attach(node);
+        node.position.sub(c);
+        pivot.position.copy(c);
+      }
+      this.root.add(pivot);
+      this.wheels.push(pivot);
+      this.spins!.push(spinGroup);
+    });
+    for (const k of ['doorFL', 'doorFR', 'doorRL', 'doorRR']) {
+      const d = model.getObjectByName(k);
+      if (d) { d.userData.baseY = d.rotation.y; this.bakedDoors.set(k, d); }
+    }
+    // the driver's handle on its door (door frame), so it follows the door as it swings
+    const dFL = this.bakedDoors.get('doorFL'), h = spec.doors.doorFL?.handle;
+    if (dFL && h) { wrap.updateMatrixWorld(true); dFL.worldToLocal(this.handleOnDoor.copy(wrap.localToWorld(new THREE.Vector3(h[0], h[1], h[2])))); }
+  }
+
   /** Use a real GLB car model (e.g. BMW E46) directly instead of the procedural hatchback. */
   private setupCustomModel(model: THREE.Object3D, paint?: THREE.Color) {
+    let spec: BakedCar | null = null;
+    model.traverse((o) => { if (!spec && typeof o.userData.vila === 'string') { try { spec = JSON.parse(o.userData.vila); } catch { /* not ours */ } } });
+    if (spec) { this.setupBakedModel(model, spec, paint); return; }
     // Keep bodyGroup at position (0,0,0) and scale (1,1,1) just like buildCarVisual's vis.body
     // so Cockpit attaches the interior and seated driver in 1:1 metres (not scaled by 100x!).
     const bodyGroup = new THREE.Group();
@@ -494,7 +588,12 @@ export class Car {
   }
   private doorBaseY: number | null = null;
   /** Swing the driver's door (front left, +x) open by `a` radians (0 = shut, back to how it hung). False when it's gone. */
-  openDriverDoor(a: number): boolean {
+  openDriverDoor(a: number): boolean { return this.openDoor('doorFL', a); }
+  /** Swing a door open by `a` radians (the rear edge out; 0 = shut). False when there's no such door. */
+  openDoor(name: 'doorFL' | 'doorFR' | 'doorRL' | 'doorRR', a: number): boolean {
+    const bd = this.bakedDoors.get(name);
+    if (bd) { bd.rotation.y = bd.userData.baseY + (name.endsWith('L') ? -a : a); return true; }
+    if (name !== 'doorFL') return false;
     const p = this.visual?.panels?.find((q) => q.name === 'doorFL');
     if (!p || this.detached.has('doorFL')) return false;
     if (this.doorBaseY === null) this.doorBaseY = p.pivot.rotation.y;
@@ -504,6 +603,8 @@ export class Car {
   }
   /** The driver's door handle (world), wherever the door is swung to. */
   driverHandle(out = new THREE.Vector3()): THREE.Vector3 {
+    const bd = this.bakedDoors.get('doorFL');
+    if (bd) { bd.updateWorldMatrix(true, false); return bd.localToWorld(out.copy(this.handleOnDoor)); }
     const p = this.visual?.panels?.find((q) => q.name === 'doorFL');
     if (!p || this.detached.has('doorFL')) return this.root.localToWorld(out.set(0.92, GROUND_Y + 0.925, 0.12));
     // the handle sits on the door skin at (0.9, 0.925, 0.12) in the shell frame; the hinge is at (0.86, 0.65, 0.86)

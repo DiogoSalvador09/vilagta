@@ -33,6 +33,8 @@ export class Pacer {
   private work: number[] = [];
   private gaps: number[] = [];
   private calm = 0;
+  /** decisions skipped so far (the warm-up just after loading) */
+  private warm = 0;
   private forced: number;
   private off: boolean;
   private readonly fromUrl: boolean;
@@ -69,6 +71,13 @@ export class Pacer {
     return true;
   }
 
+  /** Play starts (the loading screen is gone): back to every refresh, and the next ~180 frames only measure. */
+  restart() {
+    if (this.off) return;
+    this.warm = 0; this.calm = 0; this.work.length = 0; this.gaps.length = 0;
+    this.n = this.forced && this.vs ? Math.max(1, Math.round(1000 / this.forced / this.vs)) : 1;
+  }
+
   /** At the end of a drawn frame: `ms` = the CPU work it took. */
   done(ms: number) {
     this.work.push(ms);
@@ -82,6 +91,9 @@ export class Pacer {
     if (this.deltas.length < 30) { this.work.length = 0; this.gaps.length = 0; return; }
     const first = !this.vs;
     this.vs = refresh(this.deltas);
+    // the first ~180 frames after loading (GPU uploads, first draws of everything) only measure the screen: judged,
+    // they dropped it to 60 fps and it took seconds to climb back (Diogo 7 Dec: 'a real game is at 240 from the jump')
+    if (this.warm < 2) { this.warm++; if (this.forced) this.n = Math.max(1, Math.round(1000 / this.forced / this.vs)); this.work.length = 0; this.gaps.length = 0; return; }
     const vs = this.vs;
     const nMax = Math.max(1, Math.floor(18.5 / vs));   // never below ~55 fps
     let need: number, room = 0;

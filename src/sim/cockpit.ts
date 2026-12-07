@@ -204,7 +204,12 @@ export class Cockpit {
   private fold = 0;
   private wheelRot = 0;
   /** How the driver sits and holds the wheel, and the helmet view (tuning, see DRV / HELM). */
-  readonly drv = DRV;
+  readonly drv = { ...DRV, eye: [...DRV.eye] };
+  /** The rim tube's radius and its offset off the wheel's plane, in the wheel pivot's units (the Corolla's source
+   *  frame, or metres in a baked car), and the feet on the pedals (shell frame). */
+  private rim = SRC.rim;
+  private rimZ = RIM_Z;
+  private feet: [THREE.Vector3, THREE.Vector3] = [fit(SRC.footL), fit(SRC.footR)];
   readonly helm = HELM;
   private drvRig: DRig | null | undefined;
   private bones: Map<string, THREE.Object3D | null> | undefined;
@@ -248,7 +253,8 @@ export class Cockpit {
 
   /** The cabin pieces in, the outside-only ones out (and back). */
   private show(fp: boolean) {
-    if (this.root) this.root.visible = fp;
+    // (a baked car's dials and gear lever are part of its cabin, seen through the glass too)
+    if (this.root) this.root.visible = fp || !!this.car.baked;
     const lining = this.car.lining; if (lining) lining.visible = !fp;
     if (this.car.cabin) this.car.cabin.visible = !fp;
     // the body: seated and visible in both 3rd person (with head) and 1st person (head clipped by PLAYER_NEAR_CUT)
@@ -257,14 +263,20 @@ export class Cockpit {
 
   /** Load and build the cabin ahead of the first Z (main.ts, a few seconds into play) and compile its shaders with
    *  `warm`: loaded on the key press, the 4 MB interior and its programs stalled that first switch. */
-  preload(warm?: (root: THREE.Object3D) => Promise<unknown>) {
+  preload(warm?: (root: THREE.Object3D) => Promise<unknown>): Promise<unknown> {
     this.load();
-    void this.loading?.then(() => (this.root && warm ? warm(this.root) : undefined)).catch(() => {});
+    return (this.loading?.then(() => (this.root && warm ? warm(this.root) : undefined)) ?? Promise.resolve()).catch(() => {});
   }
 
   private load() {
     if (this.loading) return;
     const gl = gltfLoader();
+    if (this.car.baked) {
+      // a baked car brings its own interior, wheel and dials: only the gear knob to fetch
+      this.loading = gl.loadAsync('/assets/cockpit/gearknob.glb').then((k) => k.scene, (e) => { console.warn('gear knob failed', e); return null; })
+        .then((k) => { this.buildBaked(k); this.show(this.on); }).catch((e) => console.warn('cockpit failed', e));
+      return;
+    }
     this.loading = Promise.all([
       gl.loadAsync('/assets/cockpit/interior.glb'),
       gl.loadAsync('/assets/cockpit/gearknob.glb').catch((e) => { console.warn('gear knob failed', e); return null; }),
@@ -336,6 +348,120 @@ export class Cockpit {
     root.visible = false;
     body.add(root);
     this.root = root;
+  }
+
+  /** The gear lever in the car's gear (R while reversing; `hand`: the right hand makes the change), the needles, the
+   *  backlight at night. */
+  private liveParts(dt: number, hand: boolean) {
+    const car = this.car;
+    this.lever?.update(dt, car.speed < -0.3 ? 'R' : String(car.gear), hand);
+    const kmh = Math.abs(car.speed) * 3.6;
+    for (const n of this.needles) {
+      const v = n.kind === 'kmh' ? kmh : car.rpm;
+      n.v += (v - n.v) * (1 - Math.exp(-dt * (n.kind === 'kmh' ? 8 : 12)));
+      n.obj.rotation.z = n.a0 + n.sweep * THREE.MathUtils.clamp(n.v / n.max, 0, 1.04);
+    }
+    const night = nightUniforms.uNight.value;
+    for (const m of this.glow) m.emissiveIntensity = m === this.glow[0] ? 0.35 + 1.4 * night : 0.12 + 1.5 * night;
+  }
+
+  /** A baked car's cockpit (vehicle.ts BakedCar): its own interior stays as it is; here its steering wheel goes on a
+   *  pivot turning about its column, the gear lever stands on its console (its own shifter hidden), the two dials get
+   *  drawn faces and one live needle each, and the driver's eye, rim and pedals come from its measurements. */
+  private buildBaked(knob: THREE.Object3D | null) {
+    const car = this.car, spec = car.baked!, body = car.visualBody; if (!body) return;
+    const root = new THREE.Group(); root.name = 'cockpit';
+    root.position.y = car.groundY;   // the model's frame: ground at y = 0
+    body.add(root);
+    body.updateWorldMatrix(true, true);
+    const V = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+    // the wheel: pivot at the rim's centre, local z down the column (away from the driver), x to the car's left
+    const S = spec.steering, wc = V(S.c);
+    const z = V(S.axis).normalize(), x = new THREE.Vector3(1, 0, 0).addScaledVector(z, -z.x).normalize(), y = new THREE.Vector3().crossVectors(z, x);
+    const pivot = new THREE.Group(), spin = new THREE.Group();
+    pivot.position.copy(wc);
+    pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    root.add(pivot); pivot.add(spin);
+    pivot.updateMatrixWorld(true);
+    const node = body.getObjectByName('steering');
+    if (node) spin.attach(node);
+    this.spin = spin; this.pivot = pivot;
+    this.rim = S.r * 0.9; this.rimZ = -0.012;
+    // the driver: eyes over the seat behind the wheel as in the source car (0.31 m above its centre, 0.49 m behind),
+    // feet on the pedals 0.31 m ahead of it, either side of the column
+    this.drv.eye = [wc.x, wc.y + 0.31, wc.z - 0.49];
+    this.eye.set(this.drv.eye[0], this.drv.eye[1] + car.groundY, this.drv.eye[2]);
+    this.feet = [new THREE.Vector3(wc.x + 0.09, 0.3, wc.z + 0.31), new THREE.Vector3(wc.x - 0.1, 0.3, wc.z + 0.33)];
+    // the gear lever on the console over the car's own (hidden) shifter
+    const own = body.getObjectByName('shifter'); if (own) own.visible = false;
+    const lever = new GearLever(knob);
+    lever.gate.position.set(spec.shifter[0], spec.shifter[1] + 0.1, spec.shifter[2]);
+    root.add(lever.group);
+    this.lever = lever;
+    // the model's own dial faces are blank (its textures weren't in the download): ours replace them
+    body.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) for (const mt of ([] as THREE.Material[]).concat(m.material)) if (mt.name === 'dial') mt.visible = false; });
+    this.makeBakedGauges(root, spec);
+    this.root = root;
+  }
+
+  /** The speedometer (0-260 km/h) and rev counter (0-7000, red from 6500) of the E46: black faces with white marks
+   *  (orange-lit at night), drawn on canvases over the model's blank dial faces, and one needle each. */
+  private makeBakedGauges(root: THREE.Group, spec: NonNullable<Car['baked']>) {
+    const needleMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff4010, emissiveIntensity: 0.6, roughness: 0.4 });
+    const hubMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.35, metalness: 0.3 });
+    this.glow.push(needleMat);
+    // the sweep: zero at 7:30, the end at 4:30, clockwise as the driver sees it (angles about the face's normal)
+    const a0 = 1.25 * Math.PI, sweep = -1.5 * Math.PI;
+    const kinds = [
+      { kind: 'kmh' as const, max: 260, major: 20, minor: 10, label: (v: number) => String(v), red: Infinity, unit: 'km/h' },
+      { kind: 'rev' as const, max: 7000, major: 1000, minor: 500, label: (v: number) => String(v / 1000), red: 6500, unit: '1/min x1000' },
+    ];
+    spec.dials.slice(0, 2).forEach((d, i) => {
+      const K = kinds[i];
+      const zf = new THREE.Vector3(-d.n[0], -d.n[1], -d.n[2]).normalize();   // toward the driver
+      const up = new THREE.Vector3(0, 1, 0).addScaledVector(zf, -zf.y).normalize(), xf = new THREE.Vector3().crossVectors(up, zf);
+      const pivot = new THREE.Group();
+      // a little smaller and lower than the model's face, inside the hood's opening (from the driver's eye its lip hid the top)
+      pivot.position.set(d.c[0], d.c[1], d.c[2]).addScaledVector(zf, 0.012).addScaledVector(up, -0.008);
+      pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xf, up, zf));
+      const r = d.r * 0.86;
+      // the face: a canvas, marks round the sweep
+      const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N;
+      const g = cv.getContext('2d')!, C = N / 2, R = N * 0.47;
+      g.fillStyle = '#060607'; g.beginPath(); g.arc(C, C, C, 0, Math.PI * 2); g.fill();
+      const at = (frac: number, rr: number) => { const t = a0 + sweep * frac; return [C + rr * Math.cos(t), C - rr * Math.sin(t)]; };
+      for (let v = 0; v <= K.max + 1e-6; v += K.minor) {
+        const f = v / K.max, major = Math.abs(v / K.major - Math.round(v / K.major)) < 1e-6;
+        const [x0, y0] = at(f, R), [x1, y1] = at(f, R - (major ? 34 : 18));
+        g.strokeStyle = v >= K.red ? '#e0301e' : '#f2f2f2'; g.lineWidth = major ? 7 : 3.5;
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        if (major) {
+          const [tx, ty] = at(f, R - 78);
+          g.fillStyle = v >= K.red ? '#e0301e' : '#f2f2f2'; g.font = '600 44px Bahnschrift, Arial, sans-serif';
+          g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(K.label(v), tx, ty);
+        }
+      }
+      if (K.red < Infinity) {   // the red arc
+        g.strokeStyle = '#e0301e'; g.lineWidth = 10; g.beginPath();
+        const t0 = a0 + sweep * (K.red / K.max), t1 = a0 + sweep;
+        g.arc(C, C, R - 5, -t0, -t1, false); g.stroke();
+      }
+      g.fillStyle = '#bdbdbd'; g.font = '400 26px Bahnschrift, Arial, sans-serif'; g.textAlign = 'center';
+      g.fillText(K.unit, C, C + R * 0.42);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const faceMat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xff8a3a, emissiveIntensity: 0.12, roughness: 0.6 });
+      this.glow.push(faceMat);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(r, 48), faceMat);
+      // the needle: from just behind the hub out to the marks
+      const shape = new THREE.Shape(), len = r * 0.9;
+      shape.moveTo(-r * 0.16, -0.0016); shape.lineTo(len, -0.0006); shape.lineTo(len, 0.0006); shape.lineTo(-r * 0.16, 0.0016);
+      const needle = new THREE.Mesh(new THREE.ShapeGeometry(shape), needleMat); needle.position.z = 0.0015;
+      const turn = new THREE.Group(); turn.add(needle);
+      const hub = new THREE.Mesh(new THREE.CircleGeometry(r * 0.12, 20), hubMat); hub.position.z = 0.003;
+      pivot.add(face, turn, hub);
+      root.add(pivot);
+      this.needles.push({ obj: turn, a0, sweep, max: K.max, kind: K.kind, v: 0 });
+    });
   }
 
   /** Needles on the two dials (where the cluster texture puts them), and the markings backlit at night. */
@@ -458,8 +584,9 @@ export class Cockpit {
           const lock = this.car.steerAngle / (34.5 * Math.PI / 180);
           this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
           if (this.spin) this.spin.rotation.z = this.wheelRot;
+          if (this.car.baked) this.liveParts(dt, true);
           this.poseDriver(dt);
-          if (this.car.isCustomModel) {
+          if (this.car.isCustomModel && !this.car.baked) {
             // Sit slightly lower & forward in the E46 coupe cabin so head clears the lower roofline cleanly.
             const off = new THREE.Vector3(0, -0.08, 0.14).applyQuaternion(this.car.root.quaternion);
             this.seat.mesh.position.add(off);
@@ -474,22 +601,12 @@ export class Cockpit {
     const lock = car.steerAngle / (34.5 * Math.PI / 180);
     this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
     if (this.spin) this.spin.rotation.z = this.wheelRot;
-    // ---- the gear lever: in the car's gear (R while reversing); the hand does the change while the view is in here ----
-    this.lever?.update(dt, car.speed < -0.3 ? 'R' : String(car.gear), firstPerson.k > 0.5);
-    // ---- gauges ----
-    const kmh = Math.abs(car.speed) * 3.6;
-    for (const n of this.needles) {
-      const v = n.kind === 'kmh' ? kmh : car.rpm;
-      n.v += (v - n.v) * (1 - Math.exp(-dt * (n.kind === 'kmh' ? 8 : 12)));
-      n.obj.rotation.z = n.a0 + n.sweep * THREE.MathUtils.clamp(n.v / n.max, 0, 1.04);
-    }
-    const night = nightUniforms.uNight.value;
-    for (const m of this.glow) m.emissiveIntensity = m === this.glow[0] ? 0.35 + 1.4 * night : 0.12 + 1.5 * night;
+    this.liveParts(dt, firstPerson.k > 0.5 || !!car.baked);
     // ---- the view ----
     if (cameraOwned) {
       this.cam.look(input.mouseDX, input.mouseDY);
       let susp = 0; for (let i = 0; i < 4; i++) susp += car.suspension(i) / 4;
-      this.eye.set(this.drv.eye[0], this.drv.eye[1] + Car.GROUND_Y, this.drv.eye[2]);
+      this.eye.set(this.drv.eye[0], this.drv.eye[1] + this.car.groundY, this.drv.eye[2]);
       this.cam.lens = setting('fovFp'); this.cam.tilt = this.drv.tilt;
       this.cam.update({ chassis: car.root, body, steer: car.steerAngle, speed: car.speed, acc: car.accel, susp }, this.eye, dt, input.lookBack);
     }
@@ -540,13 +657,14 @@ export class Cockpit {
     mesh.position.add(want.sub(eyeOf(D, new THREE.Vector3(), head && this.headHidden === head ? this.headScale : head?.scale.x ?? 1)));
     mesh.updateMatrixWorld(true);
     // legs to the pedals, knees up and a little out
-    for (const [s, foot] of [['L', SRC.footL], ['R', SRC.footR]] as const) {
+    for (const [s, foot] of [['L', this.feet[0]], ['R', this.feet[1]]] as const) {
       const T = B(`Bip01_${s}_Thigh`), C = B(`Bip01_${s}_Calf`), F = B(`Bip01_${s}_Foot`);
-      if (T && C && F) twoBone(T, C, F, cabin.localToWorld(fit(foot)), up.clone().addScaledVector(fwd, 0.6).addScaledVector(side, s === 'L' ? 0.25 : -0.25));
+      if (T && C && F) twoBone(T, C, F, cabin.localToWorld(foot.clone()), up.clone().addScaledVector(fwd, 0.6).addScaledVector(side, s === 'L' ? 0.25 : -0.25));
     }
     if (this.pivot) for (const A of [D.L, D.R]) this.holdRim(A, side, up, fwd);
     // no head in the way of the eyes (the arms and hands stay)
-    if (head) this.hideHead(head);
+    // (only for the view from inside it: seen from outside he keeps his head)
+    if (head && this.on) this.hideHead(head);
     mesh.updateMatrixWorld(true);
   }
 
@@ -574,7 +692,7 @@ export class Cockpit {
     const R = new THREE.Vector3(c, s, 0).applyQuaternion(pq);              // out from the hub
     const T = new THREE.Vector3(-s * sg, c * sg, 0).applyQuaternion(pq);   // along the rim toward 12 o'clock
     const N = new THREE.Vector3(0, 0, 1).applyQuaternion(pq);              // along the column, away from the driver
-    const C = pv.localToWorld(new THREE.Vector3(c * SRC.rim, s * SRC.rim, RIM_Z));   // the rim tube's centre
+    const C = pv.localToWorld(new THREE.Vector3(c * this.rim, s * this.rim, this.rimZ));   // the rim tube's centre
     // the hand: fingers ahead round the front of the rim, the index toward 12, the palm to the hub; tipped diagonal
     // across the rim (the forearm comes up to it from below) and rolled round it
     const F = N.clone().multiplyScalar(Math.cos(P.diag)).addScaledVector(T, Math.sin(P.diag));

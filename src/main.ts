@@ -690,7 +690,7 @@ async function boot() {
   post.taa.movers = () => [player.mesh, car.root, traffic.group, peds.group, police.group, balls.group, ...bikes.map((b) => (b as unknown as { root: THREE.Object3D }).root)];
 
   const carSeq: CarSeqHost = {
-    root: car.root, groundY: Car.GROUND_Y, heading: () => car.heading,
+    root: car.root, groundY: car.groundY, heading: () => car.heading,
     openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o),
   };
   // The character must be in before the wall comes down (it loaded in the background and you could start
@@ -1554,6 +1554,7 @@ async function boot() {
   await entered;                     // the loading screen waits for Enter / a click
   releaseGameAudio();
   holdLoop = false;
+  pacer.restart();   // full refresh rate from the first frame of play (the loading frames don't count)
   // Trickle-upload deferred distant landmark textures (6/frame) in the background so nothing stalls on first view.
   if (lateTextures.length > 0) {
     let ti = 0;

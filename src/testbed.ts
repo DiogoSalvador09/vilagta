@@ -7,7 +7,7 @@
 import './core/base';
 import * as THREE from 'three';
 import { Physics } from './sim/physics';
-import { Player, FootCam, PLAYER_NEAR_CUT } from './sim/player';
+import { Player, FootCam, PLAYER_NEAR_CUT, type CarSeqHost } from './sim/player';
 import { Bike } from './vrsa/bike.js';
 import { Rider } from './vrsa/rider.js';
 import { Input } from './core/input';
@@ -122,6 +122,7 @@ async function boot() {
   block(phys, scene, brick, -64, 0, -14, 4, 1.0, 3);            // 1 m block (animation previews: tools/anim-preview.mjs)
 
   // ---- character, bikes ----
+  Player.lateNow = true;   // its late clip jobs run behind the loading screen, not as freezes in the first seconds
   const player = new Player(phys, new THREE.Vector3(2.2, 0, 0)); scene.add(player.mesh);
   const footCam = new FootCam(camera, phys);
   const input = new Input(canvas);
@@ -188,6 +189,11 @@ async function boot() {
   const car = new Car(phys, e46Gltf.scene, new THREE.Vector3(-8, 0, -4), 0, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
   let inCar = false;
+  // getting in / out as in the game (player.enterCar / exitCar: walk to the door, open it, in, shut it)
+  const carSeq: CarSeqHost = {
+    root: car.root, groundY: car.groundY, heading: () => car.heading,
+    openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o),
+  };
   const boat = new Boat(new THREE.Vector3(75, WATER_LEVEL, -55), 0); scene.add(boat.root);
   let onBoat = false;
   const bikes: Bike[] = (['sport', 'dirt'] as const).map((kind, k) => {
@@ -242,9 +248,14 @@ async function boot() {
     const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
     meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
-      if (inCar) { inCar = false; player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
+      if (player.inCarSeq) { /* getting in / out already: F waits till it's done */ }
+      else if (inCar) {
+        inCar = false;
+        if (Math.abs(car.speed) < 3) { player.exitCar(carSeq, () => footCam.behind(player.heading, player.camTarget())); footCam.behind(car.heading, player.camTarget()); }
+        else { player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
+      }
       else if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
-      else if (player.active && player.position().distanceTo(car.position) < 4.0) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); }
+      else if (player.active && player.position().distanceTo(car.position) < 4.5) { drop(); onBoat = false; player.enterCar(carSeq, () => { inCar = true; }); }
       else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
       else if (riding) { if (Math.abs(riding.speed()) < 3) leave(riding, false); }
       else if (!bikeWalk && !offBike && !player.downed) {
@@ -296,9 +307,12 @@ async function boot() {
     });
     waterMesh.position.y = WATER_LEVEL + Math.sin(now * 0.0018) * 0.03;
     player.sync(alpha);
+    // W / S at the door: straight into the seat (GTA lets you cut it short); the get-in / get-out plays
+    if (player.inCarSeq && !player.active && input.held('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown')) player.skipCarSeq();
+    car.sync(alpha);
+    player.tickSeated(dt);
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ')) { if (riding) cockpit.bike = !cockpit.bike; else if (inCar) cockpit.toggle(); }
-    car.sync(alpha);
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
     if (inCar) {
       if (!cockpit.on) {
@@ -359,13 +373,15 @@ async function boot() {
   mount(bikes[0], false);
   // warm-up behind the loading screen (as the game does): every material's shader compiled and a few frames drawn
   // with the shadows on before you can ride (the meter showed a 259 ms freeze in the first seconds without it)
+  // the cockpit and the player's late clips (climbs, crouch, pistol aim) load here too: on timers a few seconds into
+  // play they froze the first seconds (Diogo, 7 Dec)
+  await Promise.all([cockpit.preload((root) => renderer.compileAsync(root, camera)), ...player.lateWork]);
   {
     const hidden: THREE.Object3D[] = []; scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     await renderer.compileAsync(scene, camera);
     for (let i = 0; i < 4; i++) { renderer.render(scene, camera); await new Promise((r) => requestAnimationFrame(r)); }
     for (const o of hidden) o.visible = false;
   }
-  setTimeout(() => cockpit.preload((root) => renderer.compileAsync(root, camera)), 1500);
   $('loading').remove();
   (window as unknown as { __test: unknown }).__test = { bikes, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);

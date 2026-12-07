@@ -148,6 +148,10 @@ Known issues / next:
   https://sketchfab.com/3d-models/blitz-gear-shift-knob-stick-fd8bf45eafa6429e875ee8bdea2990c7 (CC BY 4.0), baked
   by tools/bake-gearknob.mjs into public/assets/cockpit/gearknob.glb (scaled to 7.2 cm, the maker's logo on the cap
   replaced by a plain shift pattern); the leather boot, the bezel and the shift itself are made in code.
+- The player's car, a BMW E46 saloon (public/assets/vehicles/car/e46.glb: body, opening doors, interior, wheels), is
+  "BMW 3 Series (E46) 1998-2002" by szymonpasterczyk, https://sketchfab.com/3d-models/7846a8c9431648c1857546632c8ffa3c
+  (CC BY 4.0), baked by tools/bake-e46.py (one of each part kept, doors put on hinge pivots, heavy meshes cut down,
+  flat materials recoloured). Its dial faces and needles are drawn in code (src/sim/cockpit.ts).
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
   Character: Quaternius (CC0)
 - Night sky (src/world/stars.ts, tools/bake-stars.mjs): the Milky Way from NASA/Goddard Space Flight Center
