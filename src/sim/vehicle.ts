@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { nightUniforms } from '../world/lighting';
 import { gripAt } from './surface';
 import { RayCar, type RayCarTune } from './carPhysics';
+import { crumple, fitHulls, keepInsideWidth, type BodyPart } from './carShell';
 import { mergeChildren } from '../core/mergeChildren';
 import { buildCarVisual, type CarVisual, type CarPanel, type PanelName } from './carModel';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -468,22 +469,7 @@ export class Car {
       c.y = bb.min.y + (bb.max.y - bb.min.y) * 0.72;   // the middle of the greenhouse, in the mesh's own frame
       const k = 0.963;
       const toBody = toBodyInv.clone().multiply(m.matrixWorld);
-      const pos = g.attributes.position, n = pos.count, v = new THREE.Vector3();
-      const bx = new Float32Array(n);
-      // the doors' half width: the widest point between ~0.35 and ~0.8 m up (below the mirrors)
-      let halfW = 0;
-      for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(toBody); bx[i] = Math.abs(v.x); if (v.y > GROUND_Y + 0.35 && v.y < GROUND_Y + 0.8) halfW = Math.max(halfW, bx[i]); }
-      // islands: vertices welded by position (glTF splits them at seams), triangles joined
-      const weld = new Map<string, number>(), id = new Int32Array(n);
-      for (let i = 0; i < n; i++) { const kk = `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`; let w = weld.get(kk); if (w === undefined) weld.set(kk, w = weld.size); id[i] = w; }
-      const par = new Int32Array(weld.size).map((_, i) => i);
-      const root = (a: number) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
-      const idx = g.index, triN = (idx ? idx.count : n) / 3, at = (j: number) => idx ? idx.getX(j) : j;
-      for (let t = 0; t < triN; t++) { const a = root(id[at(3 * t)]); par[root(id[at(3 * t + 1)])] = a; par[root(id[at(3 * t + 2)])] = a; }
-      const reach = new Map<number, number>();
-      for (let i = 0; i < n; i++) { const r = root(id[i]); reach.set(r, Math.max(reach.get(r) ?? 0, bx[i])); }
-      const keep: number[] = [];
-      for (let t = 0; t < triN; t++) { const a = at(3 * t); if ((reach.get(root(id[a])) ?? 0) <= halfW + 0.02) keep.push(a, at(3 * t + 1), at(3 * t + 2)); }
+      const keep = keepInsideWidth(g, toBody, GROUND_Y).tris;
       const lg = new THREE.BufferGeometry();
       for (const name of Object.keys(g.attributes)) lg.setAttribute(name, g.attributes[name]);
       lg.setIndex(keep);
@@ -522,11 +508,9 @@ export class Car {
     this.rwd = true; this.firm = true; this.gta = true;
     this.drive6 = DRIVE_E46; this.dragK = 0.36; this.downK = 0;
     this.body.setLinearDamping(0); this.body.setAngularDamping(0.1);
-    const k = 1395 / this.spec.mass;
-    // (the centre of mass is given in the COLLIDER's frame, whose box sits 0.95 m up: the old 0.25 / 0.42 put it 1.2-1.4 m
-    // over the road, roof height, which rolled the car onto two wheels in turns and lifted the rears under braking:
-    // the root of the 'terrible' handling, measured 7 Dec. -0.47 puts it ~0.5 m over the road, an E46's)
-    this.body.collider(0).setMassProperties(1395, { x: 0, y: -0.47, z: 0.05 }, { x: 1800 * k, y: 2050 * k, z: 480 * k }, { x: 0, y: 0, z: 0, w: 1 });
+    // (mass, centre of mass and inertia: on the hitbox, buildShell. Careful, they're in the COLLIDER's frame: given in the
+    // old box's frame (0.95 m up) the 0.25 / 0.42 put the centre of mass at roof height, the root of the 'terrible'
+    // handling, measured 7 Dec)
 
     // Extract wheel nodes + their rim/spoke sibling parts (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
     const wheelParts: THREE.Object3D[][] = [[], [], [], []];
@@ -579,6 +563,84 @@ export class Car {
       const c = this.ctrl.wheelChassisConnectionPointCs(i)!;
       this.ctrl.setWheelChassisConnectionPointCs(i, { x: c.x, y: GROUND_Y + 0.012 + this.ray.restLen(1395 * 9.81 / 4, i < 2) + WHEEL_RADIUS, z: c.z });
     }
+    // the hitbox from the car's own shape (sim/carShell.ts): the paint and the windows, in the body's frame
+    const toB = (m: THREE.Mesh): BodyPart => ({ mesh: m, toBody: bodyGroup.matrixWorld.clone().invert().multiply(m.matrixWorld) });
+    bodyGroup.updateMatrixWorld(true);
+    this.shellPaint = paintMeshes.map(toB);
+    this.shellGlass = this.glass.filter((m) => ([] as THREE.Material[]).concat(m.material).some((mt) => mt.name === 'BMWphong4SG1')).map(toB);
+    this.buildShell();
+  }
+
+  /** The hardest thing the E46 touched lately: where (body frame), the push's direction into the car, and when. */
+  private lastHit = { p: new THREE.Vector3(), n: new THREE.Vector3(), imp: 0, t: -1 };
+  /** Read the hull's contacts from the last physics step and keep the hardest (Rapier's own contact points and
+   *  impulses: the dent goes where it really hit, not at a guess from the speed change). */
+  private sampleHit() {
+    const w = this.phys.world, t = this.body.translation(), r = this.body.rotation();
+    const qi = new THREE.Quaternion(r.x, r.y, r.z, r.w).invert();
+    const now = performance.now(), h = this.lastHit;
+    if (h.t >= 0 && now - h.t > 300) { h.t = -1; h.imp = 0; }
+    for (const c of this.shellCols) {
+      w.contactPairsWith(c, (o) => {
+        if (o.parent()?.handle === this.body.handle) return;
+        w.contactPair(c, o, (m, flipped) => {
+          let imp = 0; for (let i = 0; i < m.numContacts(); i++) imp += m.contactImpulse(i);
+          const ns = m.numSolverContacts();
+          if (ns === 0 || imp <= h.imp) return;
+          const p = new THREE.Vector3();
+          for (let i = 0; i < ns; i++) { const q = m.solverContactPoint(i)!; p.x += q.x / ns; p.y += q.y / ns; p.z += q.z / ns; }
+          const nn = m.normal();   // from the manifold's first collider to its second
+          const into = new THREE.Vector3(nn.x, nn.y, nn.z).multiplyScalar(flipped ? 1 : -1);
+          h.p.set(p.x - t.x, p.y - t.y, p.z - t.z).applyQuaternion(qi);
+          h.n.copy(into).applyQuaternion(qi).normalize();
+          h.imp = imp; h.t = now;
+        });
+      });
+    }
+  }
+  /** A crash's dent on the E46 where it hit (carShell.ts crumple): deeper for a harder hit (~3 cm at 20 km/h, ~15 at
+   *  55, up to 30), the nose and tail crumple more than the doors and roof; the hitbox rebuilt from the bent body. */
+  private crumpleAt(dv: number) {
+    const h = this.lastHit, body = this.customBody;
+    if (!body || h.t < 0) return;
+    if (h.n.y > 0.7) return;   // pushed up from below: the road (a landing), not a crash
+    const N = h.n.clone();
+    const k = Math.abs(N.z) > 0.7 ? 1 : Math.abs(N.y) > 0.7 ? 0.6 : 0.7;
+    const depth = Math.min(0.3, 0.0019 * dv ** 1.6) * k, radius = Math.min(1.0, 0.45 + 0.022 * dv);
+    body.updateMatrixWorld(true);
+    const inv = body.matrixWorld.clone().invert(), parts: BodyPart[] = [];
+    body.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || (m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+      parts.push({ mesh: m, toBody: inv.clone().multiply(m.matrixWorld) });
+    });
+    crumple(parts, h.p, N, depth, radius);
+    if (depth > 0.035) this.buildShell();
+    h.t = -1; h.imp = 0;
+  }
+
+  /** The E46's hitbox parts (paint, windows) and colliders (a hull per 0.4 m slice; carShell.ts). */
+  private shellPaint: BodyPart[] = [];
+  private shellGlass: BodyPart[] = [];
+  private shellCols: RAPIER.Collider[] = [];
+  /** (Re)build the hulls from the body as it is now (new, or bent by a crash) and put the car's mass on them. */
+  private buildShell() {
+    if (!this.shellPaint.length) return;
+    const R = this.phys.R, w = this.phys.world;
+    const descs = fitHulls(this.shellPaint, this.shellGlass, GROUND_Y, GROUND_Y + 0.22).map((h) => R.ColliderDesc.convexHull(h)).filter((d): d is RAPIER.ColliderDesc => !!d);
+    if (!descs.length) { console.warn('car hull failed'); return; }
+    // (the first time, the old box goes too)
+    while (this.body.numColliders() > 0) w.removeCollider(this.body.collider(0), false);
+    this.shellCols = [];
+    // the car's mass, centre of mass (~0.5 m up, in the collider's frame = the body's: hulls sit at the body's origin)
+    // and inertia on the first slice; the rest weigh nothing
+    const k = 1395 / this.spec.mass;
+    descs.forEach((d, i) => {
+      if (i === 0) d.setMassProperties(1395, { x: 0, y: 0.48, z: 0.05 }, { x: 1800 * k, y: 2050 * k, z: 480 * k }, { x: 0, y: 0, z: 0, w: 1 });
+      else d.setDensity(0);
+      d.setFriction(0.3).setRestitution(0.1);
+      this.shellCols.push(w.createCollider(d, this.body));
+    });
   }
 
   private setupModel(model: THREE.Object3D, paint?: THREE.Color) {
@@ -758,6 +820,15 @@ export class Car {
     // the slide angle (velocity vs heading)
     const loc = this._v2.set(lv.x, 0, lv.z).applyQuaternion(this._q1.set(rq.x, rq.y, rq.z, rq.w).invert());
     this.bodySlip = v > 3 ? Math.abs(Math.atan2(loc.x, Math.abs(loc.z))) : 0;
+    this.sampleHit();
+    // ---- GTA's flip: on its side or roof, nearly stopped, A / D rolls it over (about its length, toward that side) ----
+    const qNow = new THREE.Quaternion(rq.x, rq.y, rq.z, rq.w);
+    if (new THREE.Vector3(0, 1, 0).applyQuaternion(qNow).y < 0.5 && v < 4 && inp.steer !== 0) {
+      const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(qNow), av = this.body.angvel();
+      const cur = av.x * fw.x + av.y * fw.y + av.z * fw.z, want = -inp.steer * 2.6;   // (A: the top goes left on screen)
+      const j = (want - cur) * this.body.principalInertia().z * Math.min(1, dt * 5);
+      this.body.applyTorqueImpulse({ x: fw.x * j, y: fw.y * j, z: fw.z * j }, true);
+    }
     // ---- steering ----
     const LOCK = 40 * Math.PI / 180;
     const gripLock = 2.73 * T.muF * 9.81 / Math.max(1, v * v) + 0.19;
@@ -935,10 +1006,12 @@ export class Car {
       // Crash damage: a sudden speed change dents the body around the impact point.
       const dv = this._v2.copy(vel).sub(this.prevVel);
       const dvLen = dv.length();
+      if (this.ray) this.sampleHit();   // (the last physics step's contacts: a hit in a frame's last step is read here)
       if (dvLen > 5.5 && dt < 0.2) {
         this.onCrash?.(this.root.position.clone(), dvLen);
         this.damageEngine(dvLen * dvLen * 2);   // a ~60 km/h hit: ~580 (smoking, weaker); two of them and it dies
-        this.dent(dv.clone().applyQuaternion(this._q1.copy(this.root.quaternion).invert()), dvLen);
+        if (this.ray) this.crumpleAt(dvLen);
+        else this.dent(dv.clone().applyQuaternion(this._q1.copy(this.root.quaternion).invert()), dvLen);
       }
       this.prevVel.copy(vel);
     }
@@ -1064,6 +1137,15 @@ export class Car {
 
   /** Bodywork back to new: panels re-hung and straight, dents gone (parts already on the road stay there). */
   private repairBody() {
+    if (this.customBody) {   // the E46: every bent mesh back to its original, the hitbox from the straight body
+      this.customBody.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.userData.ownGeo) return;
+        m.geometry.dispose(); m.geometry = m.userData.origGeo; m.userData.ownGeo = false;
+      });
+      this.buildShell();
+      return;
+    }
     if (!this.visual) return;
     this.panelDamage.clear(); this.detached.clear();
     for (const p of this.visual.panels ?? []) { p.pivot.visible = true; p.pivot.rotation.set(0, 0, 0); }
