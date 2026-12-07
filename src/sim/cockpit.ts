@@ -452,7 +452,7 @@ export class Cockpit {
       if (this.camera.position.distanceToSquared(wpos(this.headHidden, _v)) > 0.5 * 0.5) this.showHead();
     }
     if (!this.on || !this.root) {
-      if (this.canBeOn()) {
+      if (cameraOwned && this.canBeOn()) {
         if (!this.loading) this.load();
         if (this.root) {
           const lock = this.car.steerAngle / (34.5 * Math.PI / 180);
