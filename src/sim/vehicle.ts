@@ -175,9 +175,12 @@ export class Car {
     modelWrap.position.set(-center.x, GROUND_Y - scaledBox.min.y, -center.z);
     bodyGroup.updateMatrixWorld(true);
 
-    // Shadows + carpaint tint + headlights / taillights + capture static interior node for Cockpit to toggle.
+    // Shadows + carpaint tint + headlights / taillights + group static interior/mirror nodes for Cockpit to toggle.
+    const staticCabin = new THREE.Group();
+    staticCabin.name = 'e46-static-cabin';
+    const cabinNodes: THREE.Object3D[] = [];
     bodyGroup.traverse((o) => {
-      if (!this.cabin && /TrafficInterior/i.test(o.name)) this.cabin = o;
+      if (/TrafficInterior|GlassOpaque_Mirror/i.test(o.name) && o.parent === model.children[0]?.children[0]?.children[0]) cabinNodes.push(o);
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
@@ -206,6 +209,12 @@ export class Car {
       });
       if (changed) m.material = Array.isArray(m.material) ? next : next[0];
     });
+    if (cabinNodes.length > 0) {
+      const parent = cabinNodes[0].parent!;
+      parent.add(staticCabin);
+      for (const n of cabinNodes) staticCabin.add(n);
+      this.cabin = staticCabin;
+    }
 
     // Extract wheel nodes + their rim/spoke sibling parts (GLTFLoader strips ':' so 'BMW:w1' becomes 'BMWw1').
     const wheelParts: THREE.Object3D[][] = [[], [], [], []];

@@ -251,8 +251,8 @@ export class Cockpit {
     if (this.root) this.root.visible = fp;
     const lining = this.car.lining; if (lining) lining.visible = !fp;
     if (this.car.cabin) this.car.cabin.visible = !fp;
-    // the body: seated and hidden while driving in third person; drawn (head off) in first person
-    if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = fp;
+    // the body: seated and visible in both 3rd person (with head) and 1st person (head clipped by PLAYER_NEAR_CUT)
+    if (!this.seat.active && !this.seat.inCarSeq && !this.seat.downed) this.seat.mesh.visible = true;
   }
 
   /** Load and build the cabin ahead of the first Z (main.ts, a few seconds into play) and compile its shaders with
@@ -302,10 +302,11 @@ export class Cockpit {
     for (const m of drop) m.removeFromParent();
     // the source's own pillar trims stand above its waist line at its own angles (shards in our windows): the doors and
     // pillars up there are the shell's (the mirror's mount in the middle stays)
-    src.getObjectByName('corolla_e180_interior1')?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !/miror|belts/.test((m.material as THREE.Material).name)) clipWhere(m, (p) => p.y > 1.03 && Math.abs(p.x) > 0.25); });
+    const yClip = this.car.isCustomModel ? 0.88 : 1.03;
+    src.getObjectByName('corolla_e180_interior1')?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !/miror|belts/.test((m.material as THREE.Material).name)) clipWhere(m, (p) => p.y > yClip && Math.abs(p.x) > 0.25); });
     // and the trims at the dash's ends that climb its A-pillars
     for (const n of ['corolla_e180_interior_front', 'corolla_e180_dashboard', 'corolla_e180_dashboard.001', 'corolla_e180_dashboard001']) {
-      src.getObjectByName(n)?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) clipWhere(m, (p) => Math.abs(p.x) > 0.6 && p.y > 1.0); });
+      src.getObjectByName(n)?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) clipWhere(m, (p) => Math.abs(p.x) > 0.55 && p.y > yClip); });
     }
     // the wheel on a pivot at its rim centre, turning about its column
     const wheelNode = src.getObjectByName('corolla_e180_steering_wheel');
@@ -450,7 +451,16 @@ export class Cockpit {
     if (!this.on && this.headHidden) {
       if (this.camera.position.distanceToSquared(wpos(this.headHidden, _v)) > 0.5 * 0.5) this.showHead();
     }
-    if (!this.on || !this.root) return;
+    if (!this.on || !this.root) {
+      // Keep the IK-posed driver seated in the car in 3rd-person view too.
+      if (this.canBeOn() && this.root) {
+        const lock = this.car.steerAngle / (34.5 * Math.PI / 180);
+        this.wheelRot += (-lock * this.drv.turn - this.wheelRot) * (1 - Math.exp(-dt * 18));
+        if (this.spin) this.spin.rotation.z = this.wheelRot;
+        this.poseDriver(dt);
+      }
+      return;
+    }
     const car = this.car, body = car.visualBody!;
     // ---- the wheel: about ±90° at standstill full lock (less at speed, as the lock shrinks); the hands go round with
     // it as far as a wrist goes, then the rim slides through them (poseDriver) ----
