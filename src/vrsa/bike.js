@@ -728,7 +728,7 @@ export class Bike {
       this.airAtt = (this.airAtt || 0) + (Math.atan2(this.vy, Math.max(Math.abs(vF), 1)) * 0.5 - (this.airAtt || 0)) * Math.min(1, dt * 0.8);
       if (gy !== null && np.y <= gy + 0.02) { const vImp = this.vy; np.y = gy; this.air = false; this.vy = 0; this.vyG = 0; this.land(vImp, np, f); }
     }
-    if (np.y < -5) np.y = 0.1;
+    if (np.y < -25) { np.y = 0.1; this.vy = 0; this.air = false; }
     this.body.setNextKinematicTranslation(np);
     // visual lean
     if (this.raise > 0) this.leanA += (0 - this.leanA) * Math.min(1, dt * 4);
