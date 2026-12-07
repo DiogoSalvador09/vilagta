@@ -33,19 +33,44 @@ export async function applyAlign(r: RawWorld, keepB: (id: number, pts: Float32Ar
     orig.set(b, b.p); b.p = ring;
   }
 
-  // ---- roads: pin those near landmarks ----
-  const lm: number[][] = [];
-  for (const b of r.buildings) if (keep(b.id)) lm.push(b.p.map((v) => v / 10));
+  // ---- roads: pin those near landmarks (40 m spatial hash + per-landmark AABB + squared distance) ----
+  const CELL = 40, C2 = LANDMARK_CLEARANCE * LANDMARK_CLEARANCE;
+  interface LmBox { p: Float32Array; x0: number; z0: number; x1: number; z1: number }
+  const lmGrid = new Map<number, LmBox[]>();
+  const lkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+  for (const b of r.buildings) {
+    if (!keep(b.id)) continue;
+    const p = Float32Array.from(b.p, (v) => v / 10);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) {
+      const x = p[i], z = p[i + 1];
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    const box: LmBox = { p, x0: x0 - LANDMARK_CLEARANCE, z0: z0 - LANDMARK_CLEARANCE, x1: x1 + LANDMARK_CLEARANCE, z1: z1 + LANDMARK_CLEARANCE };
+    const cx0 = Math.floor(box.x0 / CELL), cx1 = Math.floor(box.x1 / CELL);
+    const cz0 = Math.floor(box.z0 / CELL), cz1 = Math.floor(box.z1 / CELL);
+    for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+      const k = lkey(cx, cz);
+      let l = lmGrid.get(k); if (!l) lmGrid.set(k, (l = []));
+      l.push(box);
+    }
+  }
   const nearLandmark = (x: number, z: number) => {
-    for (const p of lm) {
-      const n = p.length / 2;
+    const list = lmGrid.get(lkey(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (!list) return false;
+    for (let bi = 0; bi < list.length; bi++) {
+      const box = list[bi];
+      if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue;
+      const p = box.p, n = p.length >> 1;
       let inside = false;
       for (let i = 0, j = n - 1; i < n; j = i++) {
         const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1];
         if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
         const dx = xi - xj, dz = zi - zj, L2 = dx * dx + dz * dz;
         const t = L2 ? Math.max(0, Math.min(1, ((x - xj) * dx + (z - zj) * dz) / L2)) : 0;
-        if (Math.hypot(x - xj - dx * t, z - zj - dz * t) < LANDMARK_CLEARANCE) return true;
+        const ex = x - xj - dx * t, ez = z - zj - dz * t;
+        if (ex * ex + ez * ez < C2) return true;
       }
       if (inside) return true;
     }

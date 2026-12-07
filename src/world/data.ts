@@ -157,61 +157,71 @@ const dm = (a: number[]) => {
 const box = (b: number[]): Box => ({ minx: b[0], minz: b[1], maxx: b[2], maxz: b[3] });
 
 export async function loadWorld(onProgress?: (f: number) => void): Promise<World> {
-  const res = await fetch('/world/world.json');
+  const [res, extraRes, shopsRes, ghostsRes, unpavedRes] = await Promise.all([
+    fetch('/world/world.json'),
+    fetch('/world/extra-buildings.json').catch(() => null),
+    fetch('/world/shop-signs.json').catch(() => null),
+    fetch('/world/ghosts.json').catch(() => null),
+    fetch('/world/unpaved-parking.json').catch(() => null),
+  ]);
   if (!res.ok) throw new Error(`world.json: ${res.status}`);
   onProgress?.(0.5);
-  const r: RawWorld = await res.json();
+  const [r, extraJson, shopsJson, ghostsJson, unpavedJson] = await Promise.all([
+    res.json() as Promise<RawWorld>,
+    extraRes?.ok ? extraRes.json().catch(() => null) : Promise.resolve(null),
+    shopsRes?.ok ? shopsRes.json().catch(() => null) : Promise.resolve(null),
+    ghostsRes?.ok ? ghostsRes.json().catch(() => null) : Promise.resolve(null),
+    unpavedRes?.ok ? unpavedRes.json().catch(() => null) : Promise.resolve(null),
+  ]);
   // OSM registered to the 2024 LiDAR: buildings slid onto the survey, roads onto their measured kerbs (src/world/align.ts)
   // (SULDRIVE's two blocks stay too: world/suldrive.ts builds them against their OSM corners)
   await applyAlign(r, (id, p) => LANDMARK_BUILDINGS.has(id) || REINALDO_BUILDINGS.includes(id) || id === 264634672 || SULDRIVE_BUILDINGS.includes(id) || avenidaFront(id, p) !== p);
   const name = (i: number) => (i >= 0 ? r.names[i] : null);
   // Buildings OpenStreetMap doesn't have yet (tools/bake-extra-buildings.mjs). Optional.
   let extra: Building[] = [];
-  try {
-    const e = await fetch('/world/extra-buildings.json');
-    if (e.ok) {
-      const x = (await e.json()) as { buildings: { id: number; t: string; h: number; rr: number; r: Building['roof'] | null; p: number[] }[] };
-      extra = x.buildings.map((b) => ({
-        id: b.id, type: b.t, levels: Math.max(1, Math.round(b.h / 3)), height: b.h, minHeight: 0, roofShape: null,
-        colour: null, roofColour: null, name: null, pts: dm(b.p), roof: b.r ?? undefined, heights: [b.h, b.h + b.rr] as [number, number],
-      }));
-      extra = extra.flatMap((b) => reinaldoAcross(b));   // the sheds behind the enlarged Rua Reinaldo 15
-      // drop machine-detected footprints lying mostly inside a hand-built landmark's walls (or on the courts)
-      const owned = (x: number, z: number) => insideLusitano(x, z) || insideGalpSite(x, z) || insideComplexo(x, z);
-      extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id) && !PHOTO_DROPPED_EXTRAS.includes(b.id) && !REF_DROPPED_EXTRAS.includes(b.id); });
-      // and footprints on a roundabout's island (the detector reads a pale paved island as a flat roof): the
-      // roundabout's carriageway surrounds the footprint's centre on (nearly) every side within 35 m
-      const ring: number[] = [];
-      for (const rd of r.roads) if (rd.ra) for (let i = 0; i + 3 < rd.p.length; i += 2) {
-        const ax = rd.p[i] / 10, az = rd.p[i + 1] / 10, bx = rd.p[i + 2] / 10, bz = rd.p[i + 3] / 10, L = Math.hypot(bx - ax, bz - az);
-        for (let s = 0; s <= L; s += 1) ring.push(ax + ((bx - ax) * s) / (L || 1), az + ((bz - az) * s) / (L || 1));
+  if (extraJson) {
+    const x = extraJson as { buildings: { id: number; t: string; h: number; rr: number; r: Building['roof'] | null; p: number[] }[] };
+    extra = x.buildings.map((b) => ({
+      id: b.id, type: b.t, levels: Math.max(1, Math.round(b.h / 3)), height: b.h, minHeight: 0, roofShape: null,
+      colour: null, roofColour: null, name: null, pts: dm(b.p), roof: b.r ?? undefined, heights: [b.h, b.h + b.rr] as [number, number],
+    }));
+    extra = extra.flatMap((b) => reinaldoAcross(b));   // the sheds behind the enlarged Rua Reinaldo 15
+    // drop machine-detected footprints lying mostly inside a hand-built landmark's walls (or on the courts)
+    const owned = (x: number, z: number) => insideLusitano(x, z) || insideGalpSite(x, z) || insideComplexo(x, z);
+    extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id) && !PHOTO_DROPPED_EXTRAS.includes(b.id) && !REF_DROPPED_EXTRAS.includes(b.id); });
+    // and footprints on a roundabout's island (spatial grid instead of O(N*M))
+    const ringGrid = new Map<number, number[]>();
+    const rkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+    for (const rd of r.roads) if (rd.ra) for (let i = 0; i + 3 < rd.p.length; i += 2) {
+      const ax = rd.p[i] / 10, az = rd.p[i + 1] / 10, bx = rd.p[i + 2] / 10, bz = rd.p[i + 3] / 10, L = Math.hypot(bx - ax, bz - az);
+      for (let s = 0; s <= L; s += 1) {
+        const px = ax + ((bx - ax) * s) / (L || 1), pz = az + ((bz - az) * s) / (L || 1);
+        const k = rkey(Math.floor(px / 40), Math.floor(pz / 40));
+        let arr = ringGrid.get(k); if (!arr) ringGrid.set(k, (arr = []));
+        arr.push(px, pz);
       }
-      extra = extra.filter((b) => {
-        const n = b.pts.length / 2; let cx = 0, cz = 0;
-        for (let i = 0; i < n; i++) { cx += b.pts[i * 2]; cz += b.pts[i * 2 + 1]; }
-        cx /= n; cz /= n;
-        const sides = new Set<number>();
-        for (let i = 0; i < ring.length; i += 2) {
-          const d = Math.hypot(ring[i] - cx, ring[i + 1] - cz);
-          if (d > 1 && d < 35) sides.add(Math.floor((Math.atan2(ring[i + 1] - cz, ring[i] - cx) + Math.PI) / (Math.PI / 18)));
-        }
-        return sides.size < 30;
-      });
     }
-  } catch { /* optional */ }
-  // OSM footprints where the 2024 LiDAR sees nothing standing (tools/bake-lidar.mjs), e.g. café terrace enclosures
-  // mapped as houses on the riverfront pavement: drawn as boxes they hid the real facades behind them.
-  // Establishments missing from OSM, from Diogo's place list (tools/bake-shop-signs.mjs): join the shop layer.
-  let extraShops: RawWorld['shops'] = [];
-  try { const g = await fetch('/world/shop-signs.json'); if (g.ok) extraShops = ((await g.json()) as { extraShops?: RawWorld['shops'] }).extraShops ?? []; } catch { /* optional */ }
-  let ghosts = new Set<number>();
-  try { const g = await fetch('/world/ghosts.json'); if (g.ok) ghosts = new Set((await g.json()) as number[]); } catch { /* optional */ }
-  // Car parks that are sand or earth lots (tools/bake-unpaved-parking.mjs), by their first two vertices.
+    extra = extra.filter((b) => {
+      const n = b.pts.length / 2; let cx = 0, cz = 0;
+      for (let i = 0; i < n; i++) { cx += b.pts[i * 2]; cz += b.pts[i * 2 + 1]; }
+      cx /= n; cz /= n;
+      const gx = Math.floor(cx / 40), gz = Math.floor(cz / 40);
+      const sides = new Set<number>();
+      for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
+        const pts = ringGrid.get(rkey(gx + ox, gz + oz));
+        if (!pts) continue;
+        for (let i = 0; i < pts.length; i += 2) {
+          const dx = pts[i] - cx, dz = pts[i + 1] - cz, d2 = dx * dx + dz * dz;
+          if (d2 > 1 && d2 < 1225) sides.add(Math.floor((Math.atan2(dz, dx) + Math.PI) / (Math.PI / 18)));
+        }
+      }
+      return sides.size < 30;
+    });
+  }
+  const extraShops: RawWorld['shops'] = (shopsJson as { extraShops?: RawWorld['shops'] } | null)?.extraShops ?? [];
+  const ghosts = new Set<number>((ghostsJson as number[] | null) ?? []);
   const unpaved = new Set<string>();
-  try {
-    const u = await fetch('/world/unpaved-parking.json');
-    if (u.ok) for (const l of ((await u.json()) as { lots: { key: number[] }[] }).lots) unpaved.add(l.key.join(','));
-  } catch { /* optional */ }
+  if (unpavedJson) for (const l of ((unpavedJson as { lots: { key: number[] }[] }).lots ?? [])) unpaved.add(l.key.join(','));
   return {
     origin: r.origin,
     attribution: r.attribution,

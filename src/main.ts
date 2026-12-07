@@ -97,6 +97,13 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 
 async function boot() {
   const t0 = performance.now();
+  const bootLog: string[] = [];
+  (window as unknown as { __bootLog?: string[] }).__bootLog = bootLog;
+  const bootMark = (l: string) => {
+    const s = `${((performance.now() - t0) / 1000).toFixed(2)}s · ${l}`;
+    bootLog.push(s);
+    document.documentElement.dataset.boot = bootLog.join(' || ');
+  };
   holdGameAudio();   // game sounds stay silent behind the loading screen; released on Enter
   setLoading(0.04, 'A acordar o motor de física');
   const physP = Physics.create();
@@ -117,8 +124,9 @@ async function boot() {
   ]);
   const bikesPreloadP = Bike.preload();
   setLoading(0.1, 'A desenrolar o mapa da vila');
-  const world = await loadWorld(); initSurface(world);
-  const phys = await physP;
+  const world = await loadWorld(); bootMark('loadWorld');
+  initSurface(world); bootMark('initSurface');
+  const phys = await physP; bootMark('physP');
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -179,7 +187,7 @@ async function boot() {
     flattenNautico(terrain);
   }
   far.follow(terrain, { minx: near.minx + 40, minz: near.minz + 40, maxx: near.maxx - 40, maxz: near.maxz - 40 });
-  const nearMat = await nearGroundMaterial(world, near, maxAniso);
+  const nearMat = await nearGroundMaterial(world, near, maxAniso); bootMark('nearMat');
   const nearMesh = terrain.meshTiles(nearMat, 100);
   // From far off (the main loop: 750 m outside its box) the town's ground is one coarse mesh instead (ground.ts):
   // from Castro Marim, looking back at the town took the user from 130 fps to 30 (5 Dec), and its 2 m ground was
@@ -189,7 +197,7 @@ async function boot() {
   let nearCoarse = false;
   const farTown = { on: true };
   // (before the far ring's mesh: it puts the far ring on the north's real heights; and the near terrain's fallback)
-  const norte = norteWorld ? await loadNorte(norteWorld, farWorld, terrain, far, maxAniso) : null;
+  const norte = norteWorld ? await loadNorte(norteWorld, farWorld, terrain, far, maxAniso) : null; bootMark('loadNorte');
   if (norte) scene.add(norte.group);
   const farMesh = far.mesh(groundMaterial(texFrom(paintSurface(farWorld, world.wide, 6, true))));
   farMesh.receiveShadow = false;
@@ -225,7 +233,7 @@ async function boot() {
   // SULDRIVE, the owner's car dealership (src/world/suldrive.ts): walls, showroom and annex; its roof stays generic.
   const suldrive = await buildSuldrive(world, terrain, phys).catch((e) => { console.error('suldrive failed', e); return null; });
   if (suldrive) scene.add(suldrive.group);
-  const built = await buildBuildings(world, terrain);
+  const built = await buildBuildings(world, terrain); bootMark('buildBuildings(main)');
   for (const m of built.meshes) scene.add(m);
   // (their walls collide from here on: the wall lanterns and street plates below are hung on them)
   phys.addStaticMesh(built.colliderVerts, built.colliderIdx);
@@ -235,7 +243,7 @@ async function boot() {
   scene.add(built.relief.group);
   // the north's houses, sheds and warehouses (Castro Marim, Ayamonte's north, the farms): generic, as OSM has them
   if (norte) {
-    const nb = await buildBuildings(norte.world, terrain, { minGround: WATER_LEVEL + 0.45, secondary: true });
+    const nb = await buildBuildings(norte.world, terrain, { minGround: WATER_LEVEL + 0.45, secondary: true }); bootMark('buildBuildings(norte)');
     for (const m of nb.meshes) {
       m.name = `norte-${m.name}`; scene.add(m);
       if ((m as THREE.InstancedMesh).isInstancedMesh && m.name.startsWith('norte-balconies')) distanceCull(m as THREE.InstancedMesh, 160);
@@ -248,7 +256,7 @@ async function boot() {
   const coast = await coastP;
   if (coast) shapeCoast(far, farMesh, coast);
   // Ponta da Areia (world/ponta.ts): the spit's own ground, the molhe and its jetty, the boardwalks; walkable.
-  const ponta = await loadPonta(world, terrain, maxAniso);
+  const ponta = await loadPonta(world, terrain, maxAniso); bootMark('loadPonta');
   if (ponta) { scene.add(ponta.group); fitFar(far, farMesh, ponta); }
   const waterExtra = [...(coast ? seaPolygons(coast) : []), ...(ponta ? ponta.pools : [])];
   // and over the ground under its level next to it that the polygons miss (the molhe's foot, along the quays)
@@ -265,7 +273,7 @@ async function boot() {
   scene.add(clutter);
   // The quay apron along the marina promenade is paved with the ground's own calçada (waves included).
   const promenadeTop = makeGroundMaterial(nearMat.userData.masks, nearMat.userData.ortho, true, nearMat.userData.green ?? null, true);
-  const landmarks = buildLandmarks(world, terrain, phys, promenadeTop, { renderer, scene, camera });
+  const landmarks = buildLandmarks(world, terrain, phys, promenadeTop, { renderer, scene, camera }); bootMark('landmarks');
   scene.add(landmarks.group);
   // Wall lanterns and street-name plates go on the walls as built (world/wallSnap.ts), found by physics rays: Rapier
   // only puts new colliders in its query tree on a step, so one step now (nothing moves yet; the first frame paid it).
@@ -297,7 +305,7 @@ async function boot() {
   scene.add(monuments);
   setLoading(0.55, 'A plantar as árvores');
   await tick();
-  const trees = await buildTrees(world, terrain, nearMat.userData.masks, norte?.verge);
+  const trees = await buildTrees(world, terrain, nearMat.userData.masks, norte?.verge); bootMark('trees');
   scene.add(trees.group);
   // The Escola Secundária's fence (it bends round the trunks on its line); inland, so it rides in the monuments' group.
   try { monuments.add(buildSchoolFence(world, terrain, phys, trees.trunks)); } catch (e) { console.error('school fence failed', e); }
@@ -320,7 +328,7 @@ async function boot() {
   // Street furniture and café terraces at their real (OSM) places, on the sidewalk slabs, clear of the trees.
   const solids = extras.map((o) => o.userData.collider as { verts: Float32Array; idx: Uint32Array } | undefined).filter((c) => !!c) as { verts: Float32Array; idx: Uint32Array }[];
   const walkGround = walkSurface(terrain, solids);
-  const life = await buildStreetLife(world, terrain, walkGround, phys, trees.trunks);
+  const life = await buildStreetLife(world, terrain, walkGround, phys, trees.trunks); bootMark('streetLife');
   scene.add(life.group); life.camera = camera;
   // The riverfront avenida's real esplanadas (Os Arcos, O Pescador, ...), with the street life: out of the river's
   // mirror; their chairs are seats for the café customers, chairs, tables and boards knockable like streetlife's.
@@ -333,7 +341,7 @@ async function boot() {
   setLoading(0.62, 'A pôr o sol sobre o Guadiana');
   await tick();
   const sky = new SkySystem(scene, renderer);
-  await sky.apply(sky.index);
+  await sky.apply(sky.index); bootMark('sky');
   const post = new Post(renderer, scene, camera);
 
   setLoading(0.72, 'A assentar as fundações');
@@ -345,7 +353,7 @@ async function boot() {
   { const fc = farCollider(far, [terrain, ...(ponta ? [ponta.terrain] : []), ...(norte ? [norte.terrain] : [])]); phys.addStaticMesh(fc.verts, fc.idx); }
 
   setLoading(0.82, 'A ligar o motor');
-  const [gltf, taxiG, suvG, hatchG, policeG] = await carsP;
+  const [gltf, taxiG, suvG, hatchG, policeG] = await carsP; bootMark('carsP');
   const spawn = findSpawn(world, terrain);
   const car = new Car(phys, gltf.scene, spawn.pos, spawn.heading, undefined, new THREE.Color('#111317'), true);
   scene.add(car.root);
@@ -685,7 +693,6 @@ async function boot() {
     root: car.root, groundY: Car.GROUND_Y, heading: () => car.heading,
     openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o),
   };
-  const bootMark = (l: string) => ((window as unknown as { __bootLog?: string[] }).__bootLog ??= []).push(`${(performance.now() / 1000).toFixed(2)} · ${l}`);
   // The character must be in before the wall comes down (it loaded in the background and you could start
   // invisible for a few seconds). Capped so a broken model can never keep the game from starting.
   setLoading(0.93, 'A vestir a personagem');
@@ -755,15 +762,41 @@ async function boot() {
   await compileHidden(true);
   tri.dispose();
   bootMark('compiled ' + renderer.info.programs!.length + ' programs');
-  // Upload every texture in the scene now (objects off-camera at spawn would otherwise upload theirs on the
-  // first frame they come into view: a hitch when you turn round or drive into a new area).
+  // Upload textures near spawn immediately; trickle-upload far textures (> 280 m from spawn) over early idle frames
+  // so boot doesn't stall 4-5 seconds synchronously generating mipmaps for 1,400+ distant signs/buildings.
+  const lateTextures: THREE.Texture[] = [];
   {
-    const seen = new Set<THREE.Texture>();
+    const seen = new Set<THREE.Texture>(), tmpP = new THREE.Vector3();
+    let nearCount = 0;
+    const isDeferrable = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) {
+        if (p.name === 'landmarks' || p.name === 'buildings' || p.name === 'shop-signs' || p.name === 'signs') return true;
+      }
+      return false;
+    };
+    scene.updateMatrixWorld(true);
     scene.traverse((o) => {
-      const mats = (o as THREE.Mesh).material; if (!mats) return;
-      for (const m of ([] as THREE.Material[]).concat(mats)) for (const v of Object.values(m)) if ((v as THREE.Texture)?.isTexture && !seen.has(v as THREE.Texture)) { seen.add(v as THREE.Texture); renderer.initTexture(v as THREE.Texture); }
+      const m = o as THREE.Mesh;
+      const mats = m.material; if (!mats) return;
+      let farMesh = false;
+      if (isDeferrable(o) && m.geometry) {
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        if (m.geometry.boundingSphere) {
+          tmpP.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrixWorld);
+          farMesh = tmpP.distanceTo(spawn.pos) - m.geometry.boundingSphere.radius > 280;
+        }
+      }
+      for (const mat of ([] as THREE.Material[]).concat(mats)) {
+        for (const v of Object.values(mat)) {
+          if ((v as THREE.Texture)?.isTexture && !seen.has(v as THREE.Texture)) {
+            seen.add(v as THREE.Texture);
+            if (farMesh) lateTextures.push(v as THREE.Texture);
+            else { renderer.initTexture(v as THREE.Texture); nearCount++; }
+          }
+        }
+      }
     });
-    bootMark('textures uploaded ' + seen.size);
+    bootMark(`textures uploaded ${nearCount} (+${lateTextures.length} deferred)`);
   }
   const nP = renderer.info.programs!.length;
   const tF = performance.now();
@@ -794,16 +827,15 @@ async function boot() {
     // cascade and LODs differ from the car camera's, and they used to warm up during the first seconds of play.
     fast = 0; sig = '';
     const t1w = performance.now();
-    while (fast < 4 && performance.now() - t1w < 6000) {
+    while (fast < 3 && performance.now() - t1w < 4000) {
       const a = performance.now();
       footCam.update(player.camTarget(), 0.016);
       post.render(0.016);
-      // Black-frame safety check, here behind the wall (it stalls the GPU pipeline). Before the frame is shown:
-      // once presented, the canvas reads back cleared (black), which switched post-processing off on every load.
-      post.checkBlack();
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       fast = settledFrame(a) ? fast + 1 : 0;
     }
+    // Single black-frame check once settled (avoids per-frame synchronous gl.readPixels GPU stalls).
+    post.checkBlack();
   }
   { const n0 = renderer.info.programs!.length; await compileHidden(false); bootMark('day-light pass +' + (renderer.info.programs!.length - n0) + ' programs'); }
   // Non-active time-of-day HDR skies (~17.5 MB) finish in the background without blocking boot.
@@ -1497,22 +1529,21 @@ async function boot() {
     // drawn before compiled shaders and uploaded geometry/textures in play (1.2-1.7 s freezes on ADS flicks).
     const eye = player.active ? player.position().clone().add(new THREE.Vector3(0, 1.6, 0)) : camera.position.clone();
     const views: number[][] = [];
-    for (let k = 0; k < 8; k++) for (const pitch of [0, -0.45, 0.35]) views.push([k * Math.PI / 4, pitch]);
+    for (let k = 0; k < 8; k++) views.push([k * Math.PI / 4, -0.1]);
     let vi = -1;
-    while ((warmFrames < 20 || vi < views.length - 1) && performance.now() - tw < 6000) {
-      const want = Math.min(views.length - 1, Math.floor(warmFrames / 2));
+    while ((warmFrames < 10 || vi < views.length - 1) && performance.now() - tw < 2500) {
+      const want = Math.min(views.length - 1, Math.floor(warmFrames / 1));
       if (want !== vi) { vi = want; const [yw, pt] = views[vi]; debug.cam = { pos: eye.toArray(), look: [eye.x + Math.sin(yw) * Math.cos(pt) * 10, eye.y + Math.sin(pt) * 10, eye.z + Math.cos(yw) * Math.cos(pt) * 10], fov: 62 }; }
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => setTimeout(r, 20));
     }
     debug.cam = null;
     bootMark('game loop warm (' + warmFrames + ' frames, ' + renderer.info.programs!.length + ' programs)');
   }
-  await Promise.race([churchReady, new Promise((r) => setTimeout(r, 2000))]);
-  bootMark('church interior ' + (landmarks.church?.state.loaded ? 'built' : 'NOT built') + ' after ' + Math.round(performance.now() - tChurch) + ' ms');
-  singlePass();   // (its materials in their play state too)
+  // Church interior finishes in the background (only visible when you walk inside the church).
+  void churchReady.then(() => { singlePass(); bootMark('church interior (bg) ' + Math.round(performance.now() - tChurch) + ' ms'); });
   // Every download finished (capped so background assets never stall the reveal).
-  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 3000))]);
-  if (assetsPending() === 0) for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
+  await Promise.race([assetsIdle(), new Promise((r) => setTimeout(r, 1500))]);
+  if (assetsPending() === 0) for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));   // let late arrivals upload (loop running)
   bootMark('downloads idle (' + assetsPending() + ' pending)');
   setLoading(1, 'Pronto');
   holdLoop = true;
@@ -1521,6 +1552,16 @@ async function boot() {
   await entered;                     // the loading screen waits for Enter / a click
   releaseGameAudio();
   holdLoop = false;
+  // Trickle-upload deferred distant landmark textures (6/frame) in the background so nothing stalls on first view.
+  if (lateTextures.length > 0) {
+    let ti = 0;
+    const uploadChunk = () => {
+      for (let k = 0; k < 6 && ti < lateTextures.length; k++) renderer.initTexture(lateTextures[ti++]);
+      if (ti < lateTextures.length) requestAnimationFrame(uploadChunk);
+      else lateTextures.length = 0;
+    };
+    setTimeout(() => requestAnimationFrame(uploadChunk), 400);
+  }
   // start exactly on the sky T would give: the clock ran through the warm-up and the downloads (up to ~25 s, so
   // ~25 game minutes off on a slow connection). "each time we load the time of the day doesnt correspond to any of
   // the times of the day we have" (the user, 5 Dec). The skies are loaded by now, so this is instant.
