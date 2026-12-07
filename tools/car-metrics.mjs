@@ -90,11 +90,33 @@ if (want('drift')) {
   // over 15 deg for how long) or does it snap straight / spin
   await settle(); await upTo(70);
   await p.evaluate(() => { window.__s.log = []; });
-  await p.keyboard.down('KeyD'); await p.keyboard.down('Space'); await p.waitForTimeout(350); await p.keyboard.up('Space');
+  await p.keyboard.down('KeyD'); await p.keyboard.down('Space'); await p.waitForTimeout(600); await p.keyboard.up('Space');
   await p.waitForTimeout(3000); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW');
   const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
   const held = L.filter((s) => Math.abs(s.slip) > 15).length / Math.max(1, L.length) * 3.35;
   out.drift = { 'max slip': +Math.max(...sl).toFixed(0), 'spun (>110)': Math.max(...sl) > 110, 'seconds over 15 deg': +held.toFixed(2), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
+}
+if (want('clip90')) {
+  // Diogo's clip: ~90 km/h, throttle held, full lock 2.5 s: the slide and the tyre marks it leaves (front / rear)
+  await settle(); await p.evaluate(() => { window.__test.skids.marks.count = 0; });
+  await upTo(90);
+  await p.evaluate(() => { window.__s.log = []; window.__test.skids.marks.count = 0; });
+  await p.keyboard.down('KeyD'); await p.waitForTimeout(2500); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW');
+  const L = await stop(), y = L.map((s) => Math.abs(s.yaw));
+  out.clip90 = { 'mean yaw deg/s': +(y.reduce((a, b) => a + b, 0) / y.length).toFixed(0), 'max slip': +Math.max(...L.map((s) => Math.abs(s.slip))).toFixed(0), 'tyre marks laid': await p.evaluate(() => window.__test.skids.marks.count), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
+}
+if (want('drift2')) {
+  // a driver's drift: handbrake + lock for 0.5 s at 70 km/h, then the steering let go (the assist counter-steers),
+  // throttle held 3 s: the held angle, how long, the speed kept, and whether the heading went past 120 deg (a spin)
+  await settle(); await upTo(70);
+  const h0 = await p.evaluate(() => { const q = window.__test.car.root.quaternion, T = window.__test; const f = new T.V3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); });
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyD'); await p.keyboard.down('Space'); await p.waitForTimeout(500); await p.keyboard.up('Space'); await p.keyboard.up('KeyD');
+  await p.waitForTimeout(3000); await p.keyboard.up('KeyW');
+  const L = await stop(), sl = L.map((s) => Math.abs(s.slip));
+  const h1 = await p.evaluate(() => { const q = window.__test.car.root.quaternion, T = window.__test; const f = new T.V3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); });
+  let turned = Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) * 57.3;
+  out.drift2 = { 'max slip': +Math.max(...sl).toFixed(0), 'seconds over 15 deg': +(L.filter((s) => Math.abs(s.slip) > 15).length / Math.max(1, L.length) * 3.5).toFixed(2), 'km/h end': +L[L.length - 1].kmh.toFixed(0), 'heading turned deg': +turned.toFixed(0) };
 }
 if (want('brake80')) {
   // braking in a turn: lock for 0.5 s at 80 km/h, then the brake with the lock still on (Diogo: "turn + S loses the

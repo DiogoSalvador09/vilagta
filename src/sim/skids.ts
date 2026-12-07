@@ -69,7 +69,7 @@ export class Skids {
     for (let i = 0; i < 4; i++) {
       const contact = ctrl.wheelIsInContact(i);
       // (a car on its own tyre model reports its slide; Rapier's side impulse is ~0 there: no marks on a handbrake turn)
-      const side = car.tyreSlide.some((x) => x > 0) ? car.tyreSlide[i] * 100 : Math.abs(ctrl.wheelSideImpulse(i) ?? 0);
+      const side = car.ownTyres ? car.tyreSlide[i] * 100 : Math.abs(ctrl.wheelSideImpulse(i) ?? 0);
       const fwd = Math.abs(ctrl.wheelForwardImpulse(i) ?? 0);
       // (a car on its own tyre model: only a real sideways slide or wheelspin marks the road; the engine's push and
       // plain braking left marks on every straight, Diogo 7 Dec)
