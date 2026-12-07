@@ -242,7 +242,7 @@ async function boot() {
     const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
     meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
-      if (inCar) { inCar = false; player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
+      if (inCar) { inCar = false; car.unposeDriver(player.mesh); player.spawnAt(car.position.clone().add(new THREE.Vector3(-2.2, 0, 0)), car.heading); player.sync(1); }
       else if (onBoat) { onBoat = false; player.spawnAt(new THREE.Vector3(38, 0, -55), Math.PI / 2); player.sync(1); }
       else if (player.active && player.position().distanceTo(car.position) < 4.0) { inCar = true; player.seatIn(car.root); }
       else if (player.active && player.position().distanceTo(boat.pos) < 4.5) { onBoat = true; player.ride(); }
@@ -252,7 +252,7 @@ async function boot() {
         if (near && near.pos.distanceTo(pp) < 3.5) { bikeSpot(near); mount(near, false); }
       }
     }
-    if (input.pressed('Digit4') && !player.downed) { drop(); inCar = false; onBoat = true; player.ride(); }
+    if (input.pressed('Digit4') && !player.downed) { drop(); if (inCar) car.unposeDriver(player.mesh); inCar = false; onBoat = true; player.ride(); }
     if (input.pressed('Digit5') && !player.downed) { drop(); onBoat = false; inCar = true; player.seatIn(car.root); }
     // R / 1 / 2: back on a bike at the start; not while he's still down after a crash (as in the game: he gets up first)
     const armed = player.active && player.weapon !== 'fists';

@@ -619,13 +619,35 @@ export class Car {
     return Math.atan2(f.x, f.z);
   }
 
-  /** Seat the player character in the driver's seat (visible through the glass). */
+  /** Seat the player character in the driver's seat (visible through the glass, no floor clipping). */
   poseDriver(mesh: THREE.Object3D) {
     mesh.visible = true;
-    mesh.position.copy(this.root.position).add(new THREE.Vector3(0.36, -0.38, -0.18).applyQuaternion(this.root.quaternion));
     mesh.quaternion.copy(this.root.quaternion);
+    // Hide legs below the seat pan so a standing rig never pokes through the floor under the car.
+    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) {
+      const b = mesh.getObjectByName(n);
+      if (b) b.scale.setScalar(0.001);
+    }
     const head = mesh.getObjectByName('Bip01_Head');
-    if (head) head.rotation.y = this.steer * 0.4;
+    if (head) {
+      head.rotation.y = this.steer * 0.4;
+      mesh.updateMatrixWorld(true);
+      const curHead = new THREE.Vector3();
+      head.getWorldPosition(curHead);
+      // Left-hand drive E46 head target in car.root local space (+X left, +Y up, +Z forward).
+      const wantHead = this.root.localToWorld(new THREE.Vector3(0.36, 1.04, -0.18));
+      mesh.position.add(wantHead.sub(curHead));
+    } else {
+      mesh.position.copy(this.root.localToWorld(new THREE.Vector3(0.36, 0.2, -0.18)));
+    }
+  }
+
+  /** Restore leg scale when exiting the car. */
+  unposeDriver(mesh: THREE.Object3D) {
+    for (const n of ['Bip01_L_Thigh', 'Bip01_R_Thigh']) {
+      const b = mesh.getObjectByName(n);
+      if (b) b.scale.setScalar(1);
+    }
   }
 
   /** Put the car back on its wheels (B). */
