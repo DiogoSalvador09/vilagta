@@ -70,9 +70,9 @@ export class Skids {
       const contact = ctrl.wheelIsInContact(i);
       const side = Math.abs(ctrl.wheelSideImpulse(i) ?? 0);
       const fwd = Math.abs(ctrl.wheelForwardImpulse(i) ?? 0);
-      const slip = contact ? side * 0.012 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004 : 0;
+      const slip = contact ? side * 0.0055 + (car.brakeLights && speed > 4 ? 0.6 : 0) + fwd * 0.004 : 0;
       const p = ctrl.wheelContactPoint(i);
-      if (slip > 0.5 && p && speed > 2.5) {
+      if (slip > 0.75 && p && speed > 2.5) {
         const cur = new THREE.Vector3(p.x, p.y + 0.02, p.z);
         const prev = this.last[i];
         if (prev && prev.distanceTo(cur) > 0.15 && prev.distanceTo(cur) < 3) this.addMark(prev, cur);

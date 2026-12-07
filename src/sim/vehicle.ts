@@ -189,19 +189,11 @@ export class Car {
           mat.metalness = 0.45;
           return mat;
         }
-        if (std.name === 'BMWphong5SG1') {
-          changed = true;
-          const mat = std.clone();
-          mat.emissive = new THREE.Color(0xfff6e0);
-          mat.emissiveIntensity = 1.4;
-          this.lights.head.push(mat);
-          return mat;
-        }
         if (std.name === 'BMWphong10SG1') {
           changed = true;
           const mat = std.clone();
           mat.emissive = new THREE.Color(0xff1818);
-          mat.emissiveIntensity = 0.45;
+          mat.emissiveIntensity = 0;
           this.lights.tail.push(mat);
           return mat;
         }
@@ -422,7 +414,7 @@ export class Car {
         this.visual.setBrake(this.brakeLights > 0);
         this.visual.update?.(dt);
       } else if (this.lights.tail.length) {
-        const ei = this.brakeLights > 0 ? 2.4 : 0.45;
+        const ei = this.brakeLights > 0 ? 1.5 : 0;
         for (const m of this.lights.tail) m.emissiveIntensity = ei;
       }
       // Weight transfer you can see: the body (not the wheels) rolls out of corners and dips under
@@ -616,7 +608,7 @@ export class Car {
   /** For the first-person cockpit (sim/cockpit.ts): the body that rolls and pitches on its springs, the dark inner
    *  lining and the simple cabin seen through the glass (both hidden while you sit inside), the front wheels' steer
    *  angle (rad, + = left) and the chassis's smoothed local acceleration (m/s², car frame). */
-  get visualBody(): THREE.Object3D | null { return this.visual?.body ?? null; }
+  get visualBody(): THREE.Object3D | null { return this.visual?.body ?? this.customBody; }
   get lining(): THREE.Mesh | null { return this.visual?.lining ?? null; }
   cabin: THREE.Object3D | null = null;
   get steerAngle() { return this.steer; }
@@ -669,7 +661,7 @@ export class Car {
       const curHead = new THREE.Vector3();
       head.getWorldPosition(curHead);
       // Left-hand drive E46 head target in car.root local space (+X left, +Y up, +Z forward).
-      const wantHead = this.root.localToWorld(new THREE.Vector3(0.36, 1.04, -0.18));
+      const wantHead = this.root.localToWorld(new THREE.Vector3(0.38, 1.08, -0.24));
       mesh.position.add(wantHead.sub(curHead));
     } else {
       mesh.position.copy(this.root.localToWorld(new THREE.Vector3(0.36, 0.2, -0.18)));
