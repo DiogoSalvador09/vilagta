@@ -18,6 +18,8 @@ import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
 import { ChaseCam } from './sim/camera';
+import { FightArena } from './sim/fightDummy';
+import { Sfx } from './sim/weapons';
 import { Cockpit } from './sim/cockpit';
 import { WATER_LEVEL } from './world/ground';
 import { Boat } from './vrsa/boat';
@@ -160,6 +162,55 @@ async function boot() {
   // ---- character, bikes ----
   Player.lateNow = true;   // its late clip jobs run behind the loading screen, not as freezes in the first seconds
   const player = new Player(phys, new THREE.Vector3(2.2, 0, 0)); scene.add(player.mesh);
+
+  // ---- the fight area (Diogo 7 Dec): a marked mat a few steps from the start, 3 men on fixed spots ~4.3 m apart.
+  // Batman (Arkham freeflow) x GTA: left click strikes (the way you point, dashing in from up to ~6 m), right click
+  // counters a man winding up (the cyan bolts over his head), Space dodges, double Space rolls, Q finishes one who's
+  // down; J: they swing back / punching bags. ----
+  {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 448;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#3a3d42'; g.fillRect(0, 0, 512, 448);
+    g.strokeStyle = '#e8e2d2'; g.lineWidth = 8; g.strokeRect(14, 14, 484, 420);
+    g.lineWidth = 3; g.beginPath(); g.arc(256, 224, 92, 0, Math.PI * 2); g.stroke();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const mat = new THREE.Mesh(new THREE.PlaneGeometry(13, 11.4), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+    mat.rotation.x = -Math.PI / 2; mat.position.set(13, 0.012, 11.2); mat.receiveShadow = true; scene.add(mat);
+  }
+  const arena = new FightArena(scene, phys, [new THREE.Vector3(11, 0, 9), new THREE.Vector3(15, 0, 10.5), new THREE.Vector3(12, 0, 13.5)]);
+  let hitStop = 0, slowMo = 0, takenHits = 0, takenT = 0, lastSpace = -1, aimPrev = false, fightSpace = false;
+  const comboEl = document.createElement('div');
+  comboEl.style.cssText = 'position:fixed;right:28px;top:84px;z-index:40;font:600 38px Bahnschrift,system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s,transform .08s';
+  document.body.appendChild(comboEl);
+  player.onCombo = (n) => {
+    comboEl.textContent = n > 1 ? `x${n}` : ''; comboEl.style.opacity = n > 1 ? '1' : '0';
+    comboEl.style.transform = 'scale(1.25)'; setTimeout(() => { comboEl.style.transform = 'scale(1)'; }, 80);
+  };
+  player.meleeTarget = (from, facing, reach) => arena.target(from, facing, reach);
+  player.counterTarget = (from) => arena.counterTarget(from);
+  player.finisherTarget = (from) => arena.finisherTarget(from);
+  // a blow that connects: hit-stop, the view nudged along it, a thud (the town's own, heavier for a knockdown)
+  const fightSfx = new Sfx(); fightSfx.listener = camera;
+  player.onStrike = (at, push, knock, stop) => {
+    const r = arena.strike(at, push, 1.5, knock, player.lastBlowKind === 'finisher');
+    if (r === 'miss') return r;
+    hitStop = Math.max(hitStop, stop);
+    const side = push.x * Math.cos(footCam.yaw) - push.z * Math.sin(footCam.yaw);
+    footCam.kick(r === 'down' ? 0.02 : 0.008, -Math.sign(side) * (r === 'down' ? 0.03 : 0.015));
+    fightSfx.play('body_hit', { at, vol: r === 'down' ? 1 : 0.85, rate: r === 'down' ? 0.72 : 0.85 + Math.random() * 0.15 });
+    if (r === 'down') fightSfx.play('impact_1', { at, vol: 0.35, rate: 0.6 });
+    return r;
+  };
+  arena.playerSafe = () => player.dodging || (player.lastBlowKind === 'counter' && player.inCombo);
+  // a swing that lands: shoved back, the view knocked; three inside ~5 s and you go down (as in town)
+  arena.onPlayerHit = (dir) => {
+    if (player.downed) return;
+    takenHits = takenT > 0 ? takenHits + 1 : 1; takenT = 5;
+    if (takenHits >= 3) { takenHits = 0; player.knockDown(dir.clone().multiplyScalar(2.6).setY(0.3), false, { kind: 'punch', at: player.position().clone().setY(player.position().y + 1.5) }); }
+    else { player.shove(dir.clone().multiplyScalar(2.4)); player.takeHit(Math.random() < 0.7 ? 'head' : 'body', Math.random() < 0.5 ? -1 : 1); }
+  };
+  // the last man out: the world slows for a beat (Arkham's final blow)
+  arena.onKO = (last) => { if (last) slowMo = 1.4; };
   const footCam = new FootCam(camera, phys);
   // the car uses the town's own chase cam (it had the on-foot orbit camera here, so the test ground didn't show the
   // car the way the game does; Diogo 7 Dec: GTA's chase cam, matched on both)
@@ -289,7 +340,11 @@ async function boot() {
     if (!pacer.tick(now)) { requestAnimationFrame(frame); return; }
     const t0 = performance.now();
     // the frame's own time stamp (the display refresh it is for): even steps, unlike performance.now() mid-callback
-    const rawMs = last ? now - last : 16.7, dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
+    const rawMs = last ? now - last : 16.7; let dt = Math.min(0.05, Math.max(0, rawMs) / 1000); last = now;
+    // a blow landing: the world nearly stops for a beat (hit-stop); the last man out: slow motion
+    if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }
+    else if (slowMo > 0) { slowMo -= dt; dt *= 0.28; }
+    if (takenT > 0) takenT -= dt;
     meter.update(rawMs, pacer);
     if (input.pressed('KeyF')) {
       if (player.inCarSeq) { /* getting in / out already: F waits till it's done */ }
@@ -328,12 +383,32 @@ async function boot() {
       player.aim(input.aiming, cd, camera.position.clone().addScaledVector(cd, 300));
       if (input.fireHeld) player.takeShot();
     } else if (player.active) player.aim(false, new THREE.Vector3(0, 0, 1), new THREE.Vector3());
+    // ---- fists (the fight area): strike / counter / finisher / dodge, evade ----
+    fightSpace = false;
+    if (player.active && !armed) {
+      if (input.mouseDown) player.punch();
+      if (input.aiming && !aimPrev) player.counter();
+      if (input.pressed('KeyQ')) player.finisher();
+      // Space within reach of a fight: a dodge (away from the nearest man), twice quickly: the evade roll; no jump
+      const near = arena.target(player.position(), player.heading, 4);
+      if (near || player.inCombo || player.inDodge) {
+        if (input.pressed('Space')) {
+          if (now - lastSpace < 350) player.evade(near);
+          else player.dodge(near, (input.held('KeyD') ? 1 : 0) - (input.held('KeyA') ? 1 : 0));
+          lastSpace = now;
+        }
+        fightSpace = input.held('Space');
+      }
+    }
+    aimPrev = input.aiming;
+    if (input.pressed('KeyJ')) { arena.attacks = !arena.attacks; say(arena.attacks ? 'Luta: eles atacam (contra-ataque com o botão direito)' : 'Luta: sacos de pancada'); }
+    if (input.pressed('KeyK')) { arena.resetAll(); say('Luta: de volta aos lugares'); }
     const busy = !!rider?.busy;
     const bikeIn = riding && !busy ? {
       thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer(),
       back: input.held('ShiftLeft', 'ShiftRight') && !input.held('KeyS', 'ArrowDown'), frontLean: input.held('ShiftLeft', 'ShiftRight') && input.held('KeyS', 'ArrowDown'), hand: input.held('Space'),
     } : {};
-    const walk = player.active ? { forward: (input.held('KeyW') ? 1 : 0) - (input.held('KeyS') ? 1 : 0), right: (input.held('KeyD') ? 1 : 0) - (input.held('KeyA') ? 1 : 0), sprint: input.held('ShiftLeft'), jump: input.held('Space'), walk: false, camYaw: footCam.lookYaw } : null;
+    const walk = player.active ? { forward: (input.held('KeyW') ? 1 : 0) - (input.held('KeyS') ? 1 : 0), right: (input.held('KeyD') ? 1 : 0) - (input.held('KeyA') ? 1 : 0), sprint: input.held('ShiftLeft'), jump: input.held('Space') && !fightSpace, walk: false, camYaw: footCam.lookYaw } : null;
     if (bikeWalk) {   // walking up to the bike: S / A / D or a knock-down cancels; there (or stuck) -> get on
       const bw = bikeWalk, me = player.position(), d = new THREE.Vector3(bw.spot.x - me.x, 0, bw.spot.z - me.z), dist = d.length();
       bw.t += dt; if (dist < bw.best - 0.01) { bw.best = dist; bw.stall = 0; } else bw.stall += dt;
@@ -342,6 +417,7 @@ async function boot() {
       else if (walk) { walk.forward = 1; walk.right = 0; walk.sprint = false; walk.jump = false; walk.walk = dist < 1.2; walk.camYaw = Math.atan2(d.x, d.z); }
     }
     const alpha = phys.step(dt, (h) => {
+      arena.prePhysics(h);
       if (inCar) car.drive({ throttle: input.held('KeyW', 'ArrowUp') ? 1 : 0, brake: input.held('KeyS', 'ArrowDown') ? 1 : 0, steer: input.steer(), handbrake: input.held('Space') }, h);
       else car.drive({ throttle: 0, steer: 0, brake: 0, handbrake: true }, h);
       if (walk) player.step(walk as never, h);
@@ -359,6 +435,7 @@ async function boot() {
     if (player.inCarSeq && !player.active && input.held('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown')) player.skipCarSeq();
     car.sync(alpha);
     player.tickSeated(dt);
+    arena.update(dt, player.position());
     for (const b of bikes) { b.interp(alpha); const au = (b as unknown as { audio?: BikeEngine }).audio; au?.setSpeed?.(b.speed()); au?.setPose?.(b.root.position, camera); }
     if (input.pressed('KeyZ')) { if (riding) cockpit.bike = !cockpit.bike; else if (inCar) cockpit.toggle(); }
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
@@ -443,7 +520,7 @@ async function boot() {
     for (const o of hidden) o.visible = false;
   }
   $('loading').remove();
-  (window as unknown as { __test: unknown }).__test = { bikes, car, skids, get inCar() { return inCar; }, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
+  (window as unknown as { __test: unknown }).__test = { bikes, car, skids, arena, get inCar() { return inCar; }, player, phys, get riding() { return riding; }, get rider() { return rider; }, drop, get walking() { return !!bikeWalk; }, get offBike() { return !!offBike; }, Bike, putBack, mount, leave, camera, scene, footCam, V3: THREE.Vector3, THREE, GLTFLoader, FBXLoader, BVHLoader, SkeletonUtils, retargetClips };
   requestAnimationFrame(frame);
 }
 boot().catch((e) => { console.error(e); $('loading').textContent = 'Erro: ' + (e instanceof Error ? e.message : String(e)); });

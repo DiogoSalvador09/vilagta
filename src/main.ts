@@ -426,16 +426,19 @@ async function boot() {
   // and louder for the knockdown); a whiff is silent.
   player.onStrike = (at, push, knock, stop) => {
     const r = peds.strike(at, push, 1.5, knock);
-    if (r === 'miss') return;
+    if (r === 'miss') return r;   // (the freeflow combo count reads the result: a whiff ends the run)
     police.witness(at);                                 // a cop car in sight of the blow
     hitStop = Math.max(hitStop, stop);
     const side = push.x * Math.cos(footCam.yaw) - push.z * Math.sin(footCam.yaw);
     footCam.kick(r === 'down' ? 0.02 : 0.008, -Math.sign(side) * (r === 'down' ? 0.03 : 0.015));
     sfx.play('body_hit', { at, vol: r === 'down' ? 1 : 0.85, rate: r === 'down' ? 0.72 : 0.85 + Math.random() * 0.15 });
     if (r === 'down') sfx.play('impact_1', { at, vol: 0.35, rate: 0.6 });
+    return r;
   };
+  // Arkham's counter in town: a fighter in his wind-up (the first ~0.22 s of his jab) within reach is hit first
+  player.counterTarget = (from) => { const f = peds.fighterNear(from, 2.8); return f && f.punchT >= 0 && f.punchT < 0.22 ? f.pos.clone() : null; };
   // A fighter's jab lands on the player: shoved back, the view knocked; three inside ~5 s and you go down.
-  let takenHits = 0, takenT = 0;
+  let takenHits = 0, takenT = 0, lastFightSpace = -1, fightAimPrev = false;
   let needsRef: Needs | null = null;   // (made further down, with the shops)
   // shouldering into someone: a small shove back (more when sprinting)
   peds.onBump = (dir, sp) => { player.shove(dir.clone().multiplyScalar(0.5 + sp * 0.12)); };
@@ -443,6 +446,7 @@ async function boot() {
   peds.onPunchPlayer = (dir) => {
     if (player.downed || !player.active || riding) return;
     if (player.dodging) { player.dodged(); return; }   // slipped: the next punch is the counter
+    if (player.lastBlowKind === 'counter' && player.inCombo) return;   // countered: his jab never lands
     const now = performance.now() / 1000;
     if (now - takenT > 5) takenHits = 0;
     takenT = now; takenHits++;
@@ -1167,9 +1171,15 @@ async function boot() {
     sportSpace = space;
     if (space && onFoot && player.weapon === 'fists' && balls.wantsSpace) space = false;
     const fighter = onFoot && player.active ? peds.fighterNear(player.position(), 2.5) : null;
-    if (space && onFoot && player.weapon === 'fists' && (fighter || player.inCombo)) {
-      if (player.dodge(fighter?.pos ?? null, (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0))) space = false;
+    if (space && onFoot && player.weapon === 'fists' && (fighter || player.inCombo || player.inDodge)) {
+      // twice quickly: the evade roll (Arkham), else the dodge
+      const nowS = performance.now();
+      if (nowS - lastFightSpace < 350 ? player.evade(fighter?.pos ?? null) : player.dodge(fighter?.pos ?? null, (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0))) space = false;
+      lastFightSpace = nowS;
     }
+    // right click with fists: the counter
+    if (onFoot && player.weapon === 'fists' && !heldSlot && input.aiming && !fightAimPrev) player.counter();
+    fightAimPrev = input.aiming;
     // a jab that lands (or would) out of reach while dodging still counts as slipped
     if (fighter && player.dodging && fighter.punchHit && fighter.punchT >= 0.22 && fighter.punchT < 0.3) player.dodged();
     const walk = player.active && !hud.wheelOpen && !fly.on

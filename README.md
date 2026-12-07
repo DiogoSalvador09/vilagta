@@ -115,6 +115,9 @@ Credential files, never commit them: `~/.dgt` (two lines, `login you@mail` and `
   - Vault and step-up (public/assets/chars/lafan/): Ubisoft La Forge Animation Dataset (LaFAN1), Harvey et al. 2020,
     https://github.com/ubisoft/ubisoft-laforge-animation-dataset, CC BY-NC-ND 4.0 (NonCommercial, NoDerivatives),
     takes obstacles2_subject2 and obstacles5_subject2, cut and retargeted onto the hero
+  - Fight moves and the fight area's guard stance (public/assets/chars/lafan/fight_*.bvh): the same LaFAN1 dataset and
+    licence, takes fight1_subject2 / 3 / 5 and fightAndSports1_subject1 / 4, strikes found by tools/bvh-strikes.mjs, cut
+    and retargeted onto the hero and the Rocketbox opponents
   - Motorbike: "Ducati Panigale V4" by roy.3dartist, https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c (CC BY 4.0)
   - Water normal map: three.js examples (MIT)
 - Facade walls and stone trims: photo-scanned textures from Poly Haven (CC0): "Painted Plaster Wall"
