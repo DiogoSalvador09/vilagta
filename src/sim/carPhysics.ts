@@ -178,10 +178,21 @@ export class RayCar {
         if (w.driven && ((Math.abs(fL) > fMax && Math.abs(drive) > fMax) || (hand && Math.abs(vF) > 1))) {
           w.sliding = true; w.ws = vF;   // asks more than the grip: it breaks loose (the slide below takes over)
         } else {
-          // the friction circle: along and across share one grip; along keeps its share, across gets what's left
+          // the friction circle: along and across share one grip. Under power the drive keeps its share and the side
+          // gets what's left (past the grip it's wheelspin: the slide above). Braking scales both down together, as ABS
+          // keeps a tyre working (the E46 has it): with the brake taking all the grip, a steered front wheel became a
+          // pure brake pointing across the car and pushed the nose the OTHER way (Diogo 7 Dec: "S + D at speed, it goes
+          // the opposite direction when the front wheels lock up").
           if (Math.hypot(fL, fS) > fMax) {
-            if (Math.abs(fL) >= fMax) { fL = Math.sign(fL) * fMax; fS = 0; }
-            else fS = Math.sign(fS) * Math.sqrt(fMax * fMax - fL * fL);
+            if (Math.abs(drive) > Math.abs(fB)) {
+              if (Math.abs(fL) >= fMax) { fL = Math.sign(fL) * fMax; fS = 0; }
+              else fS = Math.sign(fS) * Math.sqrt(fMax * fMax - fL * fL);
+            } else {
+              // (ABS: up to 80% of the grip brakes, the rest, at least 60%, still steers; scaled evenly the steering
+              // demand took nearly all of it and the car barely slowed in a turn, 0.6 g measured)
+              fL = Math.sign(fL) * Math.min(Math.abs(fL), 0.8 * fMax);
+              fS = Math.sign(fS) * Math.min(Math.abs(fS), Math.sqrt(fMax * fMax - fL * fL));
+            }
           }
           if (slipX > 0.3) w.slideV = Math.abs(vS);   // (a tyre at its working angle doesn't mark)
           w.ws = vF;

@@ -28,6 +28,11 @@ await hold(['KeyD'], 1600); await p.waitForTimeout(600);
 // 2. braking in a turn at 80
 await upTo(80); await p.keyboard.up('KeyW');
 await p.keyboard.down('KeyA'); await p.waitForTimeout(400); await hold(['KeyS'], 1400); await p.keyboard.up('KeyA'); await p.waitForTimeout(800);
+// 2b. hard braking + steering together at 140 (it must keep turning the way it's steered)
+await place(-990, -640, Math.PI / 2); await p.waitForTimeout(1000);
+await p.evaluate(() => { const T = window.__test, c = T.car, v = 140 / 3.6; const f = new T.V3(0, 0, 1).applyQuaternion(c.root.quaternion); c.body.setLinvel({ x: f.x * v, y: 0, z: f.z * v }, true); c.prevVel.set(f.x * v, 0, f.z * v); });
+await p.waitForTimeout(700);
+await hold(['KeyS', 'KeyD'], 1800); await p.waitForTimeout(600);
 // 3. a handbrake turn at 50
 await place(-990, -560, Math.PI / 2); await p.waitForTimeout(1200);
 await upTo(50); await p.keyboard.up('KeyW');

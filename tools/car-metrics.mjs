@@ -182,6 +182,17 @@ if (want('air')) {
   const L = await stop(), A = L.filter((s) => s.air);
   out.air = { 'airborne frames': A.length, 'pitch change deg (S held 0.7 s)': A.length ? +(Math.max(...A.slice(0, A.length >> 1).map((s) => s.pitch)) - Math.min(...A.slice(0, A.length >> 1).map((s) => s.pitch))).toFixed(0) : null, 'roll change deg (D)': A.length ? +(Math.max(...A.map((s) => s.roll)) - Math.min(...A.map((s) => s.roll))).toFixed(0) : null };
 }
+if (want('brakesteer')) {
+  // brake + steer together at speed (Diogo 7 Dec: "S + D going fast, it goes the opposite direction"): 140 km/h, S and D
+  // pressed at once for 1.7 s; it must keep turning right (yaw < 0 throughout) and still brake hard
+  await settle();
+  await p.evaluate(() => { const T = window.__test, c = T.car, v = 140 / 3.6; const f = new T.V3(0, 0, 1).applyQuaternion(c.root.quaternion); c.body.setLinvel({ x: f.x * v, y: 0, z: f.z * v }, true); c.prevVel.set(f.x * v, 0, f.z * v); window.__s.log = []; });
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyS'); await p.keyboard.down('KeyD'); await p.waitForTimeout(1700); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyS');
+  const L = (await stop()).filter((s) => s.kmh > 30), y = L.slice(3).map((s) => s.yaw);
+  out.brakesteer = { 'turned the wrong way (yaw > +5 deg/s)': y.some((v) => v > 5), 'min / max yaw deg/s': [+Math.min(...y).toFixed(0), +Math.max(...y).toFixed(0)], 'decel g': +((L[0].kmh - L[L.length - 1].kmh) / 3.6 / (L[L.length - 1].t - L[0].t) / 9.81).toFixed(2), 'max slip deg': +Math.max(...L.map((s) => Math.abs(s.slip))).toFixed(0) };
+}
 if (want('brake80')) {
   // braking in a turn: lock for 0.5 s at 80 km/h, then the brake with the lock still on (Diogo: "turn + S loses the
   // rear super easily, whiplash"): the peak slip, whether it spun, and the yaw kick (peak yaw rate)
