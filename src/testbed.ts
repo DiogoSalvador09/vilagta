@@ -17,6 +17,7 @@ import { BikeEngine } from './audio/bikeEngine';
 import { addRamp, rampMaterials, RAMP_SIZE } from './world/ramps';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
+import { ChaseCam } from './sim/camera';
 import { Cockpit } from './sim/cockpit';
 import { WATER_LEVEL } from './world/ground';
 import { Boat } from './vrsa/boat';
@@ -160,6 +161,9 @@ async function boot() {
   Player.lateNow = true;   // its late clip jobs run behind the loading screen, not as freezes in the first seconds
   const player = new Player(phys, new THREE.Vector3(2.2, 0, 0)); scene.add(player.mesh);
   const footCam = new FootCam(camera, phys);
+  // the car uses the town's own chase cam (it had the on-foot orbit camera here, so the test ground didn't show the
+  // car the way the game does; Diogo 7 Dec: GTA's chase cam, matched on both)
+  const chase = new ChaseCam(camera, phys);
   const input = new Input(canvas);
   const skids = new Skids(); scene.add(skids.group);
   let riding: Bike | null = null, rider: Rider | null = null;
@@ -360,8 +364,9 @@ async function boot() {
     boat.update(dt, onBoat ? { thr: input.held('KeyW', 'ArrowUp'), brk: input.held('KeyS', 'ArrowDown'), st: input.steer() } : null);
     if (inCar) {
       if (!cockpit.on) {
-        footCam.look(input.mouseDX, input.mouseDY, input.wheel);
-        footCam.update(car.position.clone().setY(car.position.y + 1.3), dt);
+        chase.look(input.mouseDX, input.mouseDY); chase.zoomBy(input.wheel);
+        if (input.pressed('KeyV')) chase.nextView();
+        chase.update(car.root, car.speed, dt, input.held('KeyC'), input.held('KeyW', 'ArrowUp'));
       }
     } else if (onBoat) {
       boat.poseDriver(player.mesh);

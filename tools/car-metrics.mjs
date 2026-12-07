@@ -27,7 +27,14 @@ await p.evaluate(() => {
     const lv = car.body.linvel(), av = car.body.angvel(), vel = new V(lv.x, 0, lv.z);
     const fw = vel.dot(f), lat = vel.dot(side), sp = vel.length();
     const slip = sp > 1.5 ? Math.atan2(lat, Math.abs(fw)) * 57.3 : 0;
-    const s = { t: performance.now() / 1000, x: car.root.position.x, z: car.root.position.z, kmh: sp * 3.6, fw, yaw: av.y * 57.3, latg: Math.abs(sp * av.y) / 9.81, slip };
+    // the body's lean you see: the chassis's own roll / pitch on its springs + the visual body spring (sync())
+    const e = new T.THREE.Euler().setFromQuaternion(q, 'YXZ'), vb = car.visualBody?.rotation;
+    const roll = (e.z + (vb ? vb.z : 0)) * 57.3, pitch = (e.x + (vb ? vb.x : 0)) * 57.3;
+    const w = car.ray?.wheels ?? [];
+    const spin = w.length ? Math.max(w[2].ws - w[2].ws * 0 - fw, w[3].ws - fw) : 0;
+    const s = { t: performance.now() / 1000, x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, kmh: sp * 3.6, fw, yaw: av.y * 57.3, latg: Math.abs(sp * av.y) / 9.81, slip, roll, pitch, gear: car.gear, spin, air: w.length ? w.every((x) => !x.contact) : false, pr: av.x * f.z - av.z * f.x,
+      // the rear axle's own slide (deg): the CoM's slip angle grows with the steering at low speed with nothing sliding
+      rslip: sp > 1.5 ? Math.atan2(lat - av.y * 1.31 * Math.sign(1), Math.abs(fw)) * 57.3 : 0 };
     window.__s.now = s;
     if (window.__s.rec) window.__s.log.push(s);
     requestAnimationFrame(loop);
@@ -44,6 +51,7 @@ const want = (k) => !only.length || only.includes(k);
 
 if (want('accel')) {
   await settle();
+  await p.evaluate(() => { window.__s.log = []; });   // (the clock starts at the throttle, not at the teleport 0.8 s earlier)
   await p.keyboard.down('KeyW');
   await p.waitForTimeout(60000);   // (a full minute: the top speed has to level off)
   await p.keyboard.up('KeyW');
@@ -53,10 +61,12 @@ if (want('accel')) {
 }
 if (want('brake')) {
   await settle(); await upTo(100); await p.keyboard.up('KeyW');
+  await p.evaluate(() => { window.__s.log = []; });
   const a = await now(); await p.keyboard.down('KeyS');
   await p.waitForFunction(() => window.__s.now.kmh < 1, null, { timeout: 15000, polling: 16 }).catch(() => {});
   const z = await now(); await p.keyboard.up('KeyS'); await stop();
-  out.brake = { 'from km/h': +a.kmh.toFixed(0), '100-0 m': +Math.hypot(z.x - a.x, z.z - a.z).toFixed(1), 's': +(z.t - a.t).toFixed(2) };
+  const BL = await p.evaluate(() => window.__s.log);
+  out.brake = { 'from km/h': +a.kmh.toFixed(0), '100-0 m': +Math.hypot(z.x - a.x, z.z - a.z).toFixed(1), 's': +(z.t - a.t).toFixed(2), 'nose dive deg': +Math.max(...BL.map((q) => Math.abs(q.pitch))).toFixed(1) };
 }
 for (const v of [30, 60, 100]) {
   if (!want('lock' + v)) continue;
@@ -65,7 +75,11 @@ for (const v of [30, 60, 100]) {
   await p.keyboard.down('KeyD'); await p.waitForTimeout(2000); await p.keyboard.up('KeyD');
   const L = await stop();
   const at1 = L.find((s) => s.t - L[0].t >= 1) ?? L[L.length - 1];
-  out['lock' + v] = { 'peak yaw deg/s': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0), 'lat g @1s': +at1.latg.toFixed(2), 'max lat g': +Math.max(...L.map((s) => s.latg)).toFixed(2), 'max slip deg': +Math.max(...L.map((s) => Math.abs(s.slip))).toFixed(0), 'km/h after 2s': +L[L.length - 1].kmh.toFixed(0) };
+  const roll = +Math.max(...L.map((s) => Math.abs(s.roll))).toFixed(1);
+  // how fast it turns in: the time to 90% of its steady yaw rate (the 1.5-2 s mean)
+  const yS = L.filter((s) => s.t - L[0].t > 1.5).map((s) => Math.abs(s.yaw)), ySteady = yS.reduce((a, b) => a + b, 0) / Math.max(1, yS.length);
+  const t90 = L.find((s) => Math.abs(s.yaw) >= 0.9 * ySteady);
+  out['lock' + v] = { 'max rear slide deg': +Math.max(...L.map((s) => Math.abs(s.rslip))).toFixed(0), 'body roll deg': roll, 'to 90% yaw s': t90 ? +(t90.t - L[0].t).toFixed(2) : null, 'peak yaw deg/s': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0), 'lat g @1s': +at1.latg.toFixed(2), 'max lat g': +Math.max(...L.map((s) => s.latg)).toFixed(2), 'max slip deg': +Math.max(...L.map((s) => Math.abs(s.slip))).toFixed(0), 'km/h after 2s': +L[L.length - 1].kmh.toFixed(0) };
 }
 if (want('power50')) {
   await settle(); await upTo(50);
@@ -133,6 +147,41 @@ if (want('drift3')) {
   const rpm = await p.evaluate(() => Math.round(window.__test.car.rpm));
   out.drift3 = { 'max slip': +Math.max(...sl).toFixed(0), 'seconds over 15 deg': +(L.filter((s) => Math.abs(s.slip) > 15).length / Math.max(1, L.length) * 3.5).toFixed(2), 'km/h end': +L[L.length - 1].kmh.toFixed(0), 'heading turned deg': +(Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) * 57.3).toFixed(0), 'rpm end': rpm };
 }
+if (want('launch')) {
+  // full throttle from a standstill: GTA spins the rears a little off the line (fLowSpeedTractionLossMult)
+  await settle();
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyW'); await p.waitForTimeout(3000); await p.keyboard.up('KeyW');
+  const L = await stop();
+  const hit = (v) => L.find((s) => s.kmh >= v);
+  out.launch = { 'max rear wheelspin m/s': +Math.max(...L.map((s) => s.spin)).toFixed(1), 'spin > 1 m/s for s': +(L.filter((s) => s.spin > 1).length / Math.max(1, L.length) * 3).toFixed(2), '0-50 s': hit(50) ? +(hit(50).t - L[0].t).toFixed(2) : null, 'squat deg': +Math.max(...L.map((s) => Math.abs(s.pitch))).toFixed(1), 'gears': [...new Set(L.map((s) => s.gear))].join('') };
+}
+if (want('hand180')) {
+  // a handbrake 180 from 50 km/h (hold Space + D until the heading turned 180): time and the distance it took
+  await settle(); await upTo(50); await p.keyboard.up('KeyW');
+  const h0 = await p.evaluate(() => { const q = window.__test.car.root.quaternion, T = window.__test; const f = new T.V3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); });
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyD'); await p.keyboard.down('Space');
+  let turned = 0, t = 0;
+  for (; t < 4000 && turned < 170; t += 50) { await p.waitForTimeout(50); turned = await p.evaluate((h0) => { const q = window.__test.car.root.quaternion, T = window.__test; const f = new T.V3(0, 0, 1).applyQuaternion(q); const h = Math.atan2(f.x, f.z); return Math.abs(Math.atan2(Math.sin(h - h0), Math.cos(h - h0))) * 57.3; }, h0); }
+  await p.keyboard.up('Space'); await p.keyboard.up('KeyD');
+  const L = await stop();
+  out.hand180 = { 'turned deg': +turned.toFixed(0), 's': +(t / 1000).toFixed(2), 'slid m': +Math.hypot(L[L.length - 1].x - L[0].x, L[L.length - 1].z - L[0].z).toFixed(1), 'km/h end': +L[L.length - 1].kmh.toFixed(0) };
+}
+if (want('air')) {
+  // off the test ground's big ramp at 90 km/h, W held in the air: does the nose come down (GTA's mid-air control)?
+  await p.evaluate(() => { const T = window.__test, c = T.car; c.teleport(new T.V3(30, 0.6, 30), 0); const v = 25; c.body.setLinvel({ x: 0, y: 0, z: v }, true); c.prevVel.set(0, 0, v); window.__s.log = []; window.__s.rec = true; });
+  await p.keyboard.down('KeyW');
+  // (truly in flight: 1.5 m up off the ramp's lip, not a hop at its foot)
+  const y0 = await p.evaluate(() => window.__test.car.position.y);
+  await p.waitForFunction((y0) => window.__s.now.air && window.__s.now.y > y0 + 2.5, y0, { timeout: 8000, polling: 16 }).catch(() => {});
+  await p.keyboard.up('KeyW');
+  await p.evaluate(() => { window.__s.log = []; });
+  await p.keyboard.down('KeyS'); await p.waitForTimeout(700); await p.keyboard.up('KeyS');
+  await p.keyboard.down('KeyD'); await p.waitForTimeout(700); await p.keyboard.up('KeyD');
+  const L = await stop(), A = L.filter((s) => s.air);
+  out.air = { 'airborne frames': A.length, 'pitch change deg (S held 0.7 s)': A.length ? +(Math.max(...A.slice(0, A.length >> 1).map((s) => s.pitch)) - Math.min(...A.slice(0, A.length >> 1).map((s) => s.pitch))).toFixed(0) : null, 'roll change deg (D)': A.length ? +(Math.max(...A.map((s) => s.roll)) - Math.min(...A.map((s) => s.roll))).toFixed(0) : null };
+}
 if (want('brake80')) {
   // braking in a turn: lock for 0.5 s at 80 km/h, then the brake with the lock still on (Diogo: "turn + S loses the
   // rear super easily, whiplash"): the peak slip, whether it spun, and the yaw kick (peak yaw rate)
@@ -142,7 +191,7 @@ if (want('brake80')) {
   await p.waitForTimeout(1000);
   // (only above 30 km/h: near a stop full lock comes back and a slip angle there is the car turning, not sliding)
   const L = (await stop()).filter((s) => s.kmh > 30), sl = L.map((s) => Math.abs(s.slip));
-  out.brake80 = { 'max slip deg >30km/h': +Math.max(...sl).toFixed(0), 'spun (>90)': Math.max(...sl) > 90, 'peak yaw deg/s >30km/h': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0) };
+  out.brake80 = { 'max rear slide deg >30km/h': +Math.max(...L.map((s) => Math.abs(s.rslip))).toFixed(0), 'max slip deg >30km/h': +Math.max(...sl).toFixed(0), 'spun (>90)': Math.max(...sl) > 90, 'peak yaw deg/s >30km/h': +Math.max(...L.map((s) => Math.abs(s.yaw))).toFixed(0) };
 }
 if (want('hand60')) {
   await settle(); await upTo(60); await p.keyboard.up('KeyW');

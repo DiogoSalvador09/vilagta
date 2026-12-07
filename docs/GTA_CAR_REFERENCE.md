@@ -172,3 +172,27 @@ Lateral g measured in-game: not found.
 | Burnout from a stop | fLowSpeedTractionLossMult 1.2 (more than default 1.0) | [file] + [doc] GTAMODS |
 | Mass / drive | 1400 kg, RWD, 6 gears, drive force 0.21 | [file] Sentinel XS |
 | 0-100 km/h, braking distance, lateral g | not found | - |
+
+## 5. Behaviour from footage (added 2026-12-07) [video]
+
+How GTA V's driving behaves, from video (handling.meta gives the fields, not the feel). Each point with where it shows.
+
+| Behaviour | What GTA does | Source |
+|---|---|---|
+| Response | Reacts at once to every input; small stick moves give big, quick turns | Dark Space, https://youtu.be/C8shCbLM-Sw?t=406, ?t=1886 |
+| Grip | "Glued to the road"; downforce on every car growing with speed; swerving never tips it | ?t=1115; eddlm: 0 -> 0.035 g per wheel at top speed |
+| Body motion | "Just a simple tilt animation"; the driver doesn't lean | ?t=706, ?t=785; LM670 Sentinel XS chase cam, https://youtu.be/TbnjszSL2Bg?t=388 (a few degrees of lean) |
+| Bumps / kerbs | Minor bumps unnoticed; wheels snap up kerbs | ?t=814 |
+| Brakes / control | Stops "unbelievably fast"; "never really out of control" unless airborne at speed | ?t=918, ?t=1886 |
+| In the air | Tilt the car mid-air; roll back over from the roof | ?t=1047, ?t=976 |
+| Drifts | Throttle + counter-steer; the auto box upshifts mid-drift (players tap the handbrake to stay in 1st); stock cars mostly do handbrake slides | StevieWunderKid, https://youtu.be/VorXTcWJZUk?t=499 |
+| Handbrake turn | The tail swings ~45 deg within ~0.5-1 s, smoke from the rears, the camera keeps behind and shows the side | LM670 ?t=298-302 (2 fps sheet) |
+| Gear change | Power off while shifting: clutch rate 2.1 on the Sentinel, "1 = 0.9 s" -> ~0.43 s | GTAMods handling.meta |
+| Chase camera | Measured at ~55 km/h on a straight (1920x1080): car roof at 52.0% of the screen's height, rear tyres at 82.4%, horizon at 45.8%, car 20% of the width -> the camera ~1.7 m up, ~4.1 m behind the rear axle, tilted ~2.7 deg down | LM670 frame https://youtu.be/TbnjszSL2Bg?t=391 |
+
+What VILA's E46 does now (tools/car-metrics.mjs, 7 Dec), engine kept at the real 328i's (Diogo's choice):
+100-0 km/h 25 m (nose dive 2.5 deg); body roll 2.2-2.8 deg at up to 2 g; 1.67 g at 60 km/h full lock, 1.9 g at 100;
+braking in a full-lock turn at 80: rear axle slide 0-1 deg (stability pull once the rear slides past ~6 deg, off after
+the handbrake); launch wheelspin ~3.6 m/s for ~0.6 s; upshift power cut 0.2 s (real E46 0-100 kept ~7.3 s); handbrake 180
+from 50 km/h ~150 deg; mid-air W/S pitch 1.1 rad/s, A/D roll 0.9 rad/s after 0.3 s in the air; chase cam 1.7 m up,
+horizon 45.9%, roof 51.2%, tyres 82.1% (matched). Video: tools/car-video.mjs.

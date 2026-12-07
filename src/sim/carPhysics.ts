@@ -33,9 +33,14 @@ export interface RayCarTune {
   curve: [number, number][];
   /** handbrake force per rear wheel (it locks them: a locked tyre slides and loses its sideways grip) */
   handF: number;
+  /** grip share of the rears while the handbrake holds them locked (GTA: they slide on the low side of the curve, so
+   *  the tail swings without the car stopping dead) */
+  handMu: number;
   /** the sideways tyre force acts this far above the road (GTA's roll-centre height: less body roll, no tipping
    *  onto two wheels at GTA grip) */
   rcH: number;
+  /** the drive / brake force acts this far above the road (anti-dive / anti-squat: GTA's cars barely nod) */
+  pcH: number;
   /** most brake force per wheel, front / rear */
   brakeF: number; brakeR: number;
   /** rolling resistance (x load) */
@@ -63,6 +68,8 @@ export class RayCar {
   handbrake = false;
   /** the rears' grip while they slide sideways (drift mode on the throttle, set by the car; 1 = normal) */
   rearSlideGrip = 1;
+  /** the rears' grip on top of everything (GTA's low-speed traction loss: a little wheelspin off the line) */
+  rearGripMul = 1;
   /** wheelspin limit for a slide (a keyboard can't feather the throttle): the driven tyre's surface speed stays under
    *  road speed x this + 3 m/s (0 = no limit; set by the car in drift mode) */
   spinCap = 0;
@@ -153,7 +160,7 @@ export class RayCar {
       _r.set(w.point.x - com.x, w.point.y - com.y, w.point.z - com.z);
       const lS = _v2.crossVectors(_r, _ws).dot(up), lF = _v2.crossVectors(_r, _wf).dot(up);
       const mS = 1 / (1 / share + lS * lS / Iy), mF = 1 / (1 / share + lF * lF / Iy);
-      const peak = (w.front ? T.muF : T.muR) * this.surface[i];
+      const peak = (w.front ? T.muF : T.muR * this.rearGripMul) * this.surface[i];
       const hand = this.handbrake && !w.front;
       const bMax = (w.brake * (w.front ? T.brakeF : T.brakeR)) + (hand ? T.handF : 0);
       let fL = 0, fS = 0;
@@ -168,7 +175,7 @@ export class RayCar {
         let fB = THREE.MathUtils.clamp(stop, -bMax, bMax);
         if (w.engine === 0 && bMax === 0) fB += THREE.MathUtils.clamp(stop, -T.roll * w.load, T.roll * w.load);
         fL = drive + fB;
-        if (w.driven && Math.abs(fL) > fMax && (Math.abs(drive) > fMax || (hand && Math.abs(vF) > 1))) {
+        if (w.driven && ((Math.abs(fL) > fMax && Math.abs(drive) > fMax) || (hand && Math.abs(vF) > 1))) {
           w.sliding = true; w.ws = vF;   // asks more than the grip: it breaks loose (the slide below takes over)
         } else {
           // the friction circle: along and across share one grip; along keeps its share, across gets what's left
@@ -185,7 +192,7 @@ export class RayCar {
         const sx = vF - w.ws;   // the patch's slide along the road (negative = wheelspin)
         const slip = Math.hypot(sx, vS);
         const x = Math.min(1, slip / Math.max(2, Math.abs(w.ws), Math.hypot(vF, vS)));
-        const fMax = peak * curve(T.curve, Math.max(0.18, x)) * w.load * (Math.abs(vS) > 0.15 * Math.hypot(vF, vS) ? this.rearSlideGrip : 1);
+        const fMax = peak * curve(T.curve, Math.max(0.18, x)) * w.load * (Math.abs(vS) > 0.15 * Math.hypot(vF, vS) ? this.rearSlideGrip : 1) * (hand ? T.handMu : 1);
         fL = slip > 1e-3 ? -fMax * sx / slip : 0;
         fS = slip > 1e-3 ? -fMax * vS / slip : 0;
         fS = THREE.MathUtils.clamp(fS, -Math.abs(vS) * mS / dt, Math.abs(vS) * mS / dt);   // never past stopping it
@@ -206,7 +213,8 @@ export class RayCar {
       }
       w.sideImp = fS * dt; w.fwdImp = fL * dt;
       // along: at the contact patch; across: at the roll centre (rcH up)
-      body.applyImpulseAtPoint({ x: _wf.x * fL * dt, y: _wf.y * fL * dt, z: _wf.z * fL * dt }, { x: w.point.x, y: w.point.y, z: w.point.z }, true);
+      _hp.copy(w.point).addScaledVector(up, T.pcH);
+      body.applyImpulseAtPoint({ x: _wf.x * fL * dt, y: _wf.y * fL * dt, z: _wf.z * fL * dt }, { x: _hp.x, y: _hp.y, z: _hp.z }, true);
       _hp.copy(w.point).addScaledVector(up, T.rcH);
       body.applyImpulseAtPoint({ x: _ws.x * fS * dt, y: _ws.y * fS * dt, z: _ws.z * fS * dt }, { x: _hp.x, y: _hp.y, z: _hp.z }, true);
       w.rot += w.ws / w.radius * dt;

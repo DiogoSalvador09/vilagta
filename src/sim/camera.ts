@@ -105,7 +105,10 @@ export class CockpitCam {
 // View 0 is the default (the reference chase framing): low and fairly close, the car filling the lower middle,
 // a ~54 deg lens that only opens a little with speed. The wheel zooms the chase views in and out.
 const VIEWS = [
-  { dist: 5.0, height: 2.1, look: 0.95, fov: 54 },
+  // (matched to GTA V's chase cam, 7 Dec: measured on LM670's Sentinel XS footage at ~55 km/h, the car's roof at 52%
+  // and its rear tyres at 82% of the screen's height, the horizon at 46%: the camera ~1.7 m up, tilted ~2.7 deg down;
+  // ours was 2.0 m up looking 6 deg down, the horizon at 40%)
+  { dist: 5.0, height: 1.8, look: 1.22, fov: 54 },
   { dist: 10.5, height: 3.6, look: 1.4, fov: 60 },
   { dist: 0.15, height: 1.32, look: 1.3, fov: 72 }, // bonnet
 ];
@@ -154,6 +157,8 @@ export class ChaseCam {
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
     let targetYaw = Math.atan2(fwd.x, fwd.z) + (lookBehind ? Math.PI : 0);
     this.t += dt;
+    // a teleport (or a respawn): straight back behind the car, no swoop across the map
+    if (this.initialised && target.position.distanceToSquared(this.tPrev) > 15 * 15) this.initialised = false;
     // ground velocity (differenced, smoothed; teleports reset it)
     if (dt > 0) {
       const v = target.position.clone().sub(this.tPrev).divideScalar(dt); v.y = 0;
@@ -165,16 +170,20 @@ export class ChaseCam {
     const vs = this.vel.length();
     if (!lookBehind && this.view !== 2 && vs > 4) {
       let slip = Math.atan2(this.vel.x, this.vel.z) - targetYaw; slip = Math.atan2(Math.sin(slip), Math.cos(slip));
-      if (Math.abs(slip) < 1.9) targetYaw += slip * 0.45 * Math.min(1, (vs - 4) / 6);
+      // (0.6: GTA's camera comes further round behind a slide; at 0.45 you watched the car's side, QA 7 Dec)
+      if (Math.abs(slip) < 1.9) targetYaw += slip * 0.6 * Math.min(1, (vs - 4) / 6);
     }
+    const snap = !this.initialised;   // (first frame or a teleport: in place at once, see below)
     if (!this.initialised) { this.yaw = targetYaw; this.ySm = target.position.y; this.initialised = true; }
     // height: follows a sprung average, not every bump (fast enough for hills)
-    this.ySm += (target.position.y - this.ySm) * Math.min(1, dt * 5);
+    // (quicker when the car drops: off a jump it left the car at the bottom edge of the frame, QA 7 Dec)
+    this.ySm += (target.position.y - this.ySm) * Math.min(1, dt * (target.position.y < this.ySm - 0.5 ? 11 : 5));
     if (Math.abs(target.position.y - this.ySm) > 3) this.ySm = target.position.y;
     let d = targetYaw - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     // Bonnet cam is rigid; chase cams lag a little so turns read.
-    this.yaw += d * Math.min(1, dt * (this.view === 2 || lookBehind ? 30 : 4.5));
+    // (7: GTA's chase cam keeps within ~5-15 deg of the car in a grip turn; at 4.5 it trailed 25-30 deg, QA 7 Dec)
+    this.yaw += d * Math.min(1, dt * (this.view === 2 || lookBehind ? 30 : 7));
     const kmh = Math.abs(speed) * 3.6;
     // Recentre the free look after 1.5 s without mouse input (faster when moving).
     this.idle += dt;
@@ -203,13 +212,17 @@ export class ChaseCam {
       const hit = this.phys.world.castRay(ray, len, true, undefined, undefined, undefined, undefined, (c) => c.parent() === null);
       if (hit) { want = from.clone().addScaledVector(dir, Math.max(0.5, hit.timeOfImpact - 0.3)); walled = true; }
     }
-    if (this.view === 2) this.pos.copy(want);
+    if (this.view === 2 || snap) this.pos.copy(want);
     else if (walled && want.distanceToSquared(p) < this.pos.distanceToSquared(p)) this.pos.copy(want);   // in front of a wall at once
     else {
       // carry the car's own (smoothed) speed, then ease in: no steady trailing at cruise, so the car keeps its
       // place in the frame at any speed; speeding up / braking still pulls it a little away / closer
       this.pos.addScaledVector(this.vel, dt);
       this.pos.lerp(want, 1 - Math.exp(-dt * 8));
+      // never closer than ~80% of the distance (a car stopping dead in a handbrake turn let the carried speed bring the
+      // camera half onto it, QA 7 Dec)
+      const hx = this.pos.x - p.x, hz = this.pos.z - p.z, hd = Math.hypot(hx, hz), dMin = dist * 0.8 * Math.cos(this.orbitPitch);
+      if (hd < dMin && hd > 1e-3) { this.pos.x = p.x + hx / hd * dMin; this.pos.z = p.z + hz / hd * dMin; }
     }
     this.camera.position.copy(this.pos);
     // shake: smooth noise (sums of sines), amplitude ~ trauma^2; plus a faint buzz at high speed

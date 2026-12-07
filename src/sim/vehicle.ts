@@ -77,11 +77,11 @@ export interface BakedCar {
 const E46_TUNE: RayCarTune = {
   springLen: 0.41, maxLen: 0.42, bumpLen: 0.19,
   kF: 31000, kR: 31000, cF: 2600, cR: 2500,
-  arbF: 22000, arbR: 14000,
+  arbF: 34000, arbR: 22000,   // (GTA: 'just a simple tilt' in turns)
   muF: 2.0, muR: 2.15,
   curve: [[0, 1], [0.18, 1], [0.35, 0.92], [0.6, 0.85], [1, 0.8]],
-  handF: 3500, rcH: 0.3,
-  brakeF: 6400, brakeR: 2600,
+  handF: 3500, handMu: 0.55, rcH: 0.3, pcH: 0.22,
+  brakeF: 8000, brakeR: 3200,   // (GTA stops 'unbelievably fast': ~1.6 g, 100-0 ~25 m)
   roll: 0.012,
 };
 
@@ -306,6 +306,13 @@ export class Car {
   readonly tyreSlide = [0, 0, 0, 0];
   /** The body's slide angle (velocity vs heading, rad), worked out each step. */
   bodySlip = 0;
+  /** a gear change in progress (s, power off); the rear axle's slide last step (rad); seconds with no wheel down */
+  private shiftT = 0;
+  private prevRearSlip = 0;
+  private airT = 0;
+  /** keys already held at take-off (they don't count for mid-air control until let go once) */
+  private airHeld = { w: false, s: false, st: false };
+  private airUsed = false;
   /** seconds of drift mode left after the handbrake (traction control off) */
   private hbT = 0;
   /** Skid marks / smoke for this car come only from tyreSlide and burnHeat (sim/skids.ts), not Rapier's impulses. */
@@ -841,7 +848,8 @@ export class Car {
     // full lock only to counter-steer a slide (the key toward where the car is going); held into the slide it
     // yanked the car fully sideways (measured: 140 deg/s under the handbrake)
     const counter = this.bodySlip > 0.3 && inp.steer * slipSigned > 0;
-    const maxSteer = counter ? LOCK : Math.min(LOCK, gripLock);
+    // (with the handbrake, more lock: GTA's handbrake turns whip round; a 180 from 50 km/h stalled at 145 deg)
+    const maxSteer = counter ? LOCK : Math.min(LOCK, gripLock * (inp.handbrake ? 1.3 : 1));
     const target = inp.steer * maxSteer;
     // ~0.25 s to full lock; a counter-steer swings over faster (a driver flicks the wheel to catch a slide), and
     // easing off or letting go comes back fast too (a real wheel spins back through the hands as a slide ends: held
@@ -887,6 +895,9 @@ export class Car {
     if (throttle < 0) g = 1;
     else if (!sliding && g < D.ratios.length && wheelRpm * D.ratios[g - 1] * D.final > D.up) g++;
     else if (!sliding && g > 1 && wheelRpm * D.ratios[g - 2] * D.final < D.down) g--;
+    // a gear change takes a moment with the power off (GTA: the Sentinel's clutch rate 2.1 -> ~0.4 s; the shift you hear)
+    if (g !== this.gear && throttle >= 0) this.shiftT = g > this.gear ? 0.2 : 0.12;
+    this.shiftT = Math.max(0, this.shiftT - dt);
     this.gear = g;
     // clutch in (handbrake): the engine revs free on the throttle
     const clutchIn = inp.handbrake;
@@ -896,7 +907,7 @@ export class Car {
     const thr = this.burning ? 1 : throttle;
     // rev limiter (6,900), and a burnout held around 5,500 like a driver feathering it
     const cut = this.rpm > 6900 || (this.burning && this.rpm > 5500);
-    const force = cut ? 0 : thr * torqueAt(this.rpm, D.torque) * D.eff * weak * D.ratios[g - 1] * D.final / WHEEL_RADIUS;
+    const force = cut || this.shiftT > 0 ? 0 : thr * torqueAt(this.rpm, D.torque) * D.eff * weak * D.ratios[g - 1] * D.final / WHEEL_RADIUS;
     // the rear wheels' inertia: the wheel + brake (~1.2 kg m^2) and, clutch out, the engine's share through the gearbox
     const inertia = 1.2 + (clutchIn ? 0 : 0.15 * (D.ratios[g - 1] * D.final) ** 2 / 2);
     rw[2].inertia = inertia; rw[3].inertia = inertia;
@@ -908,7 +919,8 @@ export class Car {
     ray.handbrake = inp.handbrake && !this.burning;
     // traction control off in a burnout and for 2 s after the handbrake (a drift is held on the throttle: the rears
     // have to be allowed to spin)
-    this.hbT = inp.handbrake ? 2 : this.bodySlip > 0.25 && this.hbT > 0 ? Math.max(this.hbT, 0.5) : Math.max(0, this.hbT - dt);
+    // (only a handbrake pulled while moving: a parked car's handbrake put the first 2 s after getting in in drift mode)
+    this.hbT = inp.handbrake && v > 3 ? 2 : this.bodySlip > 0.25 && this.hbT > 0 ? Math.max(this.hbT, 0.5) : Math.max(0, this.hbT - dt);
     ray.tc = !this.burning && this.hbT <= 0;
     // drift mode on the throttle: the rears, while sliding sideways, keep less grip (GTA lets them stay loose; a real
     // 328i would need a clutch kick, its ~2.5 kN a wheel can't break ~6 kN of grip). A tyre property only: it never
@@ -917,8 +929,14 @@ export class Car {
     // stay loose and spin, past ~35 deg they get their grip back (wheelspin capped near road speed), so the drift
     // settles instead of swapping ends. Measured: without it a 0.2 s tap barely slid (19 deg), 0.25 s spun round.
     const loose = THREE.MathUtils.smoothstep(this.bodySlip, 0.08, 0.25) * (1 - THREE.MathUtils.smoothstep(this.bodySlip, 0.42, 0.65));
-    ray.rearSlideGrip = this.hbT > 0 ? 1 - 0.35 * Math.max(0, throttle) * loose : 1;
-    ray.spinCap = this.hbT > 0 ? 1.03 + 0.4 * loose : 0;
+    // (0.35 -> 0.2 and 1.4 -> 1.25: a 0.35 s kick on the throttle went to 65 deg, GTA's handbrake slides hold ~30-45; QA 7 Dec)
+    ray.rearSlideGrip = this.hbT > 0 ? 1 - 0.2 * Math.max(0, throttle) * loose : 1;
+    ray.spinCap = this.hbT > 0 ? 1.03 + 0.22 * loose : 0;
+    // GTA's low-speed traction loss (fLowSpeedTractionLossMult 1.2 on the Sentinel): floored from a standstill the rears
+    // spin up a little and smoke, gripping fully by ~16 km/h
+    const launch = throttle > 0.9 && v < 4.5 && !this.burning && this.hbT <= 0;
+    ray.rearGripMul = launch ? 0.3 + 0.7 * THREE.MathUtils.smoothstep(v, 0, 4.5) : 1;
+    if (launch) ray.tc = false;
     // ---- surface grip under each wheel (rain, dirt) ----
     let gm = 0;
     for (let i = 0; i < 4; i++) {
@@ -933,6 +951,55 @@ export class Car {
     if (sp > 0.1) {
       const k = this.dragK * sp * dt;
       this.body.applyImpulse({ x: -lv.x * k, y: -lv.y * k, z: -lv.z * k }, true);
+    }
+    // ---- GTA's "never out of control" in normal driving: a pull against oversteer (its traction spring,
+    // fTractionSpringDeltaMax) once the rear axle slides past ~6 deg (a normal hard turn: ~1 deg). It never steers,
+    // and it's off after the handbrake (a drift is yours). Measured: braking hard in a full-lock turn at 80 slid
+    // 27-33 deg without it.
+    const air = ray.wheels.every((w) => !w.contact);
+    if (!air && this.hbT <= 0 && !inp.handbrake && v > 6) {
+      // the rear axle's own slide: ~1 deg in a normal turn even at the limit (the fronts do the work), 27 deg when
+      // braking in a full-lock turn at 80 (measured, tools/car-metrics.mjs rslip)
+      const r = this.body.angvel().y, b = 1.31, lvS = this.body.linvel(), rqS = this.body.rotation();
+      // (its own copy of the car-frame velocity: the shared scratch vectors get reused on the way here)
+      const lc = new THREE.Vector3(lvS.x, 0, lvS.z).applyQuaternion(new THREE.Quaternion(rqS.x, rqS.y, rqS.z, rqS.w).invert());
+      const aR = Math.atan2(lc.x - r * b, Math.max(1, Math.abs(lc.z)));
+      const dA = (aR - this.prevRearSlip) / dt;
+      const ex = Math.sign(aR) * Math.max(0, Math.abs(aR) - 0.1);
+      if (ex !== 0) {
+        const tau = THREE.MathUtils.clamp(16 * ex + (dA * ex > 0 ? 0.8 * dA : 0), -10, 10) * this.body.principalInertia().y;
+        this.body.applyTorqueImpulse({ x: 0, y: tau * dt, z: 0 }, true);
+      }
+      this.prevRearSlip = aR;
+    } else this.prevRearSlip = 0;
+    // ---- downforce: GTA's 0.035 g a wheel at top speed, growing with the square of the speed ----
+    if (!air && v > 5) { const f = 0.14 * this.body.mass() * 9.81 * (v / 62) ** 2 * dt; this.body.applyImpulse({ x: 0, y: -f, z: 0 }, true); }
+    // ---- mid-air control (GTA): W / S tip the nose down / up, A / D roll, after 0.3 s with no wheel on the ground (a hop
+    // never twists the car); gentle rates, and it settles when you let go (0.5 s of D rolled it onto its side, filmed) ----
+    // Only keys pressed AFTER take-off count: W held through a jump is still the throttle (held, it pitched the nose down
+    // into the landing: the ramp jumps ended in crashes, measured), and A / D held from a turn don't roll the car.
+    if (!air) { this.airT = 0; this.airUsed = false; this.airHeld = { w: inp.throttle > 0, s: inp.brake > 0, st: inp.steer !== 0 }; }
+    else {
+      this.airT += dt;
+      if (inp.throttle <= 0) this.airHeld.w = false;
+      if (inp.brake <= 0) this.airHeld.s = false;
+      if (inp.steer === 0) this.airHeld.st = false;
+    }
+    if (this.airT > 0.3) {
+      const aw = this.airHeld.w ? 0 : inp.throttle, as = this.airHeld.s ? 0 : inp.brake, ast = this.airHeld.st ? 0 : inp.steer;
+      // (the settle after a key only once you've used one: untouched, the car flies off the ramp as it would)
+      if (aw > 0 || as > 0 || ast !== 0) this.airUsed = true;
+      const q = new THREE.Quaternion(rq.x, rq.y, rq.z, rq.w), av = this.body.angvel(), I = this.body.principalInertia();
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q), fw = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      const pitchNow = av.x * side.x + av.y * side.y + av.z * side.z, rollNow = av.x * fw.x + av.y * fw.y + av.z * fw.z;
+      const k = Math.min(1, dt * 4);
+      // (each axis eases to the rate the key asks, or settles when let go: it kept spinning after the key, 143 deg)
+      if (this.airUsed) {
+        const pj = ((aw - as) * 1.1 - pitchNow) * I.x * (aw > 0 || as > 0 ? k : k * 0.8);
+        this.body.applyTorqueImpulse({ x: side.x * pj, y: side.y * pj, z: side.z * pj }, true);
+        const rj = (-ast * 0.9 - rollNow) * I.z * (ast !== 0 ? k : k * 0.8);
+        this.body.applyTorqueImpulse({ x: fw.x * rj, y: fw.y * rj, z: fw.z * rj }, true);
+      }
     }
     ray.step(dt);
     // ---- what the rest of the game reads: tyre slide (skid marks), burnout heat (smoke), the wheels' extra spin ----
@@ -995,7 +1062,7 @@ export class Car {
         // off the brake rocks the nose back up instead of easing flat.
         const acc = this.accL;
         // (the E46 firmer: a sporty saloon rolls ~3-4 deg/g, not the hatchback's 5-7)
-        const kr = this.firm ? 0.55 : 1;
+        const kr = this.firm ? 0.3 : 1;   // (E46: GTA's light tilt, not a sway)
         const tRoll = THREE.MathUtils.clamp(acc.x * 0.0045 * kr, -0.045 * kr, 0.045 * kr);
         const tPitch = THREE.MathUtils.clamp((acc.z < 0 ? -acc.z * 0.004 : -acc.z * 0.0025) * kr, -0.03 * kr, 0.04 * kr);
         const w = 2 * Math.PI * (this.firm ? 3.0 : 2.2), z = this.firm ? 0.85 : 0.78;
