@@ -353,6 +353,9 @@ async function boot() {
   // landmarks, so wall plates snap to the rebuilt buildings' real walls (landmarks/ref/kit.ts REF_WALLS).
   const signs = await buildSigns(world, terrain, walls);
   scene.add(signs.group);
+  // the west strip's (tools/bake-signs.mjs --world oeste-world.json --keep-west): roundabout entries, zebras, plates
+  const westSigns = oeste ? (await buildSigns(oeste.world, terrain, walls, '/world/oeste-signs.json')).group : null;
+  if (westSigns) { westSigns.name = 'signs-west'; scene.add(westSigns); }
   // The Estádio Municipal lives outside the landmarks group: far from the water, so the mirror skips it.
   let stadium: THREE.Group | null = null;
   try { stadium = buildStadium(terrain, phys).group; scene.add(stadium); } catch (e) { console.error('landmark stadium failed', e); }
@@ -595,7 +598,7 @@ async function boot() {
   const carAudio = new BikeEngine('car');   // the car's engine (audio/bikeEngine.ts, inline-6 loops)
   let carGear = 1;
   let headAuto = true;   // the car's lamps follow the dark until you press H
-  cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(verges ? [verges.group] : []), ...(shrubs ? [shrubs.group] : [])];
+  cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, ...(westSigns ? [westSigns] : []), peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(verges ? [verges.group] : []), ...(shrubs ? [shrubs.group] : [])];
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
 
@@ -845,7 +848,7 @@ async function boot() {
     const seen = new Set<THREE.Texture>(), tmpP = new THREE.Vector3();
     const isDeferrable = (o: THREE.Object3D) => {
       for (let p: THREE.Object3D | null = o; p; p = p.parent) {
-        if (p.name === 'landmarks' || p.name === 'buildings' || p.name === 'shop-signs' || p.name === 'signs') return true;
+        if (p.name === 'landmarks' || p.name === 'buildings' || p.name === 'shop-signs' || p.name === 'signs' || p.name === 'signs-west') return true;
       }
       return false;
     };

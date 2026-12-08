@@ -27,7 +27,11 @@ const OSM = arg('--osm', path.join(ROOT, 'data/raw/osm.json'));
 const REGION = arg('--region', 'all');
 const OUT = arg('--out', path.join(ROOT, 'public/world/signs.json'));
 
-const W = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/world/world.json'), 'utf8'));
+// --world / --crossings: another region's world and measured zebras (8 Dec 2026: the west strip, oeste-world.json +
+// oeste-crossings.json -> oeste-signs.json, with --keep-west: only what stands out of the town's own box)
+const W = JSON.parse(fs.readFileSync(path.join(ROOT, arg('--world', 'public/world/world.json')), 'utf8'));
+const XING = arg('--crossings', 'public/world/crossings.json');
+const KEEP_WEST = process.argv.includes('--keep-west');
 const osm = JSON.parse(fs.readFileSync(OSM, 'utf8'));
 const readOpt = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'public/world', f), 'utf8')); } catch { return null; } };
 const ghosts = new Set(readOpt('ghosts.json') || []);
@@ -458,7 +462,7 @@ for (const e of osm.elements) if (e.type === 'node') nodes.set(e.id, e);
 let crossingsSeen = 0;
 // The zebras measured on the DGT 2023 photo (tools/bake-crossings.mjs, 8 Dec 2026): inside its coverage the H7s go with
 // those (the OSM nodes were 3-8 m off the paint; roads.ts draws the zebras there), outside it with the OSM nodes.
-const PHOTO = fs.existsSync('public/world/crossings.json') ? JSON.parse(fs.readFileSync('public/world/crossings.json', 'utf8')) : null;
+const PHOTO = fs.existsSync(XING) ? JSON.parse(fs.readFileSync(XING, 'utf8')) : null;
 const inPhoto = (x, z) => !!PHOTO && x > PHOTO.coverage.minx && x < PHOTO.coverage.maxx && z > PHOTO.coverage.minz && z < PHOTO.coverage.maxz;
 const crossingAt = [];
 for (const e of nodes.values()) {
@@ -640,6 +644,10 @@ if (fs.existsSync(path.join(ROOT, 'public/world/zebra-shifts.json'))) {
 
 // ------------------------------------------------------------------------------------------------- write
 const r1 = (v) => Math.round(v * 10);
+if (KEEP_WEST) {   // the town box draws its own (signs.json)
+  const west = (q) => !(q.x > -1831 && q.z < 1713);
+  for (const L of [posts, plates]) { const k = L.filter(west); L.length = 0; L.push(...k); }
+}
 const out = {
   v: 1,
   note: 'Street signs (Portuguese RST codes, top to bottom; "a/b" = a on the front, b on the back) and street-name plates; baked by tools/bake-signs.mjs from OSM. x,z in decimetres; yaw in degrees (quad +z normal turned to face the traffic); optional 5th post field = heading of the wall the sign hangs from on a bracket (no pole).',

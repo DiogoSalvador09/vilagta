@@ -388,14 +388,15 @@ function wallSnapper(world: World) {
   };
 }
 
-export async function buildSigns(world: World, terrain: Terrain, wall?: WallFinder): Promise<Signs> {
+/** `url`: another region's baked signs (the west strip's oeste-signs.json, with its own world). */
+export async function buildSigns(world: World, terrain: Terrain, wall?: WallFinder, url = '/world/signs.json'): Promise<Signs> {
   const snap = wallSnapper(world);
   const group = new THREE.Group();
   group.name = 'signs';
   const stats = { posts: 0, faces: 0, plates: 0, poles: 0 };
   let data: SignsFile;
   try {
-    const r = await fetch('/world/signs.json');
+    const r = await fetch(url);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     data = (await r.json()) as SignsFile;
   } catch (e) {
