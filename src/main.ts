@@ -3,6 +3,7 @@ import { texCacheStats } from './core/texCache';   // one image file = one GPU t
 import './core/noTransmission';   // loaded models' glass: plain see-through (no second scene render)
 import { installUploadMarks, packIndices, scheduleTrim, memoryTrim } from './core/memoryTrim';
 import { compileGently, gentleSlots } from './core/gentleCompile';
+import { LightPool } from './core/lightPool';
 import * as THREE from 'three';
 import { gltfLoader } from './core/gltf';
 import { loadWorld } from './world/data';
@@ -134,7 +135,11 @@ async function boot() {
   const phys = await physP; bootMark('physP');
 
   const canvas = document.getElementById('game') as HTMLCanvasElement;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // No multisampled canvas (perf 8 Dec): the town is drawn into the post chain's own buffers and smoothed there (TAA /
+  // SMAA); the canvas only ever gets the finished full-screen picture, so its 4x multisample colour + depth buffers
+  // (~70 MB at 1080p, resolved every frame) did nothing. (The black-frame fallback that draws straight to the canvas
+  // would be unsmoothed: a fallback.)
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   // First visit on an integrated or software GPU: start with a lighter profile so weak PCs stay smooth out of the box.
   try {
     if (!localStorage.getItem('vila.set')) {
@@ -712,6 +717,10 @@ async function boot() {
   await Promise.race([bikesReady, new Promise((r) => setTimeout(r, 20000))]);
   bootMark('bikes ready');
   setLoading(0.95, 'A compilar sombras');
+  // Every point light but the muzzle flash shares 6 real ones (core/lightPool.ts): 12 point lights were unrolled into
+  // every lit shader in town (perf 8 Dec). Before any compile: the light count is part of every program.
+  const lightPool = new LightPool(scene, 6);
+  bootMark('light pool: ' + lightPool.adoptAll(scene, [muzzle]) + ' point lights through 6');
   car.sync(1);
   cam.update(car.root, 0, 1, false);
   // Everything (trees, people, traffic, landmarks, clutter, street life, stadium) is compiled, uploaded and drawn
@@ -1562,6 +1571,7 @@ async function boot() {
     mark(5);
     if (scene.matrixWorldAutoUpdate) scene.matrixWorldAutoUpdate = false;
     scene.updateMatrixWorld();
+    lightPool.update(camera.position);
     mark(6);
     camBlend.update(camera, camMode(), dt);   // glide, don't cut, when the camera changes hands (core/camBlend.ts)
     // the sun's shadow map every other frame, and only for the main view (perf 7 Dec: ~340 draw calls a frame, the
@@ -1631,13 +1641,17 @@ async function boot() {
   // at its peak RAM the whole time the loading screen waited (perf 7 Dec, "lags my other windows").
   scheduleTrim(scene, renderer);
   revealAfter(new Promise<void>((r) => { smoothResolve = r; }));
-  // the distant textures upload while the screen waits for you (12 a frame); whatever's left after the click goes on
-  // at 3 a frame
+  // the distant textures upload while the screen waits for you; whatever's left after the click goes on more slowly.
+  // At a steady RATE, not so many a frame (perf 8 Dec): 12 a frame was ~1,400 in 2 s on a fast screen and the browser's
+  // GPU process ran ~7 cores making their mipmaps (measured in Brave); a 239 Hz screen would have been worse.
+  // ~120 a second while waiting, ~60 in play: ~1 core.
   let playing = false;
   if (lateTextures.length > 0) {
-    let ti = 0;
+    let ti = 0, budget = 0, lastUp = performance.now();
     const uploadChunk = () => {
-      for (let k = 0, n = playing ? 3 : 12; k < n && ti < lateTextures.length; k++) renderer.initTexture(lateTextures[ti++]);
+      const now = performance.now();
+      budget = Math.min(6, budget + (now - lastUp) * (playing ? 0.06 : 0.12)); lastUp = now;
+      while (budget >= 1 && ti < lateTextures.length) { renderer.initTexture(lateTextures[ti++]); budget -= 1; }
       if (ti < lateTextures.length) requestAnimationFrame(uploadChunk);
       else { lateTextures.length = 0; bootMark('distant textures uploaded'); }
     };

@@ -132,9 +132,12 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
   }
 
   // ---- impostors: one instanced quad per tree
+  // The atlas the impostors read: a plain target. The bake draws into a 4x multisampled one (smooth leaf edges) and
+  // copies the result here, then frees it: kept, its multisample colour + depth buffers held ~130 MB of graphics
+  // memory for the whole session, for a picture drawn once (perf 8 Dec).
   const rt = new THREE.WebGLRenderTarget(IMP_SIZE, IMP_SIZE, {
-    samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
-    colorSpace: THREE.SRGBColorSpace, depthBuffer: true,
+    generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+    colorSpace: THREE.SRGBColorSpace, depthBuffer: false,
   });
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const ig = new THREE.InstancedBufferGeometry();
@@ -233,10 +236,26 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
     const prevTarget = r.getRenderTarget();
     const prevColor = r.getClearColor(new THREE.Color()), prevAlpha = r.getClearAlpha();
     const prevAuto = r.autoClear;
-    r.setRenderTarget(rt);
+    const ms = new THREE.WebGLRenderTarget(IMP_SIZE, IMP_SIZE, { samples: 4, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.SRGBColorSpace, depthBuffer: true });
+    r.setRenderTarget(ms);
     r.setClearColor(0x000000, 0);
     r.autoClear = true;
     r.render(scene, cam);
+    // copy (exact: no blending, sRGB in and out) into the atlas, whose mipmaps three makes after the draw
+    const copy = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { t: { value: ms.texture } }, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `uniform sampler2D t; varying vec2 vUv;
+void main() {
+  gl_FragColor = texture2D(t, vUv);
+  #include <colorspace_fragment>
+}`,
+    }));
+    copy.frustumCulled = false;
+    const cs = new THREE.Scene(); cs.add(copy);
+    r.setRenderTarget(rt);
+    r.render(cs, cam);
+    copy.geometry.dispose(); (copy.material as THREE.Material).dispose(); ms.dispose();
     r.setRenderTarget(prevTarget);
     r.setClearColor(prevColor, prevAlpha);
     r.autoClear = prevAuto;

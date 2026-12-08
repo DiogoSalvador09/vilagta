@@ -24,10 +24,10 @@ for (const f of [sOut, sStop]) if (existsSync(f)) rmSync(f);
 const since = new Date(Date.now() - 1500);
 const pad = (n) => String(n).padStart(2, '0');
 const sinceStr = `${since.getFullYear()}-${pad(since.getMonth() + 1)}-${pad(since.getDate())}T${pad(since.getHours())}:${pad(since.getMinutes())}:${pad(since.getSeconds())}`;
-const sampler = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolve('tools/proc-sampler.ps1'), '-Out', sOut, '-Stop', sStop, '-Since', sinceStr, '-LowPri', process.env.LOWPRI === '0' ? '0' : '1'], { stdio: 'ignore', windowsHide: true });
+const sampler = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', resolve('tools/proc-sampler.ps1'), '-Out', sOut, '-Stop', sStop, '-Since', sinceStr, '-LowPri', process.env.LOWPRI === '0' ? '0' : '1', ...(process.env.BROWSER ? ['-Names', 'brave,chrome'] : [])], { stdio: 'ignore', windowsHide: true });
 
 const ctx = await chromium.launchPersistentContext(process.env.PROFILE ?? mkdtempSync(join(tmpdir(), 'vila-imp-')), {   // PROFILE=dir: reuse a profile (a warm load: HTTP + shader caches)
-  headless: true, viewport: { width: W, height: H },
+  headless: true, viewport: { width: W, height: H }, ...(process.env.BROWSER ? { executablePath: process.env.BROWSER } : {}),   // BROWSER=path	orave.exe
   args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 });
 const p = ctx.pages()[0] ?? await ctx.newPage();
@@ -85,12 +85,12 @@ await p.addInitScript(() => {
     W('deleteRenderbuffer', (a) => { rb.delete(a[0]); });
     window.__imp.alloc = () => {
       const MB = (x) => Math.round(x / 1048576); let tr = 0, tt = 0, nT = 0, nR = 0, bi = 0, bv = 0, r = 0; const big = [];
-      const bigT = []; for (const [t, b] of tex) { if (rt.has(t)) { tr += b; nR++; big.push(['rt', b]); } else { tt += b; nT++; bigT.push([dims.get(t) ?? '?', b]); } }
+      const bigT = []; for (const [t, b] of tex) { if (rt.has(t)) { tr += b; nR++; big.push([dims.get(t) ?? '?', b]); } else { tt += b; nT++; bigT.push([dims.get(t) ?? '?', b]); } }
       bigT.sort((x, y) => y[1] - x[1]); const bySize = {}; for (const [d, b] of bigT) { const k = d.replace(/ L\d+/, ''); bySize[k] = (bySize[k] ?? 0) + b; }
       for (const [, [k, b]] of buf) { if (k === 'index') bi += b; else bv += b; }
       for (const [, b] of rb) r += b;
       big.sort((x, y) => y[1] - x[1]);
-      return { texturesMB: MB(tt), textures: nT, renderTargetsMB: MB(tr), renderTargets: nR, indexMB: MB(bi), vertexMB: MB(bv), renderbuffersMB: MB(r), biggestRT_MB: big.slice(0, 8).map((x) => MB(x[1])), topTextures: bigT.slice(0, 12).map(([d, b]) => d + ' ' + MB(b)), texMBbySize: Object.entries(bySize).sort((x, y) => y[1] - x[1]).slice(0, 14).map(([k, b]) => k + ' ' + MB(b)) };
+      return { texturesMB: MB(tt), textures: nT, renderTargetsMB: MB(tr), renderTargets: nR, indexMB: MB(bi), vertexMB: MB(bv), renderbuffersMB: MB(r), biggestRT_MB: big.slice(0, 14).map((x) => x[0].replace(/ L[0-9.]+/, '') + ' ' + MB(x[1])), topTextures: bigT.slice(0, 12).map(([d, b]) => d + ' ' + MB(b)), texMBbySize: Object.entries(bySize).sort((x, y) => y[1] - x[1]).slice(0, 14).map(([k, b]) => k + ' ' + MB(b)) };
     };
   }
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { C.lt += e.duration; C.ltN++; C.ltMax = Math.max(C.ltMax, e.duration); } }).observe({ type: 'longtask', buffered: true }); } catch { }
@@ -108,6 +108,7 @@ await p.addInitScript(() => {
 const cdp = await ctx.newCDPSession(p);
 if (process.env.PROF) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start'); }
 const heapRows = []; const heapTimer = setInterval(async () => { try { const h = await cdp.send('Runtime.getHeapUsage'); heapRows.push({ t: Date.now(), used: Math.round(h.usedSize / 1048576), total: Math.round(h.totalSize / 1048576), ab: Math.round((h.backingStorageSize ?? 0) / 1048576), emb: Math.round((h.embedderHeapUsedSize ?? 0) / 1048576) }); } catch { } }, 1000);
+if (process.env.THROTTLE) { await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 2.5e6, uploadThroughput: 1e6 }); }   // ~20 Mbit/s like a typical line to GitHub Pages
 const tStart = Date.now();
 await p.goto(url, { waitUntil: 'commit', timeout: 120000 });
 // wait for 'Pronto'

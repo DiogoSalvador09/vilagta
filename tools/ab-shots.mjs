@@ -38,8 +38,9 @@ const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error' || /memoryTrim\] freed data read/.test(m.text())) errs.push(m.text().slice(0, 300)); });
 await p.goto(url, { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.__vila, null, { timeout: 240000 });
-const spots = await p.evaluate(() => {
-  const v = window.__vila; v.debug.timeScale = 0.00001; v.sky.hours = 13; v.sky.tick(0);
+const spots = await p.evaluate(([HOUR, WEATHER]) => {
+  const v = window.__vila; v.debug.timeScale = 0.00001; v.sky.hours = Number(HOUR); v.sky.tick(0);
+  if (WEATHER >= 0) v.weather.set(WEATHER);   // the live weather changes between runs: WEATHER=0 holds it clear
   const S = [['praca', [30, 6, 40], [0, 2, 0]], ['grid', [-60, 1.8, -20], [-60, 1.8, -90]], ['river', [200, 3, 40], [190, 3, -80]], ['west', [-500, 2, 200], [-430, 2, 200]]];
   const box = new v.camera.constructor().position.constructor;   // (THREE.Vector3 without importing three)
   const centre = (o) => { const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; o.updateMatrixWorld(true); o.traverse((m) => { if (!m.isMesh || !m.geometry?.boundingSphere) return; const c = m.geometry.boundingSphere.center.clone().applyMatrix4(m.matrixWorld); for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], c.getComponent(i)); mx[i] = Math.max(mx[i], c.getComponent(i)); } }); return [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2]; };
@@ -53,7 +54,7 @@ const spots = await p.evaluate(() => {
   if (rb) { const tiles = []; rb.traverse((m) => { if (m.isMesh && m.geometry?.boundingSphere && !m.userData.cullDist) { const c = m.geometry.boundingSphere.center.clone().applyMatrix4(m.matrixWorld); tiles.push([Math.hypot(c.x, c.z), c]); } });
     tiles.sort((a, b) => a[0] - b[0]); for (const [, c] of tiles.slice(0, 40).filter((_, i) => i % 8 === 0)) { const gy = v.terrain.heightAt(c.x, c.z); S.push(['ref-' + Math.round(c.x) + '_' + Math.round(c.z), [c.x + 30, gy + 3, c.z + 30], [c.x, gy + 5, c.z]]); } }
   void box; return S;
-});
+}, [Number(process.env.HOUR ?? 13), Number(process.env.WEATHER ?? -1)]);   // HOUR=22: at night (lamps, the flats' room lights)
 let i = 0;
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;   // ONLY=regex: just those spots
 for (const [name, pos, look] of spots) {
