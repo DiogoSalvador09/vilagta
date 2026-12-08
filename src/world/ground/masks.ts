@@ -68,7 +68,7 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
   // Sidewalks / verges under the asphalt ribbons, then footpaths and cycle lanes.
   // (cycle lanes last: a road listed after one painted its verge band over it, 8 Dec 2026, Street View rd008)
   const order = [...world.roads.filter((r) => r.cls !== 'cycleway'), ...world.roads.filter((r) => r.cls === 'cycleway')];
-  const mataDirt = mataNorthTracks(world);
+  const mataDirt = mataNorthTracks(world);
   for (const r of order) {
     if (r.cls === 'ferry') continue;
     let cls: string, width: number;
@@ -86,6 +86,15 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
     if (!c) continue;
     g.strokeStyle = c; g.lineWidth = width;
     g.beginPath(); line(r.pts); g.stroke();
+  }
+  // planted medians between twin one-way carriageways (Street View rd037 / rd038 / rd040, Av. das Comunidades
+  // Portuguesas: kerbed, soil with shrubs, oleanders and trees; the game had calçada): a band between the two edges
+  {
+    const c = style('median');
+    if (c) {
+      g.strokeStyle = c; g.lineCap = 'butt';
+      for (const m of medianBands(world)) { g.lineWidth = m.w; g.beginPath(); g.moveTo(m.ax, m.az); g.lineTo(m.bx, m.bz); g.stroke(); }
+    }
   }
   if (waterLast) {
     const c = style('water');
@@ -125,6 +134,32 @@ function mataNorthTracks(world: World): Set<World['roads'][number]> {
   }
   return out;
 }
+/** Median strips between twin one-way carriageways: per segment of each, the band from its edge to the twin's edge. */
+export function medianBands(world: World): { ax: number; az: number; bx: number; bz: number; w: number }[] {
+  const one = world.roads.filter((r) => r.drivable && r.oneway !== 0 && !r.roundabout && r.pts.length >= 4);
+  const out: { ax: number; az: number; bx: number; bz: number; w: number }[] = [];
+  for (const r of one) {
+    const sg = r.oneway < 0 ? -1 : 1;
+    for (let i = 2; i < r.pts.length; i += 2) {
+      const ax = r.pts[i - 2], az = r.pts[i - 1], bx = r.pts[i], bz = r.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 2) continue;
+      const tx = (bx - ax) / L * sg, tz = (bz - az) / L * sg, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      // the twin: an opposite one-way within 5-16 m, parallel
+      let best: { d: number; hw: number; nx: number; nz: number } | null = null;
+      for (const q of one) { if (q === r) continue; const qs = q.oneway < 0 ? -1 : 1;
+        for (let k = 2; k < q.pts.length; k += 2) {
+          const cx = q.pts[k - 2], cz = q.pts[k - 1], ex = q.pts[k] - cx, ez = q.pts[k + 1] - cz, L2 = ex * ex + ez * ez || 1, Lq = Math.sqrt(L2);
+          if (((ex / Lq) * qs) * tx + ((ez / Lq) * qs) * tz > -0.85) continue;
+          const t = Math.max(0, Math.min(1, ((mx - cx) * ex + (mz - cz) * ez) / L2)), px = cx + ex * t, pz = cz + ez * t, d = Math.hypot(mx - px, mz - pz);
+          if (d > 5 && d < 16 && (!best || d < best.d)) best = { d, hw: q.width / 2, nx: (px - mx) / d, nz: (pz - mz) / d };
+        } }
+      if (!best) continue;
+      const w = best.d - r.width / 2 - best.hw; if (w < 0.8) continue;
+      const o = r.width / 2 + w / 2;
+      out.push({ ax: ax + best.nx * o, az: az + best.nz * o, bx: bx + best.nx * o, bz: bz + best.nz * o, w });
+    }
+  }
+  return out;
+}
 /** The EN122 salt-marsh cycle lane (green paint): a cycleway lying wholly in that corridor. */
 function isEn122Lane(p: Float32Array): boolean {
   let n = 0; for (let i = 0; i < p.length; i += 2) if (p[i] < -1000 && p[i] > -2030 && p[i + 1] < -240 && p[i + 1] > -2080) n++;
@@ -144,7 +179,7 @@ const STYLE_B: Style = (c) => {
   switch (c) {
     case 'parking': case 'cycleway': case 'cyclegreen': return rgb(1, 0, 0);
     case 'promenade': return rgb(0, 1, 0);
-    case 'shoulder': case 'dirt': case 'lot': return rgb(0, 0, 1);
+    case 'shoulder': case 'dirt': case 'lot': case 'median': return rgb(0, 0, 1);
     default: return rgb(0, 0, 0);
   }
 };
