@@ -28,7 +28,7 @@ const sampler = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypa
 
 const ctx = await chromium.launchPersistentContext(process.env.PROFILE ?? mkdtempSync(join(tmpdir(), 'vila-imp-')), {   // PROFILE=dir: reuse a profile (a warm load: HTTP + shader caches)
   headless: true, viewport: { width: W, height: H }, ...(process.env.BROWSER ? { executablePath: process.env.BROWSER } : {}),   // BROWSER=path	orave.exe
-  args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...(process.env.ARGS ? process.env.ARGS.split(' ') : [])],   // ARGS='--disable-gpu-vsync --disable-frame-rate-limit': frames as fast as they come (a fast screen's worst case)
 });
 const p = ctx.pages()[0] ?? await ctx.newPage();
 const errs = []; p.on('pageerror', (e) => errs.push(e.message));
