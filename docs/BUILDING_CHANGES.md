@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Travessa da Cegonha and (-1622, 195): house outlines out of the lane
+
+- **Changed:** three house outlines (OSM 705784415, 705784414 on Travessa da Cegonha, 1300296287 at (-1622, 195)) reached 1-1.5 m into the lane in front of them; on the DGT 2023 photo their roofs start behind the lane's edge. Each is cut straight along that lane's edge (+0.15 m). Buildings over a carriageway in town: 7 -> 4 (the 4 left are canopies over fuel-station service lanes, which really are over them). Image: game before | after, two from above and one on Travessa da Cegonha (game renders only).
+- **Files:** `src/world/footprintTrims.ts`, `src/world/align.ts`
+- **Built from:** DGT OrtoSat 2023, OSM footprints
+- **Commit:** House outlines out of the lane on Travessa da Cegonha
+
+![Cegonha outlines](building-changes/2026-12-08-cegonha-outlines.jpg)
+
 ### 2026-12-08 · Centrauto's front (EN125)
 
 - **Changed:** the workshop (OSM 375102318) gets the facade Street View read for it this morning, which had been attached to its corner block 375102319: a white single-storey workshop front, shopfront ground floor, red trim (its tiled canopies). It was drawn generic, salmon-trimmed. Image: game before | after from the Street View spot (game renders only).

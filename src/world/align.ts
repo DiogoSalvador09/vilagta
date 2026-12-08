@@ -11,6 +11,7 @@ import type { RawWorld } from './data';
 import { applyRoadFixes } from './roadFixes';
 import { applyZebraShifts } from './zebraShifts';
 import { applyDualCarriageways } from './dualCarriageways';
+import { applyFootprintTrims } from './footprintTrims';
 
 interface Align { b: Record<string, number[]>; g: Record<string, number>; nodes: Record<string, [number, number]>; w: Record<string, number | number[]> }
 
@@ -123,6 +124,7 @@ export async function applyAlign(r: RawWorld, keepB: (id: number, pts: Float32Ar
   applyRoadFixes(r);   // corners the photos show differently (roadFixes.ts)
   await applyZebraShifts(r);   // road lines slid onto the measured zebra paint (zebraShifts.ts)
   applyDualCarriageways(r);   // twin one-way carriageways keep their median (dualCarriageways.ts)
+  applyFootprintTrims(r);   // a few house outlines pulled out of the lane (footprintTrims.ts)
 
   // A block slid onto a road that kept its line (pinned by a landmark, or not measured) goes back where OSM had it.
   const segs: number[][] = [];
