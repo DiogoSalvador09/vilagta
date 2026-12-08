@@ -41,6 +41,11 @@ const GRID = 64; // spatial grid cell (m)
 const REBUILD_MOVE = 6; // m of camera travel before the near set is refilled
 /** LiDAR field of the street-trees.json entries: no LiDAR verdict, height from the species. */
 const EXTRA = -20;
+/** Hand-placed palms the LiDAR misses (slim trunks, no crown above 1.5 m to see): Av. Eng. Sebastião Ramirez' median
+ *  (Street View rd034 and the DGT 2023 photo, 8 Dec 2026: a row of Canary date palms in calçada, ~8 m apart), on the
+ *  midline between its two carriageways. Metres. */
+const PALM = -21;
+const HAND_PALMS: [number, number][] = [[248.7, 732], [240.9, 733.9], [233.2, 735.9], [225.4, 738], [217.6, 739.9], [209.9, 741.9], [202.1, 743.9], [194.4, 745.8], [186.6, 747.8], [178.9, 749.7], [171.1, 751.7], [163.3, 753.7], [155.6, 755.6], [147.8, 757.6], [140.1, 759.6], [132.3, 761.5], [124.3, 763.4]];
 
 interface Placed {
   n: number;
@@ -67,6 +72,7 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
     const s = await fetch('/world/street-trees.json');
     if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push([t[0], t[1], t[2], 0, EXTRA]);
   } catch { /* optional */ }
+  for (const [x, z] of HAND_PALMS) raw.trees.push([Math.round(x * 10), Math.round(z * 10), 18, 0, PALM]);
   // The Mata's pines south of the near box, from the photo (tools/bake-ponta.mjs; optional file): trees.json's format.
   try {
     const s = await fetch('/world/ponta-trees.json');
@@ -413,8 +419,8 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     const [xd, zd, rd, inForest] = t;
     // 5th field (if present): LiDAR canopy height in dm; 0 = nothing above 1.5 m (lawn / bush false positive).
     // EXTRA: a small street tree from street-trees.json (no LiDAR verdict).
-    const extra = t.length > 4 && t[4] === EXTRA;
-    const lidar = extra ? -1 : t.length > 4 ? t[4] / 10 : -1;
+    const extra = t.length > 4 && t[4] === EXTRA, handPalm = t.length > 4 && t[4] === PALM;
+    const lidar = extra || handPalm ? -1 : t.length > 4 ? t[4] / 10 : -1;
     let x = xd / 10, z = zd / 10;
     const r = rd / 10;
     const h1 = hash2(x, z, 1), h2 = hash2(x, z, 2), h3 = hash2(x, z, 3), h4 = hash2(x, z, 4);
@@ -438,7 +444,9 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     // a tall narrow crown stays a palm unless its street's row was checked by eye
     const rowMember = !!row && (row.checked || !tallThin) && !inAreas(parks, parkB, x, z);
     let pit = 0;
-    if (north === 3) {
+    if (handPalm) {
+      kind = Kind.Phoenix; pit = 1.0;
+    } else if (north === 3) {
       kind = r <= 2.4 ? Kind.StoneYoung : pickW(h1, [[Kind.StoneA, 0.4], [Kind.StoneB, 0.35], [Kind.Maritime, 0.25]]);
     } else if (north === 2) {
       // one species per orchard (~140 m patches), a few strays; the odd almond / fig (broadleaf) and young pine
