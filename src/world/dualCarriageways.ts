@@ -20,7 +20,9 @@ const dSeg = (x: number, z: number, ax: number, az: number, bx: number, bz: numb
  *  photo shows. Av. Eng. Sebastião Ramirez (Street View rd034, DGT 2023 photo at (205, 745): carriageways' middles ~11 m
  *  apart round a 5 m palm median; OSM's lines 6 m apart, so the game drew one road). Each of its one-way ways moves
  *  `out` m away from its twin, width `w`; nodes shared with other ways move with them. */
-const SPREAD: { name: string; out: number; w: number }[] = [{ name: 'Avenida Engenheiro Sebastião Ramirez', out: 2.8, w: 6 }];
+// (north side 1.2 m, not 2.8: the inconsistency audit's 2nd pass saw the north carriageway's edge on the building
+//  fronts 263080949 / 705786706, 184 m2 under it)
+const SPREAD: { name: string; out: number; outN?: number; w: number }[] = [{ name: 'Avenida Engenheiro Sebastião Ramirez', out: 2.8, outN: 1.2, w: 6 }];
 
 export function applyDualCarriageways(r: RawWorld): void {
   const roads = r.roads;
@@ -35,7 +37,8 @@ export function applyDualCarriageways(r: RawWorld): void {
         let best: { d: number; px: number; pz: number } | null = null;
         for (const t of ways) { if (t === q) continue; for (let k = 2; k < t.p.length; k += 2) { const ax = t.p[k - 2], az = t.p[k - 1], ex = t.p[k] - ax, ez = t.p[k + 1] - az, L2 = ex * ex + ez * ez || 1, tt = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)); const px = ax + ex * tt, pz = az + ez * tt, d = Math.hypot(x - px, z - pz); if (!best || d < best.d) best = { d, px, pz }; } }
         if (!best || best.d < 5 || best.d > 140) continue;   // (dm: 0.5-14 m apart)
-        const k = `${x},${z}`; if (!moves.has(k)) moves.set(k, [(x - best.px) / best.d * S.out * 10, (z - best.pz) / best.d * S.out * 10]);
+        const ux = (x - best.px) / best.d, uz = (z - best.pz) / best.d, o = uz < 0 && S.outN !== undefined ? S.outN : S.out;
+        const k = `${x},${z}`; if (!moves.has(k)) moves.set(k, [ux * o * 10, uz * o * 10]);
       }
       q.w = S.w;
     }
