@@ -11,6 +11,7 @@ import type { Terrain } from './ground';
 import { islandRings } from './roundaboutIslands';
 
 const X0 = -3115, X1 = -809, W = 2.0, GAP = 0.3, SLAB = 0.16;
+const MUNICIPIO: { dir: [number, number]; z0: number; z1: number }[] = [{ dir: [1, 0], z0: -15, z1: 60 }, { dir: [-1, 0], z0: -250, z1: -190 }];
 const isEn125 = (r: World['roads'][number]) => r.drivable && r.cls === 'primary' && !r.roundabout && (r.name === 'Avenida Fernando Salgueiro Maia' || r.name === null)
   && Array.from({ length: r.pts.length / 2 }, (_, k) => r.pts[k * 2]).every((x) => x > X0 - 30 && x < X1 + 30)
   && Array.from({ length: r.pts.length / 2 }, (_, k) => r.pts[k * 2 + 1]).every((z) => z > 150 && z < 900);
@@ -19,17 +20,23 @@ const isEn125 = (r: World['roads'][number]) => r.drivable && r.cls === 'primary'
 export function lanePolys(worlds: World[]): { pts: number[][]; w: number } {
   const rings = islandRings(worlds);
   const out: number[][] = [];
-  for (const Wd of worlds) for (const r of Wd.roads) {
-    if (!isEn125(r)) continue;
+  const lanes: { test: (r: World['roads'][number]) => boolean; dir: [number, number]; keep: (x: number, z: number) => boolean }[] = [
+    { test: isEn125, dir: [0, 1], keep: (x) => x >= X0 && x <= X1 },
+    // Av. Municipio de Playa (Street View rd008, Mapillary 2023 every 25 m): the red lane on the EAST side round rd008
+    // (z 60 .. -15); past rd043 (z -190 .. -250) on the WEST side; elsewhere the photos don't settle it (rd007 shows it west)
+    ...MUNICIPIO.map((m) => ({ test: (r: World['roads'][number]) => r.drivable && r.name === 'Avenida Municipio de Playa', dir: m.dir, keep: (_x: number, z: number) => z <= m.z1 && z >= m.z0 })),
+  ];
+  for (const Ln of lanes) for (const Wd of worlds) for (const r of Wd.roads) {
+    if (!Ln.test(r)) continue;
     const p = r.pts, n = p.length / 2, off = r.width / 2 + GAP + W / 2;
     let cur: number[] = [];
     for (let i = 0; i < n; i++) {
       // the node's normal (mean of its segments'), turned south (+z)
       let nx = 0, nz = 0;
       for (const [a, b] of [[i - 1, i], [i, i + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], L = Math.hypot(dx, dz) || 1; nx += -dz / L; nz += dx / L; }
-      const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if (nz < 0) { nx = -nx; nz = -nz; }
+      const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if (nx * Ln.dir[0] + nz * Ln.dir[1] < 0) { nx = -nx; nz = -nz; }
       const x = p[i * 2] + nx * off, z = p[i * 2 + 1] + nz * off;
-      const atRing = rings.some((q) => Math.hypot(x - q.cx, z - q.cz) < q.R + 16) || x < X0 || x > X1;
+      const atRing = rings.some((q) => Math.hypot(x - q.cx, z - q.cz) < q.R + 16) || !Ln.keep(x, z);
       if (atRing) { if (cur.length >= 4) out.push(cur); cur = []; continue; }
       cur.push(x, z);
     }
