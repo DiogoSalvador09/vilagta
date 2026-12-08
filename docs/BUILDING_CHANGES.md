@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Hotel Quinta da Rosa Linda (EN125)
+
+- **Changed:** rebuilt from its Street View picture (May 2026, reference only): the white two-storey block between two round towers with terracotta conical caps, the glazed ground floor set back under a projecting terrace slab, two windows above, tower windows on both floors, a tiled hip roof at the LiDAR eave (6.7 m) and ridge (9.2 m). It was a plain flat box. Image: game before | after | from above (game renders only).
+- **Files:** `src/world/landmarks/ref/b_en125_rosa_linda.ts`, `src/world/oeste.ts` (rebuilt ids aren't drawn generic in the west strip)
+- **Built from:** Google Street View (reference only), DGT LiDAR 2024, OSM footprint
+- **Commit:** Hotel Quinta da Rosa Linda rebuilt from Street View
+
+![Hotel Quinta da Rosa Linda](building-changes/2026-12-08-quinta-rosa-linda.jpg)
+
 ### 2026-12-08 · Hotel Dunamar (Monte Gordo roundabout) and the roundabout islands
 
 - **Changed:** the Hotel Dunamar (OSM 154575689) by Estrada da Mata's roundabout read off Street View into its facade spec: six storeys, white with a yellow band on every balcony floor (it was a generic grey block). The roundabout itself and four others got their raised islands (red and white kerb, grass top). Image: game before | after.

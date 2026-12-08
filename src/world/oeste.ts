@@ -16,6 +16,9 @@ import { Terrain } from './ground';
 import { patchStandard } from './ground/glsl';
 import { refreshGridMesh } from './sea';
 import type { Physics } from '../sim/physics';
+import { REF_BUILDINGS } from './landmarks/ref';
+/** Buildings rebuilt one by one from their photos (landmarks/ref/b_en125_*.ts): their generic box isn't drawn. */
+const REF = new Set(REF_BUILDINGS);
 
 export interface Oeste {
   world: World;
@@ -61,7 +64,7 @@ export async function loadOesteWorld(): Promise<World | null> {
     buildings: r.buildings.filter((b) => !GONE.has(b.id)).map((b) => ({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
-      ...(H?.[b.id] ? { heights: H[b.id] } : {}), ...(R?.[b.id] ? { roof: R[b.id] } : {}),
+      ...(H?.[b.id] ? { heights: H[b.id] } : {}), ...(R?.[b.id] ? { roof: R[b.id] } : {}), ...(REF.has(b.id) ? { landmark: true } : {}),
     })).concat((X?.buildings ?? []).map((b) => ({
       id: b.id, type: b.t, levels: Math.max(1, Math.round(b.h / 3)), height: b.h, minHeight: 0, roofShape: null,
       colour: null, roofColour: null, name: null, pts: dm(b.p), roof: b.r ?? undefined, heights: [b.h, b.h + b.rr] as [number, number],
