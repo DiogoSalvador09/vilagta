@@ -136,7 +136,8 @@ function mataNorthTracks(world: World): Set<World['roads'][number]> {
 }
 /** Median strips between twin one-way carriageways: per segment of each, the band from its edge to the twin's edge. */
 export function medianBands(world: World): { ax: number; az: number; bx: number; bz: number; w: number }[] {
-  const one = world.roads.filter((r) => r.drivable && r.oneway !== 0 && !r.roundabout && r.pts.length >= 4);
+  // (Av. Eng. Sebastião Ramirez' median is calçada with palms in pits, Street View rd034: left paved)
+  const one = world.roads.filter((r) => r.drivable && r.oneway !== 0 && !r.roundabout && r.pts.length >= 4 && r.name !== 'Avenida Engenheiro Sebastião Ramirez');
   const out: { ax: number; az: number; bx: number; bz: number; w: number }[] = [];
   for (const r of one) {
     const sg = r.oneway < 0 ? -1 : 1;

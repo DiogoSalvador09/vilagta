@@ -13,8 +13,32 @@ const dSeg = (x: number, z: number, ax: number, az: number, bx: number, bz: numb
   return { d: Math.hypot(x - ax - t * dx, z - az - t * dz), tx: dx / Math.sqrt(L2), tz: dz / Math.sqrt(L2) };
 };
 
+/** Avenues whose two OSM lines sit inside the median (both ~3 m off its middle): spread apart onto the carriageways the
+ *  photo shows. Av. Eng. Sebastião Ramirez (Street View rd034, DGT 2023 photo at (205, 745): carriageways' middles ~11 m
+ *  apart round a 5 m palm median; OSM's lines 6 m apart, so the game drew one road). Each of its one-way ways moves
+ *  `out` m away from its twin, width `w`; nodes shared with other ways move with them. */
+const SPREAD: { name: string; out: number; w: number }[] = [{ name: 'Avenida Engenheiro Sebastião Ramirez', out: 2.8, w: 6 }];
+
 export function applyDualCarriageways(r: RawWorld): void {
   const roads = r.roads;
+  for (const S of SPREAD) {
+    const ni = r.names.indexOf(S.name); if (ni < 0) continue;
+    const ways = roads.filter((q) => q.n === ni && q.d === 1 && q.o !== 0 && !q.ra && q.p.length >= 4);
+    const moves = new Map<string, [number, number]>();
+    for (const q of ways) {
+      for (let i = 0; i < q.p.length; i += 2) {
+        const x = q.p[i], z = q.p[i + 1];
+        // the twin's nearest point: move away from it
+        let best: { d: number; px: number; pz: number } | null = null;
+        for (const t of ways) { if (t === q) continue; for (let k = 2; k < t.p.length; k += 2) { const ax = t.p[k - 2], az = t.p[k - 1], ex = t.p[k] - ax, ez = t.p[k + 1] - az, L2 = ex * ex + ez * ez || 1, tt = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)); const px = ax + ex * tt, pz = az + ez * tt, d = Math.hypot(x - px, z - pz); if (!best || d < best.d) best = { d, px, pz }; } }
+        if (!best || best.d < 5 || best.d > 140) continue;   // (dm: 0.5-14 m apart)
+        const k = `${x},${z}`; if (!moves.has(k)) moves.set(k, [(x - best.px) / best.d * S.out * 10, (z - best.pz) / best.d * S.out * 10]);
+      }
+      q.w = S.w;
+    }
+    for (const q of roads) for (let i = 0; i < q.p.length; i += 2) { const m = moves.get(`${q.p[i]},${q.p[i + 1]}`); if (m) { q.p[i] = Math.round(q.p[i] + m[0]); q.p[i + 1] = Math.round(q.p[i + 1] + m[1]); } }
+    if (moves.size) console.info('[roads] spread onto their carriageways:', S.name, moves.size, 'nodes');
+  }
   const oneway = roads.filter((q) => q.d === 1 && q.o !== 0 && !q.ra && q.p.length >= 4);
   const cycles = roads.filter((q) => q.c === 'cycleway' && q.p.length >= 4);
   // samples every 6 m along a way (metres), with its direction of travel
