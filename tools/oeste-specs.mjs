@@ -44,6 +44,9 @@ for (const [id, r] of Object.entries(all)) {
     const xb = XF.buildings.find((b) => String(b.id) === id); if (xb && xb.h < want - 1.2) { xb.h = +want.toFixed(1); raised++; }
   }
 }
+// readings that belong to another footprint than the camera's pick (matched on the 2023 photo): Centrauto is the white
+// workshop 375102318 at the back of its car park; 375102319 is only its south-east corner block (8 Dec 2026)
+for (const [from, to, edges] of [['375102319', '375102318', [7]]]) if (specs[from]) specs[to] = { ...specs[from], edges };
 writeFileSync('public/world/facade-specs.json', JSON.stringify(specs));
 writeFileSync('public/world/oeste-heights.json', JSON.stringify(H));
 writeFileSync('public/world/oeste-extra.json', JSON.stringify(XF));

@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Centrauto's front (EN125)
+
+- **Changed:** the workshop (OSM 375102318) gets the facade Street View read for it this morning, which had been attached to its corner block 375102319: a white single-storey workshop front, shopfront ground floor, red trim (its tiled canopies). It was drawn generic, salmon-trimmed. Image: game before | after from the Street View spot (game renders only).
+- **Files:** `tools/oeste-specs.mjs`, `public/world/facade-specs.json`
+- **Built from:** Google Street View (reference only), DGT OrtoSat 2023, OSM footprint
+- **Commit:** Centrauto's Street View facade on its real building
+
+![Centrauto front](building-changes/2026-12-08-centrauto-white.jpg)
+
 ### 2026-12-08 · Centrauto (EN125)
 
 - **Changed:** the workshop's grey "centrauto" lettering high on its white front and a red-tiled pent canopy over its entrance, on the building at the back of its car park (OSM 375102318, matched on the 2023 photo from the Street View camera's spot; the earlier guess, 375102319, is only its south-east corner block). Image: game before | after, from the Street View spot (game renders only).
