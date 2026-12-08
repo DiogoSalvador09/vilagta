@@ -67,6 +67,7 @@ import { buildGrass } from './world/vegetation/grass';
 import { buildShrubs } from './world/vegetation/shrubs';
 import { loadPonta, fitFar, farCollider } from './world/ponta';
 import { loadOesteWorld, loadOeste, fitFarOeste } from './world/oeste';
+import { buildRoundaboutIslands } from './world/roundaboutIslands';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
@@ -282,6 +283,8 @@ async function boot() {
     phys.addStaticMesh(ob.colliderVerts, ob.colliderIdx);
     scene.add(ob.relief.group);
   }
+  // roundabout islands the roads don't make (world/roundaboutIslands.ts): the EN125's, Monte Gordo's, the Auchan corner's
+  { const isl = buildRoundaboutIslands([world, ...(oeste ? [oeste.world] : [])], terrain); scene.add(isl.group); if (isl.collider.idx.length) phys.addStaticMesh(isl.collider.verts, isl.collider.idx); }
   // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
   // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
   const coast = await coastP;
