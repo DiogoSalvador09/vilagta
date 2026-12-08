@@ -1,7 +1,7 @@
 // Cars parked along the EN125 out west (8 Dec 2026, Street View / Mapillary rd059, rd063-rd065: through the built-up
 // stretches cars stand parallel along the road's edge, on the paving outside the carriageway; the west strip had none).
-// North side only (the south side has the red cycle lane at the edge, en125Lane.ts): bays every 6 m, parallel, their
-// middle 1 m outside the carriageway's edge, where a building stands within 20 m on that side; about 60% taken (by a
+// North side only (the south side has the red cycle lane at the edge, en125Lane.ts): spots 5-9 m apart, parallel, their
+// middle ~1 m outside the carriageway's edge, where a building stands within 20 m on that side; 35-85% taken by stretch (a
 // hash, so it stays the same). Kept clear of junctions (8 m), zebras (7 m), lamp posts (3.5 m) and the roundabouts.
 // Static, solid: the town's parked cars (parkedCars.ts).
 import * as THREE from 'three';
@@ -27,9 +27,13 @@ export async function buildEn125Parking(world: World, terrain: Terrain, group: T
     for (let i = 2; i < p.length; i += 2) {
       const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
       const tx = (bx - ax) / L, tz = (bz - az) / L; let nx = -tz, nz = tx; if (nz > 0) { nx = -nx; nz = -nz; }   // north
-      for (let s = acc; s < L; s += STEP) {
-        const x = ax + tx * s + nx * (hw + OUT), z = az + tz * s + nz * (hw + OUT);
-        if (hash01(Math.round(x * 3) * 7919 + Math.round(z * 3)) > 0.6) continue;
+      // (real kerbside parking is irregular: gaps of 5-9 m, a car's spot jittered along and off the kerb, fuller in some
+      //  stretches than others)
+      for (let s = acc; s < L; s += 5 + 4 * hash01(Math.round((ax + s) * 13) + Math.round(az * 7))) {
+        const j = (hash01(Math.round(s * 17) + 5) - 0.5) * 1.2, o = OUT + (hash01(Math.round(s * 11) + 9) - 0.5) * 0.3;
+        const x = ax + tx * (s + j) + nx * (hw + o), z = az + tz * (s + j) + nz * (hw + o);
+        const fill = 0.35 + 0.5 * hash01(Math.floor((ax + tx * s) / 40) * 31 + Math.floor((az + tz * s) / 40));
+        if (hash01(Math.round(x * 3) * 7919 + Math.round(z * 3)) > fill) continue;
         // built-up: a building within 20 m on this side
         const built = world.buildings.some((b) => { for (let k = 0; k < b.pts.length; k += 2) { const dx = b.pts[k] - x, dz = b.pts[k + 1] - z; if (dx * dx + dz * dz < 400 && dx * nx + dz * nz > 0) return true; } return false; });
         if (!built) continue;
