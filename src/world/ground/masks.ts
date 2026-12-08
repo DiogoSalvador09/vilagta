@@ -74,7 +74,9 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
       cls = rural ? 'shoulder' : 'verge';
       width = r.width + (rural ? RURAL_VERGE : URBAN_VERGE);
     } else if (r.cls === 'pedestrian') { cls = 'pedestrian'; width = r.width; }
-    else if (r.cls === 'cycleway') { cls = 'cycleway'; width = r.width; }
+    // (the cycle lane along the EN122 over the salt marsh is painted green, Street View sweep 8 Dec 2026: its one OSM way
+    //  runs x -2018..-1002, z -2065..-243)
+    else if (r.cls === 'cycleway') { cls = isEn122Lane(r.pts) ? 'cyclegreen' : 'cycleway'; width = r.width; }
     else if (r.cls === 'path' || r.cls === 'track') { cls = r.surface && /asphalt|paved|concrete/.test(r.surface) ? 'footway' : 'dirt'; width = r.width; }
     else { cls = 'footway'; width = r.width; }
     const c = style(cls);
@@ -97,6 +99,11 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
 const rgb = (r: number, g: number, b: number) => `rgb(${r * 255},${g * 255},${b * 255})`;
 
 /** Mask A channels: calçada, grass, ortho. */
+/** The EN122 salt-marsh cycle lane (green paint): a cycleway lying wholly in that corridor. */
+function isEn122Lane(p: Float32Array): boolean {
+  let n = 0; for (let i = 0; i < p.length; i += 2) if (p[i] < -1000 && p[i] > -2030 && p[i + 1] < -240 && p[i + 1] > -2080) n++;
+  return n * 2 >= p.length * 0.9;
+}
 const STYLE_A: Style = (c) => {
   switch (c) {
     case 'base': case 'field': case 'forest': case 'scrub': case 'marsh': case 'mud': case 'sand': return rgb(0, 0, 1);
@@ -109,7 +116,7 @@ const STYLE_A: Style = (c) => {
 /** Mask B channels: asphalt, decor, dirt. */
 const STYLE_B: Style = (c) => {
   switch (c) {
-    case 'parking': case 'cycleway': return rgb(1, 0, 0);
+    case 'parking': case 'cycleway': case 'cyclegreen': return rgb(1, 0, 0);
     case 'promenade': return rgb(0, 1, 0);
     case 'shoulder': case 'dirt': case 'lot': return rgb(0, 0, 1);
     default: return rgb(0, 0, 0);

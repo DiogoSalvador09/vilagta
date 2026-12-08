@@ -32,6 +32,7 @@ export const SURFACE_COLOURS: Record<string, string> = {
   water: '#34433f',
   pool: '#4fb3c9',
   cycleway: '#a4554b',
+  cyclegreen: '#4e7a4a',   // the EN122's salt-marsh cycle lane (Street View: green paint)
   dirt: '#b5a27a',
   lot: '#b2a58f',   // unpaved car park (sand / compacted earth)
   shoulder: '#9d927a',
