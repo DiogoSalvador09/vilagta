@@ -13,6 +13,7 @@
 //  - McDonald's (826166617): the dark green fascia with white letters on the left half, the timber slat pergola over
 //    the right half.
 //  - Mariscos & Caracóis (375102314): the navy board right of the shuttered door.
+//  - Centrauto (375102318, at the back of its car park): grey lettering on its white front, a red-tiled canopy.
 //  - Frutaria (686629758): red letters along the shed's front band.
 //  - Hortamar (990288577): the white vertical sign on its post at the guesthouse's west end.
 import * as THREE from 'three';
@@ -52,6 +53,7 @@ const ANDRADE_ESP: P[] = [[-2620.6, 707.8], [-2621.9, 704.5], [-2613.2, 701.9], 
 const MORAIS: P[] = [[-2194.6, 563.7], [-2204.6, 566.3], [-2207.5, 559.4], [-2196.8, 556.6]];
 const MCD: P[] = [[-1797.7, 476.2], [-1794.1, 489.1], [-1822.7, 497.1], [-1826.3, 484.3]];
 const MARISCOS: P[] = [[-2397.4, 623.4], [-2400.8, 611.9], [-2390.9, 609], [-2387.5, 620.5]];
+const CENTRAUTO: P[] = [[-2435.7, 614.2], [-2446.8, 584.3], [-2431.4, 578.8], [-2419.9, 608.6], [-2420.5, 608.8], [-2423.1, 602.1], [-2429.4, 604.5], [-2426.9, 611.1]];
 const FRUTARIA: P[] = [[-3086.4, 789.8], [-3078, 800.8], [-3088.5, 808.7], [-3096.9, 797.7]];
 const HORTAMAR: P[] = [[-2605, 701.7], [-2604.4, 703.5], [-2598.4, 701.9], [-2598.9, 700.1], [-2591.5, 698], [-2589.9, 703.7], [-2603.9, 707.6], [-2604.4, 706.7], [-2607.7, 707.6], [-2609, 702.8]];
 
@@ -134,7 +136,16 @@ function smallSigns(cb: CB) {
     cb.box(paintMat('#1e2433', 0.6, 0.1), F, L * 0.62 - 1.35, L * 0.62 + 1.35, 0, 0.04, g + 2.2, g + 2.95);
     sign(cb, F, L * 0.62, 0.045, g + 2.575, 2.66, 0.71, panel('#1e2433', [{ t: 'MARISCOS & CARACÓIS', c: '#e0392b', s: 0.34 }, { t: 'VENDA DIRECTA AO PÚBLICO, VIVOS OU COZINHADOS', c: '#ffffff', s: 0.16, font: '400 {px}px Arial, sans-serif' }, { t: 'TAKE AWAY', c: '#f2c94c', s: 0.3 }], 1024, 272));
   }
-  // (Centrauto, 375102319, across its car park: left out until its game building is matched to the photo)
+  { // Centrauto: the white workshop at the back of its car park (375102318; matched on the 2023 photo from the Street
+    // View camera's spot: 375102319 is only its south-east corner block): grey lettering high on its front, a red-tiled
+    // pent canopy over the entrance
+    const g = ground(cb, CENTRAUTO), { F, L } = front(CENTRAUTO, 7);
+    sign(cb, F, L * 0.45, 0.05, g + 4.45, Math.min(L * 0.7, 5), 0.6, panel('#ecebe6', [{ t: 'centrauto', c: '#4a4a4a', s: 0.7, font: '700 {px}px Arial, sans-serif' }], 1024, 140));
+    const tile = paintMat('#b4553a', 0.8, 0), post = paintMat('#f2f1ec', 0.7, 0);
+    const s0 = L * 0.45 - 1.6, s1 = L * 0.45 + 1.6;
+    cb.box(tile, F, s0, s1, 0, 1.2, g + 2.75, g + 2.9); cb.box(tile, F, s0, s1, 1.1, 1.25, g + 2.6, g + 2.9);
+    for (const s of [s0 + 0.1, s1 - 0.1]) cb.box(post, F, s - 0.06, s + 0.06, 1.05, 1.17, g, g + 2.75);
+  }
   { // Frutaria: red letters along the front band
     const g = ground(cb, FRUTARIA), { F, L } = front(FRUTARIA, 1);
     sign(cb, F, L / 2, 0.05, g + 2.45, Math.min(L * 0.7, 8), 0.6, panel('#e6e6e2', [{ t: 'F R U T A R I A', c: '#c8302a', s: 0.75, font: '900 {px}px Arial Black, Arial, sans-serif' }], 1024, 110));
