@@ -7,7 +7,10 @@
 // between them, and so it stays off a cycle track beside it. Runs after align.json and the photo road fixes (align.ts).
 import type { RawWorld } from './data';
 
-const MEDIAN = 4.5, MIN_W = 3.4;
+// (Diogo, 8 Dec 2026, Av. das Comunidades Portuguesas: "the lanes are wider, look in Street View": a 4.5 m median and a cap
+//  keeping off OSM's cycle track squeezed each carriageway to 3.4 m; Street View rd037 / rd038 / rd040 shows a wide
+//  single lane (~5 m) each way, a ~3.5 m planted median, the red cycle track outside the carriageway)
+const MEDIAN = 3.6, MIN_W = 4.2;
 const dSeg = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => {
   const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9; let t = ((x - ax) * dx + (z - az) * dz) / L2; t = Math.max(0, Math.min(1, t));
   return { d: Math.hypot(x - ax - t * dx, z - az - t * dz), tx: dx / Math.sqrt(L2), tz: dz / Math.sqrt(L2) };
@@ -62,9 +65,20 @@ export function applyDualCarriageways(r: RawWorld): void {
     }
     if (gaps.length < S.length * 0.6) continue;   // not a twin over most of its length
     gaps.sort((a, b) => a - b); const gap = gaps[Math.floor(gaps.length / 2)];
-    let w = Math.min(q.w, Math.max(MIN_W, gap - MEDIAN));   // (widths in metres, points in dm)
-    if (cyc.length > S.length * 0.5) { cyc.sort((a, b) => a - b); w = Math.min(w, Math.max(MIN_W, 2 * (cyc[Math.floor(cyc.length / 2)] - 1.4))); }
+    const w = Math.min(q.w, Math.max(MIN_W, gap - MEDIAN));   // (widths in metres, points in dm)
     if (w < q.w - 0.2) { q.w = Math.round(w * 10) / 10; n++; }
+    // the cycle track beside it goes outside the carriageway, not under it: its nodes within the new edge + its half
+    // width are moved out (on the side away from the twin) to 0.3 m beyond the edge
+    if (cyc.length > S.length * 0.3) for (const c of cycles) {
+      const half = Math.max(1.2, c.w / 2);
+      for (let i = 0; i < c.p.length; i += 2) {
+        const x = c.p[i] / 10, z = c.p[i + 1] / 10; let bst: { d: number; px: number; pz: number } | null = null;
+        for (let k = 2; k < q.p.length; k += 2) { const ax = q.p[k - 2] / 10, az = q.p[k - 1] / 10, ex = q.p[k] / 10 - ax, ez = q.p[k + 1] / 10 - az, L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)); if (t <= 0 || t >= 1) continue; const px = ax + ex * t, pz = az + ez * t, d = Math.hypot(x - px, z - pz); if (!bst || d < bst.d) bst = { d, px, pz }; }
+        if (!bst || bst.d < 0.3 || bst.d >= q.w / 2 + 0.3 + half - 0.05) continue;
+        const o = q.w / 2 + 0.3 + half, nx = (x - bst.px) / bst.d, nz = (z - bst.pz) / bst.d;
+        c.p[i] = Math.round((bst.px + nx * o) * 10); c.p[i + 1] = Math.round((bst.pz + nz * o) * 10);
+      }
+    }
   }
   if (n) console.info('[roads] dual carriageways narrowed to keep their medians:', n);
 }
