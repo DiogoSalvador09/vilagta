@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · A garage outline inside a house (-194, -148)
+
+- **Changed:** OSM 281278056, a 'garage' drawn inside house 281278055's outline at the house's own LiDAR height (9.6 m, no lower roof there on the DGT 2023 photo): a duplicate, dropped. Stacked building pairs in town: 2 -> 1 (the one left, 686637417 round its raised block 9526006, is a real nested pair). Image: game before | after from above (game renders only; the house's roof covers it either way).
+- **Files:** `src/world/footprintTrims.ts`
+- **Built from:** DGT LiDAR 2024, DGT OrtoSat 2023, OSM footprints
+- **Commit:** Drop a garage outline duplicated inside its house
+
+![Garage duplicate](building-changes/2026-12-08-garage-duplicate.jpg)
+
 ### 2026-12-08 · Travessa da Cegonha and (-1622, 195): house outlines out of the lane
 
 - **Changed:** three house outlines (OSM 705784415, 705784414 on Travessa da Cegonha, 1300296287 at (-1622, 195)) reached 1-1.5 m into the lane in front of them; on the DGT 2023 photo their roofs start behind the lane's edge. Each is cut straight along that lane's edge (+0.15 m). Buildings over a carriageway in town: 7 -> 4 (the 4 left are canopies over fuel-station service lanes, which really are over them). Image: game before | after, two from above and one on Travessa da Cegonha (game renders only).

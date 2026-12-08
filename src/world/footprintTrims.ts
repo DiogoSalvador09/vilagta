@@ -9,7 +9,12 @@ import type { RawWorld } from './data';
 
 const IDS = new Set([705784415, 705784414, 1300296287]);
 
+/** Outlines that duplicate part of another: 281278056, a 'garage' drawn inside house 281278055's outline at the house's
+ *  own LiDAR height (9.6 m, no lower roof there on the photo). */
+const DROP = new Set([281278056]);
+
 export function applyFootprintTrims(r: RawWorld): void {
+  for (let i = r.buildings.length - 1; i >= 0; i--) if (DROP.has(r.buildings[i].id)) r.buildings.splice(i, 1);
   const roads = r.roads.filter((q) => q.d === 1);
   let n = 0;
   for (const b of r.buildings) {
