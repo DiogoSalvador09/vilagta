@@ -36,6 +36,7 @@ import { initSurface } from './sim/surface';
 import { Rider } from './vrsa/rider.js';
 import { Traffic } from './sim/traffic';
 import { Peds } from './sim/peds';
+import { loadCrowd, makeCrowdPerson } from './sim/crowd';
 import { Sfx, WeaponFx, type HitInfo, type SoundId, type WeaponId } from './sim/weapons';
 import { GameLoop } from './game/loop';
 import { Input } from './core/input';
@@ -92,7 +93,7 @@ import { Balls } from './sim/balls';
 import { onPitch } from './world/sport';
 import { BikeEngine } from './audio/bikeEngine';
 import { nightUniforms } from './world/lighting';
-import { FPS_CAPS, bindAction, bindSetting, onSetting, setSetting, setting, holdGameAudio, releaseGameAudio } from './game/settings';
+import { FPS_CAPS, bindAction, bindSetting, onSetting, setSetting, setting, holdGameAudio, releaseGameAudio, channelGain } from './game/settings';
 import { findSpot, TeleportFlight, type TpMode } from './game/teleport';
 import { Pacer, PerfMeter } from './core/pacer';
 import { CamBlend, CrashCam } from './core/camBlend';
@@ -1671,6 +1672,10 @@ async function boot() {
       weatherAfter: () => (setting('tempo') > 0 ? setting('tempo') - 1 : null),
       setTailGain: (k) => { tailGain = k; },
       beamGain: { get: () => beamGain, set: (k) => { beamGain = k; } },
+      scene,
+      npc: () => loadCrowd().then((ts) => makeCrowdPerson(ts[3])),   // Female_Adult_13: short platinum hair, older
+      linesUrl: import.meta.env.BASE_URL + 'assets/cine/marina/',
+      voiceGain: () => channelGain('effects'),
     });
     intro.start();
   }

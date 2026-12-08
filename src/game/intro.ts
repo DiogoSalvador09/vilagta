@@ -1,7 +1,8 @@
 // The intro cutscene ("Fronteira", a CONCEPT: plays only with ?intro in the URL). Night, heavy rain: the E46 comes
 // over the Ponte Internacional do Guadiana from Spain, a hard cut into town, down the Avenida da República, into
 // Rua 5 de Outubro and onto the praça, where he gets out (the get-out sequence from player.ts), lights a cigar and
-// the camera swings round into the normal game camera. No text, no credits.
+// she's waiting for him there: a short talk in the rain (voiced in pt-PT, subtitled: public/assets/cine/marina, made
+// by tools/talk-voices.py), she walks off, and the camera swings round into the normal game camera. No credits.
 //
 // Everything is in-engine and live: the real car physics drive it (a path follower feeds car.drive() the same
 // throttle / brake / steer object the keyboard does), so the engine sound, revs, lights, spray and skids are the
@@ -32,13 +33,41 @@ export interface IntroDeps {
   setTailGain: (k: number) => void;
   /** the headlight beams' strength in the rain (main.ts beamGain): head-on they white the frame out */
   beamGain: { get(): number; set(k: number): void };
+  /** where the other character goes */
+  scene: THREE.Object3D;
+  /** the woman he meets (one of the crowd's people, crowd.ts makeCrowdPerson) */
+  npc?: () => Promise<Npc>;
+  /** the voice lines' folder (lines.json + the .ogg files) */
+  linesUrl: string;
+  /** the voices' volume (the game's effects channel) */
+  voiceGain: () => number;
 }
+
+export interface Npc { object: THREE.Group; mixer: THREE.AnimationMixer; action(name: string): THREE.AnimationAction | null; walkSpeed: number }
+interface Line { who: 'him' | 'her'; text: string; file: string; dur: number; env: number[]; at: number; audio: HTMLAudioElement | null }
+/** a jaw bone and what it was before this frame's opening (the hero's clips move it, hers don't) */
+interface Jaw { bone: THREE.Object3D; base: THREE.Quaternion; wrote: THREE.Quaternion }
+/** pause before each line (s): the beat before "Havia polícia", the one before "Da última vez", before "Às três" */
+const GAP = [0, 1.4, 0.55, 0.5, 0.7, 0.45, 0.55, 0.9, 0.8, 1.3, 0.6];
+/** the camera on each line: shot / reverse shot over the shoulder, close-ups on the lines that matter */
+const LINE_SHOT = ['two', 'otsHim', 'otsHer', 'otsHim', 'closeHer', 'otsHim', 'otsHer', 'closeHim', 'closeHer', 'closeHim', 'two'];
+/** the jaw: opens about its local z (Rocketbox Bip01 MJaw), up to this many radians on a loud syllable */
+const JAW_AXIS = new THREE.Vector3(0, 0, 1);
+const JAW_MAX = 0.12;
 
 type V3 = THREE.Vector3;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const ease = (u: number) => u * u * (3 - 2 * u);
 const easeIO = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
+const _q = new THREE.Quaternion();
+function findJaw(root: THREE.Object3D): Jaw | null {
+  let bone: THREE.Object3D | null = null;
+  root.traverse((o) => { if (!bone && /MJaw$/.test(o.name)) bone = o; });
+  if (!bone) return null;
+  const b = bone as THREE.Object3D;
+  return { bone: b, base: b.quaternion.clone(), wrote: new THREE.Quaternion(NaN, NaN, NaN, NaN) };
+}
 
 // ---- the bridge: its axis (ponteGuadiana.ts A0 -> A1), the westbound lane at t = -3.5 m (north of the axis) ----
 const AX0 = -1176.3, AZ0 = -4774.845, AZ1 = -4770.975, ALEN = 1120;
@@ -79,6 +108,8 @@ const PRE = 3.2;
 const T = {
   pylon: 0, carGo: 2.4, lights: 6.2, track: 11.8, inside: 16.8, avenida: 21.6, chase: 27.4, arrive: 34.4, out: 39.4,
   cigar: 44.0, close: 49.2, handoff: 53.2, end: 56.2,
+  /** she turns and walks off (set from the lines once they're loaded; no lines = no talk) */
+  walk: 1e9,
 };
 
 type CamPose = { pos: V3; look: V3; fov: number; roll?: number; shake?: number };
@@ -98,6 +129,13 @@ export class Intro {
   private beam0 = 0;
   /** x the bloom's strength this frame (main.ts applies it while the intro plays) */
   bloomK = 1;
+  /** the talk: the lines on the timeline, her, where they stand */
+  private lines: Line[] | null = null;
+  private her: Npc | null = null;
+  private herAct: THREE.AnimationAction | null = null;
+  private herTail = 0;
+  private spot: { P: V3; Q: V3; dir: V3; side: V3; off: V3 } | null = null;
+  private jaws: { him: Jaw | null; her: Jaw | null } = { him: null, her: null };
 
   constructor(private d: IntroDeps) {}
 
@@ -117,6 +155,109 @@ export class Intro {
     (player as unknown as { smokingOn: boolean }).smokingOn = false;
     player.seatIn(car.root);
     this.placeOnBridge();
+    this.loadTalk();
+  }
+
+  /** The lines (timed from the cigar on) and her: both load while the car crosses the bridge. */
+  private loadTalk() {
+    void fetch(this.d.linesUrl + 'lines.json').then((r) => r.json()).then((ls: Omit<Line, 'at' | 'audio'>[]) => {
+      let at = T.cigar + 3.4;
+      this.lines = ls.map((l, i) => {
+        if (i) at += GAP[i] ?? 0.6;
+        let audio: HTMLAudioElement | null = null;
+        try { audio = new Audio(this.d.linesUrl + l.file); audio.preload = 'auto'; } catch { audio = null; }
+        const line = { ...l, at, audio };
+        at += l.dur;
+        return line;
+      });
+      T.walk = at + 0.5; T.close = T.walk + 3.2; T.handoff = T.close + 4.0; T.end = T.handoff + 3.0;
+    }).catch(() => { this.lines = null; });
+    void this.d.npc?.().then((n) => {
+      this.her = n;
+      n.object.visible = false;
+      this.d.scene.add(n.object);
+      this.jaws.her = findJaw(n.object);
+    }).catch(() => { this.her = null; });
+  }
+
+  /** Her mark: two metres out from him on the open side (away from the car), facing him. */
+  private placeHer() {
+    const pl = this.d.player, P = pl.position().clone();
+    const c = this.d.car.position, away = v3(P.x - c.x, 0, P.z - c.z);
+    if (away.lengthSq() < 1e-4) away.set(Math.sin(pl.heading), 0, Math.cos(pl.heading));
+    away.normalize();
+    const Q = P.clone().addScaledVector(away, 2.05);
+    Q.y = this.d.heightAt(Q.x, Q.z);
+    // she leaves across the open praça, toward the obelisk (straight on, she walked into a shop door)
+    const off = v3(6.3 - Q.x, 0, 4.15 - Q.z).normalize();
+    this.spot = { P, Q, dir: away, side: v3(-away.z, 0, away.x), off };
+    this.jaws.him = findJaw(pl.mesh);
+    const n = this.her;
+    if (!n) return;
+    n.object.position.copy(Q);
+    n.object.rotation.y = Math.atan2(-away.x, -away.z);
+    n.object.visible = true;
+    this.herPlay('Idle_Loop', 0);
+  }
+
+  private herPlay(name: string, fade = 0.35) {
+    const a = this.her?.action(name);
+    if (!a || a === this.herAct) return;
+    a.reset().play();
+    if (this.herAct) a.crossFadeFrom(this.herAct, fade, false);
+    this.herAct = a;
+  }
+
+  /** the line being spoken at t (with how far into it), or null */
+  private speaking(t: number) {
+    for (const l of this.lines ?? []) if (t >= l.at && t < l.at + l.dur) return { l, k: t - l.at };
+    return null;
+  }
+
+  /** Her each frame: idle, talking while she speaks, and walking off at the end (on after the hand-off too). */
+  private updateHer(dt: number) {
+    const n = this.her;
+    if (!n || !n.object.visible) return;
+    n.mixer.update(dt);
+    const t = this.t, sp = this.spot;
+    if (t >= T.walk && sp) {
+      if (this.herAct !== n.action('Walk_Loop')) n.object.rotation.y = Math.atan2(sp.off.x, sp.off.z);
+      this.herPlay('Walk_Loop', 0.25);
+      const o = n.object.position;
+      o.addScaledVector(sp.off, n.walkSpeed * dt);
+      o.y = this.d.heightAt(o.x, o.z);
+    } else {
+      const s = this.speaking(t);
+      this.herPlay(s?.l.who === 'her' ? 'Idle_Talking_Loop' : 'Idle_Loop');
+    }
+  }
+
+  /** Voices: each line starts on its time; subtitles from just before to a moment after. */
+  private updateTalk() {
+    const t = this.t;
+    let sub: string | null = null;
+    for (const l of this.lines ?? []) {
+      if (t >= l.at && !this.fired.has('line:' + l.file)) {
+        this.fired.add('line:' + l.file);
+        if (l.audio) { l.audio.volume = Math.min(1, Math.max(0, this.d.voiceGain())); void l.audio.play().catch(() => {}); }
+      }
+      if (t >= l.at - 0.05 && t < l.at + l.dur + 0.35) sub = l.text;
+    }
+    this.bars?.say(t < T.walk + 0.2 ? sub : null);
+  }
+
+  /** The speaker's jaw follows the voice (the line's envelope, 30 a second); the other's stays shut. */
+  private moveJaws() {
+    const s = this.speaking(this.t);
+    for (const who of ['him', 'her'] as const) {
+      const j = this.jaws[who];
+      if (!j) continue;
+      let open = 0;
+      if (s && s.l.who === who) { const e = s.l.env, i = s.k * 30, a = Math.floor(i); open = (e[a] ?? 0) + ((e[a + 1] ?? 0) - (e[a] ?? 0)) * (i - a); }
+      if (!j.bone.quaternion.equals(j.wrote)) j.base.copy(j.bone.quaternion);   // the clip set it this frame: open from there
+      j.bone.quaternion.copy(j.base).multiply(_q.setFromAxisAngle(JAW_AXIS, open * JAW_MAX));
+      j.wrote.copy(j.bone.quaternion);
+    }
   }
 
   private placeOnBridge() {
@@ -141,7 +282,12 @@ export class Intro {
 
   /** Called at the top of the frame, before the game reads its input. */
   update(dt: number) {
-    if (!this.active) return;
+    if (!this.active) {
+      // after the hand-off she keeps walking away for a while, then goes
+      if (this.her?.object.visible && (this.herTail -= dt) > 0) { this.t += dt; this.updateHer(dt); }
+      else if (this.her?.object.visible) { this.her.object.visible = false; this.her.object.removeFromParent(); }
+      return;
+    }
     const inp = this.d.input as unknown as { down: Set<string>; hits: Set<string> };
     const skip = inp.hits.has('Enter') || inp.hits.has('Escape') || inp.hits.has('NumpadEnter');
     // the player's keys and mouse do nothing while it plays
@@ -161,6 +307,9 @@ export class Intro {
     else if (t < T.out) this.follow(TOWN, dt);
     else { Object.assign(this.drive, { throttle: 0, brake: 1, steer: 0, handbrake: true }); }
     if (t < T.carGo) Object.assign(this.drive, { throttle: 0, brake: 1, steer: 0, handbrake: true });
+
+    this.updateHer(dt);
+    this.updateTalk();
 
     if (t >= T.end) this.finish();
   }
@@ -187,6 +336,13 @@ export class Intro {
       player.sync(1);
     });
     this.once('cigar', T.cigar + 0.5, () => { player.useCigar(); });
+    this.once('her', T.cigar, () => this.placeHer());
+    // "Demoraste." comes from behind him; on the cut after it he has turned to her
+    if (this.lines) this.once('face', this.lines[0].at + this.lines[0].dur + 0.15, () => {
+      const sp = this.spot; if (!sp) return;
+      const h = Math.atan2(sp.dir.x, sp.dir.z), pv = player as unknown as { facing: number; vis: { f0: number; f1: number } };
+      pv.facing = h; pv.vis.f0 = pv.vis.f1 = h; player.mesh.rotation.y = h;
+    });
     this.once('handoff', T.handoff, () => {
       this.d.footCam.behind(player.heading, player.camTarget());
       this.bars!.bars(false);
@@ -239,8 +395,9 @@ export class Intro {
     if (t >= T.cigar) {
       // the ember: a dot, not a pink disc, this close (player.ts drives it hot for the lighting move)
       const em = (this.d.player as unknown as { ember: THREE.MeshStandardMaterial | null }).ember;
-      if (em) em.emissiveIntensity = Math.min(em.emissiveIntensity, t >= T.close ? 0.9 : 1.6);
+      if (em) em.emissiveIntensity = Math.min(em.emissiveIntensity, t >= T.close || this.shot.startsWith('close') ? 0.5 : t >= T.cigar + 3 ? 0.9 : 1.6);
     }
+    this.moveJaws();
     if (t >= T.handoff) { this.handoff(); return; }
     const pose = this.pose(t, dt);
     cam.position.copy(pose.pos);
@@ -360,19 +517,63 @@ export class Intro {
     const pl = this.d.player, pp = pl.position(), h = pl.heading;
     const fwd = v3(Math.sin(h), 0, Math.cos(h)), left = v3(Math.cos(h), 0, -Math.sin(h));
     const head = pp.clone().add(v3(0, 1.6, 0));
-    if (t < T.close) {
+    const L = this.lines, cut0 = L && this.spot ? L[0].at + L[0].dur + 0.15 : T.close;
+    if (t < Math.min(T.close, cut0)) {
       // 9. medium, three-quarter front: he lights the cigar under the lamps
       cut('cigar');
-      const u = ease(clamp01((t - T.cigar) / (T.close - T.cigar)));
+      const u = ease(clamp01((t - T.cigar) / (Math.min(T.close, cut0 + 1.5) - T.cigar)));
       const pos = pp.clone().addScaledVector(fwd, 2.25 - 0.35 * u).addScaledVector(left, 0.95).add(v3(0, 1.45, 0));
       const look = pp.clone().add(v3(0, 1.38 + 0.12 * u, 0)).addScaledVector(left, 0.12);
       return { pos, look, fov: 34, shake: 0.28 };
     }
+    if (L && this.spot && t < T.close) return this.talkShot(t, cut, cut0);
     // 10. close-up, a slow push in on his face
     cut('close');
     const u = ease(clamp01((t - T.close) / (T.handoff - T.close)));
     const pos = head.clone().addScaledVector(fwd, 1.25 - 0.3 * u).addScaledVector(left, -0.45 + 0.1 * u).add(v3(0, -0.02, 0));
     return { pos, look: head.clone().add(v3(0, -0.02, 0)), fov: 27, shake: 0.18 };
+  }
+
+  /** 9b. the talk: a two-shot, over-the-shoulder shot / reverse shot, close-ups, all on one side of the line between
+   *  them; then from behind him as she walks off into the rain. */
+  private talkShot(t: number, cut: (n: string) => boolean, cut0: number): CamPose {
+    const L = this.lines!, sp = this.spot!;
+    const { dir, side } = sp;
+    const H = this.d.player.position().clone().add(v3(0, 1.62, 0));
+    const her = this.her?.object.position ?? sp.Q;
+    const S = her.clone().add(v3(0, 1.5, 0)), S0 = sp.Q.clone().add(v3(0, 1.5, 0));
+    let name = 'two', a = cut0, b = L.length > 1 ? L[1].at - 0.3 : T.walk;
+    if (t >= T.walk) { name = 'walk'; a = T.walk; b = T.close; }
+    else for (let i = 1; i < L.length; i++) if (t >= L[i].at - 0.3) { name = LINE_SHOT[i] ?? 'two'; a = L[i].at - 0.3; b = i + 1 < L.length ? L[i + 1].at - 0.3 : T.walk; }
+    cut(name + ':' + a.toFixed(2));
+    const u = ease(clamp01((t - a) / Math.max(0.5, b - a)));
+    const mid = H.clone().lerp(S0, 0.5);
+    switch (name) {
+      case 'otsHim': {   // over her shoulder onto him
+        const pos = S0.clone().addScaledVector(dir, 0.95).addScaledVector(side, 0.56).add(v3(0, 0.06, 0)).lerp(H, 0.05 * u);
+        return { pos, look: H.clone().addScaledVector(side, -0.1).add(v3(0, -0.04, 0)), fov: 30, shake: 0.2 };
+      }
+      case 'otsHer': {   // over his shoulder onto her
+        const pos = H.clone().addScaledVector(dir, -0.95).addScaledVector(side, 0.56).add(v3(0, 0.02, 0)).lerp(S0, 0.05 * u);
+        return { pos, look: S.clone().addScaledVector(side, -0.1).add(v3(0, -0.04, 0)), fov: 30, shake: 0.2 };
+      }
+      case 'closeHim': {
+        const pos = H.clone().addScaledVector(dir, 1.1 - 0.15 * u).addScaledVector(side, 0.4).add(v3(0, -0.04, 0));
+        return { pos, look: H.clone().add(v3(0, -0.03, 0)), fov: 26, shake: 0.16 };
+      }
+      case 'closeHer': {
+        const pos = S0.clone().addScaledVector(dir, -1.1 + 0.15 * u).addScaledVector(side, 0.4).add(v3(0, -0.02, 0));
+        return { pos, look: S.clone().add(v3(0, -0.03, 0)), fov: 26, shake: 0.16 };
+      }
+      case 'walk': {     // behind him, past his shoulder: she goes off into the rain
+        const pos = H.clone().addScaledVector(dir, -2.4).addScaledVector(side, 1.3).add(v3(0, -0.1, 0));
+        return { pos, look: S.clone().lerp(H, 0.25).add(v3(0, -0.15, 0)), fov: 36 - 4 * u, shake: 0.2 };
+      }
+      default: {         // the two of them in profile, the car behind him
+        const pos = mid.clone().addScaledVector(side, 3.5 - 0.3 * u).add(v3(0, -0.15, 0));
+        return { pos, look: mid.clone().add(v3(0, -0.2, 0)), fov: 34, shake: 0.22 };
+      }
+    }
   }
 
   /** 11. from the close-up round into the game's own camera (already placed by the game this frame). */
@@ -407,12 +608,16 @@ export class Intro {
     const dx = e.x + Math.cos(h) * 1.7, dz = e.y - Math.sin(h) * 1.7;
     player.spawnAt(v3(dx, this.d.heightAt(dx, dz), dz), h);
     (player as unknown as { smokingOn: boolean }).smokingOn = true;
+    for (const l of this.lines ?? []) l.audio?.pause();
+    if (this.her) { this.her.object.visible = false; this.her.object.removeFromParent(); }
     this.d.footCam.behind(player.heading, player.camTarget());
     this.finish();
   }
 
   private finish() {
     this.active = false;
+    this.bars?.say(null);
+    this.herTail = 12;
     this.bars?.hide();
     this.d.setTailGain(1);
     this.d.beamGain.set(this.beam0);
@@ -420,6 +625,8 @@ export class Intro {
     Object.assign(this.drive, { throttle: 0, brake: 0, steer: 0, handbrake: false });
   }
 
+  /** the voice lines on the timeline (recording: tools/intro-record.mjs mixes them into the MP4) */
+  get talkLines() { return (this.lines ?? []).map((l) => ({ file: l.file, at: l.at, who: l.who })); }
   /** for tests / recording */
   get time() { return this.t; }
   get length() { return T.end; }

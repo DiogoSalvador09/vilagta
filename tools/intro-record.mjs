@@ -56,5 +56,6 @@ for (;;) {
   if (!s.active) break;
 }
 fs.writeFileSync(path.join(out, 'engine.json'), JSON.stringify(eng));
+fs.writeFileSync(path.join(out, 'talk.json'), JSON.stringify(await p.evaluate(() => window.__vila.intro.talkLines)));   // the voices' times, for the mix
 console.log('frames', n, 'saved', saved);
 await b.close();
