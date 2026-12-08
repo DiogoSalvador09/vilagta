@@ -501,11 +501,12 @@ export function barkTextures(kind: BarkKind, maxAniso: number): BarkTex {
       set(i, c);
     }
   } else if (kind === 'pine') {
-    // Stone/maritime pine: elongated reddish plates split by deep dark fissures.
+    // Stone/maritime pine: elongated grey-brown plates split by deep dark fissures.
     const cx = 6, cy = 4;
     const pts: number[] = [];
     for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) pts.push((i + 0.15 + R() * 0.7) / cx, (j + 0.15 + R() * 0.7) / cy);
-    const plate = hex('#94603f'), plate2 = hex('#ad7650'), grey = hex('#8a7f76'), fiss = hex('#24160f');
+    // (plates toned to the Mata's trunks on Street View, rd011-rd019, 8 Dec 2026: dark grey-brown, the red only faint)
+    const plate = hex('#6e5646'), plate2 = hex('#7d6250'), grey = hex('#7a726b'), fiss = hex('#211812');
     const pv = new Float32Array(cx * cy);
     for (let k = 0; k < pv.length; k++) pv[k] = R();
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
