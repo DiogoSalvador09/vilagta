@@ -1318,7 +1318,8 @@ async function boot() {
       carAudio.setRunning(driving);
       if (driving) {
         if (car.gear !== carGear) { carAudio.shift(car.gear - carGear); carGear = car.gear; }
-        carAudio.update(car.rpm, input.held('KeyW', 'ArrowUp') || car.burnHeat > 0 ? 1 : 0, car.gear, false);
+        const gas = intro?.active ? intro.drive.throttle > 0.05 : input.held('KeyW', 'ArrowUp');   // the cutscene drives with no keys held
+        carAudio.update(car.rpm, gas || car.burnHeat > 0 ? 1 : 0, car.gear, false);
         carAudio.setSpeed(car.speed); carAudio.setPose(car.root.position, camera, cockpit.on);
       }
     }
@@ -1493,6 +1494,7 @@ async function boot() {
     if (tele.active) { tele.update(dt, camera); if (!tele.active) document.body.classList.remove('tp-fly'); }
     crashCam.update(camera, !riding && !fly.on && !debug.cam && player.downed ? player.camTarget().setY(player.camTarget().y - 0.55) : null, dt);   // thrown off: the crash camera
     intro?.camera(dt);   // a cutscene: its camera over the game's (the game's still ran, so the cockpit keeps the driver posed)
+    if (intro?.active) post.bloom.strength *= intro.bloomK;   // and less bloom when it looks into the headlights
     // the aim, from where the view looks now (after the camera moved): the gun stays put on the screen in a flick
     if (player.active) {
       camera.updateMatrixWorld();
@@ -1667,7 +1669,6 @@ async function boot() {
       carSeq: { root: car.root, groundY: car.groundY, heading: () => car.heading, openDoor: (a) => { car.openDriverDoor(a); }, handle: (o) => car.driverHandle(o) },
       heightAt: (x, z) => terrain.heightAt(x, z),
       weatherAfter: () => (setting('tempo') > 0 ? setting('tempo') - 1 : null),
-      musicUrl: import.meta.env.BASE_URL + 'assets/loading/midnight-jersey.mp3',
       setTailGain: (k) => { tailGain = k; },
       beamGain: { get: () => beamGain, set: (k) => { beamGain = k; } },
     });

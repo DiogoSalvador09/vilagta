@@ -28,7 +28,6 @@ export interface IntroDeps {
   heightAt: (x: number, z: number) => number;
   /** the weather the player chose (index, or null = automatic): put back at the end */
   weatherAfter: () => number | null;
-  musicUrl: string;
   /** the tail lights' glow in the rain (main.ts tailGain): side-on it shows through the bodywork as a red disc */
   setTailGain: (k: number) => void;
   /** the headlight beams' strength in the rain (main.ts beamGain): head-on they white the frame out */
@@ -90,7 +89,6 @@ export class Intro {
   readonly drive: DriveInput & { tuck: boolean } = { throttle: 0, brake: 0, steer: 0, handbrake: false, tuck: false };
   t = -PRE;
   private bars: Letterbox | null = null;
-  private music: HTMLAudioElement | null = null;
   private fired = new Set<string>();
   private lookS = new THREE.Vector3();   // damped look target (operator-panned shots)
   private posS = new THREE.Vector3();    // damped position (the chase)
@@ -98,6 +96,8 @@ export class Intro {
   private handFrom: { pos: V3; q: THREE.Quaternion; fov: number } | null = null;
   private exitDone = false;
   private beam0 = 0;
+  /** x the bloom's strength this frame (main.ts applies it while the intro plays) */
+  bloomK = 1;
 
   constructor(private d: IntroDeps) {}
 
@@ -117,11 +117,6 @@ export class Intro {
     (player as unknown as { smokingOn: boolean }).smokingOn = false;
     player.seatIn(car.root);
     this.placeOnBridge();
-    try {
-      const m = new Audio(this.d.musicUrl);
-      m.volume = 0; m.loop = false;
-      this.music = m;
-    } catch { this.music = null; }
   }
 
   private placeOnBridge() {
@@ -167,12 +162,6 @@ export class Intro {
     else { Object.assign(this.drive, { throttle: 0, brake: 1, steer: 0, handbrake: true }); }
     if (t < T.carGo) Object.assign(this.drive, { throttle: 0, brake: 1, steer: 0, handbrake: true });
 
-    // music: in after the headlights pass, under the town, out for the arrival
-    if (this.music) {
-      const v = t < T.lights + 3.2 ? 0 : t < T.track + 2 ? 0.26 * ease((t - T.lights - 3.2) / 2.6) : t < T.arrive + 1.5 ? 0.26 : 0.26 * (1 - ease((t - T.arrive - 1.5) / 4));
-      this.music.volume = Math.max(0, Math.min(1, v));
-    }
-
     if (t >= T.end) this.finish();
   }
 
@@ -180,7 +169,6 @@ export class Intro {
 
   private events(t: number) {
     const { player } = this.d;
-    this.once('music', T.lights + 3.2, () => { void this.music?.play().catch(() => {}); });
     // the car comes off the Spanish end already at speed (a standing start in the wet is too slow for the shots)
     this.once('go', T.carGo, () => { const p = BRIDGE.pts[0]; this.launch(p.x, p.y, -Math.PI / 2, 22, ponteDeckY(p.x)); });
     this.once('town', T.avenida, () => {
@@ -268,7 +256,21 @@ export class Intro {
     cam.fov = pose.fov;
     cam.zoom = 1;
     cam.updateProjectionMatrix();
+    this.beamsFor(cam.position);
     this.handFrom = { pos: cam.position.clone(), q: cam.quaternion.clone(), fov: cam.fov };
+  }
+
+  /** The headlight beams scatter in the rain (core/beams.ts): looking into them from in front of the car, that haze
+   *  hazes the frame, and the bloom of the lamps whites it out. Side-on and from behind they stay at the intro's level; the further in front of the
+   *  car the camera sits, the more they're turned down. */
+  private beamsFor(p: V3) {
+    const c = this.d.car, h = c.heading;
+    const dx = p.x - c.root.position.x, dz = p.z - c.root.position.z, l = Math.hypot(dx, dz) || 1;
+    const front = (Math.sin(h) * dx + Math.cos(h) * dz) / l;   // 1 = dead ahead of the car, -1 = behind
+    const k = THREE.MathUtils.smoothstep(front, 0.2, 0.85);
+    this.d.beamGain.set(this.beam0 * THREE.MathUtils.lerp(0.35, 0.04, k));
+    // and the bloom: the lamps' bloom is the white-out head-on (beams alone barely change it); 30% keeps the mist
+    this.bloomK = THREE.MathUtils.lerp(1, 0.3, k);
   }
 
   private carL(x: number, y: number, z: number): V3 {
@@ -415,7 +417,6 @@ export class Intro {
     this.d.setTailGain(1);
     this.d.beamGain.set(this.beam0);
     this.d.weather.pick(this.d.weatherAfter());   // eased: the rain doesn't pop off at the hand-off
-    if (this.music) { const m = this.music; const v0 = m.volume; let k = 0; const f = () => { k += 0.05; m.volume = Math.max(0, v0 * (1 - k)); if (k < 1) requestAnimationFrame(f); else m.pause(); }; f(); }
     Object.assign(this.drive, { throttle: 0, brake: 0, steer: 0, handbrake: false });
   }
 

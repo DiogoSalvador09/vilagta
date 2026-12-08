@@ -5,6 +5,8 @@
 //   --probe      log the car / player every 0.5 s and save only every Nth frame (default N = 15) as a contact strip
 //   --every N    save every Nth frame (recording: 1)
 //   --from/--to  cutscene seconds to save (the pre-roll is negative)
+//   (every saved frame's engine state goes to <outDir>/engine.json: tools/intro-engine-audio.mjs renders the car's
+//    engine from it offline, since a headless capture can't record the live game sound)
 // Then: ffmpeg -framerate 30 -i <outDir>/f%05d.jpg -c:v libx264 -pix_fmt yuv420p -crf 16 intro.mp4
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -31,6 +33,13 @@ const state = () => p.evaluate(() => {
   const v = window.__vila, c = v.car.position, pl = v.player.position();
   return { t: +v.intro.time.toFixed(2), car: [+c.x.toFixed(1), +c.y.toFixed(1), +c.z.toFixed(1)], kmh: Math.round(v.car.speed * 3.6), gear: v.car.gear, h: +v.car.heading.toFixed(2), pl: [+pl.x.toFixed(1), +pl.z.toFixed(1)], on: v.player.active, active: v.intro.active, drv: v.intro.drive };
 });
+const eng = [];
+const engState = () => p.evaluate(() => {
+  const v = window.__vila, c = v.car, pl = v.player, cam = v.camera, e = cam.matrixWorld.elements;
+  const r = (x) => +x.toFixed(3);
+  return { on: !pl.active && !pl.inCarSeq ? 1 : 0, rpm: Math.round(c.rpm), thr: r(v.intro.drive.throttle), gear: c.gear, v: r(Math.abs(c.speed)),
+    p: [r(c.position.x), r(c.position.y), r(c.position.z)], cam: [r(cam.position.x), r(cam.position.y), r(cam.position.z)], fwd: [r(-e[8]), r(-e[9]), r(-e[10])], up: [r(e[4]), r(e[5]), r(e[6])] };
+});
 let n = 0, saved = 0, lastLog = -99;
 for (;;) {
   const before = await p.evaluate(() => window.__vila.capture.frames);
@@ -41,9 +50,11 @@ for (;;) {
   if (n % every === 0 && s.t >= from && s.t <= to) {
     await p.screenshot({ path: path.join(out, `f${String(saved).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
     saved++;
+    eng.push(await engState());
   }
   n++;
   if (!s.active) break;
 }
+fs.writeFileSync(path.join(out, 'engine.json'), JSON.stringify(eng));
 console.log('frames', n, 'saved', saved);
 await b.close();
