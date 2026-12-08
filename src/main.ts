@@ -11,7 +11,7 @@ import { loadWorld } from './world/data';
 import { updateDoors } from './world/doors';
 import { DoorPrompt } from './ui/doorPrompt';
 import { paintSurface, Terrain, groundMaterial, nearGroundMaterial, makeGroundMaterial, WATER_LEVEL } from './world/ground';
-import { buildRoads } from './world/roads';
+import { buildRoads, loadCrossings } from './world/roads';
 import { buildBuildings } from './world/buildings';
 import { buildWater, spreadWater, waterUniforms, limitReflection, updateWaterSun } from './world/water';
 import { loadCoast, shapeCoast, seaPolygons, buildShore, buildJetties } from './world/sea';
@@ -235,6 +235,7 @@ async function boot() {
 
   setLoading(0.42, 'A levantar os prédios');
   await tick();
+  await loadCrossings();   // zebras where the aerial photo shows the paint (roads.ts)
   const roads = buildRoads(world, terrain);
   scene.add(roads);
   solidify(roads);

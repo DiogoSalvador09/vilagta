@@ -165,7 +165,7 @@ const stripCuts = (p: ArrayLike<number>, net: Network): number[] => {
   cuts.push(n - 1);
   return cuts;
 };
-interface Strip { p: ArrayLike<number>; i0: number; i1: number; total: number; w: number; lift: number; zebra: boolean; lo: number; hi: number; box: [number, number, number, number] }
+interface Strip { p: ArrayLike<number>; i0: number; i1: number; total: number; w: number; lift: number; zebra: boolean; any: boolean; lo: number; hi: number; box: [number, number, number, number] }
 /** Point and unit direction at distance `a` along a strip. */
 function stripAt(s: Strip, a: number): [number, number, number, number] {
   const p = s.p; let acc = 0;
@@ -177,6 +177,22 @@ function stripAt(s: Strip, a: number): [number, number, number, number] {
   return [p[s.i0 * 2], p[s.i0 * 2 + 1], 1, 0];
 }
 const ZEBRA_DEPTH = 4, BAR = 0.5, PITCH = 1.0, KERB_GAP = 0.45;
+
+// Where the paint really is (8 Dec 2026, Diogo: "crosswalks placed wrongly"): measured on the DGT 2023 aerial photo by
+// tools/bake-crossings.mjs (public/world/crossings.json). Checked against that photo, the zebras placed from the OSM
+// nodes (and pushed out of the junction boxes) were mostly 3-8 m off, and some streets had two where one was drawn
+// between them. Inside the photo's coverage those are the zebras, at their measured middles, on the street their bars
+// run along; OSM nodes the photo couldn't confirm (trees, shade, faded paint) and everything outside it (Ayamonte)
+// as before.
+let PHOTO: { cov: { minx: number; minz: number; maxx: number; maxz: number }; pts: number[]; dirs: number[]; keep: number[] } | null = null;
+/** Before buildRoads. */
+export async function loadCrossings(): Promise<void> {
+  try {
+    const r = await fetch('/world/crossings.json'); if (!r.ok) return;
+    const j = await r.json() as { coverage: { minx: number; minz: number; maxx: number; maxz: number }; list: number[][]; osmKept?: number[][] };
+    PHOTO = { cov: j.coverage, pts: j.list.flatMap((c) => [c[0], c[1]]), dirs: j.list.flatMap((c) => [c[2], c[3]]), keep: (j.osmKept ?? []).flat() };
+  } catch { /* none: OSM nodes */ }
+}
 
 function buildZebras(net: Network, terrain: Terrain): THREE.Mesh | null {
   const strips: Strip[] = [];
@@ -191,24 +207,41 @@ function buildZebras(net: Network, terrain: Terrain): THREE.Mesh | null {
         x0 = Math.min(x0, p[i * 2]); x1 = Math.max(x1, p[i * 2]); z0 = Math.min(z0, p[i * 2 + 1]); z1 = Math.max(z1, p[i * 2 + 1]);
       }
       const js = net.junctionAt(p[i0 * 2], p[i0 * 2 + 1]), je = net.junctionAt(p[i1 * 2], p[i1 * 2 + 1]);
-      strips.push({ p, i0, i1, total, w: r.width, lift: LIFT[r.cls] ?? 0.04, zebra: ZEBRA_CLS.has(r.cls) && !r.roundabout && r.width >= 4,
+      strips.push({ p, i0, i1, total, w: r.width, lift: LIFT[r.cls] ?? 0.04, zebra: ZEBRA_CLS.has(r.cls) && !r.roundabout && r.width >= 4, any: !r.roundabout && r.width >= 3,
         lo: (js ? js.maxHalf + 0.6 : 0) + ZEBRA_DEPTH / 2 + 0.2, hi: total - (je ? je.maxHalf + 0.6 : 0) - ZEBRA_DEPTH / 2 - 0.2,
         box: [x0 - r.width, z0 - r.width, x1 + r.width, z1 + r.width] });
     }
   });
   // 1. each OSM crossing node -> the strip it lies on (nearest; ties: room clear of the junction boxes, furthest from
   //    the ends, widest; strips shorter than a zebra skipped)
-  const best = new Map<number, { s: Strip; d: number; fits: boolean; inner: number; a: number }>();
+  const nodes: number[] = [], exact: boolean[] = [], dirs: number[] = [];
+  const inCov = (x: number, z: number) => !!PHOTO && x > PHOTO.cov.minx && x < PHOTO.cov.maxx && z > PHOTO.cov.minz && z < PHOTO.cov.maxz;
+  if (PHOTO) { for (let i = 0; i < PHOTO.pts.length; i += 2) { nodes.push(PHOTO.pts[i], PHOTO.pts[i + 1]); exact.push(true); dirs.push(PHOTO.dirs[i], PHOTO.dirs[i + 1]); } for (let i = 0; i < PHOTO.keep.length; i += 2) { nodes.push(PHOTO.keep[i], PHOTO.keep[i + 1]); exact.push(false); } }
+  for (let i = 0; i < CROSSINGS.length; i += 2) if (!inCov(CROSSINGS[i], CROSSINGS[i + 1])) { nodes.push(CROSSINGS[i], CROSSINGS[i + 1]); exact.push(false); }
+  const best = new Map<number, { s: Strip; d: number; fits: boolean; inner: number; a: number }>(), fallback = new Map<number, { s: Strip; d: number; fits: boolean; inner: number; a: number }>();
   for (const s of strips) {
-    if (!s.zebra || s.total < ZEBRA_DEPTH + 0.4) continue;
-    const fits = s.lo <= s.hi;
-    for (const [k, a, d] of nodeHits(CROSSINGS, s.p, s.i0, s.i1, s.w / 2 + 1.5)) {
+    if (!s.any) continue;   // (measured zebras: any carriageway the photo shows paint on; OSM nodes: the zebra classes)
+    const short = s.total < ZEBRA_DEPTH + 0.4, fits = s.lo <= s.hi;
+    for (const [k, a, d] of nodeHits(nodes, s.p, s.i0, s.i1, s.w / 2 + 4.5)) {
+      // (k: the node's number) a measured zebra goes on the street its bars run along (at a junction the nearest line can
+      // be the cross street), also on a short piece between two close junctions (where the paint often is), and a
+      // little further from the line (the game's road can sit a metre or two off the photo's); the OSM nodes as before
+      if (exact[k]) {
+        const [, , tx, tz] = stripAt(s, a);
+        if (Math.abs(tx * dirs[k * 2] + tz * dirs[k * 2 + 1]) < 0.6) {   // remembered, in case no street runs its way
+          const f = fallback.get(k); if (!f || d < f.d) fallback.set(k, { s, d, fits, inner: Math.min(a, s.total - a), a });
+          continue;
+        }
+      } else if (!s.zebra || short || d > s.w / 2 + 1.5) continue;
       const inner = Math.min(a, s.total - a), b = best.get(k);
       const tie = b && Math.abs(d - b.d) <= 0.25;
       if (!b || d < b.d - 0.25 || (tie && fits && !b.fits) || (tie && fits === b.fits && (inner > b.inner + 0.25 || (Math.abs(inner - b.inner) <= 0.25 && s.w > b.s.w))))
         best.set(k, { s, d, fits, inner, a });
     }
   }
+  // a measured zebra no street runs the way of (its bars read off a car park's markings, say): placed as an OSM node
+  // (a short piece or further out: then still laid at its measured spot, rather than lost)
+  for (const [k, f] of fallback) if (!best.has(k)) { best.set(k, f); if (!f.s.total || (f.s.total >= ZEBRA_DEPTH + 0.4 && f.d <= f.s.w / 2 + 1.5)) exact[k] = false; }
   // 2. one zebra per node, square to its strip, across the whole carriageway there
   const onRoad = (x: number, z: number, near: Strip[]): number => {   // road surface lift at (x, z), or -1 off every road
     let lift = -1;
@@ -220,14 +253,30 @@ function buildZebras(net: Network, terrain: Terrain): THREE.Mesh | null {
   };
   const pos: number[] = [], idx: number[] = [];
   const done: { x: number; z: number; tx: number; tz: number; l: number; r: number }[] = [];
-  for (const { s, a } of best.values()) {
-    const m = s.lo <= s.hi ? Math.min(s.hi, Math.max(s.lo, a)) : Math.min(s.total - ZEBRA_DEPTH / 2 - 0.2, Math.max(ZEBRA_DEPTH / 2 + 0.2, a));
-    const [cx, cz, tx, tz] = stripAt(s, m), nx = -tz, nz = tx;
+  for (const [k, { s, a }] of best) {
+    const m = exact[k] ? Math.min(s.total, Math.max(0, a)) :   // measured: exactly there (real zebras often sit right at the junction)
+      s.lo <= s.hi ? Math.min(s.hi, Math.max(s.lo, a)) : Math.min(s.total - ZEBRA_DEPTH / 2 - 0.2, Math.max(ZEBRA_DEPTH / 2 + 0.2, a));
+    const sp = stripAt(s, m), tx = sp[2], tz = sp[3], nx = -tz, nz = tx;
+    const near = strips.filter((o) => sp[0] > o.box[0] - 20 && sp[0] < o.box[2] + 20 && sp[1] > o.box[1] - 20 && sp[1] < o.box[3] + 20);
+    // a measured zebra is centred where its bars are (a street mapped as two one-way halves: the paint can lie across the
+    // other half's line); where the game's carriageway sits a little off the photo's, the same point pulled onto it,
+    // else the strip's line
+    let cx = sp[0], cz = sp[1], lift = -1;
+    const reachOf = (px: number, pz: number, sg: number) => { let e = 0; for (let u = 0.25; u <= 24; u += 0.25) { let ok = true; for (const v of [-ZEBRA_DEPTH / 2 + 0.3, 0, ZEBRA_DEPTH / 2 - 0.3]) if (onRoad(px + nx * u * sg + tx * v, pz + nz * u * sg + tz * v, near) < 0) { ok = false; break; } if (!ok) break; e = u; } return e; };
+    const cands: [number, number][] = [];
+    if (exact[k]) {
+      const mx = nodes[k * 2], mz = nodes[k * 2 + 1], off = (mx - sp[0]) * nx + (mz - sp[1]) * nz, lim = Math.max(0, s.w / 2 - KERB_GAP - 1);
+      cands.push([mx, mz], [sp[0] + nx * Math.max(-lim, Math.min(lim, off)), sp[1] + nz * Math.max(-lim, Math.min(lim, off))]);
+    }
+    cands.push([sp[0], sp[1]]);
+    for (const [qx, qz] of cands) {
+      const L = onRoad(qx, qz, near); if (L < 0) continue;
+      cx = qx; cz = qz; lift = L;
+      if (cands.length === 1 || reachOf(qx, qz, -1) + reachOf(qx, qz, 1) >= 2.5) break;   // (a point by the kerb: the next one)
+    }
+    if (lift < 0) continue;
     // a second node of the same crossing (one per one-way half) lands inside a zebra already laid: skip it
     if (done.some((q) => { const dx = cx - q.x, dz = cz - q.z, al = dx * q.tx + dz * q.tz, la = -dx * q.tz + dz * q.tx; return Math.abs(al) < ZEBRA_DEPTH && la > -q.l - 1 && la < q.r + 1; })) continue;
-    const near = strips.filter((o) => cx > o.box[0] - 20 && cx < o.box[2] + 20 && cz > o.box[1] - 20 && cz < o.box[3] + 20);
-    let lift = onRoad(cx, cz, near);
-    if (lift < 0) continue;
     // walk out to each side along the zebra's centre and both of its ends; stop at the first point off the road
     const reach = (sg: number) => {
       let e = 0;

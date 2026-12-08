@@ -38,7 +38,8 @@ const errs = []; p.on('pageerror', (e) => errs.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error' || /memoryTrim\] freed data read/.test(m.text())) errs.push(m.text().slice(0, 300)); });
 await p.goto(url, { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.__vila, null, { timeout: 240000 });
-const spots = await p.evaluate(([HOUR, WEATHER]) => {
+const spots = await p.evaluate(([HOUR, WEATHER, SPOTS0]) => {
+  const SPOTS = SPOTS0 ? SPOTS0.map(([n, a, b]) => [n, [a[0], window.__vila.terrain.heightAt(a[0], a[2]) + a[1], a[2]], [b[0], window.__vila.terrain.heightAt(b[0], b[2]) + b[1], b[2]]]) : null;
   const v = window.__vila; v.debug.timeScale = 0.00001; v.sky.hours = Number(HOUR); v.sky.tick(0);
   if (WEATHER >= 0) v.weather.set(WEATHER);   // the live weather changes between runs: WEATHER=0 holds it clear
   const S = [['praca', [30, 6, 40], [0, 2, 0]], ['grid', [-60, 1.8, -20], [-60, 1.8, -90]], ['river', [200, 3, 40], [190, 3, -80]], ['west', [-500, 2, 200], [-430, 2, 200]]];
@@ -53,8 +54,9 @@ const spots = await p.evaluate(([HOUR, WEATHER]) => {
   const rb = v.scene.getObjectByName('ref-builds');
   if (rb) { const tiles = []; rb.traverse((m) => { if (m.isMesh && m.geometry?.boundingSphere && !m.userData.cullDist) { const c = m.geometry.boundingSphere.center.clone().applyMatrix4(m.matrixWorld); tiles.push([Math.hypot(c.x, c.z), c]); } });
     tiles.sort((a, b) => a[0] - b[0]); for (const [, c] of tiles.slice(0, 40).filter((_, i) => i % 8 === 0)) { const gy = v.terrain.heightAt(c.x, c.z); S.push(['ref-' + Math.round(c.x) + '_' + Math.round(c.z), [c.x + 30, gy + 3, c.z + 30], [c.x, gy + 5, c.z]]); } }
+  if (SPOTS) return SPOTS;   // SPOTS='[[name,[x,y,z],[lx,ly,lz]],...]' (y: metres above the ground): only these
   void box; return S;
-}, [Number(process.env.HOUR ?? 13), Number(process.env.WEATHER ?? -1)]);   // HOUR=22: at night (lamps, the flats' room lights)
+}, [Number(process.env.HOUR ?? 13), Number(process.env.WEATHER ?? -1), process.env.SPOTS ? JSON.parse(process.env.SPOTS) : null]);   // HOUR=22: at night (lamps, the flats' room lights)
 let i = 0;
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;   // ONLY=regex: just those spots
 for (const [name, pos, look] of spots) {

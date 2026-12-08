@@ -456,15 +456,23 @@ for (const J of junctions) {
 const nodes = new Map();
 for (const e of osm.elements) if (e.type === 'node') nodes.set(e.id, e);
 let crossingsSeen = 0;
+// The zebras measured on the DGT 2023 photo (tools/bake-crossings.mjs, 8 Dec 2026): inside its coverage the H7s go with
+// those (the OSM nodes were 3-8 m off the paint; roads.ts draws the zebras there), outside it with the OSM nodes.
+const PHOTO = fs.existsSync('public/world/crossings.json') ? JSON.parse(fs.readFileSync('public/world/crossings.json', 'utf8')) : null;
+const inPhoto = (x, z) => !!PHOTO && x > PHOTO.coverage.minx && x < PHOTO.coverage.maxx && z > PHOTO.coverage.minz && z < PHOTO.coverage.maxz;
+const crossingAt = [];
 for (const e of nodes.values()) {
   const t = e.tags;
-  if (!t) continue;
+  if (!t || t.highway !== 'crossing') continue;
+  if (t.crossing === 'no' || t['crossing:markings'] === 'no' || t.crossing === 'unmarked' || t.crossing === 'informal') continue;
   const [x, z] = proj(e.lat, e.lon);
-  if (!inBox(x, z)) continue;
-  if (t.highway === 'crossing') {
-    if (t.crossing === 'no' || t['crossing:markings'] === 'no' || t.crossing === 'unmarked' || t.crossing === 'informal') continue;
+  if (inBox(x, z) && !inPhoto(x, z)) crossingAt.push([x, z, 3]);
+}
+if (PHOTO) for (const c of PHOTO.list) if (inBox(c[0], c[1])) crossingAt.push([c[0], c[1], 8]);
+for (const [x, z, reach] of crossingAt) {
+  {
     crossingsSeen++;
-    const s = nearestSeg(x, z, 3, (r) => TRAFFIC.has(r.cls) && !r.ra);
+    const s = nearestSeg(x, z, reach, (r) => TRAFFIC.has(r.cls) && !r.ra);
     if (!s) { count('crossing-no-road'); continue; }
     const r = roads[s.ri];
     const avenue = /^Avenida/.test(r.name || '') || ['primary', 'secondary', 'tertiary', 'trunk'].includes(r.cls);
@@ -476,7 +484,12 @@ for (const e of nodes.values()) {
       const bx = cx - d[0] * 2.2, bz = cz - d[1] * 2.2;
       postAtKerb(bx, bz, right(d), s.hw, [-d[0], -d[1]], 'H7', 'H7', [0.6, 0.35, 1.0]);
     }
-  } else if (t.traffic_sign === 'city_limit') {
+  }
+}
+for (const e of nodes.values()) {
+  const t = e.tags;
+  if (!t) continue;
+  if (t.traffic_sign === 'city_limit') {
     // The only one in the play area (Av. Fernando Salgueiro Maia) stands ~15 m east of its OSM node: placed by MANUAL.
     count('city_limit node (post placed by hand)');
   }
