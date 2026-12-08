@@ -84,7 +84,7 @@ void surface() {
   vec2 uv = (p - uPBox.xy) / uPBox.zw;
   vec3 ph = texture2D(tPhoto, uv).rgb;
   vec3 mk = texture2D(tPMask, uv).rgb;
-  float veg = mk.r, road = mk.b;
+  float veg = mk.r * (1.0 - step(0.35, mk.g)), road = mk.b;
   float macro = fbm3(p * 0.045);
   Det dg = detAT(p, 2.2, L_GRASS);
   Det df = detAT(p, 2.4, L_FOREST);
@@ -102,6 +102,9 @@ void surface() {
   // tracks: sand and ruts
   float sRoad = smoothstep(0.3, 0.5, road) * (1.0 - smoothstep(0.7, 0.9, road));
   a = mix(a, ph * mix(1.0, dd.rel, 0.75), sRoad); n = mix(n, dd.n, sRoad); r = mix(r, 0.96, sRoad);
+  // cycle tracks / lanes (the mask's G: OSM's cycleways and the photo's red lane surface): red asphalt, smooth
+  float cyc = smoothstep(0.35, 0.6, mk.g);
+  a = mix(a, vec3(0.42, 0.17, 0.14) * (0.95 + 0.1 * vn(p * 0.8)), cyc); n = mix(n, n * 0.2, cyc); r = mix(r, 0.7, cyc);
   gAlb = a * (0.92 + 0.16 * macro);
   gN = perturb(Ng, n);
   gRough = clamp(r, 0.05, 1.0);

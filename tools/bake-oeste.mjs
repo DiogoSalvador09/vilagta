@@ -72,6 +72,28 @@ const OW = JSON.parse(readFileSync('public/world/oeste-world.json', 'utf8')), TW
   svg += '</svg>';
   const roads = await sharp(Buffer.from(svg)).removeAlpha().raw().toBuffer();
   for (let k = 0; k < W * Hh; k++) buf[k * 3 + 2] = roads[k * 3 + 2];
+  // G: cycle tracks: OSM's cycleways (Estrada da Mata's is tagged use_sidepath, the track beside it) and the red cycle
+  // lane surface the photo shows within 8 m of a drivable road (Salgueiro Maia's has no OSM tag; Street View sweep)
+  let cy = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}">`;
+  // (only where the photo shows a paved track along it: OSM's Estrada da Mata has one each side, the north one traced
+  //  off old Bing imagery; the 2023 photo and Street View show a dirt path there)
+  const paved = async (r) => { let n = 0, ok = 0; const p = r.p.map((v) => v / 10);
+    for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); for (let t = 0; t < L; t += 3) { const x = p[i] + (p[i + 2] - p[i]) * t / L, z = p[i + 1] + (p[i + 3] - p[i + 1]) * t / L; if (x > OESTE.maxx || x < OESTE.minx || z < OESTE.minz || z > OESTE.maxz) continue; const c = await px('rgb', x, z); if (!c) continue; n++;
+      const mx = Math.max(...c), mn = Math.min(...c), l = (mx + mn) / 510, sat = mx === mn ? 0 : (mx - mn) / 255 / (1 - Math.abs(2 * l - 1));
+      if ((c[0] > c[1] + 30 && c[0] > c[2] + 30) || (sat < 0.15 && l < 0.55)) ok++; } }
+    return n < 5 || ok / n >= 0.3; };
+  const CYC = []; for (const r of [...OW.roads, ...TW.roads]) if (r.c === 'cycleway' && (await paved(r))) CYC.push(r);
+  log('cycleways painted', CYC.length, 'of', [...OW.roads, ...TW.roads].filter((r) => r.c === 'cycleway').length);
+  for (const r of CYC) cy += `<polyline points="${Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ')}" fill="none" stroke="rgb(0,255,0)" stroke-width="${(Math.max(1.8, r.w) / M).toFixed(2)}" stroke-linecap="round"/>`;
+  let near = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}">`;
+  // (photo detection only along the EN125, which OSM gives no cycle lane: red soil on the forest verges read as lane)
+  for (const r of [...OW.roads, ...TW.roads]) if (r.d && r.c === 'primary') near += `<polyline points="${Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ')}" fill="none" stroke="rgb(0,255,0)" stroke-width="${((r.w + 10) / M).toFixed(2)}"/>`;
+  const cyc = await sharp(Buffer.from(cy + '</svg>')).removeAlpha().raw().toBuffer(), nr = await sharp(Buffer.from(near + '</svg>')).removeAlpha().raw().toBuffer();
+  let red = 0;
+  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) { const k = j * W + i; let g = cyc[k * 3 + 1];
+    if (!g && nr[k * 3 + 1] > 128 && roads[k * 3 + 2] < 60) { const c = await px('rgb', OESTE.minx + (i + 0.5) * M, OESTE.minz + (j + 0.5) * M); if (c && c[0] > c[1] + 40 && c[0] > c[2] + 45 && c[0] > 110 && c[0] < 200 && c[1] < 120) { g = 200; red++; } }
+    buf[k * 3 + 1] = g; }
+  log('cycle lanes: OSM tracks + photo red pixels', red);
   await sharp(buf, { raw: { width: W, height: Hh, channels: 3 } }).png().toFile('public/world/oeste-mask.png');
   log('mask', W, 'x', Hh);
 }
