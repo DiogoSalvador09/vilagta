@@ -35,6 +35,10 @@ const dm = (a: number[]) => { const o = new Float32Array(a.length); for (let i =
 const bx = (b: number[]): Box => ({ minx: b[0], minz: b[1], maxx: b[2], maxz: b[3] });
 const json = async <T>(url: string): Promise<T | null> => { try { const r = await fetch(url); return r.ok ? ((await r.json()) as T) : null; } catch { return null; } };
 
+/** OSM buildings that aren't there: nothing on the 2024 LiDAR and an empty lot (with a bus stop) on Street View (May
+ *  2026) - the 3-storey 'house' on the EN125 by its eastern roundabout (tools/audit-buildings-lidar.mjs, 8 Dec). */
+const GONE = new Set([375094306]);
+
 /** The west's OSM world, its buildings carrying their LiDAR heights and photo roofs; null when it isn't baked. */
 export async function loadOesteWorld(): Promise<World | null> {
   const [r, H, R, X] = await Promise.all([
@@ -52,7 +56,7 @@ export async function loadOesteWorld(): Promise<World | null> {
       name: name(x.n), cls: x.c, width: x.w, lanes: x.l, oneway: x.o, drivable: x.d === 1,
       roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
     })),
-    buildings: r.buildings.map((b) => ({
+    buildings: r.buildings.filter((b) => !GONE.has(b.id)).map((b) => ({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: dm(b.p),
       ...(H?.[b.id] ? { heights: H[b.id] } : {}), ...(R?.[b.id] ? { roof: R[b.id] } : {}),

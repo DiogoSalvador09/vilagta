@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · West strip checked on Street View: tiled roofs, one phantom gone
+
+- **Changed:** the 55 buildings facing the EN125 and Estrada da Mata were compared with Google Street View (May 2026, reference only) from the same spots. The pattern: tiled single-storey houses came out flat-roofed, because the roof classifier dropped "green" pixels using the infrared and terracotta reads green in the infrared (fixed in tools/bake-oeste.mjs: 146 of 199 roofs now tile, was mostly flat). One OSM 'house' by the EN125's roundabout (375094306), a 3-storey box, stands on an empty lot with a bus stop (Street View) where the LiDAR sees nothing: removed (world/oeste.ts). Image: Street View | before | after at eye level (the roofs' real rise is low, ~1.1 m, so at eye level they hide behind the eaves; from 7 m up they show as tile).
+- **Files:** `tools/bake-oeste.mjs`, `public/world/oeste-roofs.json`, `public/world/oeste-heights.json`, `src/world/oeste.ts`
+- **Built from:** Google Street View (reference only), DGT LiDAR 2024 + OrtoSat 2023
+- **Commit:** West strip checked on Street View: tiled roofs, one phantom gone
+
+![West strip roofs](building-changes/2026-12-08-oeste-roofs.jpg)
+
 ### 2026-12-08 · The west strip to Monte Gordo's roundabouts (new region)
 
 - **Changed:** a new region west of the town (world/oeste.ts): the EN125 / Av. Fernando Salgueiro Maia out to its eastern roundabout at Monte Gordo, Estrada da Mata through the pines to Monte Gordo's roundabout, and the whole blocks between them, Monte Gordo itself left out (cut line through the two roundabouts). 199 OSM buildings with LiDAR heights and photo roofs, plus 74 the LiDAR and the photo show but OSM doesn't (farm sheds, houses, the campsite's mobile homes; checked on the photo); real ground from the DGT LiDAR, the 2023 photo on it, ~22,500 tree crowns from the LiDAR + infrared. Image: game shots along both roads.

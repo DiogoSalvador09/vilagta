@@ -89,7 +89,7 @@ for (const b of OW.buildings) {
   for (let z = z0; z <= z1; z += 0.5) for (let x = x0; x <= x1; x += 0.5) {
     if (!pip(x, z, p) || edgeD(x, z, p) < 0.6) continue;
     const v = nd(x, z); if (!Number.isNaN(v)) vals.push(v);
-    const c = await px('rgb', x, z), ir = await ndvi(x, z); if (!c || ir > 0.25) continue;
+    const c = await px('rgb', x, z); if (!c || (c[1] > c[0] + 4 && c[1] > c[2] + 4)) continue;   // (a tree over the roof: green on the photo, not the infrared: terracotta reads green in the infrared and every tile pixel was dropped, so tiled roofs came out flat)
     const [h, s, l] = hsl(c[0], c[1], c[2]); n++; sr += c[0]; sg += c[1]; sb += c[2]; sl += l; sl2 += l * l;
     if ((h < 42 || h > 340) && s > 0.2 && l > 0.15 && l < 0.8) tile++; else if (!(s < 0.14 && l > 0.62) && s < 0.12) metal++;
   }
