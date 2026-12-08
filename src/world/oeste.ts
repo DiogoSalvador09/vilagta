@@ -78,7 +78,7 @@ export async function loadOesteWorld(): Promise<World | null> {
 
 // ------------------------------------------------------------------------------------------------ ground shader
 const OESTE_SURFACE = /* glsl */ `
-uniform sampler2D tPhoto; uniform sampler2D tPMask; uniform vec4 uPBox;
+uniform sampler2D tPhoto; uniform sampler2D tPMask; uniform sampler2D tPave; uniform vec4 uPBox;
 void surface() {
   vec2 p = vWp.xz;
   gDx = dFdx(p); gDy = dFdy(p);
@@ -108,6 +108,19 @@ void surface() {
   // cycle tracks / lanes (the mask's G: OSM's cycleways and the photo's red lane surface): red asphalt, smooth
   float cyc = smoothstep(0.35, 0.6, mk.g);
   a = mix(a, vec3(0.42, 0.17, 0.14) * (0.95 + 0.1 * vn(p * 0.8)), cyc); n = mix(n, n * 0.2, cyc); r = mix(r, 0.7, cyc);
+  // pavements and forecourts (oeste-verge.png G, tools/bake-oeste-verges.mjs; Street View along the built-up EN125):
+  // ochre concrete pavers in running bond, 20 x 10 cm, each its own tone, the joints fading out with distance
+  float pave = smoothstep(0.35, 0.65, texture2D(tPave, uv).g) * (1.0 - cyc);
+  if (pave > 0.001) {
+    vec2 q = p / vec2(0.2, 0.1); q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 f = fract(q), e = min(f, 1.0 - f) * vec2(0.2, 0.1);
+    float fw = length(fwidth(p));
+    float joint = (1.0 - smoothstep(0.004, 0.009, min(e.x, e.y))) * (1.0 - smoothstep(0.015, 0.05, fw));
+    float tone = vn(floor(q) * 1.37 + 0.5);
+    vec3 pc = vec3(0.47, 0.33, 0.21) * (0.86 + 0.24 * tone) * (0.92 + 0.16 * vn(p * 0.35)) * mix(1.0, 0.55, joint);
+    pc = mix(pc, pc * (ph / max(dot(ph, vec3(0.333)), 0.05)) * 0.5 + pc * 0.5, 0.25);   // a little of the photo's stains
+    a = mix(a, pc, pave); n = mix(n, vec2(0.0), pave); r = mix(r, mix(0.8, 0.95, joint), pave);
+  }
   gAlb = a * (0.92 + 0.16 * macro);
   gN = perturb(Ng, n);
   gRough = clamp(r, 0.05, 1.0);
@@ -115,11 +128,12 @@ void surface() {
 }
 `;
 
-function oesteMaterial(photo: THREE.Texture, mask: THREE.Texture, box: Box): THREE.MeshStandardMaterial {
+function oesteMaterial(photo: THREE.Texture, mask: THREE.Texture, pave: THREE.Texture, box: Box): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.tPhoto = { value: photo };
     s.uniforms.tPMask = { value: mask };
+    s.uniforms.tPave = { value: pave };
     s.uniforms.uPBox = { value: new THREE.Vector4(box.minx, box.minz, box.maxx - box.minx, box.maxz - box.minz) };
     patchStandard(s, OESTE_SURFACE);
   };
@@ -135,14 +149,14 @@ async function bitmap(url: string): Promise<ImageBitmap> {
 
 /** The near terrain (the town's LiDAR) wins where they overlap; other grids loaded later: `fitTo`. */
 export async function loadOeste(world: World, town: World, near: Terrain, maxAniso: number): Promise<Oeste | null> {
-  let meta: { box: Box; step: number; nx: number; nz: number }, heights: Float32Array, photoBm: ImageBitmap, maskBm: ImageBitmap;
+  let meta: { box: Box; step: number; nx: number; nz: number }, heights: Float32Array, photoBm: ImageBitmap, maskBm: ImageBitmap, paveBm: ImageBitmap | null;
   try {
-    const [j, b, p, m] = await Promise.all([
+    const [j, b, p, m, v] = await Promise.all([
       fetch('/world/oeste.json').then((r) => { if (!r.ok) throw new Error(`oeste.json ${r.status}`); return r.json(); }),
       fetch('/world/oeste.bin').then((r) => { if (!r.ok) throw new Error(`oeste.bin ${r.status}`); return r.arrayBuffer(); }),
-      bitmap('/world/oeste.webp'), bitmap('/world/oeste-mask.png'),
+      bitmap('/world/oeste.webp'), bitmap('/world/oeste-mask.png'), bitmap('/world/oeste-verge.png').catch(() => null),
     ]);
-    meta = j; heights = new Float32Array(b); photoBm = p; maskBm = m;
+    meta = j; heights = new Float32Array(b); photoBm = p; maskBm = m; paveBm = v;
   } catch (e) {
     console.warn('[oeste] not baked, no west strip', e);
     return null;
@@ -182,7 +196,9 @@ export async function loadOeste(world: World, town: World, near: Terrain, maxAni
   };
   const group = new THREE.Group();
   group.name = 'oeste';
-  const mat = oesteMaterial(tex(photoBm, true), tex(maskBm, false), box);
+  const paveTex = paveBm ? tex(paveBm, false) : new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  if (!paveBm) paveTex.needsUpdate = true;
+  const mat = oesteMaterial(tex(photoBm, true), tex(maskBm, false), paveTex, box);
   let tiles: THREE.Object3D | null = null;
   const build = () => {
     if (tiles) { group.remove(tiles); tiles.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
