@@ -5,7 +5,9 @@
 // with it, so junctions stay joined. Runs after align.json and the photo road fixes (align.ts).
 import type { RawWorld } from './data';
 
-const R = 35;
+// (35 m bent a straight street into an S, Street View sweep 8 Dec: a short way now moves whole, a long one eases over
+//  120 m)
+const R = 120, WHOLE = 0;   // (whole-way moves lost six zebras whose streets moved under them: not used)
 
 export async function applyZebraShifts(r: RawWorld): Promise<void> {
   let list: number[][] = [];
@@ -25,6 +27,11 @@ export async function applyZebraShifts(r: RawWorld): Promise<void> {
       }
     }
     if (!rd || bd > 15) continue;   // (1.5 m)
+    let len = 0; for (let i = 0; i + 3 < rd.p.length; i += 2) len += Math.hypot(rd.p[i + 2] - rd.p[i], rd.p[i + 3] - rd.p[i + 1]) / 10;
+    if (len < WHOLE) {   // the whole way moves (its ends with it: the cross streets' last metre follows)
+      for (let i = 0; i < rd.p.length; i += 2) { const k = `${rd.p[i]},${rd.p[i + 1]}`, m = moves.get(k) ?? [0, 0]; m[0] += dx * 10; m[1] += dz * 10; moves.set(k, m); }
+      continue;
+    }
     // extra points every 8 m within reach, so the shift bends the line here and not along a 100 m segment
     const p: number[] = [rd.p[0], rd.p[1]];
     for (let i = 0; i + 3 < rd.p.length; i += 2) {
