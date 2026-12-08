@@ -74,6 +74,7 @@ import { buildEn125Lane, lanePolys, offLane } from './world/en125Lane';
 import { buildMataFence } from './world/mataFence';
 import { buildCentreBollards } from './world/centreBollards';
 import { buildEn125Walls } from './world/en125Walls';
+import { buildEn125Parking } from './world/en125Parking';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
@@ -364,6 +365,9 @@ async function boot() {
     .filter((l) => !en122Far(l.x, l.z)).map(shiftOffLane).filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)
       || (!!oeste && l.x > WEST.x0 && l.x < WEST.x1 && l.z > WEST.z0 && l.z < WEST.z1 && !mataNorth(l.x, l.z) && !onCycle(l.x, l.z) && !onIsland(l.x, l.z))));
   scene.add(lamps.group);
+  // cars parked along the EN125 out west (world/en125Parking.ts), clear of the lamp posts
+  const westParkGroup = new THREE.Group(); westParkGroup.name = 'en125-parked'; scene.add(westParkGroup);
+  const westPark = oeste ? await buildEn125Parking(oeste.world, terrain, westParkGroup, phys, (lamps.group.userData.spots as { x: number; z: number }[]) ?? []) : null;
   // Street signs and street-name plates at their real places (world/signs.ts, baked by tools/bake-signs.mjs); after the
   // landmarks, so wall plates snap to the rebuilt buildings' real walls (landmarks/ref/kit.ts REF_WALLS).
   const signs = await buildSigns(world, terrain, walls);
@@ -1610,6 +1614,7 @@ async function boot() {
       vegInteract.update(dt, camera.position, ref, stamps);
       grass?.update(camera);
       verges?.update(camera);
+      westPark?.update(camera);
       shrubs?.update(camera);
       ponta?.update(camera);
     }
