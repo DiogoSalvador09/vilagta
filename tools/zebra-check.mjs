@@ -21,6 +21,7 @@ for (const ids of G.values()) {
   res.push({ x: +x.toFixed(1), z: +z.toFixed(1), s: +best.toFixed(2) });
 }
 const on = res.filter((r) => r.s >= 0.45).length;
+(await import('node:fs')).writeFileSync('data/audit/zebra-check.json', JSON.stringify(res));
 console.log(`${process.argv[2]}: ${res.length} zebras inside the photo; on real paint (score >= 0.45 within 1 m): ${on} (${Math.round(100 * on / res.length)}%), median score ${res.map((r) => r.s).sort((a, b) => a - b)[Math.floor(res.length / 2)]}`);
 // sheet of the ones off paint: photo | photo + the game's bars (red) + the nearest measured crossing (green ring)
 if (process.argv[3] === 'sheet') {

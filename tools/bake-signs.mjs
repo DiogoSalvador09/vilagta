@@ -629,6 +629,15 @@ for (const J of junctions) {
   }
 }
 
+// The crossing signs follow the road lines the game slides onto the measured zebra paint (public/world/zebra-shifts.json,
+// src/world/zebraShifts.ts: the same shift, eased to nothing 35 m away), so they stay beside their zebra on the pavement.
+if (fs.existsSync(path.join(ROOT, 'public/world/zebra-shifts.json'))) {
+  const SH = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/world/zebra-shifts.json'), 'utf8')).list ?? [];
+  for (const p of posts) { if (p.s !== 'H7') continue; let mx = 0, mz = 0;
+    for (const [x, z, dx, dz] of SH) { const d = Math.hypot(p.x - x, p.z - z); if (d < 35) { const w = 0.5 * (1 + Math.cos((Math.PI * d) / 35)); mx += dx * w; mz += dz * w; } }
+    p.x += mx; p.z += mz; }
+}
+
 // ------------------------------------------------------------------------------------------------- write
 const r1 = (v) => Math.round(v * 10);
 const out = {

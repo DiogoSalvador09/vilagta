@@ -9,6 +9,7 @@
 // paving and kerbs were placed against today's road lines).
 import type { RawWorld } from './data';
 import { applyRoadFixes } from './roadFixes';
+import { applyZebraShifts } from './zebraShifts';
 
 interface Align { b: Record<string, number[]>; g: Record<string, number>; nodes: Record<string, [number, number]>; w: Record<string, number | number[]> }
 
@@ -119,6 +120,7 @@ export async function applyAlign(r: RawWorld, keepB: (id: number, pts: Float32Ar
   }
   r.roads = out;
   applyRoadFixes(r);   // corners the photos show differently (roadFixes.ts)
+  await applyZebraShifts(r);   // road lines slid onto the measured zebra paint (zebraShifts.ts)
 
   // A block slid onto a road that kept its line (pinned by a landmark, or not measured) goes back where OSM had it.
   const segs: number[][] = [];
