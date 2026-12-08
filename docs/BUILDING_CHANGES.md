@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Footprints with no building in real life (41 removed)
+
+- **Changed:** 39 machine-detected footprints (extra-buildings.json) and 2 OSM houses removed. The 2024 DGT LiDAR sees nothing 2 m+ over 92% of each one, and on the 2023 photo they stand on open ground: quays, boats on the hardstand, a beach, the old railway platform, a water tank's lid, car parks, pavements, scrub, and two demolished houses whose lots are empty on Street View (May 2026). Anything with a roof on the photo stayed. Shots: before left, after right (quay at (-77, -937), tank site (-1014, 37), lot (-750, -53), promenade (-831, 362)).
+- **Files:** `src/world/checkedGone.ts`, `src/world/data.ts`
+- **Built from:** DGT 2024 LiDAR + 2023 orthophoto (tools/map-audit-lidar.mjs, tools/footprint-sheet.mjs), Google Street View for the OSM houses (reference only)
+- **Commit:** Buildings that aren't there in real life: 41 phantom footprints removed
+
+![Footprints with no building](building-changes/2026-12-08-phantom-footprints.jpg)
+
 ### 2026-12-06 · nº 15's varanda end closed
 
 - **Changed:** the yellow partition at the end of nº 15's enclosed varanda (between the two flats) now runs from the wall to the glass and from the floor to the ceiling. It stopped half way across because it was drawn in the flat's enlarged frame while the glazing uses the true one. It is solid, so you cannot walk round it.

@@ -12,6 +12,7 @@ import { CIVIC_BUILDINGS, CIVIC_DROPPED_EXTRAS } from './landmarks/civic';
 import { PRACA_BUILDINGS } from './landmarks/praca';
 import { REINALDO_BUILDINGS, reinaldoAcross, reinaldoRoad } from './landmarks/reinaldo';
 import { PHOTO_FRONT_BUILDINGS, PHOTO_DROPPED_EXTRAS } from './landmarks/photoFronts';
+import { LIDAR_DROPPED_EXTRAS, SEEN_GONE } from './checkedGone';
 import { MIRAMIRA_BUILDINGS } from './landmarks/miramira';
 import { MONTEPIO_BUILDINGS } from './landmarks/montepio';
 import { BLOCO_D_BUILDINGS } from './landmarks/blocoD';
@@ -188,7 +189,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
     extra = extra.flatMap((b) => reinaldoAcross(b));   // the sheds behind the enlarged Rua Reinaldo 15
     // drop machine-detected footprints lying mostly inside a hand-built landmark's walls (or on the courts)
     const owned = (x: number, z: number) => insideLusitano(x, z) || insideGalpSite(x, z) || insideComplexo(x, z);
-    extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id) && !PHOTO_DROPPED_EXTRAS.includes(b.id) && !REF_DROPPED_EXTRAS.includes(b.id); });
+    extra = extra.filter((b) => { let k = 0; const n = b.pts.length / 2; for (let i = 0; i < n; i++) if (owned(b.pts[i * 2], b.pts[i * 2 + 1])) k++; return k < n / 3 && !CIVIC_DROPPED_EXTRAS.includes(b.id) && !PHOTO_DROPPED_EXTRAS.includes(b.id) && !REF_DROPPED_EXTRAS.includes(b.id) && !LIDAR_DROPPED_EXTRAS.includes(b.id); });
     // and footprints on a roundabout's island (spatial grid instead of O(N*M))
     const ringGrid = new Map<number, number[]>();
     const rkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
@@ -232,7 +233,7 @@ export async function loadWorld(onProgress?: (f: number) => void): Promise<World
       roundabout: x.ra === 1, bridge: x.br === 1, surface: x.s, pts: dm(x.p),
     })).map(reinaldoRoad),
     // (the riverfront Av. da República fronts on their real wall line: landmarks/esplanadasFacades.ts)
-    buildings: (r.buildings.filter((b) => !ghosts.has(b.id) && !ESPLANADA_DROPPED.includes(b.id)).flatMap((b) => reinaldoAcross<Building>({
+    buildings: (r.buildings.filter((b) => !ghosts.has(b.id) && !ESPLANADA_DROPPED.includes(b.id) && !SEEN_GONE.includes(b.id)).flatMap((b) => reinaldoAcross<Building>({
       id: b.id, type: b.t, levels: b.lv, height: b.h, minHeight: b.mh, roofShape: b.rs,
       colour: b.c, roofColour: b.rc, name: name(b.n), pts: avenidaFront(b.id, dm(b.p)),
       ...(LANDMARK_BUILDINGS.has(b.id) ? { landmark: true } : {}),
