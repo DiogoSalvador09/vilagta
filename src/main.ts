@@ -70,6 +70,7 @@ import { loadPonta, fitFar, farCollider } from './world/ponta';
 import { loadOesteWorld, loadOeste, fitFarOeste } from './world/oeste';
 import { buildRoundaboutIslands, islandRings } from './world/roundaboutIslands';
 import { buildEn122Bollards, en122FarSide } from './world/en122';
+import { buildEn125Lane, lanePolys, offLane } from './world/en125Lane';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
@@ -286,6 +287,7 @@ async function boot() {
     scene.add(ob.relief.group);
   }
   // roundabout islands the roads don't make (world/roundaboutIslands.ts): the EN125's, Monte Gordo's, the Auchan corner's
+  { const ln = buildEn125Lane([world, ...(oeste ? [oeste.world] : [])], terrain); if (ln) scene.add(ln); }
   { const bo = buildEn122Bollards(world, terrain); if (bo) { scene.add(bo.group); if (bo.collider.idx.length) phys.addStaticMesh(bo.collider.verts, bo.collider.idx); } }
   { const isl = buildRoundaboutIslands([world, ...(oeste ? [oeste.world] : [])], terrain); scene.add(isl.group); if (isl.collider.idx.length) phys.addStaticMesh(isl.collider.verts, isl.collider.idx); }
   // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
@@ -348,9 +350,12 @@ async function boot() {
   const onIsland = (x: number, z: number) => rings.some((q) => Math.hypot(x - q.cx, z - q.cz) < q.R + 0.3);
   // the EN122 over the salt marsh is lit from its cycle lane's side only (Street View; world/en122.ts)
   const en122Far = en122FarSide(world);
+  // and the EN125's red cycle lane (world/en125Lane.ts): poles standing on it moved just beyond it
+  const lane125 = lanePolys([world, ...(oeste ? [oeste.world] : [])]);
+  const shiftOffLane = <T extends { x: number; z: number; lx: number; lz: number }>(l: T): T => { const q = offLane(lane125, l.x, l.z); if (q) { const dx = q[0] - l.x, dz = q[1] - l.z; l.x += dx; l.z += dz; l.lx += dx; l.lz += dz; } return l; };
   const lampWorld = oeste ? { ...world, roads: [...world.roads, ...oeste.world.roads], buildings: [...world.buildings, ...oeste.world.buildings] } : world;
   const lamps = buildLamps(lampWorld, terrain, (spots) => snapWallLamps(spots, walls)
-    .filter((l) => !en122Far(l.x, l.z)).filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)
+    .filter((l) => !en122Far(l.x, l.z)).map(shiftOffLane).filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)
       || (!!oeste && l.x > WEST.x0 && l.x < WEST.x1 && l.z > WEST.z0 && l.z < WEST.z1 && !mataNorth(l.x, l.z) && !onCycle(l.x, l.z) && !onIsland(l.x, l.z))));
   scene.add(lamps.group);
   // Street signs and street-name plates at their real places (world/signs.ts, baked by tools/bake-signs.mjs); after the

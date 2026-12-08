@@ -52,7 +52,9 @@ const P = (x, z) => `${(x - OESTE.minx).toFixed(2)},${(z - OESTE.minz).toFixed(2
 let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
 for (const r of [...OW.roads, ...TW.roads]) {
   const pts = Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ');
-  const w = r.c === 'cycleway' ? Math.max(1.8, r.w) + 0.4 : r.d ? r.w + 0.8 : Math.max(1.5, r.w);
+  // (the EN125's primary: + its red lane on the south side, src/world/en125Lane.ts, 0.3 + 2 m beyond the edge: both
+  //  sides cut, the north's pavement band starts there anyway)
+  const w = r.c === 'cycleway' ? Math.max(1.8, r.w) + 0.4 : r.d && r.c === 'primary' ? r.w + 5 : r.d ? r.w + 0.8 : Math.max(1.5, r.w);
   svg += `<polyline points="${pts}" fill="none" stroke="white" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 for (const b of [...OW.buildings, ...XF.buildings, ...TW.buildings]) {
