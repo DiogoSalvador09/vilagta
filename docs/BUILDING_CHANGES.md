@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Hotel Dunamar (Monte Gordo roundabout) and the roundabout islands
+
+- **Changed:** the Hotel Dunamar (OSM 154575689) by Estrada da Mata's roundabout read off Street View into its facade spec: six storeys, white with a yellow band on every balcony floor (it was a generic grey block). The roundabout itself and four others got their raised islands (red and white kerb, grass top). Image: game before | after.
+- **Files:** `public/world/facade-specs.json`, `src/world/roundaboutIslands.ts`, `src/main.ts`
+- **Built from:** Google Street View (May 2026, reference only)
+- **Commit:** Roundabout islands the roads didn't make; the Dunamar hotel's front
+
+![Hotel Dunamar](building-changes/2026-12-08-hotel-dunamar.jpg)
+
 ### 2026-12-08 · EN125 to Monte Gordo's western roundabout, its fronts read off Street View
 
 - **Changed:** the west strip now runs the EN125 on to its western roundabout at Monte Gordo (the cut line moved there; Monte Gordo's streets still out): 410 OSM buildings (was 199) with LiDAR heights and photo roofs, 156 more from the LiDAR, one empty-lot footprint dropped (Street View; seven others the LiDAR doubted are real: new townhouses, a ruin). The 172 buildings facing the EN125 on both stretches were read off their Street View pictures into facade specs (storeys, bays, shop / house front, roof, wall and trim colours, style): 139 applied, on the walls facing the road; 14 walls raised to their real storeys (upstairs over terraces the LiDAR's eave rule read as the roof, floors added after the 2024 survey). Image: game before | after (game renders only).
