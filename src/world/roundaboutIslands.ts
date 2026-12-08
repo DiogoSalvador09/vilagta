@@ -12,19 +12,26 @@ import type { Terrain } from './ground';
 const RINGS: [number, number][] = [[-1936, 504.9], [-2367.5, 622.6], [-3132.1, 828.8], [-2542.9, 1710.3], [-467.4, 101.5]];
 const H = 0.19, KERB = 0.25, BLOCK = 1.0;   // (a little over the town kerbs' 0.16 slab top, no fighting)
 
-export function buildRoundaboutIslands(worlds: World[], terrain: Terrain): { group: THREE.Group; collider: { verts: Float32Array; idx: Uint32Array } } {
-  const group = new THREE.Group(); group.name = 'roundabout-islands';
-  const red = new THREE.MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.8 }), white = new THREE.MeshStandardMaterial({ color: 0xeeeae2, roughness: 0.8 });
-  const grass = new THREE.MeshStandardMaterial({ color: 0x5f7d3c, roughness: 0.95 });
-  const cv: number[] = [], ci: number[] = [];
+/** Each listed ring's island: centre and radius (inside the carriageway's inner edge), from its roundabout ways. */
+export function islandRings(worlds: World[]): { cx: number; cz: number; R: number }[] {
+  const out: { cx: number; cz: number; R: number }[] = [];
   for (const [rx, rz] of RINGS) {
-    // the ring's points (within 40 m, roundabout ways of any world)
     const pts: number[] = []; let w = 0;
     for (const W of worlds) for (const r of W.roads) { if (!r.roundabout) continue; for (let i = 0; i < r.pts.length; i += 2) if (Math.hypot(r.pts[i] - rx, r.pts[i + 1] - rz) < 40) { pts.push(r.pts[i], r.pts[i + 1]); w = Math.max(w, r.width); } }
     if (pts.length < 6) continue;
     let cx = 0, cz = 0; for (let i = 0; i < pts.length; i += 2) { cx += pts[i]; cz += pts[i + 1]; } cx /= pts.length / 2; cz /= pts.length / 2;
     let rad = 0; for (let i = 0; i < pts.length; i += 2) rad += Math.hypot(pts[i] - cx, pts[i + 1] - cz); rad /= pts.length / 2;
-    const R = rad - w / 2 - 0.15; if (R < 1.2) continue;
+    const R = rad - w / 2 - 0.15; if (R >= 1.2) out.push({ cx, cz, R });
+  }
+  return out;
+}
+
+export function buildRoundaboutIslands(worlds: World[], terrain: Terrain): { group: THREE.Group; collider: { verts: Float32Array; idx: Uint32Array } } {
+  const group = new THREE.Group(); group.name = 'roundabout-islands';
+  const red = new THREE.MeshStandardMaterial({ color: 0xc23a2c, roughness: 0.8 }), white = new THREE.MeshStandardMaterial({ color: 0xeeeae2, roughness: 0.8 });
+  const grass = new THREE.MeshStandardMaterial({ color: 0x5f7d3c, roughness: 0.95 });
+  const cv: number[] = [], ci: number[] = [];
+  for (const { cx, cz, R } of islandRings(worlds)) {
     const y0 = terrain.heightAt(cx, cz) + 0.04, segs = Math.max(16, Math.round((2 * Math.PI * R) / BLOCK));
     // the kerb: one block per segment, red and white in turn
     for (let s = 0; s < segs; s++) {

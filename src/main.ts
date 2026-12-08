@@ -68,7 +68,7 @@ import { buildVerges } from './world/vegetation/verges';
 import { buildShrubs } from './world/vegetation/shrubs';
 import { loadPonta, fitFar, farCollider } from './world/ponta';
 import { loadOesteWorld, loadOeste, fitFarOeste } from './world/oeste';
-import { buildRoundaboutIslands } from './world/roundaboutIslands';
+import { buildRoundaboutIslands, islandRings } from './world/roundaboutIslands';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
@@ -321,8 +321,33 @@ async function boot() {
   // lanes and tracks since dropped) they were glows over the fields with no post (the user, 5 Dec: "these floating
   // lights are street lamps").
   const TOWNS = [{ x0: 250, x1: 2400, z0: -4400, z1: -100 }, { x0: -3300, x1: -1700, z0: -3560, z1: -1900 }];
-  const lamps = buildLamps(world, terrain, (spots) => snapWallLamps(spots, walls)
-    .filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)));
+  // The west strip (oeste.ts) is lit too (8 Dec 2026, Mapillary / Street View along the EN125 and Estrada da Mata: LED
+  // poles both sides of the EN125, one row along the Mata on its south side, the cycle track's side dark): its roads
+  // join the town's for placement, lamps kept inside its box.
+  const WEST = { x0: -3260, x1: -1560, z0: 150, z1: 1900 };
+  const mata = world.roads.filter((r) => r.name === 'Estrada da Mata');
+  const mataNorth = (x: number, z: number) => {   // on the Mata's north (cycle track) side, within 15 m of it
+    let best = 1e9, side = 0;
+    for (const r of mata) for (let i = 2; i < r.pts.length; i += 2) {
+      const ax = r.pts[i - 2], az = r.pts[i - 1], bx = r.pts[i], bz = r.pts[i + 1], ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), d = Math.hypot(x - ax - ex * t, z - az - ez * t);
+      if (d < best) { best = d; side = z - (az + ez * t); }
+    }
+    return best < 15 && side < 0;
+  };
+  // (and never on a cycle track: placement keeps poles off drivable asphalt only)
+  const cyc = [...world.roads, ...(oeste ? oeste.world.roads : [])].filter((r) => r.cls === 'cycleway');
+  const onCycle = (x: number, z: number) => cyc.some((r) => { for (let i = 2; i < r.pts.length; i += 2) {
+    const ax = r.pts[i - 2], az = r.pts[i - 1], ex = r.pts[i] - ax, ez = r.pts[i + 1] - az, L2 = ex * ex + ez * ez || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
+    if (Math.hypot(x - ax - ex * t, z - az - ez * t) < Math.max(1.8, r.width) / 2 + 0.4) return true; } return false; });
+  // (nor on a roundabout's island: both sides of the ring road get poles, the inner row stood round the island)
+  const rings = islandRings([world, ...(oeste ? [oeste.world] : [])]);
+  const onIsland = (x: number, z: number) => rings.some((q) => Math.hypot(x - q.cx, z - q.cz) < q.R + 0.3);
+  const lampWorld = oeste ? { ...world, roads: [...world.roads, ...oeste.world.roads], buildings: [...world.buildings, ...oeste.world.buildings] } : world;
+  const lamps = buildLamps(lampWorld, terrain, (spots) => snapWallLamps(spots, walls)
+    .filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)
+      || (!!oeste && l.x > WEST.x0 && l.x < WEST.x1 && l.z > WEST.z0 && l.z < WEST.z1 && !mataNorth(l.x, l.z) && !onCycle(l.x, l.z) && !onIsland(l.x, l.z))));
   scene.add(lamps.group);
   // Street signs and street-name plates at their real places (world/signs.ts, baked by tools/bake-signs.mjs); after the
   // landmarks, so wall plates snap to the rebuilt buildings' real walls (landmarks/ref/kit.ts REF_WALLS).
