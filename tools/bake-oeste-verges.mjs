@@ -73,22 +73,32 @@ for (const r of [...OW.roads, ...TW.roads]) if (r.d && r.c !== 'track' && r.c !=
 //  out, past a paver strip), counted as road so the pavement begins behind it, as on Street View)
 // STRIPS (8 Dec 2026, Street View pairs + the photo's profile across the road, x -1944 .. -2232): the paver strip between
 // the road and the lane, and a 3.5 m paver pavement on the north side, whether or not a building stands near
-const STRIPS = [{ x0: -2232, x1: -1944, gap: 2.0 }], NORTH = 3.5;   // (src/world/en125Lane.ts STRIPS: keep them the same)
+// SECTIONS (the whole road from Street View, 8 Dec 2026): where the red lane runs (en125Lane.ts LANE_X: keep the same),
+// the paver strip between road and lane (STRIPS), and the paver pavements' widths north / south of the road (south: beyond
+// the lane where there is one)
+const STRIPS = [{ x0: -2232, x1: -1944, gap: 2.0 }], LANE_X = [[-2245, -1936], [-3115, -2835]];   // (east of -1936 the lane is paint inside the road)
+const SECTIONS = [{ x0: -1935, x1: -1800, north: 3.0, south: 3.0 }, { x0: -2244, x1: -1944, north: 3.5, south: 0 }, { x0: -2835, x1: -2245, north: 2.8, south: 2.8 }, { x0: -3115, x1: -2836, north: 2.0, south: 0 }];
+const onLane = (x) => LANE_X.some(([a, b]) => x >= a && x <= b);
 let ps = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
 for (const r of OW.roads) {
   if (!r.d || r.c !== 'primary' || r.ra) continue;
-  const p = r.p.map((v) => v / 10), n = p.length / 2, pts = [], nPts = [], sPts = [];
+  const q = r.p.map((v) => v / 10), p = []; for (let i = 0; i + 3 < q.length; i += 2) { const L = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]), m = Math.max(1, Math.ceil(L / 2)); for (let j = 0; j < m; j++) p.push(q[i] + (q[i + 2] - q[i]) * j / m, q[i + 1] + (q[i + 3] - q[i + 1]) * j / m); } p.push(q[q.length - 2], q[q.length - 1]);   // (every 2 m)
+  const n = p.length / 2, pts = [], nPts = [], sPts = [], sPv = [], lanes = [];
   for (let k = 0; k < n; k++) {
     let nx = 0, nz = 0;
     for (const [a, b] of [[k - 1, k], [k, k + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1; nx += -dz / l; nz += dx / l; }
     const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; if (nz < 0) { nx = -nx; nz = -nz; }
-    const strip = STRIPS.find((q) => p[k * 2] >= q.x0 && p[k * 2] <= q.x1), gap = strip?.gap ?? 0.3, off = r.w / 2 + gap + 1;
-    pts.push(P(p[k * 2] + nx * off, p[k * 2 + 1] + nz * off));
-    if (strip) { sPts.push(P(p[k * 2] + nx * (r.w / 2 + gap / 2), p[k * 2 + 1] + nz * (r.w / 2 + gap / 2))); nPts.push(P(p[k * 2] - nx * (r.w / 2 + NORTH / 2), p[k * 2 + 1] - nz * (r.w / 2 + NORTH / 2))); }
+    const x = p[k * 2], z = p[k * 2 + 1], strip = STRIPS.find((q) => x >= q.x0 && x <= q.x1), gap = strip?.gap ?? 0.3, off = r.w / 2 + gap + 1;
+    if (onLane(x)) pts.push(P(x + nx * off, z + nz * off)); else if (pts.length) { lanes.push(pts.splice(0)); }
+    if (strip) sPts.push(P(x + nx * (r.w / 2 + gap / 2), z + nz * (r.w / 2 + gap / 2)));
+    const sec = SECTIONS.find((q) => x >= q.x0 && x <= q.x1);
+    if (sec) { const so = r.w / 2 + sec.south / 2; nPts.push([P(x - nx * (r.w / 2 + sec.north / 2), z - nz * (r.w / 2 + sec.north / 2)), sec.north]); if (sec.south) sPv.push([P(x + nx * so, z + nz * so), sec.south]); }
   }
-  rs += `<polyline points="${pts.join(' ')}" fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="round"/>`;
+  if (pts.length) lanes.push(pts);
+  for (const L of lanes) if (L.length > 1) rs += `<polyline points="${L.join(' ')}" fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="round"/>`;
   if (sPts.length > 1) ps += `<polyline points="${sPts.join(' ')}" fill="none" stroke="white" stroke-width="${STRIPS[0].gap}" stroke-linejoin="round"/>`;
-  if (nPts.length > 1) ps += `<polyline points="${nPts.join(' ')}" fill="none" stroke="white" stroke-width="${NORTH}" stroke-linejoin="round"/>`;
+  // (each pavement band per pair of nodes, at the section's width)
+  for (const B of [nPts, sPv]) for (let k = 1; k < B.length; k++) ps += `<polyline points="${B[k - 1][0]} ${B[k][0]}" fill="none" stroke="white" stroke-width="${B[k][1]}" stroke-linecap="round"/>`;
 }
 const strips = await sharp(Buffer.from(ps + '</svg>'), { limitInputPixels: false }).greyscale().raw().toBuffer();
 for (const b of [...OW.buildings, ...XF.buildings]) bs += `<polygon points="${Array.from({ length: b.p.length / 2 }, (_, k) => P(b.p[k * 2] / 10, b.p[k * 2 + 1] / 10)).join(' ')}" fill="white"/>`;

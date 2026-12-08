@@ -62,28 +62,32 @@ for (const q of MANUAL) {
   for (let i = 0; i < best.r.p.length; i += 2) { const k = `${best.r.p[i]},${best.r.p[i + 1]}`; if (!moves.has(k)) moves.set(k, [q.shift[0] * 10, q.shift[1] * 10]); }
   W.roadfix.push(fix); nw++; no++;
 }
-// The EN125 between its first two roundabouts west of town (x -1944 .. -2232; 8 Dec 2026, Street View pairs every 25 m
-// both ways, data/en125/before-*.jpg, + a colour profile across the road every 20-30 m on the 2023 photo): ~7 m of
-// asphalt (two lanes and their edge lines), its middle ~0.5 m south of OSM's line; OSM's 9 m put the street-tree rows
-// (LiDAR crowns 3-5.6 m off the line) on the asphalt and left no room for the paver strip south of it. Every primary
-// way wholly inside the stretch: 7 m, moved 0.5 m south.
-const EN125_STRETCH = { x0: -2232, x1: -1944, w: 7, south: 0.5 };
-if (!done.has('en125,-2232,-1944')) {
+// The EN125 from the town box to Monte Gordo's roundabout, onto the 2023 photo's asphalt (8 Dec 2026, Street View pairs
+// every 25 m both ways, data/en125/*, + data/en125/widths.mjs: the asphalt band across the road every 10 m, 5 samples
+// each, medians over 50 m; the band reads ~1 m narrow (it stops short of the edge lines), so the width is the band + 1).
+// OSM draws it 9 m all the way; the photo has ~7 m (two lanes and their edge lines) from the town to x -2930 and
+// 9-10.5 m on the run into Monte Gordo, its middle wandering 1.5 m either side of OSM's line. Each primary way gets the
+// table's median width over its length (at least 6.6, OSM's 9.6 kept on the run-in), each node moves square to the
+// line by the table's offset at its x (+ = south), junctions moving with it.
+/** [x, offset m (+ south), width m] every 20 m */
+const EN125_PHOTO = [[-1840,0.38,8],[-1860,0.5,8],[-1880,0.38,8],[-1900,0.5,8],[-1960,-0.13,6.8],[-1980,0.13,7],[-2000,0.13,7],[-2020,0.25,6.8],[-2040,0.25,7],[-2060,0,7],[-2080,-0.13,7.3],[-2100,-0.13,7.3],[-2120,-0.25,7.3],[-2140,-0.13,7],[-2160,-0.13,6.5],[-2180,-0.5,6.3],[-2200,-0.63,6.3],[-2220,-0.75,6.3],[-2240,-0.75,6.5],[-2260,-0.63,6.8],[-2280,-0.38,7.3],[-2300,-0.38,7.3],[-2320,-0.13,7.5],[-2340,0.25,8],[-2400,-1.38,9.3],[-2420,-0.88,8.8],[-2440,-0.5,8],[-2460,-0.5,8],[-2480,-0.5,7.8],[-2500,-0.88,6.8],[-2520,-0.63,6.8],[-2540,-0.5,7],[-2560,-0.25,7.5],[-2580,-0.25,7.5],[-2600,-0.38,7.3],[-2620,-0.63,7.3],[-2640,-0.88,7.3],[-2660,-1.13,6.8],[-2680,-1.25,6.8],[-2700,-1.25,7.5],[-2720,-0.63,8.3],[-2740,-0.13,8.3],[-2760,0.13,8],[-2780,0.25,7.8],[-2800,0.25,7.5],[-2820,0.25,7.3],[-2840,0.25,7.5],[-2860,0,7.3],[-2880,0,7],[-2900,-0.13,6.8],[-2920,-0.13,6.8],[-2940,-0.38,8.5],[-2960,-0.75,9.5],[-2980,-1.13,9.8],[-3000,-1.5,10.5],[-3020,-1.13,10.3],[-3040,-0.63,10.3],[-3060,-0.63,9.5],[-3080,-0.63,9.3],[-3100,-0.5,8.3]];
+const tabAt = (x, k) => { if (x >= EN125_PHOTO[0][0]) return EN125_PHOTO[0][k]; for (let i = 1; i < EN125_PHOTO.length; i++) { const [a, b] = [EN125_PHOTO[i - 1], EN125_PHOTO[i]]; if (x >= b[0]) { const t = (a[0] - x) / (a[0] - b[0]); return a[k] + (b[k] - a[k]) * t; } } return EN125_PHOTO.at(-1)[k]; };
+if (!done.has('en125-photo')) {
   let k = 0;
   for (const r of W.roads) {
     if (!r.d || r.c !== 'primary' || r.ra) continue;
-    const xs = Array.from({ length: r.p.length / 2 }, (_, i) => r.p[i * 2] / 10);
-    if (!xs.every((x) => x >= EN125_STRETCH.x0 - 1 && x <= EN125_STRETCH.x1 + 1)) continue;
-    r.w = EN125_STRETCH.w; k++;
-    const p = r.p, n = p.length / 2;
+    const p = r.p, n = p.length / 2, xs = Array.from({ length: n }, (_, i) => p[i * 2] / 10), zs = Array.from({ length: n }, (_, i) => p[i * 2 + 1] / 10);
+    if (!zs.every((z) => z > 300 && z < 900) || !xs.every((x) => x >= -3112 && x <= -1935)) continue;   // (east of the first roundabout the 9 m holds the red lane painted inside it: kept)
+    const ws = []; for (let x = Math.max(...xs); x >= Math.min(...xs); x -= 5) ws.push(tabAt(x, 2)); ws.sort((a, b) => a - b);
+    const wm = ws[ws.length >> 1]; r.w = Math.max(...xs) < -2935 ? r.w : Math.round(Math.max(6.6, wm) * 10) / 10; k++;
     for (let i = 0; i < n; i++) {
       let nx = 0, nz = 0;
       for (const [a, b] of [[i - 1, i], [i, i + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], L = Math.hypot(dx, dz) || 1; nx += -dz / L; nz += dx / L; }
       const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if (nz < 0) { nx = -nx; nz = -nz; }
-      const key = `${p[i * 2]},${p[i * 2 + 1]}`; if (!moves.has(key)) moves.set(key, [nx * EN125_STRETCH.south * 10, nz * EN125_STRETCH.south * 10]);
+      const off = tabAt(xs[i], 1), key = `${p[i * 2]},${p[i * 2 + 1]}`; if (!moves.has(key)) moves.set(key, [nx * off * 10, nz * off * 10]);
     }
   }
-  W.roadfix.push({ at: ['en125', -2232, -1944], name: 'Avenida Fernando Salgueiro Maia', cls: 'primary', w: [9, 7], shift: [0, EN125_STRETCH.south], manual: true, ways: k }); nw += k; no += k;
+  W.roadfix.push({ at: ['en125-photo'], name: 'Avenida Fernando Salgueiro Maia', cls: 'primary', manual: true, ways: k }); nw += k; no += k;
 }
 for (const r of W.roads) for (let i = 0; i < r.p.length; i += 2) { const m = moves.get(`${r.p[i]},${r.p[i + 1]}`); if (m) { r.p[i] = Math.round(r.p[i] + m[0]); r.p[i + 1] = Math.round(r.p[i + 1] + m[1]); } }
 writeFileSync('public/world/oeste-world.json', JSON.stringify(W));

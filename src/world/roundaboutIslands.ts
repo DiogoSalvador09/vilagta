@@ -71,5 +71,16 @@ export function buildRoundaboutIslands(worlds: World[], terrain: Terrain): { gro
   if (kerbIdx[0].length) group.add(mesh(kerbPos[0], kerbIdx[0], red, true));
   if (kerbIdx[1].length) group.add(mesh(kerbPos[1], kerbIdx[1], white, true));
   if (gIdx.length) group.add(mesh(gPos, gIdx, grass, false));
+  // the small islands are raised brick planters (Street View, 8 Dec 2026: the EN125's two west of town and Estrada da
+  // Mata's): a low brick wall (~0.35 m) ~0.7 m inside the kerb, soil, stones and shrubs on top; Monte Gordo's big one is a lawn
+  const brick = new THREE.MeshStandardMaterial({ color: 0xb87a5e, roughness: 0.9 }), soil = new THREE.MeshStandardMaterial({ color: 0x7a6650, roughness: 1 }), shrub = new THREE.MeshStandardMaterial({ color: 0x4f6a35, roughness: 0.95, flatShading: true });
+  for (const { cx, cz, R } of islandRings(worlds)) {
+    if (R >= 10) continue;
+    const r = R - 0.7, y0 = terrain.heightAt(cx, cz) + H, wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.45, 48, 1, true), brick);
+    wall.position.set(cx, y0 + 0.08, cz); wall.material.side = THREE.DoubleSide; wall.castShadow = true; wall.receiveShadow = true; group.add(wall);
+    { const b = cv.length / 3; for (let k = 0; k <= 48; k++) { const a = (k / 48) * Math.PI * 2, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; cv.push(x, y0 - 0.1, z, x, y0 + 0.3, z); } for (let k = 0; k < 48; k++) { const t0 = b + k * 2, t1 = t0 + 2; ci.push(t0, t1, t0 + 1, t1, t1 + 1, t0 + 1); } }   // (solid)
+    for (let k = 0; k < 7; k++) { const a = k * 2.4 + cx * 0.37, d = (0.25 + ((k * 0.618) % 1) * 0.6) * (r - 0.5), sh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + (k % 3) * 0.15, 1), shrub); sh.position.set(cx + Math.cos(a) * d, y0 + 0.45, cz + Math.sin(a) * d); sh.scale.y = 0.75; sh.castShadow = true; group.add(sh); }
+    const top = new THREE.Mesh(new THREE.CircleGeometry(r, 48), soil); top.rotation.x = -Math.PI / 2; top.position.set(cx, y0 + 0.26, cz); top.receiveShadow = true; group.add(top);
+  }
   return { group, collider: { verts: new Float32Array(cv), idx: new Uint32Array(ci) } };
 }
