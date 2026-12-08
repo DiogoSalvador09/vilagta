@@ -61,7 +61,8 @@ interface Placed {
   rows: string[];
 }
 
-export async function buildTrees(world: World, terrain: Terrain, masks?: GroundMasks, northClear?: (x: number, z: number) => boolean): Promise<Trees> {
+/** `more`: other worlds whose roads and no-tree areas (pitches, courts, water) count too (the west strip's). */
+export async function buildTrees(world: World, terrain: Terrain, masks?: GroundMasks, northClear?: (x: number, z: number) => boolean, more: World[] = [], posts: { x: number; z: number }[] = []): Promise<Trees> {
   const group = new THREE.Group();
   group.name = 'trees';
   const res = await fetch('/world/trees.json');
@@ -88,8 +89,12 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
   // The west strip to Monte Gordo's roundabouts (world/oeste.ts) from its LiDAR + infrared (tools/bake-oeste.mjs;
   // optional file): the Mata's pines along Estrada da Mata, the orchards and street trees along the EN125.
   try {
+    // (only its own ground: east of x -1831 the town's and Ponta da Areia's trees already stand, the forest came out
+    //  doubled; and not over Monte Gordo's centre, south-west of the cut line (tools/oeste-cut.mjs), which the game
+    //  doesn't build: a forest with no streets. Inconsistency audit, 8 Dec 2026)
     const s = await fetch('/world/oeste-trees.json');
-    if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push(t);
+    const mgX = (z: number) => (z < 829 ? -1e9 : z > 1710 ? -2540 : -3133 + ((z - 829) / (1710 - 829)) * (3133 - 2540));
+    if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) { const x = t[0] / 10, z = t[1] / 10; if (x > -1831 || x < mgX(z)) continue; raw.trees.push(t); }
   } catch { /* optional */ }
   // Not trees: crowns the photo review found to be structures built as landmarks (findings_outer fixes[1]:
   // the old railway water tower at Rotunda Norte, landmarks/waterTower.ts).
@@ -98,7 +103,7 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
   raw.trees = raw.trees.filter((t) => !GONE.has(t[0] + ',' + t[1]));
 
   const archetypes = buildArchetypes();
-  const placed = place(raw.trees, world, terrain, archetypes, masks);
+  const placed = place(raw.trees, world, terrain, archetypes, masks, more, posts);
 
   // ---- materials
   const aniso = 8;
@@ -327,17 +332,25 @@ function segDist(s: Seg, x: number, z: number): [number, number, number] {
   return [Math.hypot(x - qx, z - qz), qx, qz];
 }
 
-function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetype[], masks?: GroundMasks): Placed {
+function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetype[], masks?: GroundMasks, more: World[] = [], posts: { x: number; z: number }[] = []): Placed {
   // Riverfront avenue (palms), plazas (ornamental orange trees), roads (keep trunks off the asphalt),
   // buildings (no trees growing through roofs), and a coarse "is this town?" density map.
   const avenue: Seg[] = [], roads: Seg[] = [];
-  for (const r of world.roads) {
+  // (every drivable way, tracks and service roads too, and the other worlds' (the west strip's): the inconsistency audit
+  //  of 8 Dec 2026 found 70 trunks in lanes, all on ways this check skipped)
+  for (const W of [world, ...more]) for (const r of W.roads) {
     for (let i = 0; i + 3 < r.pts.length; i += 2) {
       const s = { ax: r.pts[i], az: r.pts[i + 1], bx: r.pts[i + 2], bz: r.pts[i + 3], hw: r.width / 2 };
-      if (r.name === 'Avenida da República') avenue.push(s);
-      if (r.drivable && r.cls !== 'track' && r.cls !== 'service') roads.push(s);
+      if (W === world && r.name === 'Avenida da República') avenue.push(s);
+      if (r.drivable) roads.push(s);
     }
   }
+  // no trees on sports pitches and courts or standing in water (the audit: 70 on pitches, 10 on courts, 50 in water)
+  const noTree = [world, ...more].flatMap((W) => W.areas.filter((a) => a.kind === 'pitch' || a.kind === 'court' || a.kind === 'water' || a.kind === 'pool'));
+  const noTreeB = noTree.map((a) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < a.pts.length; i += 2) { x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i]); z0 = Math.min(z0, a.pts[i + 1]); z1 = Math.max(z1, a.pts[i + 1]); } return [x0, z0, x1, z1]; });
+  const postGrid = new Map<string, { x: number; z: number }[]>(); for (const p of posts) { const k = `${Math.floor(p.x / 4)},${Math.floor(p.z / 4)}`; let l = postGrid.get(k); if (!l) postGrid.set(k, (l = [])); l.push(p); }
+  const postNear = (x: number, z: number) => { const gx = Math.floor(x / 4), gz = Math.floor(z / 4); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of postGrid.get(`${gx + a},${gz + b}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < 1.0) return true; return false; };
+  const inNoTree = (x: number, z: number) => noTree.some((a, i) => { const b = noTreeB[i]; return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] && inPoly(a.pts, x, z) && !a.holes.some((h) => inPoly(h, x, z)); });
   const avQuery = segGrid(avenue.map((s) => ({ ...s, hw: 26 })), 40);
   const roadQuery = segGrid(roads, 24);
   const plazas = world.areas.filter((a) => a.kind === 'plaza');
@@ -422,6 +435,8 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
     const extra = t.length > 4 && t[4] === EXTRA, handPalm = t.length > 4 && t[4] === PALM;
     const lidar = extra || handPalm ? -1 : t.length > 4 ? t[4] / 10 : -1;
     let x = xd / 10, z = zd / 10;
+    if (inNoTree(x, z)) continue;
+    if (postNear(x, z)) continue;   // (no trunk through a lamp post: 37 found within 1 m)
     const r = rd / 10;
     const h1 = hash2(x, z, 1), h2 = hash2(x, z, 2), h3 = hash2(x, z, 3), h4 = hash2(x, z, 4);
     if (terrain.isWater(x, z)) continue;

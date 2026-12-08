@@ -361,8 +361,14 @@ async function boot() {
   const lane125 = lanePolys([world, ...(oeste ? [oeste.world] : [])]);
   const shiftOffLane = <T extends { x: number; z: number; lx: number; lz: number }>(l: T): T => { const q = offLane(lane125, l.x, l.z); if (q) { const dx = q[0] - l.x, dz = q[1] - l.z; l.x += dx; l.z += dz; l.lx += dx; l.lz += dz; } return l; };
   const lampWorld = oeste ? { ...world, roads: [...world.roads, ...oeste.world.roads], buildings: [...world.buildings, ...oeste.world.buildings] } : world;
+  // (posts left in a lane after the roads moved, or inside a house: the inconsistency audit, 8 Dec 2026 - every drivable
+  //  way of both worlds, the post's 0.3 m clear of its edge; wall lanterns (kind 0) belong on walls and are kept)
+  const allRoads = [...world.roads, ...(oeste ? oeste.world.roads : [])].filter((r) => r.drivable);
+  const inLane = (x: number, z: number) => allRoads.some((r) => { for (let i = 2; i < r.pts.length; i += 2) { const ax = r.pts[i - 2], az = r.pts[i - 1], ex = r.pts[i] - ax, ez = r.pts[i + 1] - az, L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)); if (Math.hypot(x - ax - ex * t, z - az - ez * t) < r.width / 2 + 0.3) return true; } return false; });
+  const houseList = [...world.buildings, ...(oeste ? oeste.world.buildings : [])].map((b) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < b.pts.length; i += 2) { x0 = Math.min(x0, b.pts[i]); x1 = Math.max(x1, b.pts[i]); z0 = Math.min(z0, b.pts[i + 1]); z1 = Math.max(z1, b.pts[i + 1]); } return { pts: b.pts, x0, z0, x1, z1 }; });
+  const inHouse = (x: number, z: number) => houseList.some((b) => { if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false; const p = b.pts; let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; });
   const lamps = buildLamps(lampWorld, terrain, (spots) => snapWallLamps(spots, walls)
-    .filter((l) => !en122Far(l.x, l.z)).map(shiftOffLane).filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)
+    .filter((l) => !en122Far(l.x, l.z)).map(shiftOffLane).filter((l) => l.kind === 0 || (!inLane(l.x, l.z) && !inHouse(l.x, l.z))).filter((l) => l.near || TOWNS.some((b) => l.x > b.x0 && l.x < b.x1 && l.z > b.z0 && l.z < b.z1)
       || (!!oeste && l.x > WEST.x0 && l.x < WEST.x1 && l.z > WEST.z0 && l.z < WEST.z1 && !mataNorth(l.x, l.z) && !onCycle(l.x, l.z) && !onIsland(l.x, l.z))));
   scene.add(lamps.group);
   // cars parked along the EN125 out west (world/en125Parking.ts), clear of the lamp posts
@@ -389,7 +395,7 @@ async function boot() {
   scene.add(monuments);
   setLoading(0.55, 'A plantar as árvores');
   await tick();
-  const trees = await buildTrees(world, terrain, nearMat.userData.masks, norte?.verge); bootMark('trees');
+  const trees = await buildTrees(world, terrain, nearMat.userData.masks, norte?.verge, oeste ? [oeste.world] : [], (lamps.group.userData.spots as { x: number; z: number; kind: number }[]).filter((l) => l.kind !== 0)); bootMark('trees');
   scene.add(trees.group);
   // The Escola Secundária's fence (it bends round the trunks on its line); inland, so it rides in the monuments' group.
   try { monuments.add(buildSchoolFence(world, terrain, phys, trees.trunks)); } catch (e) { console.error('school fence failed', e); }
