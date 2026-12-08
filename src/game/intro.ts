@@ -51,9 +51,11 @@ interface Jaw { bone: THREE.Object3D; base: THREE.Quaternion; wrote: THREE.Quate
 const GAP = [0, 1.4, 0.55, 0.5, 0.7, 0.45, 0.55, 0.9, 0.8, 1.3, 0.6];
 /** the camera on each line: shot / reverse shot over the shoulder, close-ups on the lines that matter */
 const LINE_SHOT = ['two', 'otsHim', 'otsHer', 'otsHim', 'closeHer', 'otsHim', 'otsHer', 'closeHim', 'closeHer', 'closeHim', 'two'];
-/** the jaw: opens about its local z (Rocketbox Bip01 MJaw), up to this many radians on a loud syllable */
+/** the jaw: opens about its local z (Rocketbox Bip01 MJaw), up to this many radians on a loud syllable. Him only a
+ *  little (he talks round the cigar): his refitted face (tools/hero) left the teeth and the inside of the mouth where
+ *  the stock head had them, so opened wide the misplaced inside showed through (Diogo: 'the texture is bugged'). */
 const JAW_AXIS = new THREE.Vector3(0, 0, 1);
-const JAW_MAX = 0.12;
+const JAW_MAX = { him: 0.035, her: 0.12 };
 
 type V3 = THREE.Vector3;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -255,7 +257,7 @@ export class Intro {
       let open = 0;
       if (s && s.l.who === who) { const e = s.l.env, i = s.k * 30, a = Math.floor(i); open = (e[a] ?? 0) + ((e[a + 1] ?? 0) - (e[a] ?? 0)) * (i - a); }
       if (!j.bone.quaternion.equals(j.wrote)) j.base.copy(j.bone.quaternion);   // the clip set it this frame: open from there
-      j.bone.quaternion.copy(j.base).multiply(_q.setFromAxisAngle(JAW_AXIS, open * JAW_MAX));
+      j.bone.quaternion.copy(j.base).multiply(_q.setFromAxisAngle(JAW_AXIS, open * JAW_MAX[who]));
       j.wrote.copy(j.bone.quaternion);
     }
   }
