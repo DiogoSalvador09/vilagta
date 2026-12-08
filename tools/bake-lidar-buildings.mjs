@@ -16,6 +16,9 @@ import { rgb } from './lib-ortho.mjs';
 const EXCLUDED = [[-193.1, -873.6], [-810.6, 281.6], [-231.8, -683], [211.9, 201.8], [-192.5, -663.6], [-176, -585.3], [-183.5, -629.1], [-227.6, -633.1],
   [414.3, 1269.4], [-353.6, 629.5], [-169.1, -964.8], [-71, -572.8], [-354.4, 621.5], [-1056.8, 419.8], [-22.1, -663.5], [-240.6, -708.1], [425.1, 1299.5],
   [-223, -655.6], [77.1, -789.3], [81.7, -205.7], [295.4, 806.8], [-50.5, -543.1], [-239.5, 603.8], [-199.3, -717.4], [-234.2, -685.1]];
+// open canopies, not closed buildings (Street View, May 2026): a steel canopy over a yard, an open-fronted steel shed,
+// the car-park shade sails by Rua Dr. José Campos Correia
+const SV_OPEN = [[-131.5, -469.5], [-375, -478.7], [-1041.2, 222.4], [-1043.8, 217.8]];
 const R = JSON.parse(readFileSync('data/audit/report-lidar.json', 'utf8')), CELLS = JSON.parse(readFileSync('data/audit/missing-cells.json', 'utf8'));
 const W = JSON.parse(readFileSync('public/world/world.json', 'utf8')), O = W.origin, phi = (O.lat * Math.PI) / 180;
 const M_LAT = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi), M_LON = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
@@ -71,6 +74,7 @@ for (let bi = 0; bi < all.length; bi++) {
       const q = await rgb(x, z); if (!q) continue; const [hh, sat, l] = hsl(q[0], q[1], q[2]); n++; sr += q[0]; sg += q[1]; sb += q[2]; sl += l; sl2 += l * l;
       if ((hh < 42 || hh > 340) && sat > 0.2 && l > 0.15 && l < 0.8) tile++; else if (!(sat < 0.14 && l > 0.62) && sat < 0.12) metal++; }
     if (vals.length < 8 || n < 6) continue;
+    { const [mx, mz] = W2((ua + ub) / 2, (va + vb) / 2); if (SV_OPEN.some(([x, z]) => Math.hypot(x - mx, z - mz) < 3)) continue; }
     { let hit = false; for (let u = ua + 0.2; u <= ub - 0.2 + 1e-6 && !hit; u += Math.max(0.5, (ub - ua - 0.4) / 8)) for (let v = va + 0.2; v <= vb - 0.2 + 1e-6 && !hit; v += Math.max(0.5, (vb - va - 0.4) / 8)) { const [x, z] = W2(u, v); if (inRoad(x, z) || inBuilding(x, z)) hit = true; } if (hit) { offRoad++; continue; } }
     vals.sort((a, b) => a - b);
     const area = (ub - ua) * (vb - va), k = tile / n > 0.33 ? 'tile' : metal / n > 0.55 ? 'metal' : 'flat';

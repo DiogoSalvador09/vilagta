@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · LiDAR buildings checked on Street View: 4 open canopies removed
+
+- **Changed:** the 27 new LiDAR buildings that face a street were each looked at on Google Street View (May 2026, reference only). 23 are real closed buildings (warehouses, workshops, the old lithography works, houses) and stay. 4 are open canopies, not buildings: a steel canopy over a yard, an open-fronted steel shed, and the two car-park shade sails by Rua Dr. José Campos Correia, so their boxes are gone (92 LiDAR buildings now). Image: game top down, before left, after right.
+- **Files:** `tools/bake-lidar-buildings.mjs` (SV_OPEN), `public/world/lidar-buildings.json`
+- **Built from:** Google Street View (reference only), DGT 2024 LiDAR
+- **Commit:** LiDAR buildings checked on Street View: 4 open canopies removed
+
+![Open canopies removed](building-changes/2026-12-08-open-canopies.jpg)
+
 ### 2026-12-08 · Buildings the game was missing (96 added from the LiDAR)
 
 - **Changed:** 96 boxes added where the 2024 DGT LiDAR and the 2023 photo show a real roof (3 m+, flat-ish, not green) but no layer of the game had a building: industrial sheds and warehouses, flat-roofed blocks, back buildings inside courtyards. Each one was compared top down with the game and the photo (100 checked; cemetery tombs, boats, stadium stands, ruins, trees and things already there left out). Footprints = rectangles along the neighbouring buildings' grid, kept off roads, pavements and other buildings; heights measured, roof colour and kind from the photo. Some are smaller than the real roof (only the part no other building covered). Image: groups of [photo | game before | game after], north up.
