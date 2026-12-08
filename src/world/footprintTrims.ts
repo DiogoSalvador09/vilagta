@@ -39,3 +39,26 @@ export function applyFootprintTrims(r: RawWorld): void {
   }
   if (n) console.info('[buildings] outline corners moved out of the lane:', n);
 }
+
+/** The same straight cut for machine-detected (LiDAR) outlines, which join the world after the alignment and may sit
+ *  against the west strip's roads: -37 (-1302, 268), -412 (-1820, 287), -202 (-1717, 251) reach 1-2 m into the street
+ *  in front of them on the DGT 2023 photo (inconsistency audit, 8 Dec 2026). World level (metres), every world's roads. */
+const EXTRA_IDS = new Set([-37, -412, -202]);
+export function trimExtraFootprints(buildings: { id: number; pts: Float32Array }[], roadSets: { drivable: boolean; width: number; pts: Float32Array }[][]): void {
+  const roads = roadSets.flat().filter((q) => q.drivable);
+  for (const b of buildings) {
+    if (!EXTRA_IDS.has(b.id)) continue;
+    const p = b.pts, m = p.length / 2; let cx = 0, cz = 0; for (let i = 0; i < m; i++) { cx += p[i * 2]; cz += p[i * 2 + 1]; } cx /= m; cz /= m;
+    let best: { ax: number; az: number; tx: number; tz: number; hw: number; hits: number } | null = null;
+    for (const q of roads) for (let k = 2; k < q.pts.length; k += 2) {
+      const ax = q.pts[k - 2], az = q.pts[k - 1], bx = q.pts[k], bz = q.pts[k + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1) continue;
+      const tx = (bx - ax) / L, tz = (bz - az) / L, hw = q.width / 2;
+      let hits = 0; for (let i = 0; i < m; i++) { const x = p[i * 2], z = p[i * 2 + 1], s = (x - ax) * tx + (z - az) * tz, o = Math.abs((x - ax) * -tz + (z - az) * tx); if (s > -1 && s < L + 1 && o < hw + 0.15) hits++; }
+      if (hits && (!best || hits > best.hits)) best = { ax, az, tx, tz, hw, hits };
+    }
+    if (!best) continue;
+    let nx = -best.tz, nz = best.tx; if ((cx - best.ax) * nx + (cz - best.az) * nz < 0) { nx = -nx; nz = -nz; }
+    const lim = best.hw + 0.15;
+    for (let i = 0; i < m; i++) { const x = p[i * 2], z = p[i * 2 + 1], o = (x - best.ax) * nx + (z - best.az) * nz; if (o < lim) { p[i * 2] = x + nx * (lim - o); p[i * 2 + 1] = z + nz * (lim - o); } }
+  }
+}

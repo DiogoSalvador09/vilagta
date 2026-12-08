@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · LiDAR outlines out of the street; the service lane off a house row (-1748, 381)
+
+- **Changed:** three machine-detected (LiDAR) house outlines reached 1-2 m into the street in front of them on the DGT 2023 photo: -37 (-1302, 268), -412 (-1820, 287), -202 (-1717, 251); each cut straight along the street's edge (+0.15 m). And the service lane at (-1748, 381) ran over the house row -537 / 375090667, its line 3.2 m east of its paving's middle: moved 3.2 m west, 6 m wide (-537's overlap 83 -> 11 m2). From the inconsistency audit (data/audit/agent). Image: game before | after from above: -37, -412, the service lane (game renders only).
+- **Files:** `src/world/footprintTrims.ts`, `src/main.ts`, `tools/oeste-road-fix.mjs`, `public/world/oeste-world.json` (+ re-baked oeste-mask / oeste-verge)
+- **Built from:** DGT OrtoSat 2023, DGT LiDAR 2024, OSM
+- **Commit:** LiDAR outlines out of the street; a service lane off its house row
+
+![Outlines out of streets](building-changes/2026-12-08-outlines-out-of-streets.jpg)
+
 ### 2026-12-08 · A garage outline inside a house (-194, -148)
 
 - **Changed:** OSM 281278056, a 'garage' drawn inside house 281278055's outline at the house's own LiDAR height (9.6 m, no lower roof there on the DGT 2023 photo): a duplicate, dropped. Stacked building pairs in town: 2 -> 1 (the one left, 686637417 round its raised block 9526006, is a real nested pair). Image: game before | after from above (game renders only; the house's roof covers it either way).

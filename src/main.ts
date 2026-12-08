@@ -72,6 +72,7 @@ import { buildRoundaboutIslands, islandRings } from './world/roundaboutIslands';
 import { buildEn122Bollards, en122FarSide } from './world/en122';
 import { buildEn125Lane, lanePolys, offLane } from './world/en125Lane';
 import { buildMataFence } from './world/mataFence';
+import { trimExtraFootprints } from './world/footprintTrims';
 import { buildCentreBollards } from './world/centreBollards';
 import { buildEn125Walls } from './world/en125Walls';
 import { buildEn125Parking } from './world/en125Parking';
@@ -262,6 +263,7 @@ async function boot() {
   // SULDRIVE, the owner's car dealership (src/world/suldrive.ts): walls, showroom and annex; its roof stays generic.
   const suldrive = await buildSuldrive(world, terrain, phys).catch((e) => { console.error('suldrive failed', e); return null; });
   if (suldrive) scene.add(suldrive.group);
+  trimExtraFootprints(world.buildings, [world.roads, ...(oeste ? [oeste.world.roads] : [])]);   // LiDAR outlines out of the street (footprintTrims.ts)
   const built = await buildBuildings(world, terrain); bootMark('buildBuildings(main)');
   for (const m of built.meshes) scene.add(m);
   // (their walls collide from here on: the wall lanterns and street plates below are hung on them)

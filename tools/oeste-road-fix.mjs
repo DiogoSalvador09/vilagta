@@ -48,7 +48,9 @@ for (const q of A) {
 //    edge, the houses' footprints up to the line (7 of them under the 6.5 m road); 4 m, moved 1 m east (open plot)
 //  - the street north from the EN125 at (-2762, 697): ~5 m between the houses, two buildings' fronts under the 6.5 m road
 //  - the service lane at (-2478, 1660): its line on the small building's west wall; the ~4 m paved strip is 2 m west
-const MANUAL = [{ at: [-2525.5, 628], w: 4, shift: [0.9, -0.43] }, { at: [-2762.3, 697], w: 4.8, shift: [0, 0] }, { at: [-2478.3, 1659.7], w: 4, shift: [-2, 0] }];
+//  - the service lane at (-1748, 381): ~6-7 m of paving, its line 3.2 m east of the middle, on the house row (the
+//    inconsistency audit, building -537 over it): 6 m, moved 3.2 m west
+const MANUAL = [{ at: [-2525.5, 628], w: 4, shift: [0.9, -0.43] }, { at: [-2762.3, 697], w: 4.8, shift: [0, 0] }, { at: [-2478.3, 1659.7], w: 4, shift: [-2, 0] }, { at: [-1748.1, 381.3], w: 6, shift: [-3.1, 0.55] }];
 for (const q of MANUAL) {
   if (done.has(q.at.join(','))) continue;
   let best = null;
