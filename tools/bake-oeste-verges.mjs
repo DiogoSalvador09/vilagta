@@ -69,6 +69,19 @@ const block = await sharp(Buffer.from(svg + '</svg>'), { limitInputPixels: false
 //      of the road (on the line between them).
 let rs = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`, bs = rs;
 for (const r of [...OW.roads, ...TW.roads]) if (r.d && r.c !== 'track' && r.c !== 'cycleway') rs += `<polyline points="${Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ')}" fill="none" stroke="white" stroke-width="${r.w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+// (the EN125's red cycle lane on its south side, src/world/en125Lane.ts: 0.3 + 2 m beyond the edge, counted as road so
+//  the pavement begins behind it, as on Street View)
+for (const r of OW.roads) {
+  if (!r.d || r.c !== 'primary' || r.ra) continue;
+  const p = r.p.map((v) => v / 10), n = p.length / 2, off = r.w / 2 + 1.3, pts = [];
+  for (let k = 0; k < n; k++) {
+    let nx = 0, nz = 0;
+    for (const [a, b] of [[k - 1, k], [k, k + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1; nx += -dz / l; nz += dx / l; }
+    const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; if (nz < 0) { nx = -nx; nz = -nz; }
+    pts.push(P(p[k * 2] + nx * off, p[k * 2 + 1] + nz * off));
+  }
+  rs += `<polyline points="${pts.join(' ')}" fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="round"/>`;
+}
 for (const b of [...OW.buildings, ...XF.buildings]) bs += `<polygon points="${Array.from({ length: b.p.length / 2 }, (_, k) => P(b.p[k * 2] / 10, b.p[k * 2 + 1] / 10)).join(' ')}" fill="white"/>`;
 // OSM's car parks (amenity=parking areas): a plain concrete / asphalt lot (B), no grass
 let ls = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
