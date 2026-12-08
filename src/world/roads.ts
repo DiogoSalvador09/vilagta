@@ -191,6 +191,9 @@ export async function loadCrossings(): Promise<void> {
     const r = await fetch('/world/crossings.json'); if (!r.ok) return;
     const j = await r.json() as { coverage: { minx: number; minz: number; maxx: number; maxz: number }; list: number[][]; osmKept?: number[][]; replaced?: number[][] };
     PHOTO = { cov: j.coverage, pts: j.list.flatMap((c) => [c[0], c[1]]), dirs: j.list.flatMap((c) => [c[2], c[3]]), keep: (j.osmKept ?? []).flat(), replaced: (j.replaced ?? []).flat() };
+    // the west strip's, measured on its own photo (tools/bake-oeste-crossings.mjs): added to the list (zebras attach only
+    // to a strip they lie on, so the town's roads never take them)
+    try { const w = await fetch('/world/oeste-crossings.json'); if (w.ok) { const o = await w.json() as { list: number[][] }; for (const c of o.list) { PHOTO.pts.push(c[0], c[1]); PHOTO.dirs.push(c[2], c[3]); } } } catch { /* none */ }
   } catch { /* none: OSM nodes */ }
 }
 

@@ -7,7 +7,9 @@ const O = { lat: 37.19463, lon: -7.41563 }, phi = O.lat * Math.PI / 180;
 const M_LAT = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi), M_LON = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
 export const toLL = (x, z) => [O.lat - z / M_LAT, O.lon + x / M_LON];
 export const toXZ = (lat, lon) => [(lon - O.lon) * M_LON, -(lat - O.lat) * M_LAT];
-const IDX = JSON.parse(readFileSync('data/raw/ortho/index.json', 'utf8'));
+// (ORTHO=data/raw/ortho-oeste: the west strip's tiles, same layout; tools/bake-oeste-crossings.mjs)
+const DIR = process.env.ORTHO ?? 'data/raw/ortho';
+const IDX = JSON.parse(readFileSync(`${DIR}/index.json`, 'utf8'));
 const T0 = IDX.tiles[0], tLon = IDX.tiles[1].minLon - T0.minLon, tLat = T0.maxLat - T0.minLat;
 /** The photo's extent in game metres. */
 export const coverage = (() => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const t of IDX.tiles) { const [x0, z0] = toXZ(t.maxLat, t.minLon), [x1, z1] = toXZ(t.minLat, t.maxLon); a = Math.min(a, x0); b = Math.min(b, z0); c = Math.max(c, x1); d = Math.max(d, z1); } return { minx: a, minz: b, maxx: c, maxz: d }; })();
@@ -27,7 +29,7 @@ async function crop(lat, lon) {
 async function tile(c, r) {
   const k = c + ',' + r; if (tiles.has(k)) return tiles.get(k);
   const t = IDX.tiles.find((q) => q.c === c && q.r === r); if (!t) { tiles.set(k, null); return null; }
-  const { data, info } = await sharp(`data/raw/ortho/rgb_${c}_${r}.png`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(`${DIR}/rgb_${c}_${r}.png`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const v = { t, data, w: info.width, h: info.height }; tiles.set(k, v); return v;
 }
 /** RGB at game (x, z), bilinear; null outside the photo. */
