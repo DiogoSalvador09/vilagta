@@ -110,7 +110,11 @@ void surface() {
   a = mix(a, vec3(0.42, 0.17, 0.14) * (0.95 + 0.1 * vn(p * 0.8)), cyc); n = mix(n, n * 0.2, cyc); r = mix(r, 0.7, cyc);
   // pavements and forecourts (oeste-verge.png G, tools/bake-oeste-verges.mjs; Street View along the built-up EN125):
   // ochre concrete pavers in running bond, 20 x 10 cm, each its own tone, the joints fading out with distance
-  float pave = smoothstep(0.35, 0.65, texture2D(tPave, uv).g) * (1.0 - cyc);
+  vec3 pvm = texture2D(tPave, uv).rgb;
+  // car parks (OSM parking areas, the grid's B): worn pale concrete with tyre-darkened lanes
+  float lotK = smoothstep(0.35, 0.65, pvm.b) * (1.0 - cyc);
+  a = mix(a, vec3(0.30, 0.285, 0.26) * (0.82 + 0.3 * vn(p * 0.5)) * (0.9 + 0.12 * vn(p * 3.1)), lotK); n = mix(n, vec2(0.0), lotK); r = mix(r, 0.9, lotK);
+  float pave = smoothstep(0.35, 0.65, pvm.g) * (1.0 - cyc);
   if (pave > 0.001) {
     vec2 q = p / vec2(0.2, 0.1); q.x += 0.5 * mod(floor(q.y), 2.0);
     vec2 f = fract(q), e = min(f, 1.0 - f) * vec2(0.2, 0.1);

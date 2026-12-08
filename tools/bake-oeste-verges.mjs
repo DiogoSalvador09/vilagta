@@ -1,7 +1,7 @@
 // Ground cover for the west strip (8 Dec 2026, Diogo: "do the floor and surroundings also ... polyhaven"): Street View
 // along the EN125 and Estrada da Mata shows the verges and the pinewood floor covered in summer-dry grass clumps; the
 // game drew them as flat photo. This bakes where the clumps grow, from the data:
-//  - public/world/oeste-verge.png: 1 m grid over the west box (tools/oeste-box.mjs), R = clump density 0..255 (G = paved,
+//  - public/world/oeste-verge.png: 1 m grid over the west box (tools/oeste-box.mjs), R = clump density 0..255 (G = paved, B = car park,
 //    see 'pavements' below),
 //    from the 2023 photo (oeste.webp) and the class mask (oeste-mask.png): full on vegetation and on dry beige ground,
 //    thin on bright bare sand, none on anything grey or red (asphalt, roofs, cycle lanes), on tracks, on roads (OSM
@@ -68,6 +68,10 @@ const block = await sharp(Buffer.from(svg + '</svg>'), { limitInputPixels: false
 let rs = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`, bs = rs;
 for (const r of [...OW.roads, ...TW.roads]) if (r.d && r.c !== 'track' && r.c !== 'cycleway') rs += `<polyline points="${Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ')}" fill="none" stroke="white" stroke-width="${r.w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
 for (const b of [...OW.buildings, ...XF.buildings]) bs += `<polygon points="${Array.from({ length: b.p.length / 2 }, (_, k) => P(b.p[k * 2] / 10, b.p[k * 2 + 1] / 10)).join(' ')}" fill="white"/>`;
+// OSM's car parks (amenity=parking areas): a plain concrete / asphalt lot (B), no grass
+let ls = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
+for (const a of OW.areas) if (a.k === 'parking') ls += `<polygon points="${Array.from({ length: a.p.length / 2 }, (_, k) => P(a.p[k * 2] / 10, a.p[k * 2 + 1] / 10)).join(' ')}" fill="white"/>`;
+const lot = await sharp(Buffer.from(ls + '</svg>'), { limitInputPixels: false }).greyscale().raw().toBuffer();
 const rr = await sharp(Buffer.from(rs + '</svg>'), { limitInputPixels: false }).greyscale().raw().toBuffer(), br = await sharp(Buffer.from(bs + '</svg>'), { limitInputPixels: false }).greyscale().raw().toBuffer();
 const dist = (src) => { const d = new Float32Array(W * H).fill(1e6); for (let k = 0; k < W * H; k++) if (src[k] > 127) d[k] = 0;
   const D2 = Math.SQRT2;
@@ -89,7 +93,7 @@ const D = Buffer.alloc(W * H);
 let n = 0;
 for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
   const x = OESTE.minx + i + 0.5, z = OESTE.minz + j + 0.5, k = j * W + i;
-  if (block[k] > 100 || PAVE[k] || (x > -1831 && z < 1713)) continue;
+  if (block[k] > 100 || PAVE[k] || lot[k] > 127 || (x > -1831 && z < 1713)) continue;
   const m = sample(mk, x, z); if (m[2] > 60 || m[1] > 90) continue;   // road / track / cycle lane on the mask
   const [r, g, b] = sample(ph, x, z), mx = Math.max(r, g, b), mn = Math.min(r, g, b), lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const sat = mx === 0 ? 0 : (mx - mn) / mx;
@@ -103,6 +107,6 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
   D[k] = Math.round(d * 255); if (d) n++;
 }
 // R = grass density, G = pavement
-const RGB = Buffer.alloc(W * H * 3); for (let k = 0; k < W * H; k++) { RGB[k * 3] = D[k]; RGB[k * 3 + 1] = PAVE[k]; }
+const RGB = Buffer.alloc(W * H * 3); for (let k = 0; k < W * H; k++) { RGB[k * 3] = D[k]; RGB[k * 3 + 1] = PAVE[k]; RGB[k * 3 + 2] = lot[k] > 127 && !PAVE[k] && !(block[k] > 100) ? 255 : 0; }
 await sharp(RGB, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 9 }).toFile('public/world/oeste-verge.png');
 console.log(`oeste-verge.png ${W} x ${H}: ${(n / 1e6).toFixed(2)} km2 with cover`);

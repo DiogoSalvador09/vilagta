@@ -24,6 +24,16 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · EN125 establishments (west strip)
+
+- **Changed:** the EN125's businesses where they really are, from their Street View pictures (May 2026, reference only): Café Chave d'Ouro's terrace is now an open flat canopy on white posts with its cream "CHAVE D'OURO" fascia, the Delta triangle and green chairs at small tables (the LiDAR had made it a solid box); Café Pastelaria Andrade's esplanade is glazed (timber posts and dado, glass, a dark pitched canopy, white valance) under the café's cream "Café Pastelaria Andrade - Fabrico próprio" fascia (it was a box); Morais Matt's long pink corrugated canopy on white posts with "MORAISMATT / materiais de construção"; McDonald's green fascia and timber slat pergola; the Mariscos & Caracóis board; FRUTARIA in red on the shed; the HORTAMAR sign on its post. Image: rows 1-4 game before | after (Chave d'Ouro, Andrade, Mariscos & Caracóis, Frutaria); row 5 Morais Matt and McDonald's after (game renders only).
+- **Files:** `src/world/landmarks/ref/b_en125_shops.ts`
+- **Built from:** Google Street View (reference only), OSM shop / amenity nodes and footprints, DGT LiDAR 2024
+- **Not done:** Centrauto's sign (its game building isn't matched to the photo yet); the restaurant's white awning at 375090678.
+- **Commit:** EN125 establishments where they are
+
+![EN125 establishments](building-changes/2026-12-08-en125-establishments.jpg)
+
 ### 2026-12-08 · Hotel Quinta da Rosa Linda (EN125)
 
 - **Changed:** rebuilt from its Street View picture (May 2026, reference only): the white two-storey block between two round towers with terracotta conical caps, the glazed ground floor set back under a projecting terrace slab, two windows above, tower windows on both floors, a tiled hip roof at the LiDAR eave (6.7 m) and ridge (9.2 m). It was a plain flat box. Image: game before | after | from above (game renders only).
