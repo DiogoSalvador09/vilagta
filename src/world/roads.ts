@@ -620,7 +620,10 @@ void surface() {
   float fd = fract(along / 4.0) * 4.0, dashE = smoothstep(-aa, aa, fd) * (1.0 - smoothstep(2.0 - aa, 2.0 + aa, fd));
   float edgeK = (1.0 - eGone) * mix(1.0, dashE, eDash);
   if (kind > 0.5 && kind < 2.5 && !sett) {
-    float dash = kind < 1.5 ? step(fract(along / 9.0), 0.36) : 1.0;
+    // dashed (3.2 m of every 9); the bigger roads' line goes solid on the last 15 m into a junction, as painted
+    // (Street View sweep, 8 Dec: the town's tertiary and up had a solid line all along, the real ones are dashed)
+    float near = kind < 1.5 ? 0.0 : 1.0 - smoothstep(a0 + 14.5, a0 + 15.0, along) * (1.0 - smoothstep(a1 - 15.0, a1 - 14.5, along));
+    float dash = max(step(fract(along / 9.0), 0.36), near);
     line = max(line, (1.0 - smoothstep(0.06, 0.06 + aa, abs(lat))) * dash * runM);
   }
   if (kind > 1.5 && kind < 2.5 && !sett) {
