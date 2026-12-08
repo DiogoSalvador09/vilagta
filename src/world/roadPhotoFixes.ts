@@ -10,6 +10,13 @@
 import type { RawWorld } from './data';
 
 type Fix = { name?: string; at?: [number, number]; w: number; cls?: string; shift: number; toward: [number, number] };
+/** One way (the one through `at`) moved onto the middle of the photo's asphalt band: `off` m along its left normal (the
+ *  audit's measurement: 9-18 samples each, spread <= 0.5 m; data/audit/agent/findings.json road-offset-from-photo):
+ *  Av. das Comunidades Portuguesas' carriageways (its west one ~3-4 m out on the verge) and Rua do Exército (3 m onto
+ *  the house fronts). Narrow grid streets the photo misreads (shadow, parked cars) are not on this list, nor the
+ *  avenue's south end (-560, 870 .. 910): moved there, the Street View camera on the real carriageway (rd040) stood
+ *  on the game's median (the photo read the light median as asphalt). */
+const ONTO: [number, number, number][] = [[-604.5, 761.7, -2], [-666.2, 599.1, -2.5], [-727.9, 444.1, -3], [-733.9, 248, -3], [-409.1, -176.2, -3]];
 const FIXES: Fix[] = [
   { name: 'Avenida de Castro Marím', w: 7, shift: 2.5, toward: [0, -1] },
   { at: [-1690, -46], w: 5.5, cls: 'residential', shift: 2.6, toward: [0, -1] },
@@ -37,6 +44,18 @@ export function applyRoadPhotoFixes(r: RawWorld): void {
       }
     }
     if (ways.length) console.info('[roads] put on the photo\'s asphalt:', F.name ?? F.at, ways.length, 'ways');
+  }
+  for (const [x, z, off] of ONTO) {
+    let best: { q: RawWorld['roads'][number]; d: number } | null = null;
+    for (const q of r.roads) { if (q.d !== 1) continue; for (let i = 2; i < q.p.length; i += 2) { const ax = q.p[i - 2] / 10, az = q.p[i - 1] / 10, ex = q.p[i] / 10 - ax, ez = q.p[i + 1] / 10 - az, L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), d = Math.hypot(x - ax - ex * t, z - az - ez * t); if (d < 2 && (!best || d < best.d)) best = { q, d }; } }
+    if (!best) continue;
+    const q = best.q, n = q.p.length / 2;
+    for (let i = 0; i < n; i++) {
+      let nx = 0, nz = 0;
+      for (const [a, b] of [[i - 1, i], [i, i + 1]]) { if (a < 0 || b >= n) continue; const dx = q.p[b * 2] - q.p[a * 2], dz = q.p[b * 2 + 1] - q.p[a * 2 + 1], L = Math.hypot(dx, dz) || 1; nx += -dz / L; nz += dx / L; }
+      const L = Math.hypot(nx, nz) || 1, k = `${q.p[i * 2]},${q.p[i * 2 + 1]}`;
+      if (!moves.has(k)) moves.set(k, [nx / L * off * 10, nz / L * off * 10]);
+    }
   }
   for (const q of r.roads) for (let i = 0; i < q.p.length; i += 2) { const m = moves.get(`${q.p[i]},${q.p[i + 1]}`); if (m) { q.p[i] = Math.round(q.p[i] + m[0]); q.p[i + 1] = Math.round(q.p[i + 1] + m[1]); } }
 }
