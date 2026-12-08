@@ -266,6 +266,8 @@ export class Hud {
     this.radioTimer = 3.5;
   }
 
+  /** The street on the plaque now (the H screenshots). */
+  currentStreet(): string | null { return this.street || null; }
   say(text: string, seconds = 2.5) {
     this.toast.textContent = text;
     this.toast.classList.add('on');

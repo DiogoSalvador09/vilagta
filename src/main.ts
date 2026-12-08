@@ -76,6 +76,7 @@ import { trimExtraFootprints } from './world/footprintTrims';
 import { fixRoadEnds } from './world/roadEnds';
 import { buildCentreBollards } from './world/centreBollards';
 import { buildEn125Walls } from './world/en125Walls';
+import { InconsistencyShot } from './game/inconsistencyShot';
 import { buildEn125Parking } from './world/en125Parking';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
@@ -974,6 +975,8 @@ async function boot() {
   const urlQ = new URLSearchParams(location.search);
   let intro: Intro | null = null;
   const capture = { on: urlQ.has('intro') && urlQ.has('capture'), budget: 0, frames: 0 };
+  // H: a screenshot with its place, into Logical Inconsistencies/ (game/inconsistencyShot.ts)
+  const inconsistency = new InconsistencyShot(renderer, () => { const c = camera.position; const d = camera.getWorldDirection(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z, heading: Math.atan2(d.x, -d.z), street: hud.currentStreet() }; }, (t) => hud.say(t));
   // Free camera (G): fly over the town to look around; the car and the player wait where they are.
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.3 };
 
@@ -1398,8 +1401,10 @@ async function boot() {
     if (onFoot) hud.weaponHud(dt, { weapon: player.weapon, aiming: player.aimingNow, onPed, ammo: player.ammo, reloading: player.reloading, used: fired });
     else hud.weaponHudOff();
     for (const b of bikes) { b.interp(alpha); if (b.audio) { b.audio.setSpeed?.(b.speed()); b.audio.setPose?.(b.root.position, camera, b === riding && cockpit.bike && !!rider && !rider.busy); } }   // engine sound: wind / tyres by speed, heard from where the bike is (in the helmet view: straight, centred)
-    // the car's lamps: on by themselves from dusk (the darker parts too, not only at night); H switches them yourself
-    if (input.pressed('KeyH') && !player.active && !riding) { headAuto = false; car.headOn = !car.headOn; }
+    // the car's lamps: on by themselves from dusk (the darker parts too, not only at night); L switches them yourself
+    // (H was theirs until 8 Dec 2026: H is now the Logical Inconsistencies screenshot)
+    if (input.pressed('KeyL') && !player.active && !riding) { headAuto = false; car.headOn = !car.headOn; }
+    if (input.pressed('KeyH')) inconsistency.request();
     if (headAuto) car.headOn = nightUniforms.uNight.value > 0.06;
     // the car's engine (the bikes' engine player with the inline-6 loops), while you drive it
     {
@@ -1679,6 +1684,7 @@ async function boot() {
     mark(7);
     renderer.shadowMap.needsUpdate = (warmFrames & 1) === 0;
     post.render(dt);
+    inconsistency.afterRender();   // H's screenshot, right after the frame is drawn
     if (capture.on && intro) capture.frames++;
     mark(8);
     input.endFrame();

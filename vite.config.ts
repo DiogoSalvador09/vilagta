@@ -17,11 +17,42 @@ function streamRapierWasm(): Plugin {
   };
 }
 
+/** H in the game (src/game/inconsistencyShot.ts): the dev / preview server writes each screenshot into
+ *  `Logical Inconsistencies/` (repo root, gitignored) and lists it with its place in `index.json`. */
+function logicalInconsistencies(): Plugin {
+  const handler = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
+    if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', async () => {
+      try {
+        const { mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');
+        const { join } = await import('node:path');
+        const q = new URL(req.url ?? '', 'http://x').searchParams;
+        const dir = join(process.cwd(), 'Logical Inconsistencies'); mkdirSync(dir, { recursive: true });
+        const t = (q.get('t') ?? new Date().toISOString()).replace(/[:.]/g, '-');
+        const file = `${t}_${q.get('x')}_${q.get('z')}.png`;
+        writeFileSync(join(dir, file), Buffer.concat(chunks));
+        const idx = join(dir, 'index.json');
+        const list = existsSync(idx) ? JSON.parse(readFileSync(idx, 'utf8')) : [];
+        list.push({ file, x: Number(q.get('x')), y: Number(q.get('y')), z: Number(q.get('z')), heading: Number(q.get('h')), street: q.get('street') || null, time: q.get('t') });
+        writeFileSync(idx, JSON.stringify(list, null, 1));
+        res.statusCode = 200; res.end('ok');
+      } catch (e) { res.statusCode = 500; res.end(String(e)); }
+    });
+  };
+  return {
+    name: 'logical-inconsistencies',
+    configureServer(server) { server.middlewares.use('/__inconsistency', handler); },
+    configurePreviewServer(server) { server.middlewares.use('/__inconsistency', handler); },
+  };
+}
+
 export default defineConfig({
   server: { port: 5199 },
   base: process.env.PAGES_BASE ?? '/',
   optimizeDeps: { exclude: ['@dimforge/rapier3d-compat'] },
-  plugins: [streamRapierWasm()],
+  plugins: [streamRapierWasm(), logicalInconsistencies()],
   // test.html: the bike test ground (src/testbed.ts), shipped next to the game
   build: {
     target: 'es2022',

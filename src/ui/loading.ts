@@ -8,6 +8,7 @@ const A = (f: string) => import.meta.env.BASE_URL + 'assets/loading/' + f;
 const SLIDES = ['art1.jpg', 'art8.jpg', 'art2.jpg', 'art4.jpg', 'art9.jpg', 'art3.jpg'];
 const TIPS = [
   'Carrega em <kbd>Q</kbd> para mudar de rádio.',
+  'Viste algo errado no mapa? <kbd>H</kbd> tira uma captura com o sítio exato. Os faróis do carro passaram para o <kbd>L</kbd>.',
   'Perdeste-te? <kbd>M</kbd> abre o mapa da vila.',
   'Caíste da mota? <kbd>B</kbd> endireita-te.',
   '<kbd>T</kbd> muda a hora do dia. A vila à noite vale a pena.',

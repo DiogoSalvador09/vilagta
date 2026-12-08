@@ -21,3 +21,5 @@ data/*.png
 # Reference photos from other people (reference only, never published) and photo review sheets
 data/refs/
 data/review/
+# the H screenshots (src/game/inconsistencyShot.ts): local only
+Logical Inconsistencies/
