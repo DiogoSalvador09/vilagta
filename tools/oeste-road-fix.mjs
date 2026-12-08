@@ -62,6 +62,29 @@ for (const q of MANUAL) {
   for (let i = 0; i < best.r.p.length; i += 2) { const k = `${best.r.p[i]},${best.r.p[i + 1]}`; if (!moves.has(k)) moves.set(k, [q.shift[0] * 10, q.shift[1] * 10]); }
   W.roadfix.push(fix); nw++; no++;
 }
+// The EN125 between its first two roundabouts west of town (x -1944 .. -2232; 8 Dec 2026, Street View pairs every 25 m
+// both ways, data/en125/before-*.jpg, + a colour profile across the road every 20-30 m on the 2023 photo): ~7 m of
+// asphalt (two lanes and their edge lines), its middle ~0.5 m south of OSM's line; OSM's 9 m put the street-tree rows
+// (LiDAR crowns 3-5.6 m off the line) on the asphalt and left no room for the paver strip south of it. Every primary
+// way wholly inside the stretch: 7 m, moved 0.5 m south.
+const EN125_STRETCH = { x0: -2232, x1: -1944, w: 7, south: 0.5 };
+if (!done.has('en125,-2232,-1944')) {
+  let k = 0;
+  for (const r of W.roads) {
+    if (!r.d || r.c !== 'primary' || r.ra) continue;
+    const xs = Array.from({ length: r.p.length / 2 }, (_, i) => r.p[i * 2] / 10);
+    if (!xs.every((x) => x >= EN125_STRETCH.x0 - 1 && x <= EN125_STRETCH.x1 + 1)) continue;
+    r.w = EN125_STRETCH.w; k++;
+    const p = r.p, n = p.length / 2;
+    for (let i = 0; i < n; i++) {
+      let nx = 0, nz = 0;
+      for (const [a, b] of [[i - 1, i], [i, i + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], L = Math.hypot(dx, dz) || 1; nx += -dz / L; nz += dx / L; }
+      const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if (nz < 0) { nx = -nx; nz = -nz; }
+      const key = `${p[i * 2]},${p[i * 2 + 1]}`; if (!moves.has(key)) moves.set(key, [nx * EN125_STRETCH.south * 10, nz * EN125_STRETCH.south * 10]);
+    }
+  }
+  W.roadfix.push({ at: ['en125', -2232, -1944], name: 'Avenida Fernando Salgueiro Maia', cls: 'primary', w: [9, 7], shift: [0, EN125_STRETCH.south], manual: true, ways: k }); nw += k; no += k;
+}
 for (const r of W.roads) for (let i = 0; i < r.p.length; i += 2) { const m = moves.get(`${r.p[i]},${r.p[i + 1]}`); if (m) { r.p[i] = Math.round(r.p[i] + m[0]); r.p[i + 1] = Math.round(r.p[i + 1] + m[1]); } }
 writeFileSync('public/world/oeste-world.json', JSON.stringify(W));
 console.log(`west roads from the photo: ${nw} narrowed, ${no} moved onto their asphalt (${W.roadfix.length} fixes recorded)`);

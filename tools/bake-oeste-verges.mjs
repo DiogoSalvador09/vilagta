@@ -69,19 +69,28 @@ const block = await sharp(Buffer.from(svg + '</svg>'), { limitInputPixels: false
 //      of the road (on the line between them).
 let rs = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`, bs = rs;
 for (const r of [...OW.roads, ...TW.roads]) if (r.d && r.c !== 'track' && r.c !== 'cycleway') rs += `<polyline points="${Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ')}" fill="none" stroke="white" stroke-width="${r.w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-// (the EN125's red cycle lane on its south side, src/world/en125Lane.ts: 0.3 + 2 m beyond the edge, counted as road so
-//  the pavement begins behind it, as on Street View)
+// (the EN125's red cycle lane on its south side, src/world/en125Lane.ts: 0.3 + 2 m beyond the edge (STRIPS: further
+//  out, past a paver strip), counted as road so the pavement begins behind it, as on Street View)
+// STRIPS (8 Dec 2026, Street View pairs + the photo's profile across the road, x -1944 .. -2232): the paver strip between
+// the road and the lane, and a 3.5 m paver pavement on the north side, whether or not a building stands near
+const STRIPS = [{ x0: -2232, x1: -1944, gap: 2.0 }], NORTH = 3.5;   // (src/world/en125Lane.ts STRIPS: keep them the same)
+let ps = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
 for (const r of OW.roads) {
   if (!r.d || r.c !== 'primary' || r.ra) continue;
-  const p = r.p.map((v) => v / 10), n = p.length / 2, off = r.w / 2 + 1.3, pts = [];
+  const p = r.p.map((v) => v / 10), n = p.length / 2, pts = [], nPts = [], sPts = [];
   for (let k = 0; k < n; k++) {
     let nx = 0, nz = 0;
     for (const [a, b] of [[k - 1, k], [k, k + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz) || 1; nx += -dz / l; nz += dx / l; }
     const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; if (nz < 0) { nx = -nx; nz = -nz; }
+    const strip = STRIPS.find((q) => p[k * 2] >= q.x0 && p[k * 2] <= q.x1), gap = strip?.gap ?? 0.3, off = r.w / 2 + gap + 1;
     pts.push(P(p[k * 2] + nx * off, p[k * 2 + 1] + nz * off));
+    if (strip) { sPts.push(P(p[k * 2] + nx * (r.w / 2 + gap / 2), p[k * 2 + 1] + nz * (r.w / 2 + gap / 2))); nPts.push(P(p[k * 2] - nx * (r.w / 2 + NORTH / 2), p[k * 2 + 1] - nz * (r.w / 2 + NORTH / 2))); }
   }
   rs += `<polyline points="${pts.join(' ')}" fill="none" stroke="white" stroke-width="2.6" stroke-linejoin="round"/>`;
+  if (sPts.length > 1) ps += `<polyline points="${sPts.join(' ')}" fill="none" stroke="white" stroke-width="${STRIPS[0].gap}" stroke-linejoin="round"/>`;
+  if (nPts.length > 1) ps += `<polyline points="${nPts.join(' ')}" fill="none" stroke="white" stroke-width="${NORTH}" stroke-linejoin="round"/>`;
 }
+const strips = await sharp(Buffer.from(ps + '</svg>'), { limitInputPixels: false }).greyscale().raw().toBuffer();
 for (const b of [...OW.buildings, ...XF.buildings]) bs += `<polygon points="${Array.from({ length: b.p.length / 2 }, (_, k) => P(b.p[k * 2] / 10, b.p[k * 2 + 1] / 10)).join(' ')}" fill="white"/>`;
 // OSM's car parks (amenity=parking areas): a plain concrete / asphalt lot (B), no grass
 let ls = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
@@ -100,7 +109,7 @@ for (let k = 0; k < W * H; k++) {
   const x = OESTE.minx + (k % W) + 0.5, z = OESTE.minz + Math.floor(k / W) + 0.5;
   if (x > -1831 && z < 1713) continue;
   const m = sample(mk, x, z); if (m[1] > 90) continue;   // the cycle lanes keep their paint
-  const band = dR[k] <= 2.6 && dB[k] < 22, fore = dR[k] < 14 && dB[k] < 14 && dR[k] + dB[k] < 15.5;
+  const band = (dR[k] <= 2.6 && dB[k] < 22) || strips[k] > 127, fore = dR[k] < 14 && dB[k] < 14 && dR[k] + dB[k] < 15.5;
   if (band || fore) { PAVE[k] = 255; np++; }
 }
 console.log(`pavements: ${(np / 1e3).toFixed(0)}k m2`);

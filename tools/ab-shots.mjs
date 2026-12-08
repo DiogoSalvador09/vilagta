@@ -61,7 +61,7 @@ let i = 0;
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;   // ONLY=regex: just those spots
 for (const [name, pos, look] of spots) {
   if (only && !only.test(name)) { i++; continue; }
-  await p.evaluate(([pos, look]) => window.__vila.view(pos, look, 62), [pos, look]);
+  await p.evaluate(([pos, look, fov]) => window.__vila.view(pos, look, fov), [pos, look, Number(process.env.FOV ?? 62)]);   // FOV=80: Street View pairs
   await p.evaluate(() => new Promise((r) => { let k = 0; const f = () => (++k > 45 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
   await p.screenshot({ path: `${out}/${String(i++).padStart(2, '0')}-${name}.png` });
 }

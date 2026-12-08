@@ -11,6 +11,10 @@ import type { Terrain } from './ground';
 import { islandRings } from './roundaboutIslands';
 
 const X0 = -3115, X1 = -809, W = 2.0, GAP = 0.3, SLAB = 0.16;
+/** Where a paver strip with the street trees and lamp posts runs between the road and the lane (Street View pairs every
+ *  25 m + the 2023 photo, 8 Dec 2026: x -1944 .. -2232, ~2 m of pavers): the lane starts that far out. */
+export const STRIPS: { x0: number; x1: number; gap: number }[] = [{ x0: -2232, x1: -1944, gap: 2.0 }];
+const gapAt = (x: number) => STRIPS.find((q) => x >= q.x0 && x <= q.x1)?.gap ?? GAP;
 const MUNICIPIO: { dir: [number, number]; z0: number; z1: number }[] = [{ dir: [1, 0], z0: -15, z1: 60 }, { dir: [-1, 0], z0: -250, z1: -190 }];
 const isEn125 = (r: World['roads'][number]) => r.drivable && r.cls === 'primary' && !r.roundabout && (r.name === 'Avenida Fernando Salgueiro Maia' || r.name === null)
   && Array.from({ length: r.pts.length / 2 }, (_, k) => r.pts[k * 2]).every((x) => x > X0 - 30 && x < X1 + 30)
@@ -28,14 +32,14 @@ export function lanePolys(worlds: World[]): { pts: number[][]; w: number } {
   ];
   for (const Ln of lanes) for (const Wd of worlds) for (const r of Wd.roads) {
     if (!Ln.test(r)) continue;
-    const p = r.pts, n = p.length / 2, off = r.width / 2 + GAP + W / 2;
+    const p = r.pts, n = p.length / 2;
     let cur: number[] = [];
     for (let i = 0; i < n; i++) {
       // the node's normal (mean of its segments'), turned south (+z)
       let nx = 0, nz = 0;
       for (const [a, b] of [[i - 1, i], [i, i + 1]]) { if (a < 0 || b >= n) continue; const dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], L = Math.hypot(dx, dz) || 1; nx += -dz / L; nz += dx / L; }
       const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L; if (nx * Ln.dir[0] + nz * Ln.dir[1] < 0) { nx = -nx; nz = -nz; }
-      const x = p[i * 2] + nx * off, z = p[i * 2 + 1] + nz * off;
+      const off = r.width / 2 + gapAt(p[i * 2]) + W / 2, x = p[i * 2] + nx * off, z = p[i * 2 + 1] + nz * off;
       const atRing = rings.some((q) => Math.hypot(x - q.cx, z - q.cz) < q.R + 16) || !Ln.keep(x, z);
       if (atRing) { if (cur.length >= 4) out.push(cur); cur = []; continue; }
       cur.push(x, z);
