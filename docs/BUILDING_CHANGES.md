@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Three roofless ruins drawn as ruins, not houses
+
+- **Changed:** 329664350 (OSM building=collapsed, by the saltpans), 285244768 (a walled plot of rubble in the block east of the praça) and 374561877 (a small shell on the Monte Gordo road) were whole roofed houses in the game. On the 2023 DGT photo they are bare walls round rubble and scrub, and the 2024 LiDAR sees only wall heads (2.7-3 m) and the ground inside. Now drawn as their outer walls only, with an uneven broken top at the LiDAR height, solid, no roof. (The other roofless footprints the audit found are already rebuilt from photos: walled lots, the graffiti wall on República 53.) Image: before left, after right.
+- **Files:** `src/world/landmarks/ref/b_ruins_lidar.ts`
+- **Built from:** DGT 2023 orthophoto + DGT 2024 LiDAR (tools/map-audit-lidar.mjs); no street photos of these three
+- **Commit:** Three roofless ruins drawn as ruins, not houses
+
+![Roofless ruins](building-changes/2026-12-08-ruins-roofless.jpg)
+
 ### 2026-12-08 · LiDAR buildings checked on Street View: 4 open canopies removed
 
 - **Changed:** the 27 new LiDAR buildings that face a street were each looked at on Google Street View (May 2026, reference only). 23 are real closed buildings (warehouses, workshops, the old lithography works, houses) and stay. 4 are open canopies, not buildings: a steel canopy over a yard, an open-fronted steel shed, and the two car-park shade sails by Rua Dr. José Campos Correia, so their boxes are gone (92 LiDAR buildings now). Image: game top down, before left, after right.
