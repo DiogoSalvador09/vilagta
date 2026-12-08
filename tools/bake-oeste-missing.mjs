@@ -11,7 +11,7 @@ import proj4 from 'proj4';
 import sharp from 'sharp';
 import { OESTE, lonOf, latOf } from './oeste-box.mjs';
 const EXCLUDED = JSON.parse(process.env.OESTE_EXCLUDED ?? '[]');   // [[x, z], ...] block middles looked at and left out
-const CUT = [[-2367, -2000], [-2367, 623], [-2540, 1710], [-2540, 4000]];
+const CUT = [[-3133, -2000], [-3133, 829], [-2540, 1710], [-2540, 4000]];
 const limit = (z) => { for (let i = 0; i + 1 < CUT.length; i++) { const [x0, z0] = CUT[i], [x1, z1] = CUT[i + 1]; if (z >= z0 && z <= z1) return x0 + ((x1 - x0) * (z - z0)) / (z1 - z0); } return CUT[0][0]; };
 proj4.defs('EPSG:3763', '+proj=tmerc +lat_0=39.66825833333333 +lon_0=-8.133108333333334 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
 const toTM = proj4('EPSG:4326', 'EPSG:3763');

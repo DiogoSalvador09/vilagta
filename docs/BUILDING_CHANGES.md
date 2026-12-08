@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · EN125 to Monte Gordo's western roundabout, its fronts read off Street View
+
+- **Changed:** the west strip now runs the EN125 on to its western roundabout at Monte Gordo (the cut line moved there; Monte Gordo's streets still out): 410 OSM buildings (was 199) with LiDAR heights and photo roofs, 156 more from the LiDAR, one empty-lot footprint dropped (Street View; seven others the LiDAR doubted are real: new townhouses, a ruin). The 172 buildings facing the EN125 on both stretches were read off their Street View pictures into facade specs (storeys, bays, shop / house front, roof, wall and trim colours, style): 139 applied, on the walls facing the road; 14 walls raised to their real storeys (upstairs over terraces the LiDAR's eave rule read as the roof, floors added after the 2024 survey). Image: game before | after (game renders only).
+- **Files:** `tools/oeste-box.mjs`, `tools/oeste-cut.mjs`, `tools/bake-oeste-missing.mjs`, `tools/oeste-specs.mjs`, `public/world/oeste-*`, `public/world/facade-specs.json`, `src/world/oeste.ts`
+- **Built from:** OpenStreetMap, DGT LiDAR 2024 + OrtoSat 2023, Google Street View (May 2026, reference only)
+- **Commit:** EN125 to Monte Gordo's western roundabout; its fronts read off Street View
+
+![EN125 fronts](building-changes/2026-12-08-en125-specs.jpg)
+
 ### 2026-12-08 · West strip checked on Street View: tiled roofs, one phantom gone
 
 - **Changed:** the 55 buildings facing the EN125 and Estrada da Mata were compared with Google Street View (May 2026, reference only) from the same spots. The pattern: tiled single-storey houses came out flat-roofed, because the roof classifier dropped "green" pixels using the infrared and terracotta reads green in the infrared (fixed in tools/bake-oeste.mjs: 146 of 199 roofs now tile, was mostly flat). One OSM 'house' by the EN125's roundabout (375094306), a 3-storey box, stands on an empty lot with a bus stop (Street View) where the LiDAR sees nothing: removed (world/oeste.ts). Image: game before | after at eye level, then the tiled roofs from 7 m up (their real rise is low, ~1.1 m, so at eye level they hide behind the eaves). Game renders only.

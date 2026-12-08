@@ -37,7 +37,9 @@ const json = async <T>(url: string): Promise<T | null> => { try { const r = awai
 
 /** OSM buildings that aren't there: nothing on the 2024 LiDAR and an empty lot (with a bus stop) on Street View (May
  *  2026) - the 3-storey 'house' on the EN125 by its eastern roundabout (tools/audit-buildings-lidar.mjs, 8 Dec). */
-const GONE = new Set([375094306]);
+// + 1300740899 by the EN125's new stretch: an empty fenced lot on Street View, nothing on the LiDAR. (Seven others the
+//   LiDAR flagged are real on Street View: new townhouses built after the 2024 survey, a ruin, houses.)
+const GONE = new Set([375094306, 1300740899]);
 
 /** The west's OSM world, its buildings carrying their LiDAR heights and photo roofs; null when it isn't baked. */
 export async function loadOesteWorld(): Promise<World | null> {
