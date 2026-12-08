@@ -8,9 +8,10 @@ import { execFileSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const BBOX = [-7.4365, 37.1792, -7.4047, 37.2088]; // near box, lon/lat
+// near box, lon/lat; another region: LIDAR_BBOX='[minLon,minLat,maxLon,maxLat]' LIDAR_OUT=data/raw/lidar-oeste
+const BBOX = process.env.LIDAR_BBOX ? JSON.parse(process.env.LIDAR_BBOX) : [-7.4365, 37.1792, -7.4047, 37.2088];
 const COLLECTIONS = ['MDS-50cm', 'MDT-50cm'];
-const OUT = 'data/raw/lidar';
+const OUT = process.env.LIDAR_OUT || 'data/raw/lidar';
 const JAR = join(tmpdir(), 'vila-dgt-cookies.txt');
 const AUTH = 'https://auth.cdd.dgterritorio.gov.pt/realms/dgterritorio/protocol/openid-connect';
 const SITE = 'https://cdd.dgterritorio.gov.pt';

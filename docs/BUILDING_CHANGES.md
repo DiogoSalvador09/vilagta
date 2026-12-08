@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · The west strip to Monte Gordo's roundabouts (new region)
+
+- **Changed:** a new region west of the town (world/oeste.ts): the EN125 / Av. Fernando Salgueiro Maia out to its eastern roundabout at Monte Gordo, Estrada da Mata through the pines to Monte Gordo's roundabout, and the whole blocks between them, Monte Gordo itself left out (cut line through the two roundabouts). 199 OSM buildings with LiDAR heights and photo roofs, plus 74 the LiDAR and the photo show but OSM doesn't (farm sheds, houses, the campsite's mobile homes; checked on the photo); real ground from the DGT LiDAR, the 2023 photo on it, ~22,500 tree crowns from the LiDAR + infrared. Image: game shots along both roads.
+- **Files:** `src/world/oeste.ts`, `src/main.ts`, `src/world/trees.ts`, `public/world/oeste*`, `tools/oeste-box.mjs`, `tools/fetch-oeste.mjs`, `tools/oeste-cut.mjs`, `tools/bake-oeste.mjs`, `tools/bake-oeste-missing.mjs`
+- **Built from:** OpenStreetMap (ODbL), DGT LiDAR 2024 + OrtoSat 2023 (CC BY 4.0). No street photos yet: facades generic.
+- **Commit:** The west strip to Monte Gordo's roundabouts: both roads, the blocks between, real ground, trees and buildings
+
+![The west strip](building-changes/2026-12-08-oeste-strip.jpg)
+
 ### 2026-12-08 · Three roofless ruins drawn as ruins, not houses
 
 - **Changed:** 329664350 (OSM building=collapsed, by the saltpans), 285244768 (a walled plot of rubble in the block east of the praça) and 374561877 (a small shell on the Monte Gordo road) were whole roofed houses in the game. On the 2023 DGT photo they are bare walls round rubble and scrub, and the 2024 LiDAR sees only wall heads (2.7-3 m) and the ground inside. Now drawn as their outer walls only, with an uneven broken top at the LiDAR height, solid, no roof. (The other roofless footprints the audit found are already rebuilt from photos: walled lots, the graffiti wall on República 53.) Image: before left, after right.

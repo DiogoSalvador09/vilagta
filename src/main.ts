@@ -66,6 +66,7 @@ import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
 import { buildShrubs } from './world/vegetation/shrubs';
 import { loadPonta, fitFar, farCollider } from './world/ponta';
+import { loadOesteWorld, loadOeste, fitFarOeste } from './world/oeste';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
@@ -117,6 +118,7 @@ async function boot() {
   const physP = Physics.create();
   // Kick off independent large network fetches in parallel at t=0 (overlaps ~15+ MB I/O with WASM & terrain build).
   const norteWorldP = loadNorteWorld();
+  const oesteWorldP = loadOesteWorld();   // the west strip to Monte Gordo's roundabouts (world/oeste.ts)
   const dtmP = Promise.all([
     fetch('/world/dtm.json').then((r) => r.json()),
     fetch('/world/dtm.bin').then((r) => r.arrayBuffer()),
@@ -211,6 +213,11 @@ async function boot() {
   // (before the far ring's mesh: it puts the far ring on the north's real heights; and the near terrain's fallback)
   const norte = norteWorld ? await loadNorte(norteWorld, farWorld, terrain, far, maxAniso) : null; bootMark('loadNorte');
   if (norte) scene.add(norte.group);
+  // the west strip to Monte Gordo's roundabouts (world/oeste.ts): its ground chains onto the near terrain's fallback
+  // in front of the north's, so the roads and buildings below stand on it
+  const oesteWorld = await oesteWorldP;
+  const oeste = oesteWorld ? await loadOeste(oesteWorld, world, terrain, maxAniso) : null; bootMark('loadOeste');
+  if (oeste) scene.add(oeste.group);
   const farMesh = far.mesh(groundMaterial(texFrom(paintSurface(farWorld, world.wide, 6, true))));
   farMesh.receiveShadow = false;
   if (norte) norte.trimFar(farMesh, far);
@@ -242,6 +249,7 @@ async function boot() {
   solidify(roads);
   // the north's roads (on its ground through the near terrain's fallback; its bridges carry their decks)
   if (norte) { const nr = buildRoads(norte.world, terrain, { rural: true }); nr.name = 'norte-roads'; scene.add(nr); solidify(nr); }
+  if (oeste) { const or = buildRoads(oeste.world, terrain, { rural: true }); or.name = 'oeste-roads'; scene.add(or); solidify(or); }
   solidify(extras.find((o) => o.name === 'kerbs'));
   // SULDRIVE, the owner's car dealership (src/world/suldrive.ts): walls, showroom and annex; its roof stays generic.
   const suldrive = await buildSuldrive(world, terrain, phys).catch((e) => { console.error('suldrive failed', e); return null; });
@@ -264,6 +272,16 @@ async function boot() {
     phys.addStaticMesh(nb.colliderVerts, nb.colliderIdx);
     scene.add(nb.relief.group);
   }
+  // the west strip's houses, shops and warehouses along the EN125 and Estrada da Mata (LiDAR heights, photo roofs)
+  if (oeste) {
+    const ob = await buildBuildings(oeste.world, terrain, { secondary: true }); bootMark('buildBuildings(oeste)');
+    for (const m of ob.meshes) {
+      m.name = `oeste-${m.name}`; scene.add(m);
+      if ((m as THREE.InstancedMesh).isInstancedMesh && m.name.startsWith('oeste-balconies')) distanceCull(m as THREE.InstancedMesh, 160);
+    }
+    phys.addStaticMesh(ob.colliderVerts, ob.colliderIdx);
+    scene.add(ob.relief.group);
+  }
   // The Atlantic: the far ground shaped into beach and sea floor along OSM's coastline, the sea on the river's
   // own water surface, and the beaches' wet sand, swash and surf (world/sea.ts).
   const coast = await coastP;
@@ -271,6 +289,8 @@ async function boot() {
   // Ponta da Areia (world/ponta.ts): the spit's own ground, the molhe and its jetty, the boardwalks; walkable.
   const ponta = await loadPonta(world, terrain, maxAniso); bootMark('loadPonta');
   if (ponta) { scene.add(ponta.group); fitFar(far, farMesh, ponta); }
+  if (oeste && ponta) oeste.fitTo(ponta.terrain);
+  if (oeste) fitFarOeste(far, farMesh, oeste);
   const waterExtra = [...(coast ? seaPolygons(coast) : []), ...(ponta ? ponta.pools : [])];
   // and over the ground under its level next to it that the polygons miss (the molhe's foot, along the quays)
   const waterPolys = [...world.areas.filter((a) => a.kind === 'water').map((a) => ({ outer: a.pts, holes: a.holes })), ...waterExtra.map((p) => ({ outer: p, holes: [] }))];
@@ -362,8 +382,9 @@ async function boot() {
   phys.addTerrain(terrain);
   // Ponta da Areia's ground, rocks and boardwalks, and the far ring beyond both: nowhere to fall out of the world.
   if (ponta) ponta.addColliders(phys);
+  if (oeste) oeste.addColliders(phys);
   if (norte) norte.addColliders(phys);
-  { const fc = farCollider(far, [terrain, ...(ponta ? [ponta.terrain] : []), ...(norte ? [norte.terrain] : [])]); phys.addStaticMesh(fc.verts, fc.idx); }
+  { const fc = farCollider(far, [terrain, ...(ponta ? [ponta.terrain] : []), ...(norte ? [norte.terrain] : []), ...(oeste ? [oeste.terrain] : [])]); phys.addStaticMesh(fc.verts, fc.idx); }
 
   setLoading(0.82, 'A ligar o motor');
   const [gltf, taxiG, suvG, hatchG, policeG] = await carsP; bootMark('carsP');
@@ -549,6 +570,7 @@ async function boot() {
   const input = new Input(canvas);
   const map = new GtaMap(world);
   if (norte) map.addWorld(norte.world, norte.ponteRoads);   // the map and the GPS reach Castro Marim, the A22, the Ponte and Ayamonte
+  if (oeste) map.addWorld(oeste.world);   // and the west strip to Monte Gordo's roundabouts
   const streets = new StreetIndex(world);
   const hud = new Hud(map);
   game.onToast = (msg) => hud.say(msg);
@@ -1692,7 +1714,7 @@ async function boot() {
   // The town's static parts don't move: their whole subtrees skip the per-frame world-matrix pass (perf 7 Dec, a
   // CPU profile: updateMatrixWorld ~1.2 ms a frame over every mesh of the town). Matrices computed once here.
   {
-    const STATIC = new Set(['terrain', 'roads', 'norte-roads', 'kerbs', 'sidewalks', 'shore', 'buildings', 'balconies', 'facade-relief', 'ponta', 'norte']);
+    const STATIC = new Set(['terrain', 'roads', 'norte-roads', 'kerbs', 'sidewalks', 'shore', 'buildings', 'balconies', 'facade-relief', 'ponta', 'norte', 'oeste', 'oeste-roads']);
     const still = (o: THREE.Object3D) => { o.updateMatrixWorld(true); o.matrixWorldAutoUpdate = false; };
     for (const c of scene.children) if (STATIC.has(c.name)) still(c);
     scene.getObjectByName('landmarks')?.getObjectByName('ref-builds') && still(scene.getObjectByName('landmarks')!.getObjectByName('ref-builds')!);

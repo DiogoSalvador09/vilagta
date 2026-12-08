@@ -79,6 +79,12 @@ export async function buildTrees(world: World, terrain: Terrain, masks?: GroundM
     const s = await fetch('/world/norte-trees.json');
     if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) if (!northClear?.(t[0] / 10, t[1] / 10)) raw.trees.push(t);
   } catch { /* optional */ }
+  // The west strip to Monte Gordo's roundabouts (world/oeste.ts) from its LiDAR + infrared (tools/bake-oeste.mjs;
+  // optional file): the Mata's pines along Estrada da Mata, the orchards and street trees along the EN125.
+  try {
+    const s = await fetch('/world/oeste-trees.json');
+    if (s.ok) for (const t of ((await s.json()) as { trees: number[][] }).trees) raw.trees.push(t);
+  } catch { /* optional */ }
   // Not trees: crowns the photo review found to be structures built as landmarks (findings_outer fixes[1]:
   // the old railway water tower at Rotunda Norte, landmarks/waterTower.ts).
   // Removed on request: the big broadleaf on Rua dos Pombais' north pavement (the date palm beside it stays).
