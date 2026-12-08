@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · Buildings the game was missing (96 added from the LiDAR)
+
+- **Changed:** 96 boxes added where the 2024 DGT LiDAR and the 2023 photo show a real roof (3 m+, flat-ish, not green) but no layer of the game had a building: industrial sheds and warehouses, flat-roofed blocks, back buildings inside courtyards. Each one was compared top down with the game and the photo (100 checked; cemetery tombs, boats, stadium stands, ruins, trees and things already there left out). Footprints = rectangles along the neighbouring buildings' grid, kept off roads, pavements and other buildings; heights measured, roof colour and kind from the photo. Some are smaller than the real roof (only the part no other building covered). Image: groups of [photo | game before | game after], north up.
+- **Files:** `public/world/lidar-buildings.json`, `src/world/data.ts`, `tools/bake-lidar-buildings.mjs`
+- **Built from:** DGT 2024 LiDAR (MDS - MDT) + 2023 orthophoto, CC BY 4.0
+- **Commit:** Buildings the game was missing: 96 added from the 2024 LiDAR
+
+![Buildings the game was missing](building-changes/2026-12-08-lidar-missing-buildings.jpg)
+
 ### 2026-12-08 · Footprints with no building in real life (41 removed)
 
 - **Changed:** 39 machine-detected footprints (extra-buildings.json) and 2 OSM houses removed. The 2024 DGT LiDAR sees nothing 2 m+ over 92% of each one, and on the 2023 photo they stand on open ground: quays, boats on the hardstand, a beach, the old railway platform, a water tank's lid, car parks, pavements, scrub, and two demolished houses whose lots are empty on Street View (May 2026). Anything with a roof on the photo stayed. Shots: before left, after right (quay at (-77, -937), tank site (-1014, 37), lot (-750, -53), promenade (-831, 362)).

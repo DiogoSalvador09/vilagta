@@ -36,13 +36,29 @@ const dump = await p.evaluate(() => {
   // the hand-built landmarks and photo-rebuilt houses: every 1 m cell where their geometry stands 2.5 m+ above the
   // ground (walls, roofs, kiosks; not paving, kerbs or benches), with the mesh name
   const tall = {}, terr = v.terrain;
-  const lm = v.scene.getObjectByName('landmarks');
+  // every static mesh, not only the landmarks group (photo-rebuilt blocks, shells and generic buildings live elsewhere)
+  const lm = v.scene;
   if (lm) lm.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || !o.visible && false) return;
+    if (/sky|terrain|ground|water|sea|river|cloud|rain/i.test(o.name || '') || o.isSkinnedMesh) return;
+    if (!o.isMesh) return;
     const g = o.geometry, pos = g?.attributes?.position; if (!pos || !pos.array?.length) return;
-    o.updateMatrixWorld(true); const e = o.matrixWorld.elements;
-    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
-      if (wy - terr.heightAt(wx, wz) < 2.5) continue; const k = Math.round(wx) + ',' + Math.round(wz); if (!tall[k]) tall[k] = o.name || o.parent?.name || '?'; }
+    // (instanced: boats, canopies, kiosks... but not the tree / grass / car swarms: too many triangles, and trees are
+    //  ruled out from trees.json anyway)
+    if (o.isInstancedMesh && o.count * ((g.index ? g.index.count : pos.count) / 3) > 3e6) return;
+    o.updateMatrixWorld(true);
+    const mats = []; if (o.isInstancedMesh) { const m = new v.camera.matrixWorld.constructor(); for (let q = 0; q < o.count; q++) { o.getMatrixAt(q, m); m.premultiply(o.matrixWorld); mats.push(m.elements.slice()); } } else mats.push(o.matrixWorld.elements);
+    for (const e of mats) {
+    // every 1 m over each triangle (big flat roofs have only corner vertices)
+    const W = (i) => { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]]; };
+    const idx = g.index, nt = (idx ? idx.count : pos.count) / 3;
+    for (let t = 0; t < nt; t++) {
+      const A = W(idx ? idx.getX(t * 3) : t * 3), B = W(idx ? idx.getX(t * 3 + 1) : t * 3 + 1), C = W(idx ? idx.getX(t * 3 + 2) : t * 3 + 2);
+      const L = Math.max(Math.hypot(B[0] - A[0], B[2] - A[2]), Math.hypot(C[0] - A[0], C[2] - A[2]), Math.hypot(C[0] - B[0], C[2] - B[2])), n = Math.min(60, Math.max(1, Math.ceil(L)));
+      for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) { const u = a / n, v = b / n, w = 1 - u - v;
+        const wx = A[0] * w + B[0] * u + C[0] * v, wy = A[1] * w + B[1] * u + C[1] * v, wz = A[2] * w + B[2] * u + C[2] * v;
+        if (wy - terr.heightAt(wx, wz) < 1.8) continue; const k = Math.round(wx) + ',' + Math.round(wz); if (!tall[k]) tall[k] = o.name || o.parent?.name || '?'; }
+    }
+    }
   });
   // every placement of the street furniture (bins, ecopontos, benches, bollards...), not just those near the camera
   const life = {}; for (const k of Object.keys(v.life?.counts ?? {}).map((q) => q.replace(/^n_/, ''))) { try { const w = v.life.where(k); if (w?.length) life[k] = Array.from(w, R); } catch { /* */ } }

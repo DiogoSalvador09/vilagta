@@ -158,22 +158,26 @@ const dm = (a: number[]) => {
 const box = (b: number[]): Box => ({ minx: b[0], minz: b[1], maxx: b[2], maxz: b[3] });
 
 export async function loadWorld(onProgress?: (f: number) => void): Promise<World> {
-  const [res, extraRes, shopsRes, ghostsRes, unpavedRes] = await Promise.all([
+  const [res, extraRes, shopsRes, ghostsRes, unpavedRes, lidarRes] = await Promise.all([
     fetch('/world/world.json'),
     fetch('/world/extra-buildings.json').catch(() => null),
     fetch('/world/shop-signs.json').catch(() => null),
     fetch('/world/ghosts.json').catch(() => null),
     fetch('/world/unpaved-parking.json').catch(() => null),
+    fetch('/world/lidar-buildings.json').catch(() => null),
   ]);
   if (!res.ok) throw new Error(`world.json: ${res.status}`);
   onProgress?.(0.5);
-  const [r, extraJson, shopsJson, ghostsJson, unpavedJson] = await Promise.all([
+  const [r, extraJson0, shopsJson, ghostsJson, unpavedJson, lidarJson] = await Promise.all([
     res.json() as Promise<RawWorld>,
     extraRes?.ok ? extraRes.json().catch(() => null) : Promise.resolve(null),
     shopsRes?.ok ? shopsRes.json().catch(() => null) : Promise.resolve(null),
     ghostsRes?.ok ? ghostsRes.json().catch(() => null) : Promise.resolve(null),
     unpavedRes?.ok ? unpavedRes.json().catch(() => null) : Promise.resolve(null),
+    lidarRes?.ok ? lidarRes.json().catch(() => null) : Promise.resolve(null),
   ]);
+  // + the buildings no layer had, measured from the LiDAR (tools/bake-lidar-buildings.mjs, same format)
+  const extraJson = extraJson0 || lidarJson ? { buildings: [...((extraJson0 as { buildings?: unknown[] } | null)?.buildings ?? []), ...((lidarJson as { buildings?: unknown[] } | null)?.buildings ?? [])] } : null;
   // OSM registered to the 2024 LiDAR: buildings slid onto the survey, roads onto their measured kerbs (src/world/align.ts)
   // (SULDRIVE's two blocks stay too: world/suldrive.ts builds them against their OSM corners)
   await applyAlign(r, (id, p) => LANDMARK_BUILDINGS.has(id) || REINALDO_BUILDINGS.includes(id) || id === 264634672 || SULDRIVE_BUILDINGS.includes(id) || avenidaFront(id, p) !== p);

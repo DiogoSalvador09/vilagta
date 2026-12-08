@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { fromFile } from 'geotiff';
 import proj4 from 'proj4';
+import { rgb } from './lib-ortho.mjs';
 proj4.defs('EPSG:3763', '+proj=tmerc +lat_0=39.66825833333333 +lon_0=-8.133108333333334 +k=1 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
 const toTM = proj4('EPSG:4326', 'EPSG:3763');
 const W = JSON.parse(readFileSync('public/world/world.json', 'utf8')), D = JSON.parse(readFileSync('data/audit/dump.json', 'utf8'));
@@ -37,13 +38,18 @@ const inTree = (x, z) => (TG.get(Math.floor(x / 10) + ',' + Math.floor(z / 10)) 
 const tall = D.tall, near = (x, z) => { for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const k = `${Math.round(x) + dx},${Math.round(z) + dz}`; if (cover.has(k) || tall[k]) return true; } return false; };
 const hot = new Set();
 for (let x = px0; x < px1; x++) for (let z = pz0; z < pz1; z++) { const cx = x + 0.5, cz = z + 0.5, v = ndAt(cx, cz); if (!(v > 3)) continue; if (near(cx, cz) || inTree(cx, cz)) continue; hot.add(`${x},${z}`); }
-const seen = new Set(), missing = [];
+const seen = new Set(), missing = [], cellsOf = [];
 for (const k of hot) { if (seen.has(k)) continue; const q = [k], cells = []; seen.add(k);
   while (q.length) { const c = q.pop(); cells.push(c); const [x, z] = c.split(',').map(Number); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = `${x + dx},${z + dz}`; if (hot.has(n) && !seen.has(n)) { seen.add(n); q.push(n); } } }
   if (cells.length < 40) continue;
+  // a roof is flat-ish (neighbouring cells within ~0.6 m) and not green on the photo; tree crowns are rough and green
+  let rough = 0, nr = 0; for (const c of cells) { const [x, z] = c.split(',').map(Number), v = ndAt(x + 0.5, z + 0.5), w = ndAt(x + 1.5, z + 0.5); if (!Number.isNaN(w) && hot.has(`${x + 1},${z}`)) { rough += Math.abs(v - w); nr++; } }
+  let green = 0, ng = 0; for (let i = 0; i < cells.length; i += 3) { const [x, z] = cells[i].split(',').map(Number), c = await rgb(x + 0.5, z + 0.5); if (!c) continue; ng++; if (c[1] > c[0] + 4 && c[1] > c[2] + 4) green++; }
+  cellsOf.push(cells);
   let sx = 0, sz = 0, mh = 0; for (const c of cells) { const [x, z] = c.split(',').map(Number); sx += x; sz += z; mh = Math.max(mh, ndAt(x + 0.5, z + 0.5)); }
-  missing.push({ x: +(sx / cells.length + 0.5).toFixed(1), z: +(sz / cells.length + 0.5).toFixed(1), area: cells.length, maxH: +mh.toFixed(1) });
+  missing.push({ x: +(sx / cells.length + 0.5).toFixed(1), z: +(sz / cells.length + 0.5).toFixed(1), area: cells.length, maxH: +mh.toFixed(1), rough: +(rough / (nr || 1)).toFixed(2), green: +(green / (ng || 1)).toFixed(2), k: cellsOf.length - 1 });
 }
 missing.sort((a, b) => b.area - a.area);
 console.log('missing blocks', missing.length);
 writeFileSync('data/audit/report-lidar.json', JSON.stringify({ phantom, missing }, null, 1));
+writeFileSync('data/audit/missing-cells.json', JSON.stringify(missing.map((m) => cellsOf[m.k])));
