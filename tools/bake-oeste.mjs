@@ -82,7 +82,13 @@ const OW = JSON.parse(readFileSync('public/world/oeste-world.json', 'utf8')), TW
       const mx = Math.max(...c), mn = Math.min(...c), l = (mx + mn) / 510, sat = mx === mn ? 0 : (mx - mn) / 255 / (1 - Math.abs(2 * l - 1));
       if ((c[0] > c[1] + 30 && c[0] > c[2] + 30) || (sat < 0.15 && l < 0.55)) ok++; } }
     return n < 5 || ok / n >= 0.3; };
-  const CYC = []; for (const r of [...OW.roads, ...TW.roads]) if (r.c === 'cycleway' && (await paved(r))) CYC.push(r);
+  // (not OSM's cycleways along the EN125: src/world/en125Lane.ts draws its lane as a clean 2 m ribbon; at this mask's
+  //  3 m the OSM line came out as a wavy red smear into the forecourts, headless drive 8 Dec 2026)
+  const EN = [...OW.roads, ...TW.roads].filter((r) => r.d && r.c === 'primary').map((r) => r.p.map((v) => v / 10));
+  const alongEN = (r) => { const p = r.p.map((v) => v / 10); let n = 0, k = 0;
+    for (let i = 0; i < p.length; i += 2) { k++; let b = 1e9; for (const e of EN) for (let j = 2; j < e.length; j += 2) { const ax = e[j - 2], az = e[j - 1], ex = e[j] - ax, ez = e[j + 1] - az, L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((p[i] - ax) * ex + (p[i + 1] - az) * ez) / L2)); b = Math.min(b, Math.hypot(p[i] - ax - ex * t, p[i + 1] - az - ez * t)); } if (b < 14) n++; }
+    return k && n / k > 0.6; };
+  const CYC = []; for (const r of [...OW.roads, ...TW.roads]) if (r.c === 'cycleway' && !alongEN(r) && (await paved(r))) CYC.push(r);
   log('cycleways painted', CYC.length, 'of', [...OW.roads, ...TW.roads].filter((r) => r.c === 'cycleway').length);
   for (const r of CYC) cy += `<polyline points="${Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ')}" fill="none" stroke="rgb(0,255,0)" stroke-width="${(Math.max(1.8, r.w) / M).toFixed(2)}" stroke-linecap="round"/>`;
   let near = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}">`;
