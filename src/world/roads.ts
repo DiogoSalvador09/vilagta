@@ -184,13 +184,13 @@ const ZEBRA_DEPTH = 4, BAR = 0.5, PITCH = 1.0, KERB_GAP = 0.45;
 // between them. Inside the photo's coverage those are the zebras, at their measured middles, on the street their bars
 // run along; OSM nodes the photo couldn't confirm (trees, shade, faded paint) and everything outside it (Ayamonte)
 // as before.
-let PHOTO: { cov: { minx: number; minz: number; maxx: number; maxz: number }; pts: number[]; dirs: number[]; keep: number[] } | null = null;
+let PHOTO: { cov: { minx: number; minz: number; maxx: number; maxz: number }; pts: number[]; dirs: number[]; keep: number[]; replaced: number[] } | null = null;
 /** Before buildRoads. */
 export async function loadCrossings(): Promise<void> {
   try {
     const r = await fetch('/world/crossings.json'); if (!r.ok) return;
-    const j = await r.json() as { coverage: { minx: number; minz: number; maxx: number; maxz: number }; list: number[][]; osmKept?: number[][] };
-    PHOTO = { cov: j.coverage, pts: j.list.flatMap((c) => [c[0], c[1]]), dirs: j.list.flatMap((c) => [c[2], c[3]]), keep: (j.osmKept ?? []).flat() };
+    const j = await r.json() as { coverage: { minx: number; minz: number; maxx: number; maxz: number }; list: number[][]; osmKept?: number[][]; replaced?: number[][] };
+    PHOTO = { cov: j.coverage, pts: j.list.flatMap((c) => [c[0], c[1]]), dirs: j.list.flatMap((c) => [c[2], c[3]]), keep: (j.osmKept ?? []).flat(), replaced: (j.replaced ?? []).flat() };
   } catch { /* none: OSM nodes */ }
 }
 
@@ -217,7 +217,9 @@ function buildZebras(net: Network, terrain: Terrain): THREE.Mesh | null {
   const nodes: number[] = [], exact: boolean[] = [], dirs: number[] = [];
   const inCov = (x: number, z: number) => !!PHOTO && x > PHOTO.cov.minx && x < PHOTO.cov.maxx && z > PHOTO.cov.minz && z < PHOTO.cov.maxz;
   if (PHOTO) { for (let i = 0; i < PHOTO.pts.length; i += 2) { nodes.push(PHOTO.pts[i], PHOTO.pts[i + 1]); exact.push(true); dirs.push(PHOTO.dirs[i], PHOTO.dirs[i + 1]); } for (let i = 0; i < PHOTO.keep.length; i += 2) { nodes.push(PHOTO.keep[i], PHOTO.keep[i + 1]); exact.push(false); } }
-  for (let i = 0; i < CROSSINGS.length; i += 2) if (!inCov(CROSSINGS[i], CROSSINGS[i + 1])) { nodes.push(CROSSINGS[i], CROSSINGS[i + 1]); exact.push(false); }
+  // (outside the photo box: the OSM nodes, except those measured on the crops round them: crossings.json `replaced`)
+  const measured = (x: number, z: number) => { const R = PHOTO?.replaced ?? []; for (let i = 0; i < R.length; i += 2) if (Math.abs(R[i] - x) < 0.5 && Math.abs(R[i + 1] - z) < 0.5) return true; return false; };
+  for (let i = 0; i < CROSSINGS.length; i += 2) if (!inCov(CROSSINGS[i], CROSSINGS[i + 1]) && !measured(CROSSINGS[i], CROSSINGS[i + 1])) { nodes.push(CROSSINGS[i], CROSSINGS[i + 1]); exact.push(false); }
   const best = new Map<number, { s: Strip; d: number; fits: boolean; inner: number; a: number }>(), fallback = new Map<number, { s: Strip; d: number; fits: boolean; inner: number; a: number }>();
   for (const s of strips) {
     if (!s.any) continue;   // (measured zebras: any carriageway the photo shows paint on; OSM nodes: the zebra classes)

@@ -29,6 +29,23 @@ const ANY = D.roads.filter((r) => r.d && r.p.length >= 4);
 const onRoad = (x, z) => ANY.some((r) => { for (let i = 0; i + 3 < r.p.length; i += 2) if (dSeg(x, z, r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]) < r.w / 2 + 2) return true; return false; });
 const onCar = (x, z) => CAR.some((r) => { for (let i = 0; i + 3 < r.p.length; i += 2) if (dSeg(x, z, r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3]) < r.w / 2 + 0.5) return true; return false; });
 
+// --outside: only the crossings outside the photo box (Castro Marim's side, Ayamonte), measured on the 64 m crops of
+// tools/fetch-xing-crops.mjs (DGT / IGN PNOA) and added to the existing crossings.json (list + replaced: the OSM nodes
+// they stand for, which the game then skips)
+if (process.argv.includes('--outside')) {
+  const J = JSON.parse(readFileSync('public/world/crossings.json', 'utf8')), cov = J.coverage, add = [], replaced = [];
+  const inCov = (x, z) => x > cov.minx && x < cov.maxx && z > cov.minz && z < cov.maxz;
+  for (let i = 0; i < NODES.length; i += 2) {
+    const x = NODES[i], z = NODES[i + 1]; if (inCov(x, z)) continue;
+    const b = await search(x, z, 12);
+    if (b.score >= 0.42 && onRoad(b.x, b.z) && (b.score >= 0.5 || Math.hypot(b.x - x, b.z - z) < 6)) { const f = await refine(b); add.push([f.x, f.z, f.ux, f.uz, f.score, 1]); replaced.push([x, z]); }
+  }
+  J.list = J.list.filter((c) => inCov(c[0], c[1])).concat(add); J.replaced = replaced;
+  J.note += ' Outside coverage: crossings measured on 64 m crops (DGT OrtoSat 2023 / IGN PNOA, CC BY 4.0) replace the OSM nodes in `replaced`.';
+  writeFileSync('public/world/crossings.json', JSON.stringify(J));
+  console.log(`outside the photo box: ${add.length} OSM crossings measured`);
+  process.exit(0);
+}
 // 1. OSM nodes
 let n = 0;
 for (let i = 0; i < NODES.length; i += 2) {

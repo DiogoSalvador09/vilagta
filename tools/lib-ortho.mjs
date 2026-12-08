@@ -1,6 +1,6 @@
 // The DGT 2023 aerial photo (30 cm, data/raw/ortho from tools/fetch-ortho.mjs, CC BY 4.0) sampled at game
 // coordinates (metres, x east, z south, the bake's projection), and a zebra detector on it.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import sharp from 'sharp';
 sharp.cache(false);
 const O = { lat: 37.19463, lon: -7.41563 }, phi = O.lat * Math.PI / 180;
@@ -12,6 +12,18 @@ const T0 = IDX.tiles[0], tLon = IDX.tiles[1].minLon - T0.minLon, tLat = T0.maxLa
 /** The photo's extent in game metres. */
 export const coverage = (() => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const t of IDX.tiles) { const [x0, z0] = toXZ(t.maxLat, t.minLon), [x1, z1] = toXZ(t.minLat, t.maxLon); a = Math.min(a, x0); b = Math.min(b, z0); c = Math.max(c, x1); d = Math.max(d, z1); } return { minx: a, minz: b, maxx: c, maxz: d }; })();
 const tiles = new Map();
+// outside the photo box: the 64 m crops round the other crossings (tools/fetch-xing-crops.mjs: DGT or IGN PNOA)
+const XI = existsSync('data/raw/ortho-xing/index.json') ? JSON.parse(readFileSync('data/raw/ortho-xing/index.json', 'utf8')) : [];
+const crops = new Map();
+async function crop(lat, lon) {
+  const q = XI.find((t) => lat >= t.minLat && lat <= t.maxLat && lon >= t.minLon && lon <= t.maxLon); if (!q) return null;
+  let C = crops.get(q.file);
+  if (!C) { const { data, info } = await sharp(`data/raw/ortho-xing/${q.file}`).removeAlpha().raw().toBuffer({ resolveWithObject: true }); C = { data, w: info.width, h: info.height }; crops.set(q.file, C); }
+  const fx = (lon - q.minLon) / (q.maxLon - q.minLon) * C.w - 0.5, fy = (q.maxLat - lat) / (q.maxLat - q.minLat) * C.h - 0.5;
+  const x0 = Math.max(0, Math.min(C.w - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(C.h - 2, Math.floor(fy))), ax = Math.min(1, Math.max(0, fx - x0)), ay = Math.min(1, Math.max(0, fy - y0));
+  const o = []; for (let ch = 0; ch < 3; ch++) { const g = (xx, yy) => C.data[(yy * C.w + xx) * 3 + ch]; o.push((g(x0, y0) * (1 - ax) + g(x0 + 1, y0) * ax) * (1 - ay) + (g(x0, y0 + 1) * (1 - ax) + g(x0 + 1, y0 + 1) * ax) * ay); }
+  return o;
+}
 async function tile(c, r) {
   const k = c + ',' + r; if (tiles.has(k)) return tiles.get(k);
   const t = IDX.tiles.find((q) => q.c === c && q.r === r); if (!t) { tiles.set(k, null); return null; }
@@ -22,7 +34,7 @@ async function tile(c, r) {
 export async function rgb(x, z) {
   const [lat, lon] = toLL(x, z);
   const c = Math.floor((lon - T0.minLon) / tLon), r = Math.floor((T0.maxLat - lat) / tLat);
-  const T = await tile(c, r); if (!T) return null;
+  const T = await tile(c, r); if (!T) return crop(lat, lon);
   const fx = (lon - T.t.minLon) / (T.t.maxLon - T.t.minLon) * T.w - 0.5, fy = (T.t.maxLat - lat) / (T.t.maxLat - T.t.minLat) * T.h - 0.5;
   const x0 = Math.max(0, Math.min(T.w - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(T.h - 2, Math.floor(fy))), ax = Math.min(1, Math.max(0, fx - x0)), ay = Math.min(1, Math.max(0, fy - y0));
   const o = []; for (let ch = 0; ch < 3; ch++) { const g = (xx, yy) => T.data[(yy * T.w + xx) * 3 + ch]; o.push((g(x0, y0) * (1 - ax) + g(x0 + 1, y0) * ax) * (1 - ay) + (g(x0, y0 + 1) * (1 - ax) + g(x0 + 1, y0 + 1) * ax) * ay); }

@@ -466,7 +466,8 @@ for (const e of nodes.values()) {
   if (!t || t.highway !== 'crossing') continue;
   if (t.crossing === 'no' || t['crossing:markings'] === 'no' || t.crossing === 'unmarked' || t.crossing === 'informal') continue;
   const [x, z] = proj(e.lat, e.lon);
-  if (inBox(x, z) && !inPhoto(x, z)) crossingAt.push([x, z, 3]);
+  // (outside the photo box: measured on a crop round it = crossings.json `replaced`: the measured spot below instead)
+  if (inBox(x, z) && !inPhoto(x, z) && !(PHOTO?.replaced ?? []).some((q) => Math.abs(q[0] - x) < 0.5 && Math.abs(q[1] - z) < 0.5)) crossingAt.push([x, z, 3]);
 }
 if (PHOTO) for (const c of PHOTO.list) if (inBox(c[0], c[1])) crossingAt.push([c[0], c[1], 8]);
 // the OSM crossings the photo couldn't confirm but Street View shows (crossings.json osmKept): their signs too
