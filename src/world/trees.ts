@@ -453,7 +453,9 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
       const main = hash2(Math.floor(x / 140), Math.floor(z / 140), 7) < 0.5 ? Kind.Carob : Kind.Olive;
       kind = h1 < 0.82 ? main : pickW(h2, [[Kind.Carob, 0.3], [Kind.Olive, 0.3], [Kind.Broad, 0.25], [Kind.StoneYoung, 0.15]]);
     } else if (forest) {
-      kind = (r <= 2.4 || (lidar > 0 && lidar < 6)) ? Kind.StoneYoung : pickW(h1, [[Kind.StoneA, 0.38], [Kind.StoneB, 0.34], [Kind.Maritime, 0.28]]);
+      // (the Mata on Street View, rd011-rd019, 8 Dec 2026: mostly tall straight trunks with small high crowns; the
+      //  maritime pine's shape, not the open-grown umbrella's)
+      kind = (r <= 2.4 || (lidar > 0 && lidar < 6)) ? Kind.StoneYoung : pickW(h1, [[Kind.Maritime, 0.6], [Kind.StoneA, 0.22], [Kind.StoneB, 0.18]]);
     } else if (palmRow) {
       kind = lidar > 10 ? Kind.Washingtonia : lidar > 0 && lidar < 8.5 ? Kind.Phoenix : (h1 < 0.55 ? Kind.Washingtonia : Kind.Phoenix);
     } else if (inPraca && (r < 3.2 || extra)) {
