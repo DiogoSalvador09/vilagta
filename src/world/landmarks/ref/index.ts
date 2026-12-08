@@ -125,10 +125,13 @@ function giveMissingRoofs(grp: THREE.Group, items: RefShell[], aerial: RefShell[
 }
 export const MISSING_ROOFS = { n: 0 };
 
-export function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (items: RefShell[]) => THREE.Mesh | null): THREE.Group {
+/** Async: yields every ~40 ms between modules, so the loading screen keeps moving (perf 7 Dec 2026). */
+export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (items: RefShell[]) => THREE.Mesh | null): Promise<THREE.Group> {
   const g = new THREE.Group(); g.name = 'ref-builds';
   const all: RefShell[] = [];
+  let tY = performance.now();
   for (const m of REF_MODULES) {
+    if (performance.now() - tY > 40) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
     const cb = new CB(terrain, phys);   // one batch per module, so a failing build can't take the others with it
     const bk = book(cb), mass = cb.mass.bind(cb), own: RefShell[] = [];
     // the module's own building volumes: walls (and a flat aerial roof) from refShells; small parts stay as drawn

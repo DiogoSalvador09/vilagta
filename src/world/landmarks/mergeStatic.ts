@@ -121,6 +121,7 @@ export function mergeStatic(src: THREE.Object3D, o: MergeOpts = {}): THREE.Group
     const geo = mergeGeometries(e.geos, false);
     for (const g of e.geos) g.dispose();
     if (!geo) continue;
+    compact(geo);
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, e.mat);
     // (the kits' fences and signs cast none; fine detail neither: frames, rails and lettering were 3.2 M triangles and
@@ -135,6 +136,36 @@ export function mergeStatic(src: THREE.Object3D, o: MergeOpts = {}): THREE.Group
   const rest = o.sameMat ? mergeSameMaterial(keep, TILE, out) : keep;
   for (const c of rest) { const w = c.matrixWorld.clone(); c.removeFromParent(); w.decompose(c.position, c.quaternion, c.scale); out.add(c); }
   return out;
+}
+
+/** Smaller vertex data, the same look (perf 7 Dec 2026): a merged mesh's normals as 8-bit and its paint colour and
+ *  lookup coordinate as 16-bit normalized integers, which the GPU reads back as floats (normals within ~0.5 deg, the
+ *  colour and the lookup exact). 52 -> 36 bytes a vertex: the photo-rebuilt houses alone held ~770 MB of vertex data
+ *  on the GPU, and the graphics card was full while the game loaded ("lags my other windows"). Formats the GPU reads
+ *  natively (4 x 8-bit, 2 / 4 x 16-bit), so the browser converts nothing. */
+function compact(g: THREE.BufferGeometry) {
+  const n = g.attributes.normal as THREE.BufferAttribute | undefined;
+  if (n && n.itemSize === 3 && n.array instanceof Float32Array) {
+    const src = n.array, cnt = n.count, dst = new Int8Array(cnt * 4);
+    for (let i = 0; i < cnt; i++) for (let c = 0; c < 3; c++) dst[i * 4 + c] = Math.round(Math.max(-1, Math.min(1, src[i * 3 + c])) * 127);
+    g.setAttribute('normal', new THREE.BufferAttribute(dst, 4, true));
+  }
+  const u1 = g.attributes.uv1 as THREE.BufferAttribute | undefined;
+  if (u1 && u1.itemSize === 2 && u1.array instanceof Float32Array) {
+    const src = u1.array;
+    let ok = true; for (let i = 0; i < src.length; i++) if (!(src[i] >= 0 && src[i] <= 1)) { ok = false; break; }
+    if (ok) { const dst = new Uint16Array(src.length); for (let i = 0; i < src.length; i++) dst[i] = Math.round(src[i] * 65535); g.setAttribute('uv1', new THREE.BufferAttribute(dst, 2, true)); }
+  }
+  const col = g.attributes.color as THREE.BufferAttribute | undefined;
+  if (col && col.itemSize === 3 && col.array instanceof Float32Array) {
+    const src = col.array, cnt = col.count;
+    let ok = true; for (let i = 0; i < src.length; i++) if (!(src[i] >= 0 && src[i] <= 1)) { ok = false; break; }
+    if (ok) {
+      const dst = new Uint16Array(cnt * 4);
+      for (let i = 0; i < cnt; i++) { dst[i * 4] = Math.round(src[i * 3] * 65535); dst[i * 4 + 1] = Math.round(src[i * 3 + 1] * 65535); dst[i * 4 + 2] = Math.round(src[i * 3 + 2] * 65535); dst[i * 4 + 3] = 65535; }
+      g.setAttribute('color', new THREE.BufferAttribute(dst, 4, true));
+    }
+  }
 }
 
 /** A non-indexed geometry's triangles split by area: [the big ones (far tiles), false], [the small ones, true]; either

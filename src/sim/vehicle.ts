@@ -502,7 +502,7 @@ export class Car {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
       for (const mt of ([] as THREE.Material[]).concat(m.material)) {
         const p = mt as THREE.MeshPhysicalMaterial;
-        if (p.isMeshPhysicalMaterial && p.transmission > 0) {
+        if (p.isMeshPhysicalMaterial && (p.transmission > 0 || p.userData.wasTransmission)) {   // (core/noTransmission.ts already zeroed it)
           // (clean: its own texture maps read as a dirty film over the windscreens, Diogo 7 Dec)
           p.map = null; p.roughnessMap = null; p.metalnessMap = null; p.normalMap = null; p.aoMap = null; p.alphaMap = null;
           p.transmission = 0; p.transparent = true; p.opacity = 0.1; p.depthWrite = false;

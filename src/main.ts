@@ -1,5 +1,8 @@
 import { assetsIdle, assetsPending } from './core/base';
+import { texCacheStats } from './core/texCache';   // one image file = one GPU texture (before any loader runs)
+import './core/noTransmission';   // loaded models' glass: plain see-through (no second scene render)
 import { installUploadMarks, packIndices, scheduleTrim, memoryTrim } from './core/memoryTrim';
+import { compileGently, gentleSlots } from './core/gentleCompile';
 import * as THREE from 'three';
 import { gltfLoader } from './core/gltf';
 import { loadWorld } from './world/data';
@@ -275,7 +278,7 @@ async function boot() {
   scene.add(clutter);
   // The quay apron along the marina promenade is paved with the ground's own calçada (waves included).
   const promenadeTop = makeGroundMaterial(nearMat.userData.masks, nearMat.userData.ortho, true, nearMat.userData.green ?? null, true);
-  const landmarks = buildLandmarks(world, terrain, phys, promenadeTop, { renderer, scene, camera }); bootMark('landmarks');
+  const landmarks = await buildLandmarks(world, terrain, phys, promenadeTop, { renderer, scene, camera }); bootMark('landmarks');
   scene.add(landmarks.group);
   // Wall lanterns and street-name plates go on the walls as built (world/wallSnap.ts), found by physics rays: Rapier
   // only puts new colliders in its query tree on a step, so one step now (nothing moves yet; the first frame paid it).
@@ -524,7 +527,7 @@ async function boot() {
     splitInstancedMaterials(scene);   // and no material shared by instanced and plain meshes (world/materialSplit.ts)
     assignDepthMaterials(scene);      // and one depth material per kind of shadow caster (same file)
   };
-  const asReflected = limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   // first person in the car (Z): the cabin, the wheel, the gauges, the mirror (sim/cockpit.ts)
   const cockpit = new Cockpit(car, camera, player, scene);
@@ -726,13 +729,6 @@ async function boot() {
   // than drawing to the screen. Compiling the screen variants left ~50 shaders to compile one by one, blocking,
   // on the first frame (~7 s cold). Post-processing materials go through the same parallel path.
   const warmRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
-  const compileOffscreen = (root: THREE.Object3D, cam: THREE.Camera, target?: THREE.Scene) => {
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(warmRT);
-    const done = renderer.compileAsync(root, cam, target);   // programs are created synchronously here
-    renderer.setRenderTarget(prev);
-    return done;
-  };
   const postScene = new THREE.Scene(), tri = new THREE.PlaneGeometry(2, 2);
   for (const m of post.materials()) { const q = new THREE.Mesh(tri, m); q.frustumCulled = false; postScene.add(q); }
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -747,8 +743,14 @@ async function boot() {
     scene.traverse((o) => { if ((o as THREE.Light).isLight && !seen(o)) off.add(o); });
     scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true; } });
     for (const l of off) if (l.visible && seen(l)) { l.visible = false; shown.push(l); }   // lights that were off stay off
-    // ...and once more as the river's mirror pass draws it (lamps and street life left out: other light counts).
-    try { await Promise.all([compileOffscreen(scene, camera), asReflected(() => compileOffscreen(scene, camera)), withPost ? compileOffscreen(postScene, ortho) : null]); }
+    // A few programs at a time (core/gentleCompile.ts): all at once kept 7-12 of a 16-thread CPU busy for ~20 s and
+    // the rest of the PC lagged while the game loaded (Diogo, 7 Dec). (The river mirror's pass needs no compile of its
+    // own any more: it hides meshes, never lights, and three.js compiles hidden meshes too, so its programs are these.)
+    const offscreen = <T,>(fn: () => T): T => { const prev = renderer.getRenderTarget(); renderer.setRenderTarget(warmRT); try { return fn(); } finally { renderer.setRenderTarget(prev); } };
+    try {
+      await compileGently(renderer, scene, camera, scene, gentleSlots(), offscreen);
+      if (withPost) await compileGently(renderer, postScene, ortho, postScene, gentleSlots(), offscreen);
+    }
     finally { if (!withPost) warmShadowPass(); for (const o of hidden) o.visible = false; for (const l of shown) l.visible = true; }
   };
   // Shadow-map depth shaders (one per caster kind: trees, instanced props, skinned people, alpha-tested cards...)
@@ -770,15 +772,11 @@ async function boot() {
   // materials): singlePass() first ran 3 s into play, so every one-pass variant compiled then (a 0.7 s freeze just
   // after you start) and each far building's the first time you got near it (0.8 s, 4 Dec).
   singlePass();
-  await compileHidden(true);
-  tri.dispose();
-  bootMark('compiled ' + renderer.info.programs!.length + ' programs');
-  // Upload textures near spawn immediately; trickle-upload far textures (> 280 m from spawn) over early idle frames
-  // so boot doesn't stall 4-5 seconds synchronously generating mipmaps for 1,400+ distant signs/buildings.
-  const lateTextures: THREE.Texture[] = [];
+  // Which textures go up now (near spawn) and which later (> 280 m: trickled while the screen waits, so boot doesn't
+  // stall 4-5 s synchronously generating mipmaps for 1,400+ distant signs/buildings).
+  const lateTextures: THREE.Texture[] = [], nearTextures: THREE.Texture[] = [];
   {
     const seen = new Set<THREE.Texture>(), tmpP = new THREE.Vector3();
-    let nearCount = 0;
     const isDeferrable = (o: THREE.Object3D) => {
       for (let p: THREE.Object3D | null = o; p; p = p.parent) {
         if (p.name === 'landmarks' || p.name === 'buildings' || p.name === 'shop-signs' || p.name === 'signs') return true;
@@ -801,14 +799,25 @@ async function boot() {
         for (const v of Object.values(mat)) {
           if ((v as THREE.Texture)?.isTexture && !seen.has(v as THREE.Texture)) {
             seen.add(v as THREE.Texture);
-            if (farMesh) lateTextures.push(v as THREE.Texture);
-            else { renderer.initTexture(v as THREE.Texture); nearCount++; }
+            (farMesh ? lateTextures : nearTextures).push(v as THREE.Texture);
           }
         }
       }
     });
-    bootMark(`textures uploaded ${nearCount} (+${lateTextures.length} deferred)`);
   }
+  // The near textures go up in ~12 ms slices WHILE the shaders compile (perf 7 Dec): the compile now runs a few
+  // programs at a time and the main thread mostly waits on it, and the uploads were a 7 s freeze of their own after it.
+  const uploadNear = async () => {
+    let t = performance.now();
+    for (const tx of nearTextures) {
+      renderer.initTexture(tx);
+      if (performance.now() - t > 12) { await new Promise((r) => setTimeout(r, 0)); t = performance.now(); }
+    }
+  };
+  await Promise.all([compileHidden(true), uploadNear()]);
+  tri.dispose();
+  bootMark('compiled ' + renderer.info.programs!.length + ' programs');
+  bootMark(`textures uploaded ${nearTextures.length} (+${lateTextures.length} deferred)`);
   const nP = renderer.info.programs!.length;
   const tF = performance.now();
   post.render(0);
@@ -821,18 +830,23 @@ async function boot() {
   setLoading(0.98, 'A aquecer o motor gráfico');
   {
     let sig = '';
-    const settledFrame = (a: number) => {
+    const settledFrame = (ms: number) => {
       const i = renderer.info, s = i.programs!.length + '|' + i.memory.textures + '|' + i.memory.geometries;
-      const ok = s === sig && performance.now() - a < 100; sig = s; return ok;
+      const ok = s === sig && ms < 100; sig = s; return ok;
     };
+    // the next warm-up frame: at the screen's rate while the game has focus; ~20 a second while you're in another
+    // window, so a 240 Hz screen doesn't get 240 full renders of the town a second behind the loading screen while
+    // you do something else (perf 7 Dec: "lags my other windows")
+    const warmFrame = () => new Promise<void>((r) => requestAnimationFrame(() => { if (document.hasFocus() || navigator.webdriver) r(); else setTimeout(r, 50); }));
     let fast = 0;
     const t0w = performance.now();
     while (fast < 3 && performance.now() - t0w < 8000) {
       const a = performance.now();
       cam.update(car.root, 0, 0.016, false);
       post.render(0.016);
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
-      fast = settledFrame(a) ? fast + 1 : 0;
+      const ms = performance.now() - a;
+      await warmFrame();
+      fast = settledFrame(ms) ? fast + 1 : 0;
     }
     // ...and from the camera you actually start with (on foot, behind the character): its view, shadow
     // cascade and LODs differ from the car camera's, and they used to warm up during the first seconds of play.
@@ -842,8 +856,9 @@ async function boot() {
       const a = performance.now();
       footCam.update(player.camTarget(), 0.016);
       post.render(0.016);
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
-      fast = settledFrame(a) ? fast + 1 : 0;
+      const ms = performance.now() - a;
+      await warmFrame();
+      fast = settledFrame(ms) ? fast + 1 : 0;
     }
     // Single black-frame check once settled (avoids per-frame synchronous gl.readPixels GPU stalls).
     post.checkBlack();
@@ -1611,6 +1626,10 @@ async function boot() {
   peds.startLate();
   setLoading(1, 'Pronto');
   holdLoop = true;
+  // Frees the CPU copies of the static town once the GPU has them (~2 GB of RAM; core/memoryTrim.ts). Starts now, while
+  // the screen waits for Enter (the game is held still, so nothing is editing them), not ~10 s into play: the tab sat
+  // at its peak RAM the whole time the loading screen waited (perf 7 Dec, "lags my other windows").
+  scheduleTrim(scene, renderer);
   revealAfter(new Promise<void>((r) => { smoothResolve = r; }));
   // the distant textures upload while the screen waits for you (12 a frame); whatever's left after the click goes on
   // at 3 a frame
@@ -1644,7 +1663,6 @@ async function boot() {
   pacer.restart();   // full refresh rate from the first frame of play (the loading frames don't count)
   canvas.focus();
   const loadSeconds = (performance.now() - t0) / 1000;
-  scheduleTrim(scene, renderer);   // frees the CPU copies of the static town once the GPU has them (~2 GB of RAM; core/memoryTrim.ts)
   // The scene root and the people's container never move: with their own matrices auto-updated every frame, three.js
   // forces a full transform update of every descendant (~10k bones of ~119 people, ~2 ms/frame). Static, they let
   // the per-person skip in peds.update() work (hidden people aren't updated).
@@ -1677,7 +1695,7 @@ async function boot() {
     setSky: (i: number) => sky.apply(i),
     loadSeconds, fps, car, phys, sky, hud, radio, terrain, renderer, scene, camera, world, post, trees, lamps, signs, landmarks, life, cockpit,
     green, grass, shrubs, ponta, vegInteract, masks: nearMat.userData.masks, walk: walkSurface(terrain, solids),
-    shadowCull, memoryTrim, farTown, norte, far,
+    shadowCull, memoryTrim, texCacheStats, farTown, norte, far,
     perfLast: () => { const f = perf.i & 255; return Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N)); },
     perf: () => { const rows: number[][] = []; for (let j = 0; j < 256; j++) { const f = (perf.i - j) & 255; rows.push(Array.from(perf.ring.subarray(f * PERF_N, f * PERF_N + PERF_N))); } return rows; },
     get intro() { return intro; }, capture,

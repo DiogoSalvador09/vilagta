@@ -5,6 +5,8 @@
 // asset paths ('/assets/...') fixed for the Pages sub-path (/vilagta/) + download retries: must be first, as in main.ts
 // (without it the live test page loaded no character and the stand-in bikes)
 import './core/base';
+import './core/texCache';   // one image file = one GPU texture
+import './core/noTransmission';   // loaded models' glass: plain see-through (no second scene render)
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Physics } from './sim/physics';

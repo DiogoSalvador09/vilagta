@@ -42,75 +42,110 @@ import { buildBlocoD } from './landmarks/blocoD';
 export interface Landmarks { group: THREE.Group; update(time: number, ctx?: ChurchCtx): void; church: Church | null }
 
 /** `promenadeTop`: the ground's calçada material with the promenade waves, for the quay apron along the marina. */
-export function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material, gfx?: ChurchGfx): Landmarks {
+/** Async (perf 7 Dec 2026): it yields between landmarks and between the photo-rebuilt houses, so the loading screen
+ *  keeps moving; it was one 7-13 s freeze of the page. */
+export async function buildLandmarks(_world: World, terrain: Terrain, phys: Physics, promenadeTop?: THREE.Material, gfx?: ChurchGfx): Promise<Landmarks> {
   const group = new THREE.Group();
   group.name = 'landmarks';
   const parts: { update(t: number, cam?: THREE.Camera, ctx?: ChurchCtx): void }[] = [];
   const safe = <T>(name: string, f: () => T): T | null => {
     try { return f(); } catch (e) { console.error(`landmark ${name} failed`, e); return null; }
   };
+  const brk = () => new Promise<void>((r) => setTimeout(r, 0));   // let the page breathe between landmarks
   // static groups: merged into a few meshes at load, looking the same (landmarks/mergeStatic.ts; perf, 4 Dec)
   const M = <T extends THREE.Object3D>(o: T | null): T | THREE.Group | null => (o ? safe(`merge ${o.name}`, () => mergeStatic(o)) ?? o : null);
+  await brk();
   const ob = safe('obelisk', () => buildObelisk(terrain, phys));
   if (ob) group.add(ob);
+  await brk();
   const ch = safe('church', () => buildChurch(terrain, phys, gfx));
   if (ch) group.add(ch.group);
+  await brk();
   const ho = M(safe('hotel', () => buildHotel(terrain, phys)));
   if (ho) group.add(ho);
+  await brk();
   const qu = safe('quay', () => buildQuay(terrain, phys, promenadeTop));
   if (qu) group.add(qu);
+  await brk();
   const lh = safe('lighthouse', () => buildLighthouse(terrain, phys));
   if (lh) { group.add(lh.group); parts.push(lh); }
+  await brk();
   const lu = M(safe('lusitano', () => buildLusitano(terrain, phys)));
   if (lu) group.add(lu);
+  await brk();
   const ga = M(safe('galp', () => buildGalp(terrain, phys)));
   if (ga) group.add(ga);
+  await brk();
   const pr = M(safe('praca', () => buildPraca(terrain, phys, new Map(_world.buildings.map((b) => [b.id, b.pts])))));
   if (pr) group.add(pr);
+  await brk();
   const cd = safe('candelabra', () => buildCandelabra(terrain, phys));
   if (cd) group.add(cd);
+  await brk();
   const wt = safe('water-tower', () => buildWaterTower(terrain, phys));
   if (wt) group.add(wt);
+  await brk();
   const ma = safe('marina', () => buildMarina(terrain, phys));
   if (ma) { group.add(ma.group); parts.push(ma); }
+  await brk();
   const na = safe('nautico', () => buildNautico(terrain, phys));
   if (na) { group.add(na.group); parts.push(na); }
+  await brk();
   const pl = M(safe('places', () => buildPlaces(_world, terrain, phys)));
   if (pl) group.add(pl);
+  await brk();
   const rf = M(safe('riverfront', () => buildRiverfront(terrain, phys))); if (rf) group.add(rf);
+  await brk();
   const me = M(safe('mercado', () => buildMercado(terrain, phys)));   // (its door leaves stay whole: userData.keep)
   if (me) { group.add(me); parts.push({ update: (t, cam, ctx) => me.userData.update?.(t, cam, ctx) }); }   // its north door opens (the Presépio Gigante inside)
+  await brk();
   const cv = M(safe('civic', () => buildCivic(terrain, phys)));
   if (cv) group.add(cv);
+  await brk();
   const c3 = M(safe('civic3', () => buildCivic3(terrain, phys)));   // schools, Centro de Saúde, Santa Casa (landmarks/civic3.ts)
   if (c3) group.add(c3);
+  await brk();
   const eh = safe('hotelaria', () => buildHotelaria(terrain, phys));   // Escola de Hotelaria, from Ricardo's Street View shots (landmarks/hotelaria.ts)
   if (eh) group.add(eh);
+  await brk();
   const qf = safe('quiosque-farol', () => buildQuiosqueFarol(terrain, phys));   // Quiosque O Farol, from Ricardo's photos (landmarks/quiosqueFarol.ts)
   if (qf) group.add(qf);
+  await brk();
   const mp = safe('montepio', () => buildMontepio(terrain, phys));   // Banco Montepio, walkable, from Ricardo's photos and plan (landmarks/montepio.ts)
   if (mp) { group.add(mp); parts.push({ update: (t, cam, ctx) => mp.userData.update?.(t, cam, ctx) }); }
+  await brk();
   const ec = safe('escola-caldeira', () => buildEscolaCaldeira(terrain, phys));   // the old Caldeira Alexandre school block, from Street View (landmarks/escolaCaldeira.ts)
   if (ec) group.add(ec);
+  await brk();
   const mmu = safe('mercado-municipal', () => buildMercadoMunicipal(terrain, phys));   // the 1980s market hall, from Street View (landmarks/mercadoMunicipal.ts)
   if (mmu) group.add(mmu);
+  await brk();
   const pes = safe('pescadores', () => buildPescadores(terrain, phys));   // Associação de Pescadores, Rua de Arenilha (landmarks/pescadores.ts)
   if (pes) group.add(pes);
+  await brk();
   const esa = safe('escola-santo-antonio', () => buildEscolaSantoAntonio(terrain, phys));   // its red entrance tower (landmarks/escolaSantoAntonio.ts)
   if (esa) group.add(esa);
+  await brk();
   const tsq = safe('tasquinha', () => buildTasquinha(terrain, phys));   // Tasquinha da Muralha (landmarks/tasquinha.ts)
   if (tsq) group.add(tsq);
+  await brk();
   const fd = M(safe('food', () => buildFood(_world, terrain, phys)));   // cafés, restaurants, pastelarias: shopfronts (landmarks/food.ts)
+  await brk();
   const pf = M(safe('photo-fronts', () => buildPhotoFronts(_world, terrain, phys)));   // buildings rebuilt from Diogo's photos (landmarks/photoFronts.ts)
   if (fd) group.add(fd);
+  await brk();
   const re = safe('reinaldo', () => buildReinaldo(terrain, phys));   // Rua Reinaldo Manuel dos Santos 15, walkable (landmarks/reinaldo.ts)
   if (re) { group.add(re); parts.push({ update: (t, cam) => re.userData.update?.(t, cam) }); }
+  await brk();
   const bd = safe('bloco-d', () => buildBlocoD(terrain, phys));   // Bairro da Caixa de Previdência, Bloco D, walkable (landmarks/blocoD.ts)
   if (bd) { group.add(bd); parts.push({ update: (t, cam) => bd.userData.update?.(t, cam) }); }
   if (pf) group.add(pf);
+  await brk();
   const mm = M(safe('miramira', () => buildMiramira(_world, terrain, phys)));   // the MIRAMIRA corner from Diogo's photos (landmarks/miramira.ts)
   if (mm) group.add(mm);
-  const rb = safe('ref-builds', () => buildRefBuildings(terrain, phys, refShells));   // one by one from Diogo's photos (landmarks/refBuilds.ts)
+  await brk();
+  let rb: THREE.Group | null = null;
+  try { rb = await buildRefBuildings(terrain, phys, refShells); } catch (e) { console.error('landmark ref-builds failed', e); }   // one by one from Diogo's photos (landmarks/refBuilds.ts)
   if (rb) group.add(rb);
 
   // Screen-size culling: ~650 landmark meshes (each a draw call, twice with the river's mirror) were all drawn from

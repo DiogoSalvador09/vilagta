@@ -122,6 +122,24 @@ export function paintMat(color: THREE.ColorRepresentation, rough = 0.45, metal =
 // ---------- batching ----------
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
 
+/** World-space UV for vertex i: the plane the normal faces most (top: x/z, east-west: z/y, north-south: x/y). */
+function projectUV(uv: Float32Array, i: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number) {
+  const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+  let u: number, v: number;
+  if (ay >= ax && ay >= az) { u = x; v = z; } else if (ax >= az) { u = z; v = y; } else { u = x; v = y; }
+  uv[i * 2] = u / s; uv[i * 2 + 1] = v / s;
+}
+
+/** A unit BoxGeometry, non-indexed (Batch.box scales, turns and moves its 36 vertices). */
+let BOX: { pos: Float32Array; nor: Float32Array; uv: Float32Array } | null = null;
+function boxTemplate() {
+  if (!BOX) {
+    const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+    BOX = { pos: g.attributes.position.array as Float32Array, nor: g.attributes.normal.array as Float32Array, uv: g.attributes.uv.array as Float32Array };
+  }
+  return BOX;
+}
+
 /** Collects geometry per material and merges it; UVs are re-projected in world space (1 texture tile per `uvScale` m). */
 export class Batch {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -137,26 +155,59 @@ export class Batch {
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!this.keepUV.has(mat) || !g.attributes.uv) {
-      const s = this.uvScale.get(mat) ?? 1.2;
       const pos = g.attributes.position, nor = g.attributes.normal;
       const uv = new Float32Array(pos.count * 2);
       for (let i = 0; i < pos.count; i++) {
         _v.fromBufferAttribute(pos, i); _n.fromBufferAttribute(nor, i);
-        const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
-        let u: number, v: number;
-        if (ay >= ax && ay >= az) { u = _v.x; v = _v.z; } else if (ax >= az) { u = _v.z; v = _v.y; } else { u = _v.x; v = _v.y; }
-        uv[i * 2] = u / s; uv[i * 2 + 1] = v / s;
+        projectUV(uv, i, _v.x, _v.y, _v.z, _n.x, _n.y, _n.z, this.uvScale.get(mat) ?? 1.2);
       }
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
-    let list = this.parts.get(mat);
-    if (!list) this.parts.set(mat, (list = []));
-    list.push(g);
+    this.push(mat, g);
     return this;
   }
 
+  private push(mat: THREE.Material, g: THREE.BufferGeometry) {
+    let list = this.parts.get(mat);
+    if (!list) this.parts.set(mat, (list = []));
+    list.push(g);
+  }
+
+  /** The same triangles, normals and UVs as add(mat, new BoxGeometry(w, h, d), trs(x, y + h / 2, z, rotY)), written
+   *  straight into arrays (perf 7 Dec: building ~100k boxes that way, through BoxGeometry, toNonIndexed and
+   *  applyMatrix4, was ~4 s of one long freeze of the loading screen). */
   box(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, rotY = 0): this {
-    return this.add(mat, new THREE.BoxGeometry(w, h, d), trs(x, y + h / 2, z, rotY));
+    const T = boxTemplate(), n = T.pos.length / 3;
+    const c = Math.cos(rotY), s = Math.sin(rotY);
+    // Positions with three.js's own arithmetic, step for step (BoxGeometry's float32 corners, then the trs() matrix
+    // as Quaternion.setFromEuler + Matrix4.compose build it, then Vector3.applyMatrix4), so every vertex is
+    // bit-identical: walls that share a plane with another (a partition's end against a wall) are drawn by whichever
+    // wins the depth test, and a last-bit difference flipped that in places (a yellow strip in Montepio's lobby).
+    const qy = Math.sin(rotY / 2), qw = Math.cos(rotY / 2), y2 = qy + qy, yy = qy * y2, wy = qw * y2;
+    const e0 = 1 - yy, e2 = 0 - wy, e8 = 0 + wy, e10 = 1 - yy, e13 = y + h / 2;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const px = Math.fround(T.pos[i * 3] * w), py = Math.fround(T.pos[i * 3 + 1] * h), pz = Math.fround(T.pos[i * 3 + 2] * d);
+      pos[i * 3] = e0 * px + e8 * pz + x; pos[i * 3 + 1] = py + e13; pos[i * 3 + 2] = e2 * px + e10 * pz + z;
+      // (as BoxGeometry: a face's normal points along its axis times the sign of that size, so a box given a negative
+      // width / height / depth (mirrored frames) keeps BoxGeometry's normals; a zero size gives -1)
+      const tx = T.nor[i * 3], ty = T.nor[i * 3 + 1], tz = T.nor[i * 3 + 2];
+      const nx = tx === 0 ? 0 : tx * w > 0 ? 1 : -1, ny = ty === 0 ? 0 : ty * h > 0 ? 1 : -1, nz = tz === 0 ? 0 : tz * d > 0 ? 1 : -1;
+      nor[i * 3] = c * nx + s * nz; nor[i * 3 + 1] = ny; nor[i * 3 + 2] = -s * nx + c * nz;
+    }
+    let uv: Float32Array;
+    if (this.keepUV.has(mat)) uv = T.uv.slice();
+    else {
+      uv = new Float32Array(n * 2);
+      const sc = this.uvScale.get(mat) ?? 1.2;
+      for (let i = 0; i < n; i++) projectUV(uv, i, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], sc);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    this.push(mat, g);
+    return this;
   }
 
   cyl(mat: THREE.Material, rTop: number, rBot: number, h: number, x: number, y: number, z: number, seg = 16, rotY = 0): this {
