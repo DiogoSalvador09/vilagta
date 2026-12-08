@@ -24,6 +24,17 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-08 · EN125, building by building (Encalhe roundabout to past Chave d'Ouro)
+
+- **Changed:** ~115 buildings fronting the EN125 rebuilt one by one from their photos, with the walls, railings and gates in front of them: openings in the order and spacing the photos show, floors, wall and trim colours, balconies, cornices, parapets, tile eaves, and the real signs (Algarve Férias, Eurobanho, Covet Veterinário, BikeBox, Rotações, Burger King, the Rosa Linda hotel's sign wall). Two footprints the photos show as empty lots (374538422, 1300740899) are now wire fences; one (1300740839) is a bare concrete frame on props, as it is being built; OSM slivers drawn as towers in front of fronts claimed flat. Images: game before | after from the Street View spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_en125_t1.ts` .. `b_en125_t13.ts`, `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Diogo's Street View folder (Avenida Fernando Salgueiro Maia, town part) and Google Street View looked up from the road, facing each building (2026-05, reference only, kept in data/)
+- **Commit:** EN125 buildings one by one from Street View
+
+![EN125 town part](building-changes/2026-12-08-en125-town.jpg)
+
+![EN125 west part](building-changes/2026-12-08-en125-west.jpg)
+
 ### 2026-12-08 · LiDAR outlines out of the street; the service lane off a house row (-1748, 381)
 
 - **Changed:** three machine-detected (LiDAR) house outlines reached 1-2 m into the street in front of them on the DGT 2023 photo: -37 (-1302, 268), -412 (-1820, 287), -202 (-1717, 251); each cut straight along the street's edge (+0.15 m). And the service lane at (-1748, 381) ran over the house row -537 / 375090667, its line 3.2 m east of its paving's middle: moved 3.2 m west, 6 m wide (-537's overlap 83 -> 11 m2). From the inconsistency audit (data/audit/agent). Image: game before | after from above: -37, -412, the service lane (game renders only).

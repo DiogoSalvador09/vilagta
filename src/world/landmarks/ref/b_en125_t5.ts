@@ -1,0 +1,61 @@
+// EN125 in town (Avenida Fernando Salgueiro Maia) x -1385 .. -1485, from Diogo's shots (data/refs/sv) and Street View
+// from the road (data/sv-look en-b041..b049, 2026-05; reference only).
+//  - Rotações (374544556, north side, south-facing, s from the west): the car showroom: a band of glossy navy tiles with
+//    red letters "ROTAÇÕES" over a wall of glass, a white roller door in the middle, a pink pier at its east end.
+//  - 374544557: the white wall west of it with a rounded top over a navy diamond-lattice gate in an arch, on a pink plinth.
+//  - The south side's villas face the street behind them; from the EN125 they are seen over their garden walls: white
+//    slatted panels on a wall (x -1384 .. -1405), white balustrades with a white gate (-1405 .. -1447), a low stone-faced
+//    wall with a dark railing (-1447 .. -1465).
+//  - The north side's villas (1031036653, 1031036652, 375090643) stand behind a low stone wall carrying green privacy
+//    mesh on posts, broken by the side street at x -1449.
+// The villas themselves keep their generic walls and aerial roofs (their photographed fronts are on the back streets).
+import { paintMat } from './kit';
+import type { CB } from './kit';
+import type { RefModule } from './index';
+import { house, mats } from './facade';
+import { gardenWall, sign, panel } from './en125Kit';
+
+const W = '#f4f3ef';
+
+function build(cb: CB) {
+  // ---- Rotações ----
+  const navy = mats.tiles('#1f2c6b', 0.12);
+  const h56 = house(cb, {
+    a: [-1408.1, 351.2], b: [-1390.8, 347.4], ring: [[-1408.1, 351.2], [-1411.7, 339.1], [-1409.3, 338.5], [-1409.8, 336.1], [-1406.9, 335.2], [-1406.2, 337.6], [-1398, 335.3], [-1396.9, 338.7], [-1388.3, 336.3], [-1387.6, 336.1], [-1386.7, 339.8], [-1390.8, 347.4]],
+    eave: 4.6, wall: navy, base: { y: 2.75, m: mats.plaster('#f2f2ef') },
+    openings: [
+      { kind: 'french', s: 3.4, w: 6.0, y0: 0.05, h: 2.7, col: '#2a2e33', fill: 'glass', cols: 3, rows: 1, frame: { c: '#c9ccce', w: 0.06 } },
+      { kind: 'door2', s: 9.4, w: 4.0, y0: 0.05, h: 2.6, col: '#eef0ef', fill: 'alu', shutter: 1, frame: { c: '#c9ccce', w: 0.06 } },
+      { kind: 'french', s: 14.5, w: 3.0, y0: 0.05, h: 2.7, col: '#2a2e33', fill: 'glass', cols: 2, rows: 1, frame: { c: '#c9ccce', w: 0.06 } },
+    ],
+  });
+  cb.box(paintMat('#d98c8c', 0.7, 0), h56.F, 16.6, 17.7, -0.02, 0.06, h56.g, h56.g + 4.6);
+  cb.box(navy, h56.F, 12.0, 12.9, 0, 0.35, h56.g, h56.g + 4.6);   // the navy pier
+  sign(cb, h56.F, h56.g, 9.0, 3.1, 7.0, 0.9, panel('#1f2c6b', [{ t: 'ROTAÇÕES', c: '#e0322b', s: 0.75, font: '700 {px}px Bahnschrift, Arial, sans-serif' }], 1536, 192), 0.08);
+  // ---- 374544557: the wall with the lattice gate ----
+  const h57 = house(cb, {
+    a: [-1418.1, 355.2], b: [-1413.6, 354], ring: [[-1418.1, 355.2], [-1419.5, 341.4], [-1417.5, 340.9], [-1417.2, 342.8], [-1415.7, 342.5], [-1413.6, 354]],
+    eave: 2.9, wall: mats.plaster('#f7f7f5'), plinth: { y: 0.35, c: '#cf8a86' },
+    openings: [{ kind: 'door2', s: 2.35, w: 2.6, y0: 0.05, h: 2.3, col: '#1f2c4a', fill: 'iron', frame: 'none', arch: 0.35 }],
+  });
+  cb.cyl(mats.plaster('#f7f7f5'), h57.F, 2.35, -0.15, 1.6, 1.6, h57.g + 2.3, h57.g + 3.4, 16);   // the rounded top
+  // ---- south side: garden walls along the road (+8 m) ----
+  gardenWall(cb, [-1387.5, 367.0], [-1396.0, 365.0], { h: 0.6, c: W, rail: 1.7, screen: '#f2f2ee', gaps: [[6.6, 7.8, '#f2f2ee']] });
+  gardenWall(cb, [-1396.0, 365.0], [-1404.5, 365.4], { h: 0.6, c: W, rail: 1.7, screen: '#f2f2ee' });
+  gardenWall(cb, [-1405.5, 365.6], [-1414.5, 368.1], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.0, 5.1, '#f2f2ee']] });
+  gardenWall(cb, [-1414.5, 368.1], [-1423.5, 370.6], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.4, 5.5, '#f2f2ee']] });
+  gardenWall(cb, [-1428.5, 372.0], [-1437.5, 374.5], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[3.9, 5.0, '#f2f2ee']] });
+  gardenWall(cb, [-1437.5, 374.5], [-1446.5, 377.0], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.2, 5.3, '#f2f2ee']] });
+  const slip = '#b8a58c';
+  gardenWall(cb, [-1447.0, 377.1], [-1455.5, 379.5], { h: 0.7, c: slip, cap: '#e8e4da', rail: 1.4, railC: '#2c2f31' });
+  gardenWall(cb, [-1455.5, 379.5], [-1464.5, 382.0], { h: 0.7, c: slip, cap: '#e8e4da', rail: 1.4, railC: '#2c2f31', gaps: [[4.6, 5.8, '#2c2f31']] });
+  // ---- north side: stone wall with green mesh (-7.5 m), the side street at x -1449.4 left open ----
+  const mesh = { h: 0.8, c: '#cbbda4', cap: '#e2dccf', rail: 2.0, screen: '#2f5a43' } as const;
+  gardenWall(cb, [-1425.0, 355.1], [-1436.5, 358.3], mesh);
+  gardenWall(cb, [-1436.5, 358.3], [-1447.0, 361.1], mesh);
+  gardenWall(cb, [-1452.0, 362.5], [-1466.0, 366.4], mesh);
+  gardenWall(cb, [-1466.0, 366.4], [-1479.0, 370.0], mesh);
+}
+
+const mod: RefModule = { name: 'en125-t5', ids: [374544556, 374544557], build };
+export default mod;
