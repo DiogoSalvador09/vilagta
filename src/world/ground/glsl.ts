@@ -287,6 +287,7 @@ uniform sampler2D tGreen;
 uniform vec4 uGBox; uniform float uSlab; uniform float uHasGreen; uniform float uDecor;
 uniform vec3 uWildC[2];
 uniform vec3 uLotC;
+uniform vec3 uCycC[2];
 
 // Bare lots read as flat beige in the photo / class paint: give them what they are on the ground. Compacted ochre
 // earth with gravel and rubble specks, clumps of summer-dry weeds and the tyre tracks of people parking on them.
@@ -333,7 +334,10 @@ void surface() {
   float lawnD = inBox && uHasGreen > 0.5 ? (gr.r * 255.0 - 128.0) / 32.0 : 4.0;
 
   float wC = mA.r, wG = mA.g, wO = mA.b, wA = mA.a;
-  if (uSlab > 0.5) { wC = 1.0; wG = 0.0; wO = 0.0; wA = 0.0; }
+  // (a cycle lane the raised pavement slab covers - OSM draws many beside the carriageway, under the slab: Street View
+  //  shows them red on the pavement level, 8 Dec 2026 - keeps its class paint there instead of calçada)
+  float cycK = max(1.0 - smoothstep(0.01, 0.03, distance(cls, uCycC[0])), 1.0 - smoothstep(0.01, 0.03, distance(cls, uCycC[1])));
+  if (uSlab > 0.5) { wC = 1.0 - cycK; wG = 0.0; wO = 0.0; wA = 0.0; }
   if (!inBox) { wC = 0.0; wG = 0.0; wO = 0.0; wA = 0.0; }
   float sum = wC + wG + wO + wA;
   if (sum > 1.0) { wC /= sum; wG /= sum; wO /= sum; wA /= sum; sum = 1.0; }
