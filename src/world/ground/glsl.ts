@@ -5,7 +5,7 @@
 // footprints down, so branches never take derivatives (undefined in non-uniform control flow).
 import type * as THREE from 'three';
 import { LAMP_GLSL, bindNight } from '../lighting';
-import { groundShared, L_ASPHALT, L_CONCRETE, L_DIRT, L_FOREST, L_GRASS, L_SAND } from './detail';
+import { groundShared, DETAIL_LAYERS, L_ASPHALT, L_CONCRETE, L_DIRT, L_DRYGRASS, L_FOREST, L_GRASS, L_SAND } from './detail';
 import { WET_GLSL, bindWet, wetLights, wetLightsBegin } from './wet';
 
 /** Town grid orientation (Pombaline baixa, measured from the praça polygon): -15.29 deg. */
@@ -14,7 +14,7 @@ export const PRACA = { x: 6.325, z: 4.15 };
 
 export const LIB = /* glsl */ `
 uniform highp sampler2DArray tDetail;
-uniform vec3 uDetailMean[6];
+uniform vec3 uDetailMean[${DETAIL_LAYERS.length}];
 varying vec3 vWp;
 varying vec3 vNw;
 vec3 gAlb; vec3 gN; float gRough; float gMetal;
@@ -25,6 +25,7 @@ vec3 gAlb; vec3 gN; float gRough; float gMetal;
 #define L_SAND ${L_SAND}.0
 #define L_FOREST ${L_FOREST}.0
 #define L_CONCRETE ${L_CONCRETE}.0
+#define L_DRYGRASS ${L_DRYGRASS}.0
 
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
@@ -426,9 +427,10 @@ void surface() {
         vec3 cover = mix(vec3(0.026, 0.05, 0.013), vec3(0.058, 0.088, 0.022), fbm3(p * 0.45 + 3.0));
         // drier, greyer scrub in places
         cover = mix(cover, vec3(0.07, 0.078, 0.036), smoothstep(0.55, 0.8, fbm3(p * 0.07 + 31.0)) * 0.45);
-        vec3 wf = mix(cover * mix(1.0, dg.rel, 0.85), vec3(0.088, 0.064, 0.038) * mix(1.0, df.rel, 0.85), litter) * (0.85 + 0.3 * macro);
+        Det dy = detAT(p, 1.8, L_DRYGRASS);
+        vec3 wf = mix(cover * mix(1.0, dy.rel, 0.85), vec3(0.088, 0.064, 0.038) * mix(1.0, df.rel, 0.85), litter) * (0.85 + 0.3 * macro);
         float kW = wild * (1.0 - sandy * (1.0 - under));
-        a = mix(a, wf, kW); n = mix(n, mix(dg.n, df.n, litter), kW); r = mix(r, mix(dg.rough, df.rough, litter), kW);
+        a = mix(a, wf, kW); n = mix(n, mix(dy.n, df.n, litter), kW); r = mix(r, mix(dy.rough, df.rough, litter), kW);
       }
     }
     alb += a * wO; nrm += n * wO; rough += mix(0.8, 1.0, r) * wO;

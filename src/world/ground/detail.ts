@@ -4,8 +4,10 @@
 // separately so shaders can rebuild albedo = mean * rel, or tint it with photo/class colour instead.
 import * as THREE from 'three';
 
-export const DETAIL_LAYERS = ['asphalt', 'grass', 'dirt', 'sand', 'forestfloor', 'concrete'] as const;
-export const L_ASPHALT = 0, L_GRASS = 1, L_DIRT = 2, L_SAND = 3, L_FOREST = 4, L_CONCRETE = 5;
+// (8 Dec 2026, Diogo: the floor from Poly Haven: forestfloor = forrest_sand_01 (sand and pine needles, the Mata),
+//  sand = coast_sand_01, drygrass = grass_ground (the dry grass and dead thatch of the verges and pinewood scrub))
+export const DETAIL_LAYERS = ['asphalt', 'grass', 'dirt', 'sand', 'forestfloor', 'concrete', 'drygrass'] as const;
+export const L_ASPHALT = 0, L_GRASS = 1, L_DIRT = 2, L_SAND = 3, L_FOREST = 4, L_CONCRETE = 5, L_DRYGRASS = 6;
 
 const SIZE = 1024;
 

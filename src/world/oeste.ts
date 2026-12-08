@@ -89,7 +89,7 @@ void surface() {
   vec3 mk = texture2D(tPMask, uv).rgb;
   float veg = mk.r * (1.0 - step(0.35, mk.g)), road = mk.b;
   float macro = fbm3(p * 0.045);
-  Det dg = detAT(p, 2.2, L_GRASS);
+  Det dg = detAT(p, 1.8, L_DRYGRASS);   // (verges and scrub: dry grass, Poly Haven grass_ground)
   Det df = detAT(p, 2.4, L_FOREST);
   Det dd = detAT(p, 3.0, L_DIRT);
   // the photo (0.6 m), broken up a little at mid frequency

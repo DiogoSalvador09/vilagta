@@ -94,6 +94,7 @@ Credential files, never commit them: `~/.dgt` (two lines, `login you@mail` and `
   and fitted into the car's own body in code (src/sim/cockpit.ts); its dial faces, needles and wheel roundel are
   drawn in code.
 - Skies: Poly Haven (CC0). Textures: ambientCG (CC0). Cars: Kenney (CC0) + procedural.
+- Ground detail (8 Dec 2026): "Forrest Sand 01" (pine needles on sand), "Coast Sand 01", "Grass Ground" (dry grass); the west strip's dry grass clumps from "Grass Medium 01" (dry colour map + alpha); Poly Haven (CC0, https://polyhaven.com)
   Character: Quaternius (CC0)
 - Night sky (src/world/stars.ts, tools/bake-stars.mjs): the Milky Way from NASA/Goddard Space Flight Center
   Scientific Visualization Studio, "Deep Star Maps 2020" (milkyway_2020_8k, https://svs.gsfc.nasa.gov/4851; public

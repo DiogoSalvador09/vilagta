@@ -64,6 +64,7 @@ import { buildTreePits } from './world/trees/pits';
 import { carveGreen, type GreenMap } from './world/vegetation/green';
 import { VegInteract, type Stamp } from './world/vegetation/interact';
 import { buildGrass } from './world/vegetation/grass';
+import { buildVerges } from './world/vegetation/verges';
 import { buildShrubs } from './world/vegetation/shrubs';
 import { loadPonta, fitFar, farCollider } from './world/ponta';
 import { loadOesteWorld, loadOeste, fitFarOeste } from './world/oeste';
@@ -354,6 +355,9 @@ async function boot() {
   const vegInteract = new VegInteract(renderer, { terrain: nearMesh, raised: extras.filter((o) => o.name === 'sidewalks' || o.name === 'kerbs') }, nearMat.userData.masks);
   const grass = green ? buildGrass(green, terrain) : null;
   if (grass) scene.add(grass.group);
+  // Dry grass clumps (Poly Haven, CC0) on the west strip's verges and pinewood floor, where its photo shows cover.
+  const verges = oeste ? await buildVerges(terrain) : null;
+  if (verges) scene.add(verges.group);
   // Shrubs (Poly Haven, CC0): the Mata's understory and the town's garden beds, where the infrared sees them.
   // (and the dune scrub of Ponta da Areia, the north's hill scrub)
   const shrubs = green ? await buildShrubs(world, terrain, green, trees, [
@@ -559,14 +563,14 @@ async function boot() {
     splitInstancedMaterials(scene);   // and no material shared by instanced and plain meshes (world/materialSplit.ts)
     assignDepthMaterials(scene);      // and one depth material per kind of shadow caster (same file)
   };
-  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
+  limitReflection(water, scene, [nearMesh, farMesh, ...extras, roads, clutter, built.relief.group, life.group, lamps.group, signs.group, trees.group, traffic.group, peds.group, game.group, rain.mesh, police.group, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(verges ? [verges.group] : []), ...(shrubs ? [shrubs.group] : []), ...(shore ? [shore.mesh] : []), ...(ponta ? [ponta.group] : []), ...(stadium ? [stadium] : []), monuments, ...(complexo ? [complexo] : [])]);
   const cam = new ChaseCam(camera, phys);
   // first person in the car (Z): the cabin, the wheel, the gauges, the mirror (sim/cockpit.ts)
   const cockpit = new Cockpit(car, camera, player, scene);
   const carAudio = new BikeEngine('car');   // the car's engine (audio/bikeEngine.ts, inline-6 loops)
   let carGear = 1;
   let headAuto = true;   // the car's lamps follow the dark until you press H
-  cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(shrubs ? [shrubs.group] : [])];
+  cockpit.mirrorHide = [clutter, built.relief.group, life.group, signs.group, peds.group, game.group, rain.mesh, skids.group, wfx.group, ...(grass ? [grass.group] : []), ...(verges ? [verges.group] : []), ...(shrubs ? [shrubs.group] : [])];
   const footCam = new FootCam(camera, phys);
   footCam.behind(spawn.heading, player.camTarget());
 
@@ -1562,6 +1566,7 @@ async function boot() {
       stamps.sort((a, b) => Math.hypot(a.x - ref.x, a.z - ref.z) - Math.hypot(b.x - ref.x, b.z - ref.z));
       vegInteract.update(dt, camera.position, ref, stamps);
       grass?.update(camera);
+      verges?.update(camera);
       shrubs?.update(camera);
       ponta?.update(camera);
     }

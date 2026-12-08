@@ -1,0 +1,80 @@
+// Ground cover for the west strip (8 Dec 2026, Diogo: "do the floor and surroundings also ... polyhaven"): Street View
+// along the EN125 and Estrada da Mata shows the verges and the pinewood floor covered in summer-dry grass clumps; the
+// game drew them as flat photo. This bakes where the clumps grow, from the data:
+//  - public/world/oeste-verge.png: 1 m grid over the west box (tools/oeste-box.mjs), grey = clump density 0..255,
+//    from the 2023 photo (oeste.webp) and the class mask (oeste-mask.png): full on vegetation and on dry beige ground,
+//    thin on bright bare sand, none on anything grey or red (asphalt, roofs, cycle lanes), on tracks, on roads (OSM
+//    width + 0.4 m), on cycle tracks, in buildings (+0.7 m) and inside the town's own ground (x > -1831, z < 1713);
+//  - public/assets/vegetation/dry_grass_cards.webp + .json: the five dry grass clumps of Poly Haven's "Grass Medium 01"
+//    (CC0; its dry colour map + alpha), cut out of its atlas (fetch: node tools/fetch-polyhaven.mjs 1k grass_medium_01,
+//    then its 2k Alpha / dry_diff jpgs from api.polyhaven.com/files/grass_medium_01 into the same textures folder).
+// src/world/vegetation/verges.ts scatters the clumps round the camera from the grid.
+// Usage: node tools/bake-oeste-verges.mjs
+import { readFileSync, writeFileSync } from 'node:fs';
+import sharp from 'sharp';
+import { OESTE } from './oeste-box.mjs';
+
+const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
+const W = Math.round(OESTE.maxx - OESTE.minx), H = Math.round(OESTE.maxz - OESTE.minz);
+// ---- the clump cards
+{
+  const T = 'data/polyhaven/grass_medium_01/textures';
+  // boxes in the 2k atlas (x0, y0, x1, y1): the five pre-rendered clumps along its bottom
+  const BOX = [[417, 1524, 1017, 1802], [1211, 1546, 1682, 1758], [66, 1783, 410, 1992], [497, 1824, 1017, 2011], [1182, 1766, 1609, 2011]];
+  const CW = 512, CH = 256, cards = [];
+  const col = await sharp(`${T}/dry_diff_2k.jpg`).removeAlpha().raw().toBuffer(), al = await sharp(`${T}/Alpha_2k.jpg`).greyscale().raw().toBuffer();
+  const out = Buffer.alloc(CW * 2 * CH * 3 * 4);
+  BOX.forEach(([x0, y0, x1, y1], k) => {
+    const w = x1 - x0, h = y1 - y0, s = Math.min(CW / w, CH / h), dw = Math.round(w * s), dh = Math.round(h * s);
+    const ox = (k % 2) * CW + Math.round((CW - dw) / 2), oy = Math.floor(k / 2) * CH + (CH - dh);   // bottom-aligned
+    for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+      const sx = Math.min(2047, Math.floor(x0 + x / s)), sy = Math.min(2047, Math.floor(y0 + y / s)), si = sy * 2048 + sx, di = ((oy + y) * CW * 2 + ox + x) * 4;
+      out[di] = col[si * 3]; out[di + 1] = col[si * 3 + 1]; out[di + 2] = col[si * 3 + 2]; out[di + 3] = al[si];
+    }
+    cards.push({ u0: (ox) / (CW * 2), v0: oy / (CH * 3), u1: (ox + dw) / (CW * 2), v1: (oy + dh) / (CH * 3), aspect: +(dw / dh).toFixed(3) });
+  });
+  // (bleed the colour into the transparent texels so mipmaps don't fringe dark)
+  for (let p = 0; p < 4; p++) for (let i = 0; i < CW * 2 * CH * 3; i++) if (out[i * 4 + 3] < 8) {
+    for (const d of [1, -1, CW * 2, -CW * 2]) { const j = i + d; if (j >= 0 && j < CW * 2 * CH * 3 && out[j * 4 + 3] >= 8) { out[i * 4] = out[j * 4]; out[i * 4 + 1] = out[j * 4 + 1]; out[i * 4 + 2] = out[j * 4 + 2]; out[i * 4 + 3] = 7; break; } } }
+  for (let i = 0; i < CW * 2 * CH * 3; i++) if (out[i * 4 + 3] === 7) out[i * 4 + 3] = 0;
+  await sharp(out, { raw: { width: CW * 2, height: CH * 3, channels: 4 } }).webp({ quality: 86, alphaQuality: 90 }).toFile('public/assets/vegetation/dry_grass_cards.webp');
+  writeFileSync('public/assets/vegetation/dry_grass_cards.json', JSON.stringify({ cards, source: 'Poly Haven "Grass Medium 01" (CC0), dry colour map + alpha, clumps cut by tools/bake-oeste-verges.mjs' }));
+  console.log('cards', cards.length);
+}
+// ---- the density grid
+const ph = await sharp('public/world/oeste.webp').removeAlpha().raw().toBuffer({ resolveWithObject: true });
+const mk = await sharp('public/world/oeste-mask.png').removeAlpha().raw().toBuffer({ resolveWithObject: true });
+const sample = (img, x, z) => { const { width: w, height: h } = img.info, i = Math.min(w - 1, Math.max(0, Math.floor((x - OESTE.minx) / (OESTE.maxx - OESTE.minx) * w))), j = Math.min(h - 1, Math.max(0, Math.floor((z - OESTE.minz) / (OESTE.maxz - OESTE.minz) * h))), k = (j * w + i) * 3; return [img.data[k], img.data[k + 1], img.data[k + 2]]; };
+// roads, cycle tracks and buildings drawn at 1 m (exact OSM widths), from the west's and the town's worlds
+const OW = read('public/world/oeste-world.json'), TW = read('public/world/world.json'), XF = read('public/world/oeste-extra.json');
+const P = (x, z) => `${(x - OESTE.minx).toFixed(2)},${(z - OESTE.minz).toFixed(2)}`;
+let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="black"/>`;
+for (const r of [...OW.roads, ...TW.roads]) {
+  const pts = Array.from({ length: r.p.length / 2 }, (_, k) => P(r.p[k * 2] / 10, r.p[k * 2 + 1] / 10)).join(' ');
+  const w = r.c === 'cycleway' ? Math.max(1.8, r.w) + 0.4 : r.d ? r.w + 0.8 : Math.max(1.5, r.w);
+  svg += `<polyline points="${pts}" fill="none" stroke="white" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+for (const b of [...OW.buildings, ...XF.buildings, ...TW.buildings]) {
+  const pts = Array.from({ length: b.p.length / 2 }, (_, k) => P(b.p[k * 2] / 10, b.p[k * 2 + 1] / 10)).join(' ');
+  svg += `<polygon points="${pts}" fill="white" stroke="white" stroke-width="1.4"/>`;
+}
+const block = await sharp(Buffer.from(svg + '</svg>'), { limitInputPixels: false }).greyscale().raw().toBuffer();
+const D = Buffer.alloc(W * H);
+let n = 0;
+for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+  const x = OESTE.minx + i + 0.5, z = OESTE.minz + j + 0.5, k = j * W + i;
+  if (block[k] > 100 || (x > -1831 && z < 1713)) continue;
+  const m = sample(mk, x, z); if (m[2] > 60 || m[1] > 90) continue;   // road / track / cycle lane on the mask
+  const [r, g, b] = sample(ph, x, z), mx = Math.max(r, g, b), mn = Math.min(r, g, b), lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const sat = mx === 0 ? 0 : (mx - mn) / mx;
+  if (r > g + 22 && r > b + 30) continue;           // red: roofs, cycle lanes, tennis courts
+  if (b > g + 6 || (b > r && lum > 90)) continue;   // blue / blue-grey: water, pools, glass
+  let d;
+  if (m[0] > 128) d = 0.85;                          // vegetation (infrared)
+  else if (sat < 0.12) d = lum < 70 ? 0.35 : 0;      // grey: paved / roofs (dark grey: shade under trees)
+  else if (lum > 185) d = 0.12;                      // bright bare sand
+  else d = 0.7;                                      // dry beige ground: summer grass
+  D[k] = Math.round(d * 255); if (d) n++;
+}
+await sharp(D, { raw: { width: W, height: H, channels: 1 } }).png({ compressionLevel: 9 }).toFile('public/world/oeste-verge.png');
+console.log(`oeste-verge.png ${W} x ${H}: ${(n / 1e6).toFixed(2)} km2 with cover`);
