@@ -40,6 +40,12 @@ export interface FurnitureCtx<T extends BatchLike> {
 const GRID = { minx: -270, maxx: 225, minz: -240, maxz: 270 };
 /** Cars parked along the kerbs (off until the streets have their real parking lanes and bays; see below). */
 const KERB_PARKING = false;
+
+// The extra ecopontos below were placed every ~130 m of residential street on a random side, invented. Checked against
+// Google Street View (May 2026, every one, 8 Dec: tools/sv-look.mjs), only these three stand where the photos show
+// recycling containers; the rest stood in empty parking bays and pavements ("bins where they make no sense", Diogo's
+// roadmap). The rule still runs (so every other piece of furniture keeps its place) but only draws these.
+const ECO_SEEN: [number, number][] = [[-596.74, -304.17], [-813.3, 74.37], [-785.9, 219.52]];
 const inGrid = (x: number, z: number) => x > GRID.minx && x < GRID.maxx && z > GRID.minz && z < GRID.maxz;
 
 function rand(seed: number) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; }; }
@@ -196,7 +202,7 @@ export async function buildStreetFurniture<T extends BatchLike>(c: FurnitureCtx<
             const ok = !idx.inside(x, z) && !idx.inside(x + gx * 0.75, z + gz * 0.75) && !trees.inBox(x, z, Math.atan2(gx, gz), 2.0, 0.6) && net.sdfOthers(x, z, ri) > 1 && !onEsplanada(x, z);
             if (ok && (gx || gz)) {
               const ey = Math.atan2(gx, gz), y = groundAt(x, z);
-              B.eco.add(x, y, z, ey); c.brk('eco', B.eco, x, y, z, ey, 2.0, 0.74, 0.6, 60, 3.5, c.solid(x, y, z, ey, 2.0, 0.74, 0.6)); c.count('wp6-eco');
+              if (ECO_SEEN.some(([ex, ez]) => Math.hypot(ex - x, ez - z) < 3)) { B.eco.add(x, y, z, ey); c.brk('eco', B.eco, x, y, z, ey, 2.0, 0.74, 0.6, 60, 3.5, c.solid(x, y, z, ey, 2.0, 0.74, 0.6)); c.count('wp6-eco'); }
               ecos.add(x, z); busy.add(x, z);
               ecoAcc = 0;
             }
