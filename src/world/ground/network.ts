@@ -1,7 +1,7 @@
 // Road network analysis shared by roads.ts and kerbs: which roads are in town (get kerbs + sidewalks),
 // where the junctions are (markings stop, zebras start), and exact distance to other roads' asphalt.
 import type { Road, World } from '../data';
-import { drivableRibbonRoads } from './masks';
+import { drivableRibbonRoads, isMataWood } from './masks';
 
 const TOWN_CELL = 10;
 
@@ -32,7 +32,7 @@ export function analyseNetwork(world: World): Network {
   const inTown = (x: number, z: number) => town.has(`${Math.floor(x / TOWN_CELL)},${Math.floor(z / TOWN_CELL)}`);
   const KERB_CLS = new Set(['residential', 'tertiary', 'secondary', 'primary', 'unclassified', 'trunk']);
   const urban = roads.map((r) => {
-    if (!KERB_CLS.has(r.cls) || r.bridge) return false;
+    if (!KERB_CLS.has(r.cls) || r.bridge || isMataWood(r)) return false;   // (the Mata's road through the pines: no kerbs)
     let n = 0;
     for (let i = 0; i < r.pts.length; i += 2) if (inTown(r.pts[i], r.pts[i + 1])) n++;
     return n / (r.pts.length / 2) >= 0.5;
