@@ -401,7 +401,7 @@ export class GtaMap {
     const M = Math.ceil(blur * 2.5), W = (cv.width >> 1) + 2 * M, H = (cv.height >> 1) + 2 * M;
     const [ca, cb] = (this.wm ??= [document.createElement('canvas'), document.createElement('canvas')]);
     for (const c of [ca, cb]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const a = ca.getContext('2d')!, b = cb.getContext('2d')!;
+    const a = ca.getContext('2d', { willReadFrequently: false })!, b = cb.getContext('2d', { willReadFrequently: false })!;   // on screen: GPU drawing (core/cpuCanvas.ts)
     const m = g.getTransform();
     a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, W, H);
     a.setTransform(m.a / 2, m.b / 2, m.c / 2, m.d / 2, m.e / 2 + M, m.f / 2 + M);

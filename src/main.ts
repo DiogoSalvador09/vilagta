@@ -1,6 +1,7 @@
 import { assetsIdle, assetsPending } from './core/base';
 import { texCacheStats } from './core/texCache';   // one image file = one GPU texture (before any loader runs)
 import './core/noTransmission';   // loaded models' glass: plain see-through (no second scene render)
+import './core/cpuCanvas';   // 2D canvases painted for textures stay in RAM, not graphics memory
 import { installUploadMarks, packIndices, scheduleTrim, memoryTrim } from './core/memoryTrim';
 import { compileGently, gentleSlots } from './core/gentleCompile';
 import { LightPool } from './core/lightPool';

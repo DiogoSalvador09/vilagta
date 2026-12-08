@@ -120,7 +120,7 @@ function nextTurn(r: number[], junction: (x: number, z: number) => boolean, faci
 
 export class Hud {
   private mini = $<HTMLCanvasElement>('minimap');
-  private miniG = this.mini.getContext('2d')!;
+  private miniG = this.mini.getContext('2d', { willReadFrequently: false })!;   // on screen: GPU drawing (core/cpuCanvas.ts)
   private miniNight = -1;
   private miniPal = C_MINI;
   private plaque = $('plaque');
@@ -641,10 +641,10 @@ export class Hud {
     // at most 1.25 canvas px per CSS px: the canvas is ~2.5x the screen's area, and its far half is shrunk by the tilt
     const k = Math.min(1.25, dpr), W = Math.round(w * k), H = Math.round(h * k);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    this.map.draw(cv.getContext('2d')!, W, H, this.view.cx, this.view.cz, this.view.ppm * k, 0, { route: this.route, dpr: k, routePx: 5.5, look: PAUSE_LOOK, anchorY: -y0 / h });
+    this.map.draw(cv.getContext('2d', { willReadFrequently: false })!, W, H, this.view.cx, this.view.cz, this.view.ppm * k, 0, { route: this.route, dpr: k, routePx: 5.5, look: PAUSE_LOOK, anchorY: -y0 / h });
     const TW = Math.round(vw * dpr), TH = Math.round(vh * dpr);
     if (top.width !== TW || top.height !== TH) { top.width = TW; top.height = TH; }
-    const tg = top.getContext('2d')!;
+    const tg = top.getContext('2d', { willReadFrequently: false })!;
     tg.clearRect(0, 0, TW, TH);
     const project = (x: number, z: number) => { const [X, Y] = this.screenOf(x, z); return [X * dpr, Y * dpr]; };
     this.map.marks(tg, project, PAUSE_LOOK.pal, true, true, this.waypoint, dpr);

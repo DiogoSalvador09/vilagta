@@ -58,6 +58,9 @@ await p.addInitScript(() => {
     wrap(P, 'linkProgram', () => C.link++);
     for (const n of ['readPixels', 'getProgramParameter', 'getShaderParameter', 'getError', 'finish', 'clientWaitSync']) wrap(P, n, () => C.sync++);
   }
+  // 2D canvases alive (the browser backs the bigger ones with graphics memory of their own): count and area at a moment
+  { const cvs = []; const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, o) { if (t === '2d' && !this.__tracked) { this.__tracked = 1; cvs.push(new WeakRef(this)); } return g.call(this, t, o); };
+    window.__imp.canvases = () => { let n = 0, big = 0, mb = 0, bigMb = 0; for (const r of cvs) { const c = r.deref(); if (!c || !c.width || !c.height) continue; n++; const b = c.width * c.height * 4; mb += b; if (c.width * c.height >= 256 * 256) { big++; bigMb += b; } } return { live: n, MB: Math.round(mb / 1048576), over256sq: big, over256sqMB: Math.round(bigMb / 1048576) }; }; }
   // Live GPU allocations, by GL object (what the game holds on the graphics card right now, not what it uploaded):
   // textures from texStorage2D/3D / texImage2D sizes (all mip levels), split into render targets (attached to a
   // framebuffer) and the rest; buffers by bufferData size (index / vertex); renderbuffers. window.__imp.alloc().
@@ -118,6 +121,7 @@ let prof = null; if (process.env.PROF) { prof = (await cdp.send('Profiler.stop')
 await p.waitForTimeout(WAIT * 1000);
 const gpuName = await p.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const d = gl?.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; });
 const allocWait = await p.evaluate(() => window.__imp.alloc());
+const canvWait = await p.evaluate(() => window.__imp.canvases());
 await p.keyboard.press('Enter');
 const tEnter = Date.now();
 // INV=1 (run with ?keepcpu so the RAM trim leaves the CPU copies to measure): what the GPU holds, by town group
@@ -188,6 +192,7 @@ console.log(`\nwhole load: cpu cores avg ${avg(all.map((s) => s.cpuCores)).toFix
 writeFileSync(`data/load-impact/${tag}.json`, JSON.stringify({ url, gpuName, tStart, tReady, tEnter, loadSeconds, bytesIn, errs, boot, rows, samples, heapRows, inv }, null, 0));
 if (prof) writeFileSync(`data/load-impact/${tag}.cpuprofile`, JSON.stringify(prof));
 console.log('GPU allocations waiting at Pronto:', JSON.stringify(allocWait));
+console.log('2D canvases alive at Pronto+WAIT:', JSON.stringify(canvWait));
 console.log('GPU allocations after play       :', JSON.stringify(allocPlay));
 console.log('JS heap (MB used / ArrayBuffers) peak:', Math.max(0, ...heapRows.map((h) => h.used)), '/', Math.max(0, ...heapRows.map((h) => h.ab)));
 console.log('process RAM by type at peak:', JSON.stringify(samples.reduce((b, s) => (s.privMB > (b?.privMB ?? 0) ? s : b), null)?.mem));
