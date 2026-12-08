@@ -469,6 +469,8 @@ for (const e of nodes.values()) {
   if (inBox(x, z) && !inPhoto(x, z)) crossingAt.push([x, z, 3]);
 }
 if (PHOTO) for (const c of PHOTO.list) if (inBox(c[0], c[1])) crossingAt.push([c[0], c[1], 8]);
+// the OSM crossings the photo couldn't confirm but Street View shows (crossings.json osmKept): their signs too
+if (PHOTO) for (const [x, z] of PHOTO.osmKept ?? []) if (inBox(x, z)) crossingAt.push([x, z, 3]);
 for (const [x, z, reach] of crossingAt) {
   {
     crossingsSeen++;

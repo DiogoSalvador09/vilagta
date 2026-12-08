@@ -18,6 +18,10 @@ const NODES = readFileSync('src/world/ground/osmNodes.ts', 'utf8').match(/CROSSI
 const CLS = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link']);
 const C = coverage, inside = (x, z) => x > C.minx + 20 && x < C.maxx - 20 && z > C.minz + 20 && z < C.maxz - 20;
 const found = [], review = [], keep = [];
+// OSM nodes the photo couldn't confirm were all looked at on Street View (May 2026, 8 Dec, tools/sv-look.mjs, both
+// approaches): 18 have a zebra (faded / under trees in 2023), kept; these 2 have none (a cobbled square; a road with
+// no markings), dropped.
+const SV_NONE = [[181.4, 228], [-417.3, 294.1]];
 // on a drivable carriageway (the game's roads, their mapped width)
 const CAR = D.roads.filter((r) => r.d && r.c !== 'service' && r.p.length >= 4);
 const dSeg = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9; let t = ((x - ax) * dx + (z - az) * dz) / L2; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
@@ -34,7 +38,7 @@ for (let i = 0; i < NODES.length; i += 2) {
   // OSM says a crossing is here: a fainter zebra counts, if it's on a road (not roof tiles or a tree's leaves) and,
   // when faint, close to the node; otherwise the node is kept as OSM has it (roads.ts places it the old way)
   const ok = b.score >= 0.42 && onRoad(b.x, b.z) && (b.score >= 0.5 || Math.hypot(b.x - x, b.z - z) < 6);
-  if (ok) found.push({ ...b, from: 'osm' }); else { review.push({ x, z, best: b }); keep.push([x, z]); }   // OSM says a crossing is here: a fainter zebra counts
+  if (ok) found.push({ ...b, from: 'osm' }); else { review.push({ x, z, best: b }); if (!SV_NONE.some(([a, c]) => Math.hypot(a - x, c - z) < 0.5)) keep.push([x, z]); }   // OSM says a crossing is here: a fainter zebra counts
 }
 console.log(`\rOSM nodes in the photo: ${n}, zebra found near ${n - review.length}`);
 
