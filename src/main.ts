@@ -72,6 +72,7 @@ import { buildRoundaboutIslands, islandRings } from './world/roundaboutIslands';
 import { buildEn122Bollards, en122FarSide } from './world/en122';
 import { buildEn125Lane, lanePolys, offLane } from './world/en125Lane';
 import { buildMataFence } from './world/mataFence';
+import { buildCentreBollards } from './world/centreBollards';
 import { loadNorteWorld, loadNorte } from './world/norte';
 import { buildLamps } from './world/lamps';
 import { buildSigns } from './world/signs';
@@ -289,6 +290,7 @@ async function boot() {
   }
   // roundabout islands the roads don't make (world/roundaboutIslands.ts): the EN125's, Monte Gordo's, the Auchan corner's
   { const ln = buildEn125Lane([world, ...(oeste ? [oeste.world] : [])], terrain); if (ln) scene.add(ln); }
+  { const cb = buildCentreBollards(terrain); scene.add(cb.group); phys.addStaticMesh(cb.collider.verts, cb.collider.idx); }
   { const mf = buildMataFence([world, ...(oeste ? [oeste.world] : [])], terrain); if (mf) { scene.add(mf.group); if (mf.collider.idx.length) phys.addStaticMesh(mf.collider.verts, mf.collider.idx); } }
   { const bo = buildEn122Bollards(world, terrain); if (bo) { scene.add(bo.group); if (bo.collider.idx.length) phys.addStaticMesh(bo.collider.verts, bo.collider.idx); } }
   { const isl = buildRoundaboutIslands([world, ...(oeste ? [oeste.world] : [])], terrain); scene.add(isl.group); if (isl.collider.idx.length) phys.addStaticMesh(isl.collider.verts, isl.collider.idx); }
