@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 37, Rua do Comercio dealer and snack bar
+
+- **Changed:** 700826789 / 700826788 on Rua do Comercio (were plain grey units with louvred doors and blue railings): the motorbike dealer's glass first-floor showroom under its banner, dark shop entrance and white roller door; the snack bar's glazed ground floor and two dark windows above; blue cladding along the top; the white wall with grey bar panels and the grey gate. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_comercio_warehouses.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r37_3)
+- **Commit:** Audit round 37, Rua do Comercio dealer and snack bar: rebuilt front by front from Google Street View (random audit round 37)
+
+![Audit round 37, Rua do Comercio dealer and snack bar](building-changes/2026-12-09-audit-r37b.jpg)
+
 ### 2026-12-09 · Audit round 37
 
 - **Changed:** 375903467 on Av. Municipio de Playa (was a flat grey box): the derelict cottage, rubble stone and red brick with render patches, three bricked-up doorways, a terracotta hipped roof; 1031040440 on Rua Dr. Jose Sequeira Colaco Fernandes: green railed balconies in every bay of every floor. Image: game before | after from the photo spots (game renders only).

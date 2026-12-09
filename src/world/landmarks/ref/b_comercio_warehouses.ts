@@ -58,7 +58,7 @@ const U: Record<number, [string[], number | null, number?]> = {
   700826785: [['#6e4e3e'], 0.15, 0.77], 700826786: [['#6a4a3a'], 0.20, 0.58], 700152238: [['#6e5444'], null, 0.67], 700152243: [['#2a2a2a'], 0.55, 0.17],
   700297472: [['#56524a'], 0.26, 0.63], 700297473: [['#2a2a2a'], 0.12, 0.80], 700297474: [['#7a5c4a'], 0.36, 0.82], 700297475: [[], 0.40],
   700297476: [['#7a5c4a'], 0.10, 0.38], 700297477: [['#7a5c4a'], 0.15, 0.63], 700297478: [['#7a5c4a'], 0.37, 0.80],
-  700826787: [['#5c4232'], 0.84, 0.42], 700826788: [[], 0.5], 700826789: [['#e4dcc4'], 0.5, 0.82], 700826790: [['#5a4234'], 0.85, 0.51], 700826791: [['#4e3a2e'], 0.84, 0.51],
+  700826787: [['#5c4232'], 0.84, 0.42], 700826790: [['#5a4234'], 0.85, 0.51], 700826791: [['#4e3a2e'], 0.84, 0.51],
 };
 
 function build(cb: CB) {
@@ -86,6 +86,31 @@ function build(cb: CB) {
     for (const s of [g0 - 0.6, g1]) { cb.box(white, h.F, s, s + 0.6, o - 0.1, o + 0.35, h.g, h.g + (est ? 2.0 : 1.7)); cb.box(paintMat('#d9dbdc', 0.5, 0.2), h.F, s + 0.1, s + 0.5, o + 0.35, o + 0.37, h.g + 0.8, h.g + 1.4); }
     void mats;
   }
+  // 700826789 / 700826788 on Rua do Comércio (audit round 37, pano (-189.1, -475.1) looking 165; s from the east, left to
+  // right in the photo): the motorbike dealer (a glass showroom across the first floor under its brand banner, a dark
+  // shop entrance and a white roller door below) and the "Casa Casarão" snack bar (glazed ground floor, two dark windows
+  // above); blue cladding along the top; in front a white wall with grey bar panels and a grey gate.
+  { const grey = paintMat('#9a9ea2', 0.5, 0.4), dk = { c: '#5a5e62', w: 0.06 };
+    const stripes = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#3a68a6' : '#5a8ac0'; x.fillRect(i * 8, 0, 8, 64); } return c; })());
+    stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.colorSpace = THREE.SRGBColorSpace;
+    const top = { y0: 7.3, y1: 8.4, c: '#3f6fae', mat: new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.5, metalness: 0.4 }) };
+    const m9 = D[700826789], m8 = D[700826788];
+    const h9 = house(cb, { a: m9.a, b: m9.b, ring: m9.ring, eave: 8.4, wall: blockE, bands: [top, { y0: 6.2, y1: 6.9, c: '#1f3f8a', s0: 0.6, s1: 7.4, p: 0.06 }],
+      openings: [{ kind: 'french', s: 4.0, w: 6.8, y0: 3.4, h: 2.7, col: '#9a9ea2', fill: 'glass', cols: 3, rows: 1, frame: dk },
+        { kind: 'door2', s: 2.0, w: 2.0, y0: 0.05, h: 2.7, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: dk },
+        { kind: 'door2', s: 5.3, w: 2.8, y0: 0.05, h: 2.6, col: '#ecebe6', fill: 'alu', shutter: 1, frame: { c: '#d9d7d0', w: 0.08 } }] });
+    const h8 = house(cb, { a: m8.a, b: m8.b, ring: m8.ring, eave: 8.4, wall: blockE, bands: [top],
+      openings: [{ kind: 'win', s: 3.4, w: 2.6, y0: 4.0, h: 1.4, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: dk }, { kind: 'win', s: 9.0, w: 2.6, y0: 4.0, h: 1.4, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: dk },
+        { kind: 'french', s: 6.2, w: 9.0, y0: 0.4, h: 2.1, col: '#5a5e62', fill: 'glass', cols: 5, rows: 1, frame: dk }] });
+    for (const [h, l] of [[h9, m9.L], [h8, m8.L]] as const) for (const q of [0.1, l - 0.2]) cb.box(paintMat('#5a6e88', 0.6, 0.3), h.F, q, q + 0.1, 0, 0.03, h.g, h.g + 7.3);
+    const o = 4.0;
+    for (const [h, l, gate] of [[h9, m9.L, [0.8, 4.0]], [h8, m8.L, [-1, -1]]] as const) {
+      for (const [a, b] of gate[0] < 0 ? [[0, l]] : [[0, gate[0]], [gate[1], l]]) { cb.box(white, h.F, a, b, o, o + 0.25, h.g - 0.2, h.g + 0.9); cb.solid(h.F, a, b, o, o + 0.25, h.g, h.g + 1.7);
+        for (let q = a + 0.1; q < b; q += 0.14) cb.box(grey, h.F, q, q + 0.03, o + 0.1, o + 0.14, h.g + 0.9, h.g + 1.7); }
+      if (gate[0] >= 0) { cb.box(grey, h.F, gate[0], gate[1], o + 0.05, o + 0.15, h.g + 0.05, h.g + 0.6); for (let q = gate[0] + 0.05; q < gate[1]; q += 0.12) cb.box(grey, h.F, q, q + 0.03, o + 0.08, o + 0.12, h.g + 0.6, h.g + 1.7);
+        cb.solid(h.F, gate[0], gate[1], o, o + 0.2, h.g, h.g + 1.7); }
+      for (const q of [l - 0.4]) cb.box(white, h.F, q, q + 0.5, o - 0.1, o + 0.35, h.g, h.g + 1.8);
+    } }
   // 700152238's west face on Rua Barão do Rio Zêzere (audit round 28, pano (-376.5, -458.4) looking 75; the shells drew
   // grey walls with arched windows): cream split-face block, blue corrugated cladding along the top, a tall brown roller
   // door between two pilasters with a slot window over it; ~2 m in front, a white wall with blue railings and the blue
