@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 3
+
+- **Changed:** 13 old-centre and west-edge fronts rebuilt from Street View, corrected after a critique pass (bay counts between pilasters, bricked opening, door kinds). Kit: a garage door given a colour now renders as a painted sectional door in that colour. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb3.ts`, `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 3: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 3](building-changes/2026-12-09-facing-fb3.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 2
 
 - **Changed:** 21 old-centre fronts rebuilt from Street View, then corrected after a critique pass (single storeys no longer get an invented upper floor, set-back storeys, louvres, door kinds). Kit: blind windows take their colour, surround and dado greys lifted to match the photos. Image: game before | after from the photo spots (game renders only).

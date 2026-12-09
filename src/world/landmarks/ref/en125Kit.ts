@@ -122,7 +122,7 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
       case 'd': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf }];
       case 'p': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'panels', frame: tf }];
       case 'g': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#d9dbdc', fill: 'bars', frame: tf }];
-      case 'G': return [{ kind: 'door2', s: s0, w: Math.min(2.8, bw - 0.3), y0: y0 + 0.05, h: 2.4, col: col ?? '#ecebe6', fill: 'alu', shutter: 1, frame: tf }];
+      case 'G': return [{ kind: 'door2', s: s0, w: Math.min(2.8, bw - 0.3), y0: y0 + 0.05, h: 2.4, col: col ?? '#ecebe6', ...(col ? { fill: 'louvres' } : { fill: 'alu', shutter: 1 }), frame: tf }];
       case 's': return [{ kind: 'french', s: s0, w: Math.max(1, bw - 0.5), y0: y0 + 0.1, h: 2.5, col: col ?? '#3a3d40', fill: 'glass', cols: Math.max(1, Math.round(bw / 1.4)), rows: 1, frame: { c: col ?? '#3a3d40', w: 0.06 } }];
       case 'a': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.5), y0: y0 + 0.05, h: 2.5, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.8, depth: 1.5 }];
       case 'o': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.4), y0: y0, h: 2.7, col: '#efeeea', fill: 'plain', frame: 'none', depth: 4 }];
