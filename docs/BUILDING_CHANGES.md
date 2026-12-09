@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 27, Salgueiro Maia warehouse
+
+- **Changed:** 375090641 on Av. Fernando Salgueiro Maia (was a salmon two-storey house): a white warehouse with a glass curtain front; the portrait billboard on its pole, the fenced lot with tall timber poles and a low white wall, the drive-thru pylon at the car park. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r27.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r27_5)
+- **Commit:** Audit round 27, Salgueiro Maia warehouse: rebuilt front by front from Google Street View (random audit round 27)
+
+![Audit round 27, Salgueiro Maia warehouse](building-changes/2026-12-09-audit-r27b.jpg)
+
 ### 2026-12-09 · Audit round 27
 
 - **Changed:** The DIANA LDA industrial unit (700297471) on Rua Damaso Nascimento (was a grey wall with two arched church windows): split-face block, blue corrugated top with the name, blue pilasters, two rows of small windows, the open loading bay, the yard's blue bar railings and the white annex; 377956952 on Rua Zeca Afonso: projecting balconies at the sides, the recessed one in the middle. Image: game before | after from the photo spots (game renders only).

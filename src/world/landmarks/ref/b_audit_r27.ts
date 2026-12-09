@@ -9,7 +9,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat, textTex } from './kit';
-import { gardenWall, tilesAt } from './en125Kit';
+import { gardenWall, tilesAt, lineFrame } from './en125Kit';
 
 const RING: P[] = [[-229.7, -535.5], [-221.8, -508.1], [-233.7, -504.7], [-247.6, -500.7], [-255.7, -528.6]];
 
@@ -33,5 +33,31 @@ function build(cb: CB) {
   cb.box(paintMat('#a9acae', 0.5, 0.4), F, 28.3, 30.0, 3.7, 3.73, h.g + 0.05, h.g + 2.3);
 }
 
-const mod: RefModule = { name: 'audit-r27', ids: [700297471], build };
+const rel = (pano: P, hdDeg: number) => { const h = hdDeg * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx;
+  return (fwd: number, right: number): P => [pano[0] + fx * fwd + rx * right, pano[1] + fz * fwd + rz * right]; };
+
+function salgueiro(cb: CB) {
+  const ring: P[] = [[-1525.5, 364.6], [-1536, 339.8], [-1527.9, 336.5], [-1526.4, 336], [-1516.1, 360.5]];
+  const h = house(cb, { a: [-1525.5, 364.6], b: [-1516.1, 360.5], ring, eave: 8.4, wall: mats.plaster('#f2f1ec'), plinth: { y: 0.3, c: '#d9d7d0' },
+    openings: [{ kind: 'french', s: 6.4, w: 7.4, y0: 0.1, h: 6.2, col: '#5a6068', fill: 'glass', cols: 6, rows: 4, frame: { c: '#9a9ea2', w: 0.08 } }] });
+  void h;
+  const r = rel([-1519.1, 389.2], 345), steel = paintMat('#8a8e90', 0.5, 0.5), timber = paintMat('#a88a5a', 0.9, 0);
+  const pole = (p: P, rad: number, ht: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, ht, 10), m); k.position.set(p[0], cb.ground(p) + ht / 2, p[1]); k.castShadow = true; cb.extras.push(k); };
+  const face = (p: P, y: number, w: number, hh: number, tex: THREE.Texture) => { const a = 345 * Math.PI / 180, m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+    m.position.set(p[0], cb.ground(p) + y, p[1]); m.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a)); cb.extras.push(m); };
+  // the billboard
+  pole(r(20, 4.8), 0.12, 11.5, steel);
+  face(r(19.85, 4.8), 9.0, 3.0, 5.0, textTex(192, 320, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 192, 320); x.fillStyle = '#2a2c30'; x.font = 'bold 22px Arial'; x.fillText('VENDE-SE', 30, 120); x.font = '16px Arial'; x.fillText('281 000 000', 40, 160); }));
+  // the lot: tall timber poles, a wire fence, the low white wall in front
+  for (const lr of [7, 9.2, 11.5, 13.8]) pole(r(24, lr), 0.09, 8.0, timber);
+  { const [a, b] = [r(18, 0.6), r(18, 9.5)], { F, L } = lineFrame(a, b), g = cb.ground(a); for (let s = 0; s <= L; s += 2.2) cb.box(timber, F, s - 0.05, s + 0.05, -0.05, 0.05, g, g + 1.9);
+    cb.box(new THREE.MeshStandardMaterial({ color: '#9aa0a2', transparent: true, opacity: 0.2, side: THREE.DoubleSide }), F, 0, L, -0.004, 0.004, g + 0.05, g + 1.9); }
+  gardenWall(cb, r(13.6, 0.6), r(13.6, 6.0), { h: 1.0, c: '#f2f1ec', t: 0.25 });
+  // the drive-thru pylon at the car park
+  pole(r(19.8, -7.0), 0.22, 11.0, paintMat('#c9ccce', 0.5, 0.4));
+  face(r(19.6, -7.0), 10.2, 2.2, 1.4, textTex(256, 160, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 256, 160); x.fillStyle = '#d62a20'; x.beginPath(); x.ellipse(128, 80, 118, 70, 0, 0, 7); x.fill(); }));
+  face(r(19.6, -7.0), 8.9, 2.4, 0.8, textTex(256, 80, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 256, 80); x.fillStyle = '#d62a20'; x.font = 'bold 34px Arial'; x.fillText('DRIVE THRU', 20, 54); }));
+}
+
+const mod: RefModule = { name: 'audit-r27', ids: [700297471, 375090641], build: (cb) => { build(cb); salgueiro(cb); } };
 export default mod;
