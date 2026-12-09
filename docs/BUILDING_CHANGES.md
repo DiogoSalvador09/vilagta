@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Praceta Alves Redol, Rua Barão do Rio Zêzere, Rua da Columbófila and nearby
+
+- **Changed:** 14 buildings: the cream housing blocks with yellow bands, the modern townhouses with grey garage doors, the old wall by the port, the pink-trimmed corner, the blue-banded house, the tile-faced and green-banded houses, the cream cottage with brown shutters. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_misc_g5.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Praceta Alves Redol, Rua Barão do Rio Zêzere, Rua da Columbófila and nearby: rebuilt front by front from Street View
+
+![Praceta Alves Redol, Rua Barão do Rio Zêzere, Rua da Columbófila and nearby](building-changes/2026-12-09-misc-streets-5.jpg)
+
 ### 2026-12-09 · EN125, the leftovers
 
 - **Changed:** 11 more EN125 fronts: the white cottages under tile roofs with blue, green or yellow trims, the blue-trimmed house, the pale blue cottage with white shutters, the cream cottage with green shutters, the villas behind their walls. Image: game before | after from the photo spots (game renders only).
