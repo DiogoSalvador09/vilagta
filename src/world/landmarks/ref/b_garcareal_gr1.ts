@@ -66,7 +66,11 @@ function build(cb: CB) {
     balconies: [{ s0: 0, s1: l * 0.4, y: 3.15, d: 0.7, rail: '#f2f2ee', edge: '#f2f2ee' }, { s0: l * 0.55, s1: l, y: 3.15, d: 0.7, rail: '#f2f2ee', edge: '#f2f2ee' }] }); }
   { const l = L(705781857); H(705781857, { base: { y: 3.0, m: checker('#8a5a2c', '#9e6a36'), uv: 0.6 }, plinth: marble, openings: [rw(l * 0.22, 1.0, 1.2), { kind: 'door', s: l * 0.52, w: 0.85, y0: 0.05, h: 2.3, col: gr, fill: 'glass', cols: 1, rows: 3, frame: wf }, rw(l * 0.8, 1.0, 1.0), rw(l * 0.4, 3.8, 1.2)],
     balconies: [{ s0: 0.2, s1: l - 0.2, y: 3.15, d: 0.9, rail: '#f2f2ee', edge: '#f2f2ee' }] }); }
-  { const yf = { c: '#e0b84a', w: 0.14, p: 0.02 }, l = L(705781858); H(705781858, { wall: mats.plaster('#ece3d0'), plinth: { y: 0.4, c: '#d8c49a' }, openings: [gar(l * 0.06, '#9a9ea2', 1.0), lv(l * 0.38, '#f4f4f1', 1.0, 1.2, yf), { kind: 'door', s: l * 0.62, w: 0.85, y0: 0.05, h: 2.3, col: '#f4f4f1', fill: 'glass', cols: 1, rows: 2, frame: yf }, lv(l * 0.85, '#f4f4f1', 1.0, 1.0, yf)] }); }
+  { const yf = { c: '#e0b84a', w: 0.14, p: 0.02 }, l = L(705781858); H(705781858, { wall: mats.plaster('#ece3d0'), plinth: { y: 0.4, c: '#e0b84a' }, openings: [   // (Street View pano r9_16, 9 Dec 2026: grille door, panel door, shuttered window, grille door; plain frames, a yellow base band)
+    { kind: 'door', s: l * 0.12, w: 0.9, y0: 0.05, h: 2.2, col: '#d9dbdc', fill: 'bars', frame: { c: '#ece3d0', w: 0.08 } },
+    { kind: 'door', s: l * 0.38, w: 0.9, y0: 0.05, h: 2.2, col: '#f4f4f1', fill: 'panels', frame: { c: '#ece3d0', w: 0.08 } },
+    { kind: 'win', s: l * 0.62, w: 1.1, y0: 1.0, h: 1.2, col: '#f4f4f1', frame: { c: '#ece3d0', w: 0.08 }, shutter: 0.9 },
+    { kind: 'door', s: l * 0.87, w: 0.9, y0: 0.05, h: 2.2, col: '#d9dbdc', fill: 'bars', frame: { c: '#ece3d0', w: 0.08 } }] }); void yf; }
   { const h = H(705781859, { parapet: D[705781859].h[0] + 0.4, wall: mats.plaster('#f1dc9a'), plinth: { y: 0.5, c: '#a9aaa6' }, openings: [gar(2.8, '#9a9ea2', 2.8)] }); void h; }
   for (const id of [705781862]) { const l = L(id); H(id, { wall: cream, plinth: { y: 0.5, c: '#d8d4c8', stone: true }, openings: [gar(l * 0.6, '#ecebe6', 2.4)] }); }
   { const l = L(705781860), dk = '#2c3136', h = H(705781860, { wall: mats.plaster('#b3b0a9'), openings: [lv(l * 0.15, dk, 1.0, 1.0), pd(l * 0.42), { kind: 'door2', s: l * 0.75, w: 2.6, y0: 0.05, h: 2.3, col: '#1e1f21', fill: 'panels', frame: wf }, lv(l * 0.15, dk, 3.9, 1.0), { kind: 'french', s: l * 0.55, w: 2.4, y0: 3.25, h: 2.1, col: dk, fill: 'louvres', frame: wf }],

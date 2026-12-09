@@ -35,9 +35,9 @@ const D: Record<number, F> = {
   705781850: { a: [-1150.2, -148.6], b: [-1159.1, -144.4], L: 9.8, h: [3.2, 4.1], ring: [[-1141.1, -129.3], [-1148.4, -130], [-1152.9, -130.4], [-1159.1, -144.4], [-1150.2, -148.6]] },
   705781851: { a: [-1159.5, -145.5], b: [-1173.9, -139.4], L: 15.6, h: [8.2, 11.9], ring: [[-1152.9, -130.4], [-1156.5, -130.4], [-1170.1, -130.4], [-1173.9, -139.4], [-1159.5, -145.5]] },
 };
-type Spec = { wall: string; dado?: [number, string]; trim?: string; band?: string; row: string; up?: string; bal?: string; eave?: boolean; tiles?: [string, string]; stone?: boolean };
+type Spec = { wall: string; dado?: [number, string]; trim?: string; band?: string; row: string; up?: string; bal?: string; eave?: boolean; tiles?: [string, string]; stone?: boolean; parapet?: number; cornice?: boolean };
 const S: Record<number, Spec> = {
-  705784396: { wall: '#f0c6a6', trim: '#c9774a', row: 'g w', eave: false },
+  705784396: { wall: '#f0c6a6', trim: '#c9774a', dado: [0.3, '#e0a888'], row: 'g w', parapet: 0.9, cornice: true },   // a cornice parapet hides the roof (r9_4)
   705784397: { wall: '#f6f6f3', trim: '#e0a04a', dado: [0.8, '#bdb6aa'], row: 'l:#5a3a28 g G', up: 'w w', bal: '#e0a04a' },
   705784409: { wall: '#f6f6f3', trim: '#e6b84a', row: 'w:#2f6a46 d:#f4f4f1 l:#5a3a28 d:#a9824a', up: 'l:#2f6a46' },
   705784410: { wall: '#f6f6f3', trim: '#2f8a6a', dado: [0.6, '#2f8a6a'], row: 'G:#2f6a46 w l:#2f6a46 d:#f4f4f1', up: 'l:#2f6a46 l:#2f6a46' },
@@ -76,7 +76,7 @@ function build(cb: CB) {
       return { kind: 'door2', s: s0, w: Math.min(3.0, l / t.length - 0.5), y0: y0 + 0.05, h: 2.5, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.8, depth: 1.5 } as Opening; }); };
     const two = !!s.up && eave > 5;
     const h = house(cb, {
-      a: d.a, b: d.b, ring: d.ring, eave, wall: s.stone ? tilesAt('#cdbda4', 0.2) : mats.plaster(s.wall),
+      a: d.a, b: d.b, ring: d.ring, eave, ...(s.parapet ? { parapet: eave + s.parapet } : {}), ...(s.cornice ? { cornice: '#f2e2d2' } : {}), wall: s.stone ? tilesAt('#cdbda4', 0.2) : mats.plaster(s.wall),
       ...(s.tiles ? { base: { y: 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 } } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
       bands: s.band ? [{ y0: 2.8, y1: 3.1, c: s.band, p: 0.03 }] : [],
       openings: [...parse(s.row, 0), ...(two ? parse(s.up!, 2.9) : [])],

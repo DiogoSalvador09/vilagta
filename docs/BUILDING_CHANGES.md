@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Two fronts from round 9: a parapet and four openings
+
+- **Changed:** Random Street View audit round 9: 705784396 on Rua da Cegonha Branca has a cornice parapet across its front that hides the roof (the game showed the tile hip roof over a bare eave); 705781858 on Rua da Garça Real is cream on a yellow base band with a grille door, a panel door, a shuttered window and a grille door, plain frames (the game had one window in yellow surrounds). Kit: bairro-w3 specs can take parapet / cornice. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_bairro_w3.ts`, `src/world/landmarks/ref/b_garcareal_gr1.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r9_4, r9_16)
+- **Commit:** Two fronts from round 9: a parapet and four openings: rebuilt front by front from Street View
+
+![Two fronts from round 9: a parapet and four openings](building-changes/2026-12-09-audit-r9-own.jpg)
+
 ### 2026-12-09 · The lot wall by the EN125
 
 - **Changed:** Random Street View audit round 8: on the EN125 at (-1077, 272) a flaking whitewashed wall (~1.8 m) closes a vacant lot along the pavement; the game had an open paved square there. No road crosses it. Added to the audit walls module. Image: game before | after from the photo spots (game renders only).
