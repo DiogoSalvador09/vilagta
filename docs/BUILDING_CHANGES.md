@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 17
+
+- **Changed:** 11 fronts along the old road west and the Monte Gordo-side bairros rebuilt from Street View and corrected after a critique pass (stone-framed cottage, the pink-fascia shop, the house with red-brown slab balconies, the grey arcade under a yellow band, the car showroom, gable-end barns). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb17.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 17: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 17](building-changes/2026-12-09-facing-fb17.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 16
 
 - **Changed:** 16 fronts in the far west and on the Monte Gordo side rebuilt from Street View and corrected after a critique pass (peach and pink blocks with arched entries, the mint-framed row, the verandah house, the blue-trimmed cottage with its louvred door, gable-end barns). Kit: new token A for an arched glazed door. Image: game before | after from the photo spots (game renders only).
