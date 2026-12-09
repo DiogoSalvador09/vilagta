@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Escola Secundária's street wall
+
+- **Changed:** Diogo's screenshot at (-430, -241) showed a white block behind a mesh fence with a canopy sign. Street View: a tall bare concrete boundary wall at the back of the pavement, ESCOLA SECUNDÁRIA DE VILA REAL DE SANTO ANTÓNIO in metal letters along its top, three grey louvred service doors, the school block behind. New module adds the wall (civic3's buildings unchanged). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_secundaria_wall.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/sv-look est-school)
+- **Commit:** Escola Secundária's street wall: rebuilt front by front from Street View
+
+![Escola Secundária's street wall](building-changes/2026-12-09-secundaria-wall.jpg)
+
 ### 2026-12-09 · Casa do Benfica and the Tommy Dourador car wash
 
 - **Changed:** Diogo's screenshot at (-244, -292) showed a long red RESTAURANTE front. Street View: the restaurant is only the west 5.6 m (red dado and fascia); the rest is the Tommy Dourador car wash on a grey base: a brown-framed window, the wide dark wash bay under its oval sign, two windows, the rust-brown gate with an open grille above. Image: game before | after from the photo spots (game renders only).
