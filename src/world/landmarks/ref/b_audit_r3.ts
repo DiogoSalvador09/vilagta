@@ -12,7 +12,7 @@ import { specFront, tilesAt } from './en125Kit';
 const A: D = { a: [-72.6,-272.6], b: [-86.3,-325], L: 54.2, h: [15,24.9], ring: [[-126.9,-258.3],[-140.6,-310.3],[-86.3,-325],[-72.6,-272.6]] };
 const B: D = { a: [-140.6,-310.3], b: [-126.9,-258.3], L: 53.8, h: [15,24.9], ring: [[-126.9,-258.3],[-140.6,-310.3],[-86.3,-325],[-72.6,-272.6]] };
 const M = { plaster: mats.plaster, tiles: (c: string, sz?: number) => tilesAt(c, sz ?? 0.4) };
-const BLOCK = { wall: '#efe9da', tiles: ['#8e9296', '#868a8e'] as [string, string], tilesH: 1.5, row: '(w c w w c w)*3', up: '(B w B w B w)*3', bal: '#c9d6dc', parapet: 0.6 };
+const BLOCK = { wall: '#f4f4f2', tiles: ['#8e9296', '#868a8e'] as [string, string], tilesH: 1.5, band: '#8e9296', row: '(G:#9aa0a4 w w c w w)*3', up: '(B B B B B B)*3', bal: '#c9d8de', balFull: true, parapet: 0.6 };   // white, grey slab bands, glass balconies all along (round 6, r6_2)
 
 function build(cb: CB) {
   specFront(cb, A, BLOCK, house, M);

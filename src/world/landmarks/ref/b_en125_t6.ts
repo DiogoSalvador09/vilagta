@@ -5,7 +5,7 @@
 //    wall with brown panels.
 //  - 375090642: white, two storeys at the back of the pavement: a wide white garage door and a small door, a balustrade
 //    balcony upstairs, a roof-terrace balustrade; a strip of dark granite slabs at its east end round a door.
-//  - Burger King (1030995878): brown timber cladding, a glazed front, the red slatted pergola, the round sign.
+//  - Burger King (1030995878): glass in red frames, the timber sign tower centre-left with the round sign, PLAY KING.
 //  - 375090658: an Algarve villa: cream, green shutters, an arched porch, behind a rubble-stone wall with a railing.
 //  - 375090659: a terrace of two-storey cream houses, a dark brown arcade along the upper floor, behind a cream wall
 //    with brown triangle cut-outs.
@@ -55,21 +55,22 @@ function build(cb: CB) {
   bal(cb, h42.F, h42.g + 7.6, 0.0, 5.8, 0.0);
   // ---- Burger King ----
   const timber = tilesAt('#7a4a2e', 0.18), red = paintMat('#d42a1e', 0.5, 0);
+  // (Street View pano r6_16 at (-1549.3, 397.6) looking 343, 9 Dec 2026: glass in red frames either side of the timber
+  //  sign tower, which stands centre-left; PLAY KING on the left; a grey parapet band over a thin red line)
+  const rf = { c: '#c8282a', w: 0.07 };
   const bk = house(cb, {
     a: [-1560.9, 380.9], b: [-1549.2, 378], ring: [[-1549.2, 378], [-1560.9, 380.9], [-1567.7, 354.1], [-1556.1, 351.1]],
-    eave: 4.6, parapet: 5.2, wall: mats.plaster('#ecebe8'), plinth: { y: 0.2, c: '#3a3a3a' },
+    eave: 4.6, parapet: 5.2, wall: mats.plaster('#ecebe8'), plinth: { y: 0.2, c: '#3a3a3a' }, bands: [{ y0: 3.1, y1: 5.2, c: '#8a8e92', p: 0.04 }],
     openings: [
-      { kind: 'french', s: 4.2, w: 6.4, y0: 0.05, h: 2.8, col: '#55626b', fill: 'glass', cols: 8, rows: 1, frame: { c: '#3a3a3a', w: 0.05 } },
-      { kind: 'door2', s: 9.4, w: 1.8, y0: 0.05, h: 2.4, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: { c: '#3a3a3a', w: 0.08 } },
+      { kind: 'french', s: 2.2, w: 3.8, y0: 0.05, h: 2.9, col: '#c8282a', fill: 'glass', cols: 4, rows: 2, frame: rf },
+      { kind: 'french', s: 8.8, w: 5.4, y0: 0.05, h: 2.9, col: '#c8282a', fill: 'glass', cols: 6, rows: 2, frame: rf },
     ],
   });
-  cb.box(red, bk.F, 0, 11.7, 0, 0.05, bk.g + 2.9, bk.g + 3.3);
-  for (let s = 0.6; s < 8.2; s += 1.1) cb.box(red, bk.F, s, s + 0.55, 0, 2.2, bk.g + 3.25, bk.g + 3.45);
-  cb.box(red, bk.F, 0.4, 8.2, 2.0, 2.2, bk.g + 3.05, bk.g + 3.45);
-  sign(cb, bk.F, bk.g, 8.0, 3.5, 2.4, 0.6, panel('#7a4a2e', [{ t: 'PLAY', c: '#e33a26', s: 0.7 }], 512, 128));
-  // the sign tower at its south-east corner with the round logo
-  cb.box(timber, bk.F, 10.8, 12.1, -1.2, 0.3, bk.g, bk.g + 8.5); cb.solid(bk.F, 10.8, 12.1, -1.2, 0.3, bk.g, bk.g + 8.5);
-  cb.plane(logo(), bk.F, 11.45, 0.32, bk.g + 7.4, 1.2, 1.2, { transparent: true });
+  cb.box(red, bk.F, 0, 11.7, 0, 0.06, bk.g + 2.95, bk.g + 3.1);   // the red line under the parapet band
+  sign(cb, bk.F, bk.g, 2.2, 3.4, 3.0, 0.55, panel('#f4f4f2', [{ t: 'PLAY KING', c: '#e33a26', s: 0.75, font: '800 {px}px Arial, sans-serif' }], 512, 96), 0.06);
+  // the sign tower, centre-left, with the round logo
+  cb.box(timber, bk.F, 4.4, 5.8, -0.6, 0.9, bk.g, bk.g + 7.2); cb.solid(bk.F, 4.4, 5.8, -0.6, 0.9, bk.g, bk.g + 7.2);
+  cb.plane(logo(), bk.F, 5.1, 0.92, bk.g + 6.2, 1.2, 1.2, { transparent: true });
   // ---- 658: the Algarve villa ----
   const gs = '#2f6a3c';
   const h58 = house(cb, {
