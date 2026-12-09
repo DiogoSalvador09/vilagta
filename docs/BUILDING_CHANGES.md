@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 6
+
+- **Changed:** 5 fronts on the west road rebuilt from Street View and corrected after a critique pass (porch houses, louvred cottage, the ochre corner block with its white ground floor). Kit: arched porches shallower so they read lit. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb6.ts`, `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 6: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 6](building-changes/2026-12-09-facing-fb6.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 5
 
 - **Changed:** 11 fronts on the west estates rebuilt from Street View and corrected after a critique pass (grille colours, slab bands, stone skirts, the two-storey shop block). Kit: wall colours lifted slightly, they read darker in the game than in the photos. Image: game before | after from the photo spots (game renders only).
