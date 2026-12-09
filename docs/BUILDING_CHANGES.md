@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Combatentes da Grande Guerra
+
+- **Changed:** 15 buildings on Rua Combatentes da Grande Guerra (old centre): the white grid houses with stone surrounds, the faded red house with its iron balconies, the flaking old cottages, the green-banded shop corner, the long wall with grey-framed blind windows, the orange-banded block. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_combatentes_cg1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua Combatentes da Grande Guerra: rebuilt front by front from Street View
+
+![Rua Combatentes da Grande Guerra](building-changes/2026-12-09-rua-combatentes.jpg)
+
 ### 2026-12-09 · Rua Dom Pedro V
 
 - **Changed:** 16 buildings on Rua Dom Pedro V: the grid houses with grey surrounds and marble plinths, the yellow-banded house with its garage door, the green Estofador front on its red-and-white tile dado, the arched casements, the old flaking ochre house, the cream cottages under tile eaves. Image: game before | after from the photo spots (game renders only).
