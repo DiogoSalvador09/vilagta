@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { Box, Road, World } from '../data';
 import { WATER_CUTS } from '../data';
+import { lanePolys } from '../en125Lane';
 
 export type Rgb = [number, number, number];
 /** A paint style: fill colour per surface class (null = leave what is under it). */
@@ -68,9 +69,9 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
   // Sidewalks / verges under the asphalt ribbons, then footpaths and cycle lanes.
   // (cycle lanes last: a road listed after one painted its verge band over it, 8 Dec 2026, Street View rd008)
   const order = [...world.roads.filter((r) => r.cls !== 'cycleway'), ...world.roads.filter((r) => r.cls === 'cycleway')];
-  const mataDirt = mataNorthTracks(world);
+  const mataDirt = mataNorthTracks(world), dupLane = laneDuplicates(world);
   for (const r of order) {
-    if (r.cls === 'ferry') continue;
+    if (r.cls === 'ferry' || dupLane.has(r)) continue;
     let cls: string, width: number;
     if (r.drivable) {
       const rural = isRuralRoad(r);
@@ -111,6 +112,27 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
 const rgb = (r: number, g: number, b: number) => `rgb(${r * 255},${g * 255},${b * 255})`;
 
 /** Mask A channels: calçada, grass, ortho. */
+/** OSM cycleways that follow the red lane en125Lane.ts draws (the EN125 and Av. Municipio de Playa): OSM traces them
+ *  3-8 m off, across the road edge and the raised pavement, and as paint they count as asphalt, so the shader cut the
+ *  pavement slab along them: dirt wedges and ramps across the pavement at every junction (Diogo's screenshots, 9 Dec
+ *  2026: (-782, 180), (-784, 215), (-941, 235), (-1379, 373)). The drawn lane stands for them. */
+function laneDuplicates(world: World): Set<Road> {
+  const out = new Set<Road>(), G = new Map<string, number[]>(), C = 10, key = (x: number, z: number) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
+  for (const q of lanePolys([world]).pts) for (let i = 0; i < q.length; i += 2) { const k = key(q[i], q[i + 1]); (G.get(k) ?? G.set(k, []).get(k)!).push(q[i], q[i + 1]); }
+  if (!G.size) return out;
+  const near = (x: number, z: number) => { const cx = Math.floor(x / C), cz = Math.floor(z / C);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const a = G.get(`${cx + dx},${cz + dz}`); if (a) for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - x, a[i + 1] - z) < 14) return true; }
+    return false; };
+  for (const r of world.roads) {
+    if (r.cls !== 'cycleway') continue;
+    let n = 0, k = 0;
+    for (let i = 0; i + 3 < r.pts.length; i += 2) { const L = Math.hypot(r.pts[i + 2] - r.pts[i], r.pts[i + 3] - r.pts[i + 1]), m = Math.max(1, Math.ceil(L / 2));
+      for (let j = 0; j < m; j++) { n++; if (near(r.pts[i] + (r.pts[i + 2] - r.pts[i]) * j / m, r.pts[i + 1] + (r.pts[i + 3] - r.pts[i + 1]) * j / m)) k++; } }
+    if (n && k / n >= 0.4) out.add(r);
+  }
+  return out;
+}
+
 /** OSM's cycleway along Estrada da Mata's NORTH side west of the rd010 crossing (traced off old Bing imagery): a dirt path
  *  on the 2023 photo and on Street View (rd011, rd012, rd017-019), the paved track there is the south one (east of the
  *  crossing the lane runs on the north side). Those ways, painted as dirt. */
