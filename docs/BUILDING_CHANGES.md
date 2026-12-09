@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Estação Velha east end, Rua do Celeiro, Rua de Ayamonte
+
+- **Changed:** 10 buildings: the old railway cottages with brick-framed openings, the blue-based workshops and garages, the yellow workshop with its high window band, the cream blocks. (The Rua do Comércio warehouses are left for a second pass: their renders did not match.) Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_comercio_g6.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua da Estação Velha east end, Rua do Celeiro, Rua de Ayamonte: rebuilt front by front from Street View
+
+![Rua da Estação Velha east end, Rua do Celeiro, Rua de Ayamonte](building-changes/2026-12-09-rua-do-comercio.jpg)
+
 ### 2026-12-09 · Praceta Alves Redol, Rua Barão do Rio Zêzere, Rua da Columbófila and nearby
 
 - **Changed:** 14 buildings: the cream housing blocks with yellow bands, the modern townhouses with grey garage doors, the old wall by the port, the pink-trimmed corner, the blue-banded house, the tile-faced and green-banded houses, the cream cottage with brown shutters. Image: game before | after from the photo spots (game renders only).
