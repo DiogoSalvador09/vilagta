@@ -8,6 +8,8 @@
 //    (pano (-587.1, 805.4) looking 67, ~5.5 m out) and along Estrada da Mata (pano (-433.2, 945.1) looking 339, ~5 m out).
 //  - round 8: the flaking whitewashed wall (~1.8 m) along the pavement in front of the vacant lot on the EN125 at the
 //    side street (pano (-1075.4, 267.4) looking 165, ~4 m out, centre to right).
+//  - round 10: a beige rendered wall (~1 m) with a dark-green steel bar fence (~1.2 m) on top along the overgrown lot on
+//    Rua 25 de Abril (pano (-267.8, 270.2) looking 254, ~4 m out, across the view).
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import * as THREE from 'three';
@@ -34,6 +36,7 @@ function build(cb: CB) {
   gardenWall(cb, l(6, -7), l(6, 9), { h: 1.3, c: '#c8a878', cap: '#b89a70', t: 0.35, rail: 0, gaps: [[5.2, 8.6, '#1f2022']] });
   const c = rel([-587.1, 805.4], 67); meshFence(cb, c(5.5, -25), c(5.5, 25));
   const m = rel([-433.2, 945.1], 339); meshFence(cb, m(5, -25), m(5, 25));
+  const w = rel([-267.8, 270.2], 254); gardenWall(cb, w(4, -14), w(4, 14), { h: 1.0, c: '#e6d8bc', cap: '#ddd0b4', rail: 2.2, railC: '#2f4a3a' });
   const v = rel([-1075.4, 267.4], 165); gardenWall(cb, v(4, -1.5), v(4, 13), { h: 1.8, c: '#ebe7dd', cap: '#e2ddd2', t: 0.25 });
 }
 

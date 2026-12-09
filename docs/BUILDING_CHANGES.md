@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Round 10: a gable end, a lot fence, a tiled front
+
+- **Changed:** Random Street View audit round 10: 377012092's gable end on Av. Eng. Sebastião Ramirez is white, almost blank, three small windows stacked in the middle under a pitched roof (new module; the game had four windows on two storeys); the overgrown lot on Rua 25 de Abril has a beige ~1 m wall under a dark-green steel bar fence (the game had a bare fence on a yellow kerb); 705781905 on Rua Domiciliano Palma is faced in yellow-and-green tiles under a white cornice. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_r10.ts`, `src/world/landmarks/ref/b_audit_walls.ts`, `src/world/landmarks/ref/b_berreu_br1.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r10_4, r10_12, r10_13)
+- **Commit:** Round 10: a gable end, a lot fence, a tiled front: rebuilt front by front from Street View
+
+![Round 10: a gable end, a lot fence, a tiled front](building-changes/2026-12-09-audit-r10.jpg)
+
 ### 2026-12-09 · Two fronts from round 9: a parapet and four openings
 
 - **Changed:** Random Street View audit round 9: 705784396 on Rua da Cegonha Branca has a cornice parapet across its front that hides the roof (the game showed the tile hip roof over a bare eave); 705781858 on Rua da Garça Real is cream on a yellow base band with a grille door, a panel door, a shuttered window and a grille door, plain frames (the game had one window in yellow surrounds). Kit: bairro-w3 specs can take parapet / cornice. Image: game before | after from the photo spots (game renders only).
