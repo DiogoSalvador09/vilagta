@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Comporta
+
+- **Changed:** 17 buildings on Rua da Comporta (x -1000 .. -1075, z -83 .. -190) rebuilt from Diogo's photos: the mint-green house with its blue panel and iron balcony, the cream two-storey row on stone-slip plinths, the white house on a terracotta dado, the tile-faced and checkerboard fronts, the blue-trimmed cottage, the peach house with its arcade, nº 23 with its ochre trim and garage doors. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_comporta_cp1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Comporta: 17 fronts one by one from Diogo's photos
+
+![Rua da Comporta](building-changes/2026-12-09-rua-da-comporta.jpg)
+
 ### 2026-12-09 · Rua João de Deus
 
 - **Changed:** 13 buildings on Rua João de Deus (x -50 .. -125, z 478 .. 620) rebuilt from Diogo's photos: the blocks with their tiled balconies and peach window panels, the cream house with its glass-block window and black-railed balcony, the old ochre pair with round-headed windows, the white house on a terracotta dado with green louvres, the red nº 28, the cream house trimmed in dark green. Image: game before | after from the photo spots (game renders only).
