@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Doutor Sousa Martins, Rua Conselheiro Frederico Ramirez
+
+- **Changed:** 11 buildings in the old centre: white grid houses with stone surrounds and grey plinths, the cottages under tile eaves with brown and red doors, the long low house with its parapet, the old house with the green double door. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_centre_g2.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua Doutor Sousa Martins, Rua Conselheiro Frederico Ramirez: rebuilt front by front from Street View
+
+![Rua Doutor Sousa Martins, Rua Conselheiro Frederico Ramirez](building-changes/2026-12-09-centre-sousa-martins-ramirez.jpg)
+
 ### 2026-12-09 · Rua Jornal do Algarve, Rua da Princesa, Rua Estreita
 
 - **Changed:** 20 buildings in the old centre: white grid houses with stone surrounds and grey plinths, the pink house with arched windows and a red door, the derelict flaking pair, the green-banded shop fronts, the old cottages. Image: game before | after from the photo spots (game renders only).
