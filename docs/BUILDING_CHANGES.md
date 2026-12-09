@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 2
+
+- **Changed:** 21 old-centre fronts rebuilt from Street View, then corrected after a critique pass (single storeys no longer get an invented upper floor, set-back storeys, louvres, door kinds). Kit: blind windows take their colour, surround and dado greys lifted to match the photos. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb2.ts`, `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 2: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 2](building-changes/2026-12-09-facing-fb2.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 1
 
 - **Changed:** 18 road-facing fronts in the centre and port edge rebuilt from Street View: wall colours, dados, bands, doors, windows, balconies. Image: game before | after from the photo spots (game renders only).
