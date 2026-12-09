@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Professor Egas Moniz, the housing blocks
+
+- **Changed:** Nine 1980s housing blocks on Rua Professor Egas Moniz (x -530 .. -605) rebuilt from Diogo's photos: white render with their vertical yellow stair bands, white-framed roller windows, stacks of brown slatted timber balconies at the ends, shop fronts at the foot of the stair bands, the café with its green awnings; and the cream cottage near the north end. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_egasmoniz_e1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Professor Egas Moniz: the nine housing blocks and a cottage from Diogo's photos
+
+![Rua Professor Egas Moniz, the housing blocks](building-changes/2026-12-09-rua-egas-moniz-blocks.jpg)
+
 ### 2026-12-09 · Rua do Pato Real
 
 - **Changed:** 24 buildings on Rua do Pato Real (x -950 .. -1070) rebuilt front by front from Diogo's photos: the yellow cottage under its pierced grey parapet, the pink-dado and red-trimmed cottages, the brown-mosaic and checkerboard-tiled fronts, the wall of stone slips with its row of clay pots, the yellow arcade house, the brown-tiled block with its deep entrance; OSM slivers between fronts claimed flat. Image: game before | after from the photo spots (game renders only).
