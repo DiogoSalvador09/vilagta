@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Domiciliano Cavêm, Rua Manuel Caldeira, Rua Joaquim Robocho
+
+- **Changed:** 21 apartment blocks: the salmon 1980s blocks with red window frames, red-barred balconies and red doors (Clínica Pombalina's among them), and the white Robocho blocks over their shop row; specFront window frames made thinner. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_pombalina_pb1.ts`, `en125Kit.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Domiciliano Cavêm, Rua Manuel Caldeira, Rua Joaquim Robocho: rebuilt front by front from Diogo's photos
+
+![Rua Domiciliano Cavêm, Rua Manuel Caldeira, Rua Joaquim Robocho](building-changes/2026-12-09-pombalina-blocks.jpg)
+
 ### 2026-12-09 · Rua do Lusitano, the rest
 
 - **Changed:** 11 more buildings on Rua do Lusitano: the peach and yellow blocks with their red-framed doors and red-barred balconies, the stone-faced block, the blue house on its orange plinth, the checkerboard-tiled houses, the villa with its outside stair, the cream block with brown balcony rails. Image: game before | after from the photo spots (game renders only).

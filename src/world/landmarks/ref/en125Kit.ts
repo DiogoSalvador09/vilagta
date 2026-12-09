@@ -99,7 +99,7 @@ export interface FrontSpec { wall: string; dado?: [number, string]; tiles?: [str
   bal?: string; balSolid?: string; eave?: boolean; parapet?: number; cornice?: boolean; floors?: number }
 export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring: P[] }, s: FrontSpec,
   house: (cb: CB, h: any) => { F: Fr; L: number; g: number }, mats: { plaster: (c: string) => THREE.Material; tiles: (c: string, sz?: number) => THREE.Material }) {
-  const l = d.L, eave = d.h[0], tf = s.trim ? { c: s.trim, w: 0.14, p: 0.02 } : { c: '#f4f4f1', w: 0.08 };
+  const l = d.L, eave = d.h[0], tf = s.trim ? { c: s.trim, w: 0.09, p: 0.02 } : { c: '#f4f4f1', w: 0.08 };
   const parse = (row: string, y0: number): any[] => { const t = row.split(' ').filter(Boolean); return t.flatMap((tok, i): any[] => {
     const [c, col] = tok.split(':'), s0 = (i + 0.5) * l / t.length, bw = l / t.length;
     switch (c) {
