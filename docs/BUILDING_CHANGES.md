@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Família Viva, beside the GYM
+
+- **Changed:** Diogo's screenshot at (-146, -323) showed a long blank wall. Street View: a grey hall under a black timber-clad fascia carrying the Família Viva sign, high white-framed windows over white poster panels, a grey sliding door, then a white shed trimmed in blue with a blue roller door. Own module now (it was a one-line spec in road-facing batch 1). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_familia_viva.ts`, `src/world/landmarks/ref/b_facing_fb1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/sv-look est-gym2)
+- **Commit:** Família Viva, beside the GYM: rebuilt front by front from Street View
+
+![Família Viva, beside the GYM](building-changes/2026-12-09-familia-viva.jpg)
+
 ### 2026-12-09 · The GYM, its real pale grey
 
 - **Changed:** Diogo's screenshot at (-154, -321): the GYM read dark grey with black window frames and the letters off to one side. Street View: a pale grey gabled hall (#cdd0d2), white-framed windows, GYM in white (dark edged) centred over the door and its awning. Image: game before | after from the photo spots (game renders only).
