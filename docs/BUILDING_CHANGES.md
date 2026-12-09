@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The transformer tower by Rua da Garça Real
+
+- **Changed:** Random Street View audit: a tall narrow white transformer tower (about 2.8 m square, 7.5 m high, grey double door, line brackets) stands on the waste ground about 6 m from the pano at (-1234, -149). Not in OSM, so the game had nothing there. New module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_garcareal_tower.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rs16)
+- **Commit:** The transformer tower by Rua da Garça Real: rebuilt front by front from Street View
+
+![The transformer tower by Rua da Garça Real](building-changes/2026-12-09-garcareal-tower.jpg)
+
 ### 2026-12-09 · A street OSM forgot, off Rua João de Deus
 
 - **Changed:** Random Street View audit (camera placed at the real pano position): the street running east from Rua João de Deus across Jacinto José de Andrade to Padre Jorge Leiria is not in OSM, so the game paved it all as calçada with a lamp where the carriageway is. Added as a 6.5 m residential way (roadFixes.ts missingStreets), placed on the asphalt the 2023 photo shows. Image: game before | after from the photo spots (game renders only).
