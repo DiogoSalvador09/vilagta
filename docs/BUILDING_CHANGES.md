@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 35
+
+- **Changed:** 375948996's east face on Praceta Zeca Afonso: strip windows and two glazed doors below, pink-fronted balconies with white railings above; the Rua dos Eucaliptos blocks' balcony railings white over the green glass. Also two paved areas in roadFixes (Zeca Afonso bays, Vicente Campinas block-paved bays) that do not yet show in the renders: something drawn later still covers them. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_centre_g3.ts`, `b_facing_fb13.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r35_5, r35_7)
+- **Commit:** Audit round 35: rebuilt front by front from Google Street View (random audit round 35)
+
+![Audit round 35](building-changes/2026-12-09-audit-r35.jpg)
+
 ### 2026-12-09 · Audit round 34, Rua da Palmeira field
 
 - **Changed:** The field on Rua da Palmeira: the roofless white ruin, two timber utility poles and the sagging post-and-wire fence with its torn green screen along the pavement. Image: game before | after from the photo spots (game renders only).

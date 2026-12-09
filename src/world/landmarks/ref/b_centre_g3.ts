@@ -34,6 +34,11 @@ function build(cb: CB) {
   for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
   // 375953554's east front on Beco da Praça de Touros (audit round 18, pano (-592.9, -142.1) looking 255): plain cream
   // render, six window columns, plain two-pane windows (roller shutters on the north two), no balconies
+  // 375948996's east face on Praceta Zeca Afonso (audit round 35, pano (-562.9, -40.3) looking 254; s from the north):
+  // white, a row of small strip windows and two glazed doors on the ground floor, pink-fronted balconies with white
+  // railings stacked over the upper floors
+  specFront(cb, { a: [-567.8, -22.9], b: [-572, -39.1], L: 16.7, h: D[375948996].h, ring: D[375948996].ring },
+    { wall: '#f6f6f3', dado: [0.3, '#e2a8a0'], row: 'c d d c c c', up: 'B - B B - B', bal: '#f4f4f1', balSolid: '#ebbab4' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
   specFront(cb, { a: [-598.9, -127.8], b: [-603.1, -142.6], L: 15.4, h: D[375953554].h, ring: D[375953554].ring },
     { wall: '#efe8d6', dado: [0.4, '#e2d9c4'], row: 'w w w w w w', up: 'c c c c w w' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
 }

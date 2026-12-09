@@ -30,8 +30,8 @@ const S: Record<number, FrontSpec> = {
   // audit round 31 (pano (-823.9, -282) looking 75): full-width balconies on grey railings, the glazed entrance bay with
   // a glass-block strip above near the north end, a wide window beside it
   1030999075: { wall: '#eceae4', dado: [0.3, '#cfcdc6'], row: 'w w - w w - w w - w d c w w', up: 'w w - w w - w w - w w - w w', bal: '#9a9ea2', balFull: true, parapet: 0.6 },
-  1030999076: { wall: '#eeeeea', dado: [0.3, '#cfcdc6'], row: 'w w d:#d9dbdc w w', up: 'B B c B B', bal: '#2f5a4a', balSolid: '#5f9a80', parapet: 0.6 },
-  1030999077: { wall: '#eeeeea', dado: [0.3, '#cfcdc6'], row: 'w d:#d9dbdc w w w', up: 'B - B - B', bal: '#2f5a4a', balSolid: '#5f9a80', parapet: 0.6 },
+  1030999076: { wall: '#eeeeea', dado: [0.3, '#cfcdc6'], row: 'w w d:#d9dbdc w w', up: 'B B c B B', bal: '#f4f4f1', balSolid: '#5f9a80', parapet: 0.6 },
+  1030999077: { wall: '#eeeeea', dado: [0.3, '#cfcdc6'], row: 'w d:#d9dbdc w w w', up: 'B - B - B', bal: '#f4f4f1', balSolid: '#5f9a80', parapet: 0.6 },
   1030999081: { wall: '#e2d4b8', tiles: ['#e2d4b8', '#d8c9ac'], tilesH: 3.0, dado: [0.3, '#cfcdc6'], row: 's:#d9dbdc s:#d9dbdc - - c:#d9dbdc', up: 'w w w w w', parapet: 0.6 },
   1030999082: { wall: '#ecdcc4', dado: [0.3, '#cfcdc6'], row: 'w w w d:#d9dbdc w w', up: 'B w w B B', bal: '#c9ccce', balSolid: '#d6e4dc', parapet: 0.6 },
   1031036659: { wall: '#f6f6f3', dado: [0.4, '#5a5c62'], band: '#2f5fb0', row: '- w - - b:#e6e4dc -', parapet: 0.3, floors: 0 },
