@@ -25,6 +25,9 @@ function build(cb: CB) {
   // 374543828's front on the avenue (audit round 15, pano (-1283.1, 325.6) looking 344): olive green, a white band
   // under the parapet, a roller window and a white barred door
   specFront(cb, { a: [-1300.8, 309], b: [-1294.7, 308], L: 6.2, h: [3.7], ring: D[374543828].ring }, { ...S[374543828], row: 'w g:#efefeb -' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+  // 375953560's south-west end on Rua da Angola (audit round 25, pano (-609.1, -199.7) looking 173): a blank white gable,
+  // no openings, over a grey base (the game drew the block's ochre with big windows there)
+  { const d = D[375953560]; house(cb, { a: [-593.9, -187.5], b: [-601, -180.8], ring: d.ring, mass: false, roof: false, eave: d.h[0], wall: mats.plaster('#f2f1ec'), plinth: { y: 0.6, c: '#8a8c8e' }, openings: [] }); }
 }
 
 const mod: RefModule = { name: 'facing-fb6', ids: [374543828, 374561856, 374561859, 375090657, 375953560], build };

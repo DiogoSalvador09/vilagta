@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 25
+
+- **Changed:** 375953560's south-west end on Rua da Angola: a blank white gable over a grey base, not the ochre front with big windows the shells drew. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_facing_fb6.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r25_2)
+- **Commit:** Audit round 25: rebuilt front by front from Google Street View (random audit round 25)
+
+![Audit round 25](building-changes/2026-12-09-audit-r25.jpg)
+
 ### 2026-12-09 · Audit round 24
 
 - **Changed:** The REALBIG workshop end of 263269675 on Rua do Comercio (strip window, three dark windows, blue cladding with the sign) and the white electrical kiosk at its corner; the bus shelter by the tennis club on Duarte Pacheco; Praceta Zeca Afonso: 1030997383's shopfronts, tiled entrance and glass balcony, 1030997386's west face with the tan band and arched loggias. Image: game before | after from the photo spots (game renders only).
