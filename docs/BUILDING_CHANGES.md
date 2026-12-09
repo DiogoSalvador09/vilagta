@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 29, Rotacoes and Manuel Caldeira
+
+- **Changed:** Rotacoes: navy tiles to the ground (no white band), the centre bay is the showroom glass with its shutter half up, red letters straight on the tiles, pink pilaster strips; 374435950's north face on Rua Manuel Caldeira (was a dark brown ground floor): salmon to a blue-grey base, red-framed windows, the red entrance door, red-railed balconies. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_en125_t5.ts`, `b_pombalina_pb1.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r29_6, r29_9)
+- **Commit:** Audit round 29, Rotacoes and Manuel Caldeira: rebuilt front by front from Google Street View (random audit round 29)
+
+![Audit round 29, Rotacoes and Manuel Caldeira](building-changes/2026-12-09-audit-r29b.jpg)
+
 ### 2026-12-09 · Audit round 29
 
 - **Changed:** 375921890's east face on Rua da Columbofila (was dark stone cladding): white ground floor in an orange pilaster frame, black-framed window, wide white window, navy base, orange upper floors with the curved iron balcony; 285207431 on Rua Dr. Sousa Martins: small beige tiles over a grey stone base, window-door-window-window, stained parapet; the Intermarche car park's bays continued up to the store (the pano stands in a bay). Image: game before | after from the photo spots (game renders only).

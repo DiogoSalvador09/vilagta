@@ -14,7 +14,7 @@ import { paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { gardenWall, sign, panel , tilesAt } from './en125Kit';
+import { gardenWall, panel , tilesAt } from './en125Kit';
 
 const W = '#f4f3ef';
 
@@ -23,16 +23,18 @@ function build(cb: CB) {
   const navy = tilesAt('#17204c', 0.08);
   const h56 = house(cb, {
     a: [-1408.1, 351.2], b: [-1390.8, 347.4], ring: [[-1408.1, 351.2], [-1411.7, 339.1], [-1409.3, 338.5], [-1409.8, 336.1], [-1406.9, 335.2], [-1406.2, 337.6], [-1398, 335.3], [-1396.9, 338.7], [-1388.3, 336.3], [-1387.6, 336.1], [-1386.7, 339.8], [-1390.8, 347.4]],
-    eave: 4.6, wall: navy, base: { y: 2.75, m: mats.plaster('#f2f2ef') },
+    eave: 4.6, wall: navy, plinth: { y: 0.12, c: '#e8e6e0' },   // round 29: navy tiles to the ground, no white band
     openings: [
       { kind: 'french', s: 3.4, w: 6.0, y0: 0.05, h: 2.7, col: '#2a2e33', fill: 'glass', cols: 3, rows: 1, frame: { c: '#c9ccce', w: 0.06 } },
-      { kind: 'door2', s: 9.4, w: 4.0, y0: 0.05, h: 2.6, col: '#eef0ef', fill: 'alu', shutter: 1, frame: { c: '#c9ccce', w: 0.06 } },
+      { kind: 'door2', s: 9.4, w: 4.0, y0: 0.05, h: 2.6, col: '#2a2e33', fill: 'glass', cols: 4, rows: 1, shutter: 0.45, frame: { c: '#c9ccce', w: 0.06 } },   // the showroom glass, its shutter half up
       { kind: 'french', s: 14.5, w: 3.0, y0: 0.05, h: 2.7, col: '#2a2e33', fill: 'glass', cols: 2, rows: 1, frame: { c: '#c9ccce', w: 0.06 } },
     ],
   });
   cb.box(paintMat('#d98c8c', 0.7, 0), h56.F, 16.6, 17.7, -0.02, 0.06, h56.g, h56.g + 4.6);
   cb.box(navy, h56.F, 12.0, 12.9, 0, 0.35, h56.g, h56.g + 4.6);   // the navy pier
-  sign(cb, h56.F, h56.g, 9.0, 3.1, 7.0, 0.9, panel('#1f2c6b', [{ t: 'ROTAÇÕES', c: '#e0322b', s: 0.75, font: '700 {px}px Bahnschrift, Arial, sans-serif' }], 1536, 192), 0.08);
+  // the red letters fixed straight on the tiles, no panel
+  cb.plane(panel('rgba(0,0,0,0)', [{ t: 'ROTAÇÕES', c: '#e0322b', s: 0.75, font: '700 {px}px Bahnschrift, Arial, sans-serif' }], 1536, 192), h56.F, 9.0, 0.06, h56.g + 3.55, 7.0, 0.9, { transparent: true });
+  for (const q of [6.5, 12.95]) cb.box(paintMat('#e8909a', 0.7, 0), h56.F, q - 0.18, q + 0.18, 0, 0.12, h56.g + 0.9, h56.g + 4.4);
   // ---- 374544557: the wall with the lattice gate ----
   const h57 = house(cb, {
     a: [-1418.1, 355.2], b: [-1413.6, 354], ring: [[-1418.1, 355.2], [-1419.5, 341.4], [-1417.5, 340.9], [-1417.2, 342.8], [-1415.7, 342.5], [-1413.6, 354]],

@@ -52,7 +52,14 @@ const S: Record<number, FrontSpec> = {
   1030997380: { wall: '#f6f6f3', dado: [3.0, '#f2ece0'], row: 's:#f4f4f1 a (s:#f4f4f1)*10', up: '(w)*12' },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 374435950's north face on Rua Manuel Caldeira (audit round 29, pano (-940.4, 56.1) looking 158; the shells drew a dark
+  // brown ground floor): salmon all the way down to a blue-grey stone base, red-framed roller windows, the entrance with
+  // its red door in the middle, red-railed balconies across the middle bays above
+  specFront(cb, { a: [-924.9, 63.2], b: [-943.8, 70.8], L: 20.4, h: D[374435950].h, ring: D[374435950].ring },
+    { wall: '#f0bca4', dado: [0.5, '#6a7488'], trim: '#b8302a', row: 'w w - d:#b8302a - w w', up: 'w w B B B w D', bal: '#b8302a' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+}
 
 const mod: RefModule = { name: 'pombalina-pb1', ids: [374435957, 374435958, 374435959, 374435960, 374435961, 374435962, 374435963, 374435965, 374435948, 374435949, 374435950, 374435964, 374435969, 374435970, 374435971, 375949003, 375949004, 375949013, 375949016, 375949017, 1030997380], build };
 export default mod;
