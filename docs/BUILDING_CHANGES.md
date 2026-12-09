@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The railway
+
+- **Changed:** The Linha do Algarve, the station yard and its sidings were missing from the game: new ref/b_railway.ts draws every OSM railway=rail way (16) as ballast, concrete sleepers and Iberian-gauge rails on the ground, the overhead line on the main line (masts every ~45 m, cantilever arms, contact and messenger wires) and barriers with X signs at the OSM level crossings. Visual only, no colliders. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_railway.ts`
+- **Built from:** OpenStreetMap railway=rail ways (data/raw/osm.json) placed by data/en125/bake-rail.mjs; checked against Google Street View at the real pano (2026-05, reference only; data/sv-look r30_16)
+- **Commit:** The railway: rebuilt front by front from Google Street View (random audit round 30) and OSM railway ways
+
+![The railway](building-changes/2026-12-09-audit-r30.jpg)
+
 ### 2026-12-09 · Audit round 29, Rua dos Pombais
 
 - **Changed:** 1030999083 on Rua dos Pombais (was blue-grey on a rough stone ground floor with solid balconies): cream, roller windows, glass-fronted balconies, the white box bay, the entrance at the south end; the parking bays in front (the pano stands in one). Image: game before | after from the photo spots (game renders only).
