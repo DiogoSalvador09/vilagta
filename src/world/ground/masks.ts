@@ -119,6 +119,11 @@ const rgb = (r: number, g: number, b: number) => `rgb(${r * 255},${g * 255},${b 
 function laneDuplicates(world: World): Set<Road> {
   const out = new Set<Road>(), G = new Map<string, number[]>(), C = 10, key = (x: number, z: number) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
   for (const q of lanePolys([world]).pts) for (let i = 0; i < q.length; i += 2) { const k = key(q[i], q[i + 1]); (G.get(k) ?? G.set(k, []).get(k)!).push(q[i], q[i + 1]); }
+  // ...and Av. Municipio de Playa's own centre line: Street View shows its red lane only where en125Lane draws it
+  // (14d6bb3); OSM's cycleway 391 runs the whole avenue and crossed the Encalhe roundabout's corner pavement (-782, 172)
+  for (const r of world.roads) if (r.drivable && r.name === 'Avenida Municipio de Playa') for (let i = 0; i + 3 < r.pts.length; i += 2) {
+    const L = Math.hypot(r.pts[i + 2] - r.pts[i], r.pts[i + 3] - r.pts[i + 1]), m = Math.max(1, Math.ceil(L / 3));
+    for (let j = 0; j <= m; j++) { const x = r.pts[i] + (r.pts[i + 2] - r.pts[i]) * j / m, z = r.pts[i + 1] + (r.pts[i + 3] - r.pts[i + 1]) * j / m, k = key(x, z); (G.get(k) ?? G.set(k, []).get(k)!).push(x, z); } }
   if (!G.size) return out;
   const near = (x: number, z: number) => { const cx = Math.floor(x / C), cz = Math.floor(z / C);
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const a = G.get(`${cx + dx},${cz + dz}`); if (a) for (let i = 0; i < a.length; i += 2) if (Math.hypot(a[i] - x, a[i + 1] - z) < 14) return true; }
