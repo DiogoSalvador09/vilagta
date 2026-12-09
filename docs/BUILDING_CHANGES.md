@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 7
+
+- **Changed:** 13 fronts on the west blocks and the social-housing rows rebuilt from Street View, corrected after a critique pass (roller windows not casements, the stone-clad block with barred shutters, the red Factory front, enclosed orange balconies). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb7.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 7: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 7](building-changes/2026-12-09-facing-fb7.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 6
 
 - **Changed:** 5 fronts on the west road rebuilt from Street View and corrected after a critique pass (porch houses, louvred cottage, the ochre corner block with its white ground floor). Kit: arched porches shallower so they read lit. Image: game before | after from the photo spots (game renders only).
