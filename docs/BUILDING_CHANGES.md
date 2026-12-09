@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 1
+
+- **Changed:** 18 road-facing fronts in the centre and port edge rebuilt from Street View: wall colours, dados, bands, doors, windows, balconies. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 1: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 1](building-changes/2026-12-09-facing-fb1.jpg)
+
 ### 2026-12-09 · Rua do Comércio, the warehouse row
 
 - **Changed:** 14 warehouse units on Rua do Comércio's south side: block walls, white, brown and green sectional doors and the small doors as Street View shows them, the high window band, and the yards' fronts: low white walls with blue bar railings, sliding gates and white piers with the meter boxes. Image: game before | after from the photo spots (game renders only).
