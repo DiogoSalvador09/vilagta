@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 18
+
+- **Changed:** 15 fronts in the bairros west of the Pingo Doce rebuilt from Street View, corrected and extended after a critique pass (blue-shuttered gable house, the pink house with grey bays, green garages and a carport, the terracotta-check cottage, the restaurant pavilion, the yellow-post veranda). Kit: arched porches get a moulded arch so they no longer read as flat dark holes. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb18.ts`, `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 18: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 18](building-changes/2026-12-09-facing-fb18.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 17
 
 - **Changed:** 11 fronts along the old road west and the Monte Gordo-side bairros rebuilt from Street View and corrected after a critique pass (stone-framed cottage, the pink-fascia shop, the house with red-brown slab balconies, the grey arcade under a yellow band, the car showroom, gable-end barns). Image: game before | after from the photo spots (game renders only).
