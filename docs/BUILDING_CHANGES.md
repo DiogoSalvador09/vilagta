@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Almirante Cândido dos Reis
+
+- **Changed:** 21 buildings on Rua Almirante Cândido dos Reis: the single-storey grid houses with grey or stone surrounds, the brown-trimmed row under tile eaves, the green-framed arched casements, the pink and blue-grey houses on marble plinths, the azulejo and tile-faced fronts. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_candido_cr1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua Almirante Cândido dos Reis: rebuilt front by front from Street View
+
+![Rua Almirante Cândido dos Reis](building-changes/2026-12-09-rua-candido-dos-reis.jpg)
+
 ### 2026-12-09 · Rua 1º de Maio
 
 - **Changed:** 24 buildings on Rua 1º de Maio: the white single-storey Pombaline-grid houses with stone or grey surrounds and plinths, their brown panelled doors, casements and louvres; the azulejo-faced houses; the yellow-framed house; the red-trimmed corner. Image: game before | after from the photo spots (game renders only).
