@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua São Gonçalo de Lagos
+
+- **Changed:** 8 buildings on Rua São Gonçalo de Lagos: the pink blocks over ground floors of pale stone blocks (nº 20 with its azulejo panel over the door), the white block with the open passage and the estate agent's shopfront, the white houses with dark timber balconies and brown-framed windows, the old factory's long flaking wall with its bricked-up openings. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_saogoncalo_sg1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua São Gonçalo de Lagos: rebuilt front by front from Diogo's photos
+
+![Rua São Gonçalo de Lagos](building-changes/2026-12-09-rua-sao-goncalo-de-lagos.jpg)
+
 ### 2026-12-09 · Rua Armando Luís Caleiro Lopes
 
 - **Changed:** 10 buildings on Rua Armando Luís Caleiro Lopes (x -633 .. -672): nine 1980s housing blocks of the Egas Moniz type (white, the yellow stair band with its round-headed entrance, roller windows; under renovation in the May 2026 photos), and the beige stone-faced block with its grey band and glass balcony. Image: game before | after from the photo spots (game renders only).
