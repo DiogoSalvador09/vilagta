@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Mesh fences through the pines
+
+- **Changed:** Random Street View audit round 6: green weld-mesh fences (~1.8 m on green posts) run along Av. das Comunidades Portuguesas through the pines and along Estrada da Mata; the game had open woodland. Added to the audit walls module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_walls.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r6_11, r6_17)
+- **Commit:** Mesh fences through the pines: rebuilt front by front from Street View
+
+![Mesh fences through the pines](building-changes/2026-12-09-mata-fences.jpg)
+
 ### 2026-12-09 · Burger King's real front, and the Zêzere block in white
 
 - **Changed:** Random Street View audit round 6: the EN125 Burger King is glass in red frames either side of the timber sign tower (centre-left, not at the end), PLAY KING lettering on the left, a grey parapet band over a red line; the game had a white wall with a blue shutter. The Barão do Rio Zêzere block (round 3) is white with grey bands at the floor slabs and continuous glass balconies, not beige. Image: game before | after from the photo spots (game renders only).
