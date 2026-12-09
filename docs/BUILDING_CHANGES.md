@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The GYM, its real pale grey
+
+- **Changed:** Diogo's screenshot at (-154, -321): the GYM read dark grey with black window frames and the letters off to one side. Street View: a pale grey gabled hall (#cdd0d2), white-framed windows, GYM in white (dark edged) centred over the door and its awning. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_gym_algarvio_luzia.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/sv-look est-gym*)
+- **Commit:** The GYM, its real pale grey: rebuilt front by front from Street View
+
+![The GYM, its real pale grey](building-changes/2026-12-09-gym-colour.jpg)
+
 ### 2026-12-09 · Escola Secundária's street wall
 
 - **Changed:** Diogo's screenshot at (-430, -241) showed a white block behind a mesh fence with a canopy sign. Street View: a tall bare concrete boundary wall at the back of the pavement, ESCOLA SECUNDÁRIA DE VILA REAL DE SANTO ANTÓNIO in metal letters along its top, three grey louvred service doors, the school block behind. New module adds the wall (civic3's buildings unchanged). Image: game before | after from the photo spots (game renders only).

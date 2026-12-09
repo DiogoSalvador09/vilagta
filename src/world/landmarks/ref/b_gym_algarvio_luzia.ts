@@ -39,17 +39,17 @@ function build(cb: CB) {
   const ring666: P[] = [[-163.1, -325.6], [-147.4, -329.3], [-153.1, -349.6], [-168.8, -345.8]];
   const hg = house(cb, {
     a: [-163.1, -325.6], b: [-147.4, -329.3], ring: ring666,
-    eave: 4.6, wall: mats.plaster('#a8aaac'), plinth: { y: 0.3, c: '#6a6e72' }, roof: '#8a8c8e',
+    eave: 4.6, wall: mats.plaster('#cdd0d2'), plinth: { y: 0.3, c: '#9a9ea2' }, roof: '#8a8c8e',   // pale grey (Street View est-gym, 9 Dec 2026)
     openings: [
-      { kind: 'win', s: 3.4, w: 2.4, y0: 0.8, h: 1.8, col: '#3a4046', cols: 2, rows: 1, frame: dk },
+      { kind: 'win', s: 3.4, w: 2.6, y0: 0.8, h: 1.9, col: '#3a4046', cols: 2, rows: 1, frame: { c: '#e6e6e2', w: 0.1 } },
       { kind: 'door', s: 8.0, w: 1.3, y0: 0.05, h: 2.6, col: '#5a6a72', fill: 'glass', cols: 2, rows: 1, frame: dk },
-      { kind: 'win', s: 12.4, w: 3.0, y0: 0.8, h: 2.0, col: '#2a3036', cols: 1, rows: 1, frame: dk },
+      { kind: 'win', s: 12.4, w: 3.0, y0: 0.8, h: 2.0, col: '#2a3036', cols: 1, rows: 1, frame: { c: '#e6e6e2', w: 0.1 } },
     ],
   });
   const gab = new THREE.Shape([new THREE.Vector2(-8.05, 0), new THREE.Vector2(8.05, 0), new THREE.Vector2(0, 2.8)]);
-  cb.geo(mats.plaster('#a8aaac'), new THREE.ExtrudeGeometry(gab, { depth: 0.25, bevelEnabled: false }).translate(0, 0, -0.25), hg.F, 8.05, 0, hg.g + 4.6);
+  cb.geo(mats.plaster('#cdd0d2'), new THREE.ExtrudeGeometry(gab, { depth: 0.25, bevelEnabled: false }).translate(0, 0, -0.25), hg.F, 8.05, 0, hg.g + 4.6);
   for (const s of [7.4, 8.7]) cb.box(paintMat('#efefea', 0.6, 0), hg.F, s - 0.4, s + 0.4, 0.0, 0.03, hg.g + 5.0, hg.g + 5.7);
-  cb.plane(textTex(256, 96, (x) => { x.clearRect(0, 0, 256, 96); x.fillStyle = '#ffffff'; x.font = 'bold 88px sans-serif'; x.textAlign = 'center'; x.fillText('GYM', 128, 84); }), hg.F, 6.2, 0.04, hg.g + 3.0, 2.6, 1.0, { transparent: true });
+  cb.plane(textTex(256, 96, (x) => { x.clearRect(0, 0, 256, 96); x.font = 'bold 88px sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#4a4e52'; x.strokeText('GYM', 128, 84); x.fillStyle = '#ffffff'; x.fillText('GYM', 128, 84); }), hg.F, 8.0, 0.04, hg.g + 3.3, 2.8, 1.05, { transparent: true });
   cb.box(paintMat('#f2f2ee', 0.7, 0), hg.F, 7.0, 9.0, 0, 1.0, hg.g + 2.7, hg.g + 2.85);
   for (const s of [10.6, 11.4, 12.2, 13.0, 13.8]) cb.box(paintMat('#f4f4f4', 0.2, 0.1), hg.F, s - 0.25, s + 0.25, 0.01, 0.03, hg.g + 2.4, hg.g + 2.45);
   // ---- Exército 31 + O Algarvio (north front, s from the east) ----
