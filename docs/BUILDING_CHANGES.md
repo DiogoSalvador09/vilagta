@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Praceta do Limoeiro: the villa and the terraced houses
+
+- **Changed:** Random Street View audit round 5: on Praceta do Limoeiro the game had a flat grey wall and three flat-roofed coloured cubes. Street View: a white two-storey villa with its bow window behind a baluster wall and hedge, and white terraced houses with white garage doors and roller windows behind low white walls with black iron gates. New module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_r5_limoeiro.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look r5_0, r5_15)
+- **Commit:** Praceta do Limoeiro: the villa and the terraced houses: rebuilt front by front from Street View
+
+![Praceta do Limoeiro: the villa and the terraced houses](building-changes/2026-12-09-praceta-limoeiro.jpg)
+
 ### 2026-12-09 · Two fronts corrected: Sousa Martins and Garça Real
 
 - **Changed:** Random Street View audit round 5: 285207437 on Rua Dr Sousa Martins is one storey (white, yellow pilasters and parapet band, grey stone base, a brown panelled door and a shuttered window); its 5.1 m LiDAR eave had given it a second floor. 705781852 on Rua da Garça Real is faced in beige diamond tiles to the top, not white render over a 3 m tiled base. Image: game before | after from the photo spots (game renders only).
