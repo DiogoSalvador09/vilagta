@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 14
+
+- **Changed:** 13 cottages and small houses in the far-west bairros rebuilt from Street View and corrected after a critique pass (yellow cottages with marble dados, the terracotta garage, ochre-trimmed houses with brown louvres, the white garage box with its side window, the yellow porch house). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb14.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 14: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 14](building-changes/2026-12-09-facing-fb14.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 13
 
 - **Changed:** 18 fronts on the north-west housing blocks and the west bairros rebuilt from Street View, corrected after a critique pass (balconies either side of glazed stair columns, green-glass balconies, beige stone ground floors, barred entrance gates, blue and terracotta stripes under the eaves). Single-storey fronts are now shot at eye level. Image: game before | after from the photo spots (game renders only).
