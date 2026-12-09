@@ -230,6 +230,10 @@ function missingStreets(r: RawWorld): void {
   // round 15: the paved car park in front of the garden walls further west on the same avenue (pano (-1598.9, 407.8));
   // the game had sand with a bench
   r.areas.push({ k: 'plaza', p: [[-1570.8, 412.3], [-1617.1, 424.7], [-1615.7, 430.1], [-1569.3, 417.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 19: asphalt bays off Rua do Esteiro (pano (-891.4, -152.2)) and along the west side of Rua das Marinhas south
+  // of the white single-storey building (pano (-899.2, -181.5)); the game had dirt with shrubs
+  r.areas.push({ k: 'parking', p: [[-893, -143.4], [-903.6, -140.4], [-906.4, -150], [-895.8, -153]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'parking', p: [[-900.8, -172.8], [-897.7, -161.2], [-903.7, -159.6], [-906.8, -171.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

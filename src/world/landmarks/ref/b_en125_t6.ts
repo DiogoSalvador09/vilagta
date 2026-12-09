@@ -87,7 +87,11 @@ function build(cb: CB) {
   tileEave(cb, h58.F, 8.6, h58.g + 5.9, '#c25b3c', 1.0, 0.5);
   cb.box(mats.plaster('#f6f0e2'), h58.F, 6.4, 7.0, -3.0, -2.4, h58.g + 6.0, h58.g + 8.2);   // the Algarve chimney
   const rubble = '#c9b28e';
-  gardenWall(cb, [-1606.9, 399.3], [-1597.4, 397.6], { h: 0.9, c: rubble, cap: '#efe6d4', rail: 1.5, railC: '#1e1f21', gaps: [[6.2, 7.2, '#1e1f21']] });
+  gardenWall(cb, [-1606.9, 399.3], [-1597.4, 397.6], { h: 0.9, c: rubble, cap: '#efe6d4', rail: 1.5, railC: '#2f4a3a', gaps: [[6.2, 7.2, '#2f4a3a']] });
+  // audit round 19: the wall is natural rubble stone, not render, with taller stone piers at the gate and the corner
+  { const A: [number, number] = [-1606.9, 399.3], B: [number, number] = [-1597.4, 397.6], { F, L } = lineFrame(A, B), g = Math.min(cb.ground(A), cb.ground(B)), st = mats.stone('#cbb48e');
+    for (const [s0, s1] of [[0, 6.2], [7.2, L]]) cb.box(st, F, s0, s1, -0.15, 0.15, g, g + 0.9);
+    for (const s of [0, 5.8, 7.2, L - 0.4]) { cb.box(st, F, s, s + 0.45, -0.25, 0.25, g, g + 1.75); cb.solid(F, s, s + 0.45, -0.25, 0.25, g, g + 1.75); } }
   // ---- 659: the arcaded terrace ----
   const dk = '#4a3a33';
   const h59 = house(cb, {

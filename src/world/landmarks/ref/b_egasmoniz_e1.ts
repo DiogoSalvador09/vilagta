@@ -15,7 +15,8 @@ const D: Record<number, F> = {
   376049085: { a: [-604.7, -279.2], b: [-598.6, -265.4], L: 15.1, h: [11.5, 11.8], ring: [[-592.2, -284.5], [-586.3, -270.9], [-598.6, -265.4], [-604.7, -279.2]] },
   376049086: { a: [-580.1, -257.3], b: [-586.3, -270.9], L: 14.9, h: [11.6, 11.9], ring: [[-586.3, -270.9], [-580.1, -257.3], [-592.6, -251.9], [-598.6, -265.4]] },
   376049088: { a: [-574.1, -243.8], b: [-580.1, -257.3], L: 14.8, h: [11.6, 11.9], ring: [[-580.1, -257.3], [-574.1, -243.8], [-586.7, -238.5], [-592.6, -251.9]] },
-  376049091: { a: [-541.9, -104.8], b: [-530.2, -107.6], L: 12.0, h: [11.9, 14.3], ring: [[-541.9, -104.8], [-545.6, -119.4], [-533.9, -122.1], [-530.2, -107.6]] },
+  // round 19 audit: the windows and band are on the west face (Egas Moniz side); the south face to Rua da Utopia is blank
+  376049091: { a: [-545.6, -119.4], b: [-541.9, -104.8], L: 15.1, h: [11.9, 14.3], ring: [[-541.9, -104.8], [-545.6, -119.4], [-533.9, -122.1], [-530.2, -107.6]] },
   376049094: { a: [-549.1, -133], b: [-545.6, -119.4], L: 14.0, h: [12, 14.3], ring: [[-545.6, -119.4], [-549.1, -133], [-537.4, -135.9], [-533.9, -122.1]] },
   376049096: { a: [-537.4, -135.9], b: [-541.1, -150.8], L: 15.4, h: [11.5, 12.1], ring: [[-549.1, -133], [-553.1, -148], [-541.1, -150.8], [-537.4, -135.9]] },
   376049098: { a: [-557, -162.2], b: [-553.1, -148], L: 14.7, h: [11.5, 11.8], ring: [[-553.1, -148], [-557, -162.2], [-544.8, -165.1], [-541.1, -150.8]] },
@@ -38,7 +39,7 @@ const S: Record<number, { y: [number, number][]; b: [number, number][]; shop?: b
 function build(cb: CB) {
   const wf = { c: '#f4f4f1', w: 0.1 };
   const rw = (s: number, y0: number, w = 1.1): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#efefeb', frame: wf, shutter: 0.75 });
-  const Y = [0, 2.9, 5.8, 8.7], timber = paintMat('#7a5236', 0.85, 0), yel = '#e8b84a';
+  const Y = [0, 2.9, 5.8, 8.7], timber = paintMat('#7a5236', 0.85, 0), yel = '#efdba4';   // pale: Street View r19_3
   for (const [k, s] of Object.entries(S)) {
     const d = D[+k], L = d.L, inB = (f: number) => s.b.some(([a, b]) => f >= a && f <= b);
     const inY = (f: number) => !!s.shop && s.y.some(([a, b]) => f >= a && f <= b);
@@ -58,6 +59,12 @@ function build(cb: CB) {
     }
     if (s.cafe) { cb.box(paintMat('#2f8a4a', 0.7, 0), h.F, 0.4, L - 0.4, 0, 1.6, h.g + 2.6, h.g + 2.7); cb.box(paintMat('#2f8a4a', 0.7, 0), h.F, 0.4, L - 0.4, 1.55, 1.6, h.g + 2.25, h.g + 2.7); }
   }
+  // 376049091's blank south face on Rua da Utopia (pano (-535.9, -101.6) looking 346): white, a tall cream panel right of
+  // the middle from ~2 m up, a cream pilaster near the west corner
+  { const d = D[376049091], hs = house(cb, { a: [-541.9, -104.8], b: [-530.2, -107.6], ring: d.ring, mass: false, roof: false, eave: d.h[0], wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#c9c6c0', stone: true }, cornice: '#efeeea', openings: [] });
+    const cream = mats.plaster('#efe2c0');
+    cb.box(cream, hs.F, 5.35, 6.95, 0, 0.03, hs.g + 2.0, hs.g + d.h[0] - 0.6);
+    cb.box(cream, hs.F, 1.45, 2.75, 0, 0.15, hs.g, hs.g + d.h[0]); }
   const c = D[376964468];
   const h68 = house(cb, { a: c.a, b: c.b, ring: c.ring, eave: c.h[0], wall: mats.plaster('#efe2c4'), plinth: { y: 0.4, c: '#d9c9a6' },
     openings: [rw(1.6, 1.0, 1.1), { kind: 'door', s: 4.6, w: 0.9, y0: 0.05, h: 2.2, col: '#f4f4f1', fill: 'panels', frame: wf }, rw(7.4, 1.0, 1.1)] });

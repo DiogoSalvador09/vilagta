@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 19
+
+- **Changed:** The Guadiana Sol courtyard wall (brick tiles, name, letterboxes, white gates) on Rua Jornal do Algarve; the hedge along the tennis club on Duarte Pacheco; the green obra board on Comunidades Portuguesas; car parks off Rua do Esteiro and Rua das Marinhas; 376049091's windows moved to its Egas Moniz face, its Rua da Utopia face blank with the cream panel and pilaster; Egas Moniz bands pale yellow; rubble-stone wall and piers at the Algarve villa (375090658). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r19.ts`, `b_egasmoniz_e1.ts`, `b_en125_t6.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r19_*)
+- **Commit:** Audit round 19: rebuilt front by front from Google Street View (random audit round 19)
+
+![Audit round 19](building-changes/2026-12-09-audit-r19.jpg)
+
 ### 2026-12-09 · Audit round 18
 
 - **Changed:** 263269681's tiled end wall with its paired windows, the snack bar's glass front, brown awning and timber picket terrace; 375953554's plain cream east front on Beco da Praca de Touros (was balconies and a brown base); the adventure park's green weld-mesh fence and gate on Estrada da Mata; the vacant lot's wire fence on Rua Reinaldo Manuel dos Santos. Image: game before | after from the photo spots (game renders only).
