@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The sports ground's hedge and fence on Av. Duarte Pacheco
+
+- **Changed:** Random Street View audit: along the back of the pavement on Av. Ministro Duarte Pacheco the sports ground has a clipped hedge (~1.2 m) with a green weld-mesh fence behind it to ~2.5 m; the game had open ground. Added parallel to the pitches' east edge, z 765 .. 812. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_duartepacheco_field_hedge.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rs6)
+- **Commit:** The sports ground's hedge and fence on Av. Duarte Pacheco: rebuilt front by front from Street View
+
+![The sports ground's hedge and fence on Av. Duarte Pacheco](building-changes/2026-12-09-duartepacheco-hedge.jpg)
+
 ### 2026-12-09 · The billboard square on Av. Sebastião Ramirez
 
 - **Changed:** Random Street View audit: by the pines on Av. Engenheiro Sebastião Ramirez there is a calçada square with two big roadside billboards on steel posts and a red sign totem; the game had sand and scrub. Square added as a plaza (roadFixes.ts), billboards (generic posters, not copies of the adverts) and the totem in a new module. Image: game before | after from the photo spots (game renders only).
