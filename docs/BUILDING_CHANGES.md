@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 22
+
+- **Changed:** The warehouse 263269675 on Rua Barao do Rio Zezere (was a blank wall with one door): grey precast panels, blue corrugated cladding along the top, two tall brown doors, the green door between grilled windows, high strip windows; the row of prefab cabins, site fence and bins on Av. das Comunidades Portuguesas. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_facing_fb1.ts`, `b_audit_r22.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r22_7, r22_15)
+- **Commit:** Audit round 22: rebuilt front by front from Google Street View (random audit round 22)
+
+![Audit round 22](building-changes/2026-12-09-audit-r22.jpg)
+
 ### 2026-12-09 · Audit round 21
 
 - **Changed:** Continente on the EN125: the blue 'modelo' plaques (older photos) removed, the glass lighter; the forecourt's red totem with the roundel and P sign, the bike rack, the raised planted island and the grey concrete wall along the car park ramp added. Image: game before | after from the photo spots (game renders only).

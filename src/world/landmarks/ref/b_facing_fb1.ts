@@ -3,6 +3,8 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
 import { specFront, type FrontSpec } from './en125Kit';
+import * as THREE from 'three';
+import { textTex } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -20,13 +22,31 @@ const S: Record<number, FrontSpec> = {
   263129373: { wall: '#f6f6f3', band: '#2f6a46', dado: [0.4, '#d9d7d0'], row: 'w w d w w', up: 'w B w B w', bal: '#2f6a46' },
   263130121: { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], row: 'w w s s', parapet: 0.3 },
   263269664: { wall: '#d9c08a', dado: [0.6, '#bfae86'], row: '- G:#a8b090 -', eave: true },
-  263269675: { wall: '#efeee8', row: 'w - G:#5a3428', parapet: 0.4 },
   279740895: { wall: '#e8e0d0', dado: [3.0, '#e8e0d0'], row: 's d:#3a2a20 G:#ecebe6', up: 'w w w' },
   282020990: { wall: '#f6f6f3', dado: [0.5, '#d9d7d0'], trim: '#d6d1c6', trimW: 0.22, row: '- p:#8a9aa0 g:#efefeb', cornice: true },
   282035229: { wall: '#f1e6c8', dado: [0.6, '#e6d0b8'], trim: '#e6d0b8', row: 'w p:#f4f4f1', cornice: true },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 263269675, the warehouse on Rua Barão do Rio Zêzere (audit round 22, pano (-376.5, -458.4) looking 255; s runs from
+  // the south end, left to right in the photo): grey precast panels with vertical joints, the top ~1.4 m clad in
+  // blue corrugated sheet, two tall brown roller doors, a small green door between two grilled windows, high strip windows
+  const d = D[263269675], brown = { c: '#4a3026', w: 0.12 }, dk = { c: '#9a9c9a', w: 0.06 };
+  const stripes = textTex(64, 64, (x) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#3a68a6' : '#4a7cba'; x.fillRect(i * 8, 0, 8, 64); } });
+  stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping;
+  const h = house(cb, { a: d.a, b: d.b, ring: d.ring, eave: 7.6, wall: mats.plaster('#d6d3ca'), bands: [{ y0: 6.2, y1: 7.6, c: '#3f6fae', mat: new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.5, metalness: 0.4 }) }],
+    openings: [
+      { kind: 'door2', s: 8.5, w: 2.85, y0: 0.05, h: 4.3, col: '#5a3a2c', fill: 'panels', frame: brown },
+      { kind: 'win', s: 17.7, w: 0.75, y0: 0.9, h: 0.9, col: '#6a6e70', fill: 'bars', frame: dk },
+      { kind: 'door', s: 18.7, w: 0.9, y0: 0.05, h: 2.1, col: '#5a8a4a', fill: 'panels', frame: dk },
+      { kind: 'win', s: 19.7, w: 0.75, y0: 0.9, h: 0.9, col: '#6a6e70', fill: 'bars', frame: dk },
+      { kind: 'door2', s: 22.6, w: 4.1, y0: 0.05, h: 4.6, col: '#5a3a2c', fill: 'panels', frame: brown },
+      { kind: 'win', s: 21.0, w: 2.5, y0: 5.0, h: 0.45, col: '#3a4450', fill: 'glass', frame: dk },
+      { kind: 'win', s: 28.1, w: 0.6, y0: 5.0, h: 0.6, col: '#3a4450', fill: 'glass', frame: dk },
+    ] });
+  for (const s of [2.6, 9.9, 17.2, 24.7, 31.9]) cb.box(mats.plaster('#c9c6bc'), h.F, s - 0.06, s + 0.06, 0, 0.02, h.g, h.g + 6.2);
+}
 
 const mod: RefModule = { name: 'facing-fb1', ids: [263079341, 263129373, 263130121, 263269664, 263269675, 279740895, 282020990, 282035229], build };
 export default mod;
