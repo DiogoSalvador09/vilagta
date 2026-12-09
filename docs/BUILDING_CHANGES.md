@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Professor Egas Moniz, north end
+
+- **Changed:** 15 buildings at the north end of Rua Professor Egas Moniz (x -455 .. -525): the grey marble shopfronts under a white balcony, the cream block over Susana & Peres, the pink-based blocks with mint glass balconies, the pale yellow houses, the old cottage with tile-panel parapet, the yellow corner block. en125Kit gets specFront(), a front from a one-line description in photo order. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_egasmoniz_e2.ts`, `en125Kit.ts` (specFront)
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Professor Egas Moniz, north end: rebuilt front by front from Diogo's photos
+
+![Rua Professor Egas Moniz, north end](building-changes/2026-12-09-rua-egas-moniz-north.jpg)
+
 ### 2026-12-09 · Rua da Cegonha Branca, Rua dos Flamingos, Rua da Barquinha
 
 - **Changed:** 23 houses in the west bairro (x -1028 .. -1198): ochre- and green-trimmed cottages, orange-banded and blue-banded houses, the orange-tile and stone-tile fronts, the double arcades of round-arched porches and loggias, the yellow villa with its arched porch, each front laid out in the order its photo shows. Image: game before | after from the photo spots (game renders only).

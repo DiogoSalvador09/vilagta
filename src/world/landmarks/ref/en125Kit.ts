@@ -90,3 +90,38 @@ export function pentRoof(cb: CB, F: Fr, s0: number, s1: number, y: number, out =
   const m = new THREE.Mesh(g, tile); (m.material as THREE.Material).side = THREE.DoubleSide; m.castShadow = true; cb.extras.push(m);
   cb.box(paintMat('#f2efe6', 0.8, 0), F, s0, s1, out - 0.06, out + 0.02, y - 0.12, y);
 }
+
+/** A front from a one-line description (the order the photo shows, left to right):
+ *  w roller window, l louvred window, d glazed door, p panel door, g grilled door, G garage door, s shopfront,
+ *  a arched open porch, o open passage, '-' a blank bay; ':colour' after a token sets its leaf colour.
+ *  row = ground floor, up = each upper floor (repeated up to the eave). */
+export interface FrontSpec { wall: string; dado?: [number, string]; tiles?: [string, string]; trim?: string; band?: string; row: string; up?: string;
+  bal?: string; balSolid?: string; eave?: boolean; parapet?: number; cornice?: boolean; floors?: number }
+export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring: P[] }, s: FrontSpec,
+  house: (cb: CB, h: any) => { F: Fr; L: number; g: number }, mats: { plaster: (c: string) => THREE.Material; tiles: (c: string, sz?: number) => THREE.Material }) {
+  const l = d.L, eave = d.h[0], tf = s.trim ? { c: s.trim, w: 0.14, p: 0.02 } : { c: '#f4f4f1', w: 0.08 };
+  const parse = (row: string, y0: number): any[] => { const t = row.split(' ').filter(Boolean); return t.flatMap((tok, i): any[] => {
+    const [c, col] = tok.split(':'), s0 = (i + 0.5) * l / t.length, bw = l / t.length;
+    switch (c) {
+      case 'w': return [{ kind: 'win', s: s0, w: Math.min(1.2, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#efefeb', frame: tf, shutter: 0.8 }];
+      case 'l': return [{ kind: 'win', s: s0, w: Math.min(1.1, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf }];
+      case 'd': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf }];
+      case 'p': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'panels', frame: tf }];
+      case 'g': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#d9dbdc', fill: 'iron', frame: tf }];
+      case 'G': return [{ kind: 'door2', s: s0, w: Math.min(2.8, bw - 0.3), y0: y0 + 0.05, h: 2.4, col: col ?? '#ecebe6', fill: 'alu', shutter: 1, frame: tf }];
+      case 's': return [{ kind: 'french', s: s0, w: Math.max(1, bw - 0.5), y0: y0 + 0.1, h: 2.5, col: col ?? '#3a3d40', fill: 'glass', cols: Math.max(1, Math.round(bw / 1.4)), rows: 1, frame: { c: col ?? '#3a3d40', w: 0.06 } }];
+      case 'a': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.5), y0: y0 + 0.05, h: 2.5, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.8, depth: 1.5 }];
+      case 'o': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.4), y0: y0, h: 2.7, col: '#efeeea', fill: 'plain', frame: 'none', depth: 4 }];
+      default: return [];
+    } }); };
+  const ups: number[] = []; if (s.up) { const n = s.floors ?? Math.max(0, Math.floor((eave - 3.2) / 2.9) + 1); for (let k = 0; k < n && 2.9 * (k + 1) + 2.2 < eave + 0.3; k++) ups.push(2.9 * (k + 1)); }
+  const h = house(cb, {
+    a: d.a, b: d.b, ring: d.ring, eave, wall: mats.plaster(s.wall), ...(s.parapet ? { parapet: eave + s.parapet } : {}), ...(s.cornice ? { cornice: '#efeeea' } : {}),
+    ...(s.tiles ? { base: { y: 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 } } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
+    bands: s.band ? [{ y0: 2.8, y1: 3.05, c: s.band, p: 0.03 }] : [],
+    openings: [...parse(s.row, 0), ...ups.flatMap((y) => parse(s.up!, y))],
+    balconies: s.bal ? ups.map((y) => ({ s0: 0.2, s1: l - 0.2, y: y + 0.1, d: 0.8, rail: s.bal!, edge: '#f2f2ee', ...(s.balSolid ? { solid: 0.9, front: s.balSolid } : {}) })) : [],
+  });
+  if (s.eave) tileEave(cb, h.F, l, h.g + eave + (s.parapet ?? 0), '#c86a48', 0.8, 0.35);
+  return h;
+}
