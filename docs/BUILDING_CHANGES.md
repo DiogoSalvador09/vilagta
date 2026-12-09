@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Roofs on top of roofs
+
+- **Changed:** The tile eave strip on the rebuilt fronts (en125Kit tileEave) was a 2.4 m slab rising back over the wall, so it sat on top of the roof refShells draws from the aerial photo, or stood up over flat-roofed houses. It is now a 0.45 m eave lip tucked under the shell's roof. Applies to every EN125 / street / road-facing front built with it. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Diogo's H-key inconsistency screenshots (Downloads/VRSA, 9 Dec 2026), checked in the game
+- **Commit:** Roofs on top of roofs: rebuilt front by front from Diogo's in-game screenshots
+
+![Roofs on top of roofs](building-changes/2026-12-09-roofs-eave-lip.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 21
 
 - **Changed:** 15 fronts at the west end and in Monte Gordo rebuilt from Street View and corrected after a critique pass: the blue arched door, the red-trimmed yellow cottage, the four long Monte Gordo blocks with continuous grey-rail balconies and dark shutters, the slab-balcony block, a stone-based cottage. Image: game before | after from the photo spots (game renders only).

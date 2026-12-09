@@ -62,15 +62,17 @@ export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: 
 }
 /** The tile eave strip over a cottage front (the aerial roof starts behind it). */
 export function tileEave(cb: CB, F: Fr, L: number, y: number, colour = '#b9634a', depth = 0.9, rise = 0.35) {
-  // Street View shows full tile hip roofs from the street, not a sliver: at least 2.4 m of slope at ~22 degrees
-  depth = Math.max(depth, 2.4); rise = Math.max(rise, depth * 0.4);
+  // Only the eave lip: the roof itself comes from refShells (the aerial photo's roof). A deep slab here sat on top
+  // of that roof, or stood up over flat-roofed houses (Diogo, 9 Dec: "roofs on top of roofs"). depth / rise are
+  // kept in the signature for the callers but capped to a lip that tucks under the shell's roof edge.
+  depth = Math.min(depth, 0.45); rise = Math.min(rise, 0.22); void depth;
   const tile = tileMat(colour), g = new THREE.BufferGeometry();
-  const v = [0, 0, 0.3, L, 0, 0.3, L, rise, -depth, 0, rise, -depth].map((n) => n);
+  const v = [0, 0, 0.45, L, 0, 0.45, L, rise, -0.1, 0, rise, -0.1];
   // vertices in the frame (s, y, o): from the eave line 0.3 m out, rising back over the wall
   const pos: number[] = [];
   for (let i = 0; i < 4; i++) { const [x, z] = F.W(v[i * 3], v[i * 3 + 2]); pos.push(x, y + v[i * 3 + 1], z); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, L, 0, L, depth, 0, depth], 2)); g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, L, 0, L, 0.55, 0, 0.55], 2)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, tile); (m.material as THREE.Material).side = THREE.DoubleSide; m.castShadow = true; cb.extras.push(m);
 }
 const matCache = new Map<string, THREE.Material>();
