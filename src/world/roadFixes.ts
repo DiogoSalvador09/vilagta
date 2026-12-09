@@ -263,6 +263,9 @@ function missingStreets(r: RawWorld): void {
   // round 39: the paved podium deck of the courtyard off Rua Jornal do Algarve (pano (177.5, 502.7) looking 255; its street
   // wall is b_audit_r38.ts); the game had sand
   r.areas.push({ k: 'plaza', p: [[174.2, 522.2], [139.7, 531.5], [130.9, 498.6], [165.4, 489.4]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // ...and the António Aleixo school yard behind its mesh fence (pano (69.5, 750.7) looking 74): sand under the
+  // eucalyptus, not calçada
+  r.areas.push({ k: 'sand', p: [[74.4, 746.2], [97.5, 739.5], [103.9, 761.7], [80.8, 768.3]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

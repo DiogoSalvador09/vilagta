@@ -68,5 +68,20 @@ function podium(cb: CB) {
     for (let q = r0; q <= r1; q += 1.2) { const p = a(8.3, q), b = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.0, 0.04), white); b.position.set(p[0], g + H + 0.5, p[1]); cb.extras.push(b); } }
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); } };
+// The António Aleixo school yard on Rua Padre Jorge Leiria (audit round 39, pano (69.5, 750.7) looking 74; also r17_17):
+// a ~2 m green weld-mesh fence with a double gate ~6 m out along the pavement, and on its left the low orange wall
+// painted with flowers in front of the school's mural (the yard behind is sand under eucalyptus: roadFixes.ts).
+function aleixoYard(cb: CB) {
+  const a = rel([69.5, 750.7], 74), green = paintMat('#2f6a3a', 0.5, 0.4);
+  const mesh = new THREE.MeshStandardMaterial({ color: '#2f6a3a', transparent: true, opacity: 0.35, roughness: 0.6, side: THREE.DoubleSide });
+  const { F, L } = lineFrame(a(6, -4), a(6, 24)), g = cb.ground(a(6, 8));
+  for (let q = 0; q <= L; q += 2.5) cb.box(green, F, q - 0.04, q + 0.04, -0.04, 0.04, g, g + 2.0);
+  for (const y of [0.05, 0.9, 1.95]) cb.box(green, F, 0, L, -0.015, 0.015, g + y, g + y + 0.04);
+  cb.box(mesh, F, 0, L, -0.005, 0.005, g + 0.05, g + 2.0); cb.solid(F, 0, L, -0.05, 0.05, g, g + 2.0);
+  const w = lineFrame(a(6.6, -10), a(6.6, -4.3)), gw = cb.ground(a(6.6, -7));
+  cb.box(paintMat('#e8823e', 0.85, 0), w.F, 0, w.L, -0.15, 0.15, gw, gw + 1.9); cb.solid(w.F, 0, w.L, -0.15, 0.15, gw, gw + 1.9);
+  for (const q of [1.2, 3.6]) cb.box(paintMat('#c8302a', 0.8, 0), w.F, q - 0.4, q + 0.4, 0.15, 0.17, gw + 0.9, gw + 1.5);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); } };
 export default mod;
