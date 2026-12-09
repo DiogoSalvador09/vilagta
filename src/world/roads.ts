@@ -431,6 +431,30 @@ function ribbon(r: Road, ri: number, net: Network, terrain: Terrain, pos: number
         idx.push(a, b, cc, b, d, cc);
       }
     }
+    // Round the way's two ends (town roads): two ways meeting end to end at an angle, or a way ending against another,
+    // left a V of bare ground between their square ends (Diogo's screenshots, 9 Dec 2026: (-3118, 817), (-782, 172)).
+    // A half-disc of asphalt the road's width, a hair under the ribbons (no z-fight; a bigger road stays on top), its
+    // vertices carrying the end row's attributes with the markings off.
+    if (!sec && rows >= 2) for (const end of [c === 0 ? 0 : -1, c === cuts.length - 2 ? 1 : -1]) {
+      if (end < 0) continue;
+      const rI = end === 0 ? 0 : rows - 1, ctr = base + rI * 3 + 1, k0 = end === 0 ? i0 : i1, k1 = end === 0 ? i0 + 1 : i1 - 1;
+      const tx0 = p[k0 * 2] - p[k1 * 2], tz0 = p[k0 * 2 + 1] - p[k1 * 2 + 1], tl = Math.hypot(tx0, tz0) || 1, tx = tx0 / tl, tz = tz0 / tl;   // pointing out
+      const cx = pos[ctr * 3], cz = pos[ctr * 3 + 2], ex = pos[(ctr + 1) * 3] - cx, ez = pos[(ctr + 1) * 3 + 2] - cz, hw = Math.hypot(ex, ez);
+      if (hw < 0.5) continue;
+      const ux = ex / hw, uz = ez / hw, cl = lift - 0.004 - (ri % 7) * 0.0004, v0 = pos.length / 3, SEG = 8;
+      const put = (x: number, z: number, lat: number, along: number) => {
+        pos.push(x, terrain.heightAt(x, z) + cl, z); uv.push(lat, uv[ctr * 2 + 1] + along);
+        info.push(info[ctr * 4], 0, info[ctr * 4 + 2], info[ctr * 4 + 3]);
+        info2.push(info2[ctr * 4], info2[ctr * 4 + 1], info2[ctr * 4 + 2], info2[ctr * 4 + 3]);
+        info3.push(-1, -1, -1, 0); sup.push(0, 0, 0, 0); edge.push(0, 0, 0, 0);
+      };
+      put(cx, cz, 0, 0);
+      for (let s = 0; s <= SEG; s++) { const a = Math.PI * s / SEG, ca = Math.cos(a), sa = Math.sin(a);
+        put(cx + (ux * ca + tx * sa) * hw, cz + (uz * ca + tz * sa) * hw, ca, (end === 0 ? -1 : 1) * sa * hw); }
+      // wind so the fan faces up (as the ribbon does): the sign of the first triangle's normal's y
+      const ax = pos[(v0 + 1) * 3] - cx, az = pos[(v0 + 1) * 3 + 2] - cz, bx = pos[(v0 + 2) * 3] - cx, bz = pos[(v0 + 2) * 3 + 2] - cz, up = az * bx - ax * bz > 0;
+      for (let s = 0; s < SEG; s++) if (up) idx.push(v0, v0 + 1 + s, v0 + 2 + s); else idx.push(v0, v0 + 2 + s, v0 + 1 + s);
+    }
     g0 += total;
   }
 }
