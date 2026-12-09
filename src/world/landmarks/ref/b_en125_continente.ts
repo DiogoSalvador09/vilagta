@@ -35,7 +35,7 @@ function build(cb: CB) {
   const B = house(cb, { a: [-1206.8, 325], b: [-1232.1, 331.6], ring: RING, eave: EAVE, wall: mats.plaster('#f2f2f0'), openings: [curtain(0.3, 25.8)], mass: false, roof: false });
   // the curtain wall reads light in Street View (sky and the shop inside), not near-black: a pale glass skin with its
   // aluminium mullions and transoms over the openings
-  const alu = paintMat('#c9ccce', 0.45, 0.6), skin = paintMat('#a9bfcc', 0.08, 0.35);
+  const alu = paintMat('#c9ccce', 0.45, 0.6), skin = paintMat('#bccdd6', 0.06, 0.3);
   for (const [H, s0, s1] of [[A, 0.3, 20], [B, 0.3, 25.8]] as const) {
     cb.box(skin, H.F, s0, s1, -0.05, -0.01, H.g + 0.1, H.g + 4.4);
     for (let s = s0; s <= s1 + 0.01; s += (s1 - s0) / Math.round((s1 - s0) / 1.6)) cb.box(alu, H.F, s - 0.04, s + 0.04, -0.02, 0.04, H.g + 0.1, H.g + 4.4);
@@ -45,9 +45,8 @@ function build(cb: CB) {
     cb.box(white, H.F, 0, H.L, 0, 2.6, H.g + 4.55, H.g + 4.8);          // the flat canopy
     cb.box(fascia, H.F, 0, H.L, 0, 0.12, H.g + 4.8, H.g + EAVE + 0.3);   // the grey fascia over it
   }
-  // "modelo" on the glass, CONTINENTE on top (north front)
-  sign(cb, A.F, A.g, 6.0, 3.5, 3.4, 0.7, panel('#dfe7ec', [{ t: 'modelo', c: '#2a4f9e', s: 0.8, font: '700 italic {px}px Georgia, serif' }], 512, 128), 0.02);
-  sign(cb, B.F, B.g, 9.0, 3.5, 3.4, 0.7, panel('#dfe7ec', [{ t: 'modelo', c: '#2a4f9e', s: 0.8, font: '700 italic {px}px Georgia, serif' }], 512, 128), 0.02);
+  // CONTINENTE on top (north front). The older photos' blue "modelo" plaques on the glass are gone in the 2026 Street View
+  // (audit round 21), so none here.
   // free-standing red letters on the canopy's top (transparent between them), a thin grey rail behind
   cb.plane(panel('rgba(0,0,0,0)', [{ t: 'CONTINENTE', c: '#d7262e', s: 0.86, font: '900 {px}px Bahnschrift, Arial, sans-serif' }], 1024, 128), B.F, B.L * 0.5, 0.6, B.g + EAVE + 1.2, 13.0, 1.6, { transparent: true });
   cb.box(fascia, B.F, B.L * 0.5 - 6, B.L * 0.5 + 6, 0.5, 0.56, B.g + EAVE + 0.3, B.g + EAVE + 0.45);
@@ -59,6 +58,19 @@ function build(cb: CB) {
   sign(cb, A.F, A.g, 29.3, 2.8, 2.6, 0.7, panel('#2f2a28', [{ t: 'B · A · G · G · A', c: '#e8e2d6', s: 0.5 }], 512, 128), 0.22);
   cb.box(paintMat('#46b6d2', 0.6, 0.1), A.F, 31.1, A.L, -0.02, 0.2, A.g, A.g + 4.55);
   sign(cb, A.F, A.g, (31.1 + A.L) / 2, 2.8, 2.6, 0.8, panel('#46b6d2', [{ t: 'wells', c: '#ffffff', s: 0.8, font: '700 {px}px Arial, sans-serif' }], 512, 160), 0.22);
+  // the forecourt at the north-west corner (audit round 21, pano (-1213.6, 306) looking 164): a ~6 m red totem with the
+  // roundel and a P sign, a bike rack, a raised planted island with a hedge edge, and the ~1.4 m grey concrete wall
+  // running back along the car park ramp on the left
+  const r = (f: number, l: number): P => { const h = 164 * Math.PI / 180; return [-1213.6 + Math.sin(h) * f + Math.cos(h) * l, 306 - Math.cos(h) * f + Math.sin(h) * l]; };
+  const at = (p: P, y: number, w: number, d: number, hh: number, m: THREE.Material) => { const k = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); k.position.set(p[0], cb.ground(p) + y + hh / 2, p[1]); k.rotation.y = -164 * Math.PI / 180; k.castShadow = true; cb.extras.push(k); };
+  at(r(15, 4.2), 0, 0.9, 0.35, 6.0, paintMat('#d7262e', 0.6, 0.1));
+  { const c = r(14.8, 4.2), m = new THREE.Mesh(new THREE.CircleGeometry(0.38, 32), new THREE.MeshStandardMaterial({ map: roundelTex(), roughness: 0.6 })); m.position.set(c[0], cb.ground(c) + 5.4, c[1]); m.rotation.y = -164 * Math.PI / 180; cb.extras.push(m); }
+  at(r(14.82, 4.2), 3.6, 0.6, 0.02, 0.6, paintMat('#1f4fa8', 0.6, 0.1));
+  for (let k = 0; k < 6; k++) at(r(14, 0.4 + k * 0.55), 0, 0.05, 0.7, 0.8, paintMat('#8a8e90', 0.4, 0.6));
+  { const c = r(16.5, 10), m = new THREE.Mesh(new THREE.BoxGeometry(11, 0.45, 4), paintMat('#cfcbc2', 0.9, 0)); m.position.set(c[0], cb.ground(c) + 0.22, c[1]); m.rotation.y = -164 * Math.PI / 180; cb.extras.push(m);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.25, 3.6), paintMat('#7a9a3a', 0.95, 0)); top.position.set(c[0], cb.ground(c) + 0.5, c[1]); top.rotation.y = -164 * Math.PI / 180; cb.extras.push(top); }
+  { const a = r(18.6, -15.6), b = r(19.8, -5.5), dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), c: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const m = new THREE.Mesh(new THREE.BoxGeometry(L, 1.4, 0.3), paintMat('#cfcbc2', 0.9, 0)); m.position.set(c[0], cb.ground(c) + 0.7, c[1]); m.rotation.y = Math.atan2(-dz, dx); cb.extras.push(m); }
 }
 
 const mod: RefModule = { name: 'en125-continente', ids: [1293419514], build };

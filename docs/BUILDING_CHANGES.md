@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 21
+
+- **Changed:** Continente on the EN125: the blue 'modelo' plaques (older photos) removed, the glass lighter; the forecourt's red totem with the roundel and P sign, the bike rack, the raised planted island and the grey concrete wall along the car park ramp added. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_en125_continente.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r21_9)
+- **Commit:** Audit round 21: rebuilt front by front from Google Street View (random audit round 21)
+
+![Audit round 21](building-changes/2026-12-09-audit-r21.jpg)
+
 ### 2026-12-09 · Audit round 20
 
 - **Changed:** Rua dos Fronteiricos: the two machine-detected hipped-roof cottages (-89, -619) were the terraced houses' projecting garage blocks: now flat-topped white blocks with a sectional garage door on a stone base, green-shuttered windows on the houses behind (1030997374/375); 686637914's Rua da Utopia face gets the small square windows between the roller windows (new spec token q). Image: game before | after from the photo spots (game renders only).
