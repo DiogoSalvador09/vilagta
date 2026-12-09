@@ -83,5 +83,18 @@ function aleixoYard(cb: CB) {
   for (const q of [1.2, 3.6]) cb.box(paintMat('#c8302a', 0.8, 0), w.F, q - 0.4, q + 0.4, 0.15, 0.17, gw + 0.9, gw + 1.5);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); } };
+// The fenced lot on Av. das Comunidades Portuguesas by the pines (audit round 41, pano (-644.9, 678.1) looking 69): a
+// ~1.8 m green weld-mesh fence on posts along the back of the far pavement ~13 m out, across the whole view, a gate at
+// its right end; dry ground and a stand of tall pines behind.
+function comunidadesFence(cb: CB) {
+  const a = rel([-644.9, 678.1], 69), green = paintMat('#2f6a3a', 0.5, 0.4);
+  const mesh = new THREE.MeshStandardMaterial({ color: '#2f6a3a', transparent: true, opacity: 0.3, roughness: 0.6, side: THREE.DoubleSide });
+  const { F, L } = lineFrame(a(13, -22), a(13, 16)), g = Math.min(cb.ground(a(13, -22)), cb.ground(a(13, 16)));
+  for (let q = 0; q <= L; q += 2.5) cb.box(green, F, q - 0.04, q + 0.04, -0.04, 0.04, g, g + 1.8);
+  for (const y of [0.05, 1.76]) cb.box(green, F, 0, L, -0.015, 0.015, g + y, g + y + 0.04);
+  cb.box(mesh, F, 0, L, -0.005, 0.005, g + 0.05, g + 1.8); cb.solid(F, 0, L, -0.05, 0.05, g, g + 1.8);
+  for (const q of [L - 5, L - 1]) cb.box(green, F, q - 0.06, q + 0.06, -0.06, 0.06, g, g + 2.0);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); } };
 export default mod;

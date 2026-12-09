@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 41, Comunidades Portuguesas fence
+
+- **Changed:** The ~1.8 m green weld-mesh fence with its gate along the far pavement of Av. das Comunidades Portuguesas by the pines. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r41_10)
+- **Commit:** Audit round 41, Comunidades Portuguesas fence: rebuilt front by front from Google Street View (random audit round 41)
+
+![Audit round 41, Comunidades Portuguesas fence](building-changes/2026-12-09-audit-r41b.jpg)
+
 ### 2026-12-09 · Audit round 41
 
 - **Changed:** 289693858 on Rua Dom Pedro V: arched windows and the green panelled door in grey surrounds (was one dark arched window); 285193155 on Rua Almirante Candido dos Reis: white with a grey-framed window and the glazed entrance with marble jambs (was salmon with a roller door). Image: game before | after from the photo spots (game renders only).
