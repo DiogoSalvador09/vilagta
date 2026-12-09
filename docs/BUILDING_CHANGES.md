@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua António Fernando Santos Tossan, Beco do Forcado and nearby
+
+- **Changed:** 16 buildings, reviewed by a critique subagent against Street View and corrected before pushing: the peach three-storey blocks on Tossan with their stone-faced ground floors and separate iron balconettes, the yellow-trimmed cottage, the pillared porch, the cottages with terracotta and grey tile bases under tile eaves, the white blocks with boxed balconies. specFront: P token (square-pillar porch), solid fronts for bay balconies, eaveH (eave from the photo when the LiDAR includes a taller part behind). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_misc_g9.ts`, `en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/), reviewed by a critique subagent before pushing
+- **Commit:** Rua António Fernando Santos Tossan, Beco do Forcado and nearby: rebuilt front by front from Street View
+
+![Rua António Fernando Santos Tossan, Beco do Forcado and nearby](building-changes/2026-12-09-misc-streets-9.jpg)
+
 ### 2026-12-09 · Rua dos Flamingos, Rua Dr José Sequeira Colaço Fernandes, Rua Zeca Afonso, Travessa da Cegonha
 
 - **Changed:** 20 buildings, reviewed by a critique subagent against Street View and corrected before pushing: the mint and white cottages with pale blue surrounds, the blocks with green railed balconies, the orange-tiled house on its stone base, the salmon-framed house, the cream houses with garage doors. specFront: B token (projecting balcony across its bay), tilesH (tile dado height, keeps the stone plinth under it), (tokens)*n repeat syntax. Image: game before | after from the photo spots (game renders only).

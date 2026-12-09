@@ -95,11 +95,11 @@ export function pentRoof(cb: CB, F: Fr, s0: number, s1: number, y: number, out =
  *  w roller window, l louvred window, d glazed door, p panel door, g grilled door, G garage door, s shopfront,
  *  a arched open porch, o open passage, '-' a blank bay; ':colour' after a token sets its leaf colour.
  *  row = ground floor, up = each upper floor (repeated up to the eave). */
-export interface FrontSpec { wall: string; trimW?: number; tilesH?: number; dado?: [number, string]; tiles?: [string, string]; trim?: string; band?: string; row: string; up?: string;
+export interface FrontSpec { wall: string; eaveH?: number; trimW?: number; tilesH?: number; dado?: [number, string]; tiles?: [string, string]; trim?: string; band?: string; row: string; up?: string;
   bal?: string; balSolid?: string; eave?: boolean; parapet?: number; cornice?: boolean; floors?: number }
 export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring: P[] }, s: FrontSpec,
   house: (cb: CB, h: any) => { F: Fr; L: number; g: number }, mats: { plaster: (c: string) => THREE.Material; tiles: (c: string, sz?: number) => THREE.Material }) {
-  const l = d.L, eave = d.h[0], tf = s.trim ? { c: s.trim, w: s.trimW ?? 0.16, p: 0.03 } : { c: '#f4f4f1', w: s.trimW ?? 0.1 };
+  const l = d.L, eave = s.eaveH ?? d.h[0], tf = s.trim ? { c: s.trim, w: s.trimW ?? 0.16, p: 0.03 } : { c: '#f4f4f1', w: s.trimW ?? 0.1 };
   // leaf colours read darker in the game than in the photos: lift them a little toward the photo's value
   const lift = (c?: string) => { if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return c; const v = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)); return '#' + v.map((x) => Math.min(255, Math.round(x + (255 - x) * 0.18)).toString(16).padStart(2, '0')).join(''); };
   const expand = (row: string) => row.replace(/\(([^)]*)\)\*(\d+)/g, (_m, g, n) => Array(+n).fill(g).join(' '));
@@ -111,6 +111,7 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
       case 'C': return [{ kind: 'win', s: s0, w: Math.min(1.0, bw - 0.4), y0: y0 + 0.9, h: 1.5, col: col ?? '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: tf, arch: 0.25 }];
       case 'D': return [{ kind: 'french', s: s0, w: Math.min(1.0, bw - 0.4), y0: y0 + 0.1, h: 2.2, col: col ?? '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: tf, bal: true }];
       case 'B': return [{ kind: 'french', s: s0, w: Math.min(1.3, bw - 0.4), y0: y0 + 0.1, h: 2.2, col: col ?? '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: tf, balW: bw - 0.2 }];
+      case 'P': return [{ kind: 'door2', s: s0, w: Math.max(1, bw - 0.4), y0: y0, h: 2.6, col: '#f2f1ec', fill: 'plain', frame: { c: s.wall, w: 0.25, p: 0.05 }, depth: 2.0 }];
       case 'b': return [{ kind: 'win', s: s0, w: Math.min(1.0, bw - 0.4), y0: y0 + 0.9, h: 1.3, col: s.wall, fill: 'plain', frame: tf, depth: 0.03 }];
       case 'l': return [{ kind: 'win', s: s0, w: Math.min(1.1, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf }];
       case 'd': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf }];
@@ -125,7 +126,7 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
   if (!s.up && eave > 4.6 && s.floors !== 0) { const t = expand(s.row).split(' ').filter(Boolean); s = { ...s, up: t.map((k) => (/^[wclC]/.test(k) ? k : /^[dpgGsaoD]/.test(k) ? 'w' : '-')).join(' ') }; }
   const ups: number[] = []; if (s.up) { const n = s.floors ?? Math.max(0, Math.floor((eave - 3.2) / 2.9) + 1); for (let k = 0; k < n && 2.9 * (k + 1) + 2.2 < eave + 0.3; k++) ups.push(2.9 * (k + 1)); }
   const ops = [...parse(s.row, 0), ...ups.flatMap((y) => parse(s.up!, y))];
-  const own = ops.filter((o) => o.bal || o.balW).map((o) => (o.balW ? { s0: o.s - o.balW / 2, s1: o.s + o.balW / 2, y: o.y0 - 0.05, d: 0.9, rail: lift(s.bal) ?? '#2a2a2a', edge: '#f2f2ee' } : { s0: o.s - o.w / 2 - 0.25, s1: o.s + o.w / 2 + 0.25, y: o.y0 - 0.05, d: 0.4, rail: lift(s.bal) ?? '#2a2a2a', edge: '#ecebe6' }));
+  const own = ops.filter((o) => o.bal || o.balW).map((o) => (o.balW ? { s0: o.s - o.balW / 2, s1: o.s + o.balW / 2, y: o.y0 - 0.05, d: 0.9, rail: lift(s.bal) ?? '#2a2a2a', edge: '#f2f2ee', ...(s.balSolid ? { solid: 0.9, front: s.balSolid } : {}) } : { s0: o.s - o.w / 2 - 0.25, s1: o.s + o.w / 2 + 0.25, y: o.y0 - 0.05, d: 0.4, rail: lift(s.bal) ?? '#2a2a2a', edge: '#ecebe6' }));
   const h = house(cb, {
     a: d.a, b: d.b, ring: d.ring, eave, wall: mats.plaster(s.wall), ...(s.parapet ? { parapet: eave + s.parapet } : {}), ...(s.cornice ? { cornice: '#efeeea' } : {}),
     ...(s.tiles ? { base: { y: s.tilesH ?? 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 }, ...(s.dado ? { plinth: { y: s.dado[0], c: s.dado[1], stone: true } } : {}) } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
