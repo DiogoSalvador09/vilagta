@@ -266,6 +266,14 @@ function missingStreets(r: RawWorld): void {
   // ...and the António Aleixo school yard behind its mesh fence (pano (69.5, 750.7) looking 74): sand under the
   // eucalyptus, not calçada
   r.areas.push({ k: 'sand', p: [[74.4, 746.2], [97.5, 739.5], [103.9, 761.7], [80.8, 768.3]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 39: the bays across the foreground on Rua do Campo das Jorra (pano (-672.1, -330.8) looking 74); the game had sand
+  r.areas.push({ k: 'parking', p: [[-672.9, -341], [-665.2, -343.2], [-659.7, -323.9], [-667.4, -321.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 40: nose-in bays against the block on Rua Padre Jorge Leiria (pano (69.5, 750.7) looking 254), the cobbled car
+  // park on the open lot of Rua da Angola (pano (-609.1, -199.7) looking 353; also r25_2), the painted bays on Av. Dr.
+  // Álvaro Cunhal (pano (-780.3, -272.2) looking 345); the game had calçada, sand and sand
+  r.areas.push({ k: 'parking', p: [[68.4, 761.4], [62.6, 763.1], [57.1, 743.8], [62.9, 742.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'parking', p: [[-615.5, -202.9], [-617, -214.8], [-605.1, -216.3], [-603.6, -204.4]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'parking', p: [[-790.7, -272.5], [-792.3, -278.3], [-778.8, -281.9], [-777.2, -276.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

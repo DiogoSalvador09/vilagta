@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit rounds 39-40 car parks
+
+- **Changed:** Car parks the game drew as calcada or sand: Rua do Campo das Jorra, the nose-in bays on Rua Padre Jorge Leiria, the cobbled car park on the open lot of Rua da Angola, the painted bays on Av. Dr. Alvaro Cunhal. Image: game before | after from the photo spots (game renders only).
+- **Files:** `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r39_5, r40_9, r40_11, r40_15)
+- **Commit:** Audit rounds 39-40 car parks: rebuilt front by front from Google Street View (random audit rounds 39-40)
+
+![Audit rounds 39-40 car parks](building-changes/2026-12-09-audit-r40.jpg)
+
 ### 2026-12-09 · Audit round 39, Antonio Aleixo school yard
 
 - **Changed:** The Antonio Aleixo school yard on Rua Padre Jorge Leiria: the ~2 m green weld-mesh fence along the pavement, the low orange wall painted with flowers, the yard as sand under the eucalyptus (was calcada behind a pipe rail). Image: game before | after from the photo spots (game renders only).
