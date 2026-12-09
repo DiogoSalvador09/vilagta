@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The block's other face on Rua da Utopia
+
+- **Changed:** Random Street View audit round 3: w686637914's long north face on Rua da Utopia was the shells' generic wall (a maroon ground floor with doors); Street View shows plain white with roller-shuttered windows alternating with small ones. Drawn as a second front (no extra volume or roof). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_misc_g8.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look r3_9)
+- **Commit:** The block's other face on Rua da Utopia: rebuilt front by front from Street View
+
+![The block's other face on Rua da Utopia](building-changes/2026-12-09-utopia-north-face.jpg)
+
 ### 2026-12-09 · The modern block on Barão do Rio Zêzere / Sousa Martins
 
 - **Changed:** Random Street View audit round 3: the big block between Rua Barão do Rio Zêzere and Rua Doutor Sousa Martins (w376092912) was drawn as old rough render with a green door; Street View shows a modern block on both street fronts: grey-tiled base, cream render, grey roller shutters and wide aluminium windows on the ground floor, glass-railed balconies above. New module (the second front draws no extra volume or roof). Image: game before | after from the photo spots (game renders only).
