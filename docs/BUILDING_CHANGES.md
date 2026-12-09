@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · No phantom gate at Escola António Aleixo
+
+- **Changed:** Random Street View audit round 2: the school gate the civic3 bake put on the grounds edge nearest a street (a white portal with three flags, at (100, 765) on Av. Eng. Sebastião Ramirez) is not there in reality: Street View shows only the green mesh fence. The fence now runs on unbroken there and the portal is gone (the real gate's position is still unknown). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/civic3.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rt4)
+- **Commit:** No phantom gate at Escola António Aleixo: rebuilt front by front from Street View
+
+![No phantom gate at Escola António Aleixo](building-changes/2026-12-09-aleixo-no-portal.jpg)
+
 ### 2026-12-09 · The condominium gate off Rua Jornal do Algarve
 
 - **Changed:** Random Street View audit round 2: the passage between the two apartment blocks off Rua Jornal do Algarve is closed ~8 m in by a condominium gate: low pale-marble walls with the letterboxes, a white pedestrian gate either side, and the garage entrance (a white sectional door in a peach portal); the game left it open. New module. Image: game before | after from the photo spots (game renders only).

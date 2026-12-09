@@ -263,6 +263,11 @@ function rimRoof(cb: CB, pts: P[], top: number, colour: string) {
   cb.b.add(tileMat(colour), geo);
 }
 
+/** Sites whose baked gate (the outline's edge nearest a street) is not where the real one is: their fence runs on
+ *  unbroken there, no portal. Escola Básica António Aleixo: Street View on Av. Eng. Sebastião Ramirez at (102.5, 765.1)
+ *  (9 Dec 2026) shows only the green mesh fence where the portal and flags stood. */
+const NO_PORTAL = new Set(['aleixo']);
+
 /** The grounds: a low wall with a mesh fence along the outline (not where a building stands on it), the gate. */
 function grounds(cb: CB, s: Civic3Site, blocks: P[][]) {
   const G = s.grounds as P[], gate = s.gate!;
@@ -280,7 +285,7 @@ function grounds(cb: CB, s: Civic3Site, blocks: P[][]) {
     const a = G[i], c = G[(i + 1) % G.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
     if (L < 0.5) continue;
     const F = Fr.on(a, c);
-    const gs = i === gate.edge ? L * gate.t : -99, gw = 6;
+    const gs = i === gate.edge && !NO_PORTAL.has(s.key) ? L * gate.t : -99, gw = 6;
     // in 2.5 m pieces, each on its own ground (the wall follows the slope)
     const nP = Math.max(1, Math.round(L / 2.5)), pl = L / nP;
     for (let k = 0; k < nP; k++) {
@@ -306,6 +311,7 @@ function grounds(cb: CB, s: Civic3Site, blocks: P[][]) {
       cb.solid(F, s0, s1, -0.14, 0.14, y - 0.3, y + 2.1);
     }
   }
+  if (NO_PORTAL.has(s.key)) return;
   // the gate: two pillars, a portal beam with the school's name, the gate leaves pushed open, three flags inside
   const a = G[gate.edge], c = G[(gate.edge + 1) % G.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]);
   // frame with o > 0 on the street side (outside the grounds)
