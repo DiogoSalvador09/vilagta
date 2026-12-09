@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The condominium gate off Rua Jornal do Algarve
+
+- **Changed:** Random Street View audit round 2: the passage between the two apartment blocks off Rua Jornal do Algarve is closed ~8 m in by a condominium gate: low pale-marble walls with the letterboxes, a white pedestrian gate either side, and the garage entrance (a white sectional door in a peach portal); the game left it open. New module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_jornalalgarve_gate.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rt5)
+- **Commit:** The condominium gate off Rua Jornal do Algarve: rebuilt front by front from Street View
+
+![The condominium gate off Rua Jornal do Algarve](building-changes/2026-12-09-jornalalgarve-gate.jpg)
+
 ### 2026-12-09 · More bays on Av. Doutor Álvaro Cunhal
 
 - **Changed:** Random Street View audit round 2: bays on asphalt along Av. Doutor Álvaro Cunhal's north side at x -653 .. -622 (the game had a calçada plaza there); added as a parking area on the asphalt the 2023 photo shows. The car park system now fills it. Image: game before | after from the photo spots (game renders only).
