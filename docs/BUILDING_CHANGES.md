@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 32, Montemor-o-Novo lot and Frederico Ramirez
+
+- **Changed:** The vacant lot on Rua Montemor-o-Novo: earth and scrub instead of the paved halo, the black tarp fence across its back and the ruined two-storey wall on its south side; 376977588 on Rua Cons. Frederico Ramirez continues the banded block: roller windows in every bay, brown floor bands and the brown panels under the windows. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r30.ts`, `b_facing_fb7.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r32_7, r32_16)
+- **Commit:** Audit round 32, Montemor-o-Novo lot and Frederico Ramirez: rebuilt front by front from Google Street View (random audit round 32)
+
+![Audit round 32, Montemor-o-Novo lot and Frederico Ramirez](building-changes/2026-12-09-audit-r32b.jpg)
+
 ### 2026-12-09 · Audit round 32, Rua 1o de Maio
 
 - **Changed:** 283105225 on Rua 1o de Maio: a window in a wide grey surround, the green panelled double door, the green-framed sash window, a low grey plinth and the tile eave over a white cornice (was an arched brown door). Image: game before | after from the photo spots (game renders only).

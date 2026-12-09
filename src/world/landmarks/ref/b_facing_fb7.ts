@@ -3,6 +3,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
 import { specFront, type FrontSpec } from './en125Kit';
+import { paintMat } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -31,14 +32,22 @@ const S: Record<number, FrontSpec> = {
   376254815: { wall: '#f6f6f3', dado: [0.3, '#e6b44a'], band: '#e6b44a', trim: '#e6b44a', trimW: 0.2, row: 'p:#f2f2ee l:#f4f4f1 l:#f4f4f1 p:#f2f2ee', up: 'w w w w', parapet: 0.6 },
   376964459: { wall: '#f6f6f3', dado: [3.0, '#8a98a8'], row: 's:#e6e4dc s:#e6e4dc d:#e6e4dc s:#e6e4dc s:#e6e4dc', up: 'w w w w w', parapet: 0.6 },
   376964466: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], trim: '#e6e4dc', row: '- p:#f2f2ee -', parapet: 0.5, floors: 0 },
-  376977588: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: '- - - -', up: '- - w w', parapet: 0.6 },
+  // audit round 32 (pano (-440.3, 23.3) looking 208): the banded block of Rua Cons. Frederico Ramirez continues here:
+  // roller windows in every bay, a brown band at each floor slab and brown panels under the windows (build())
+  376977588: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'w w w d', up: 'w w w w', parapet: 0.6 },
   377012080: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'w w - w w', up: 'w D w w D', bal: '#f6f6f3', balSolid: '#f6f6f3', parapet: 0.5 },
   377012082: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'w w w - w w w - w w', up: 'w D w - w w D - w w', bal: '#f6f6f3', balSolid: '#f6f6f3', parapet: 0.5 },
   377012084: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'w w w - w w', up: 'w D w - D w', bal: '#f6f6f3', balSolid: '#f6f6f3', parapet: 0.5 },
   377012086: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'w w - w w w', up: 'w D - w D w', bal: '#f6f6f3', balSolid: '#f6f6f3', parapet: 0.5 },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  const H: Record<number, any> = {};
+  for (const id of Object.keys(S).map(Number)) H[id] = specFront(cb, D[id], S[id], house, mats);
+  { const h = H[376977588], l = D[376977588].L, brown = paintMat('#6e3e2e', 0.85, 0);
+    for (const y of [2.75, 5.65, 8.55]) cb.box(brown, h.F, 0, l, 0, 0.03, h.g + y, h.g + y + 0.3);
+    for (const y of [0, 2.9, 5.8]) for (let k = 0; k < 4; k++) { const s = (k + 0.5) * l / 4; cb.box(brown, h.F, s - 0.6, s + 0.6, 0, 0.025, h.g + y + 0.2, h.g + y + 1.0); } }
+}
 
 const mod: RefModule = { name: 'facing-fb7', ids: [376049100, 376049102, 376049135, 376064935, 376254813, 376254815, 376964459, 376964466, 376977588, 377012080, 377012082, 377012084, 377012086], build };
 export default mod;

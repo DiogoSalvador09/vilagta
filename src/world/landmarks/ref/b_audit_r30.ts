@@ -37,5 +37,19 @@ function hoarding(cb: CB) {
   cb.box(paintMat('#e8d23a', 0.6, 0), F, 22.5, 24.3, -0.03, -0.015, g + 1.3, g + 2.0);
 }
 
-const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); } };
+// The vacant lot on Rua Montemor-o-Novo (audit round 32, pano (117.7, 590.8) looking 75): a black tarp fence on posts
+// across its back (~1.6 m), and on its south side the ruin of a two-storey house: a rubble-stone and brick wall with
+// patches of white and red render, its top crumbled.
+function montemor(cb: CB) {
+  const tarp = lineFrame([124.3, 578.7], [127.9, 592.2]), g = cb.ground([126, 585]);
+  cb.box(paintMat('#1f2422', 0.9, 0), tarp.F, 0, tarp.L, -0.02, 0.02, g + 0.05, g + 1.6); cb.solid(tarp.F, 0, tarp.L, -0.05, 0.05, g, g + 1.6);
+  for (let s = 0; s <= tarp.L; s += 2.4) cb.box(paintMat('#6a5a44', 0.9, 0), tarp.F, s - 0.04, s + 0.04, -0.06, 0.02, g, g + 1.7);
+  const ru = lineFrame([122.5, 595.3], [128.8, 593.6]), g2 = cb.ground([125.6, 594.5]), stone = mats.weathered('#b8a48a');
+  for (let s = 0, k = 0; s < ru.L; s += 0.7, k++) { const top = 4.2 + Math.sin(k * 2.3) * 0.6 + (s < 1 ? 1.4 : 0); cb.box(stone, ru.F, s, Math.min(ru.L, s + 0.7), -0.25, 0.25, g2, g2 + top); }
+  cb.box(mats.plaster('#ece8de'), ru.F, -0.4, 0.9, -0.27, 0.27, g2, g2 + 5.6);
+  cb.box(mats.weathered('#c0625a'), ru.F, 1.2, 4.0, -0.27, -0.25, g2 + 2.6, g2 + 3.8);
+  cb.solid(ru.F, 0, ru.L, -0.25, 0.25, g2, g2 + 4);
+}
+
+const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); montemor(cb); } };
 export default mod;

@@ -241,6 +241,9 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[-338.1, -517.9], [-341.4, -529.4], [-327, -533.6], [-323.7, -522]].flatMap(([x, z]) => dm(x, z)), h: [] });
   // round 29: the bays in front of 1030999083 on Rua dos Pombais, the pano standing in one (pano (-609.3, -343) looking 247)
   r.areas.push({ k: 'parking', p: [[-604.5, -334.2], [-611.8, -331.1], [-619.7, -349.5], [-612.3, -352.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 32: the vacant lot on Rua Montemor-o-Novo (pano (117.7, 590.8) looking 75): dry earth and rubble, not paving
+  // (the 7 m paved halo round the neighbours had covered it); its tarp fence and ruined wall are b_audit_r30.ts
+  r.areas.push({ k: 'scrub', p: [[118.3, 581.3], [125, 579.5], [128.8, 593.5], [122, 595.3]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
