@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Jacinto José de Andrade
+
+- **Changed:** 28 houses on Rua Jacinto José de Andrade (x -12 .. -103, z 438 .. 590) rebuilt front by front from Diogo's photos: the grey and yellow cottages with their grilled doors and breeze-block panels, the green-tiled house, the navy-trimmed pair (nº 25), the mint-green houses with the curved balcony and slit window, the pink cottages with the striped crenellated parapet, the pink-trimmed and stone-framed houses. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_jacinto_j1.ts`, `b_jacinto_j2.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Jacinto José de Andrade: 28 fronts one by one from Diogo's photos
+
+![Rua Jacinto José de Andrade](building-changes/2026-12-09-rua-jacinto-jose-de-andrade.jpg)
+
 ### 2026-12-09 · Rua do Lusitano
 
 - **Changed:** 22 houses on Rua do Lusitano (x -1063 .. -1112, z -147 .. 33) rebuilt front by front from Diogo's photos: checkerboard and azulejo tile-clad ground floors, arched doors with green half gates, balustrade and iron balconies, the arcaded house, the bakery block with its red round balconies, the Sociedade Columbófila Hortense on its corner with its awnings. Image: game before | after from the photo spots (game renders only).
