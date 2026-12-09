@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 32, Rua 1o de Maio
+
+- **Changed:** 283105225 on Rua 1o de Maio: a window in a wide grey surround, the green panelled double door, the green-framed sash window, a low grey plinth and the tile eave over a white cornice (was an arched brown door). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_primeiromaio_m1.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r32_13)
+- **Commit:** Audit round 32, Rua 1o de Maio: rebuilt front by front from Google Street View (random audit round 32)
+
+![Audit round 32, Rua 1o de Maio](building-changes/2026-12-09-audit-r32.jpg)
+
 ### 2026-12-09 · Audit round 31, Andorinha do Mar
 
 - **Changed:** 705781900 on Rua da Andorinha do Mar: the recessed porch gets its ochre walls, grey panel door, roller window and the white rail on a low wall with the small gate; the parapet's thin ochre slots in groups and the ochre coping band. Image: game before | after from the photo spots (game renders only).

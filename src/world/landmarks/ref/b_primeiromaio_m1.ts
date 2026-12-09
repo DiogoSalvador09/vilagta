@@ -39,7 +39,9 @@ const S: Record<number, FrontSpec> = {
   282277590: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'l c p:#5a3a28', cornice: true },
   283105223: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'p:#5a3a28 - l:#4a3326 l:#4a3326', cornice: true },
   283105224: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'p:#5a3a28 l:#4a3326', cornice: true },
-  283105225: { wall: '#f6f6f3', dado: [0.5, '#8a8f94'], trim: '#8a8f94', row: 'C:#5a3a28 p:#7a4a2e', cornice: true },
+  // audit round 32 (pano (10.2, 139.6) looking 75; s from the south): a window in a wide grey surround, the green
+  // panelled double door, a green-framed sash window; tile roof over a white cornice
+  283105225: { wall: '#f6f6f3', dado: [0.35, '#9a9ea2'], trim: '#8a8f94', trimW: 0.22, row: 'c:#3f6a46 G:#3f6a46 w', cornice: true, eave: true },
   283105226: { wall: '#f6f6f3', dado: [0.5, '#8a8f94'], trim: '#8a8f94', row: 's d:#5a3a28 l', cornice: true },
   283105228: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'd p', cornice: true },
   285207443: { wall: '#f6f6f3', tiles: ['#c9a882', '#e8e0d0'], dado: [0.5, '#5f646a'], row: 'w g', cornice: true },
