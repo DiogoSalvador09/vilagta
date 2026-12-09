@@ -8,7 +8,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { pentRoof } from './en125Kit';
+import { pentRoof , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -40,7 +40,7 @@ const S: Record<number, [string, boolean | null, 'bal' | 'iron' | 'stone' | 'scr
 function build(cb: CB) {
   const st = { c: '#e2d3b4', w: 0.16, p: 0.03, stone: true };
   const lv = (s: number, y0: number, w = 0.9): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#f6f6f3', fill: 'louvres', frame: st });
-  const white = paintMat('#f6f6f3', 0.85, 0), iron = paintMat('#1e1f21', 0.5, 0.4), stone = mats.tiles('#c9a882', 0.3), green = paintMat('#2f5a3a', 0.9, 0);
+  const white = paintMat('#f6f6f3', 0.85, 0), iron = paintMat('#1e1f21', 0.5, 0.4), stone = tilesAt('#c9a882', 0.3), green = paintMat('#2f5a3a', 0.9, 0);
   for (const [k, [col, gl, wall, bay]] of Object.entries(S)) {
     const d = D[+k], l = d.L, e = d.h[0];
     const op: Opening[] = [];

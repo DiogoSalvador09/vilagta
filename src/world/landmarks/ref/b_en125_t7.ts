@@ -68,7 +68,7 @@ function build(cb: CB) {
     eave: 3.6, parapet: 4.1, wall: mats.plaster('#f7f7f5'), plinth: { y: 0.3, c: '#2f5fb0' },
     openings: [
       { kind: 'win', s: 2.0, w: 0.9, y0: 1.0, h: 1.15, col: '#f2f2ee', fill: 'glass', cols: 2, rows: 2, frame: bl, arch: 0.2 },
-      { kind: 'door', s: 4.5, w: 0.85, y0: 0.05, h: 2.3, col: '#2b2b2b', fill: 'iron', frame: bl, arch: 0.25 },
+      { kind: 'door', s: 4.5, w: 0.85, y0: 0.05, h: 2.3, col: '#2b2b2b', fill: 'bars', frame: bl, arch: 0.25 },
     ],
   });
   // 689: the cottage on the check plinth
@@ -99,7 +99,7 @@ function build(cb: CB) {
     bands: [{ y0: 3.3, y1: 4.3, c: red, p: 0.01, s1: 6.6 }, { y0: 0, y1: 4.3, c: '#f6f6f3', s0: 6.6 }],
     openings: [
       { kind: 'win', s: 1.2, w: 0.95, y0: 0.9, h: 1.5, col: '#3a2620', fill: 'louvres', frame: wfr },
-      { kind: 'door', s: 3.3, w: 1.1, y0: 0.05, h: 2.5, col: '#3a2620', fill: 'iron', frame: wfr },
+      { kind: 'door', s: 3.3, w: 1.1, y0: 0.05, h: 2.5, col: '#3a2620', fill: 'bars', frame: wfr },
       { kind: 'win', s: 5.4, w: 0.95, y0: 0.9, h: 1.5, col: '#3a2620', fill: 'louvres', frame: wfr },
       { kind: 'win', s: 8.0, w: 0.8, y0: 1.0, h: 1.1, col: '#3a2620', fill: 'louvres', frame: wf },
     ],

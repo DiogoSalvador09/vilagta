@@ -29,6 +29,7 @@ import * as THREE from 'three';
 import { front, paintMat, textTex, type P } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, insetRing, mats, type Opening } from './facade';
 
 function build(cb: CB) {
@@ -57,7 +58,7 @@ function build(cb: CB) {
     openings: [
       { kind: 'door', s: 0.8, w: 0.75, y0: 0.05, h: 2.4, col: brn, fill: 'panels', frame: sfr },
       { kind: 'win', s: 2.2, w: 1.0, y0: 0.9, h: 1.4, col: '#efefea', cols: 2, rows: 3, frame: sfr },
-      { kind: 'door2', s: 3.8, w: 1.2, y0: 0.05, h: 2.5, col: brn, fill: 'iron', frame: sfr },
+      { kind: 'door2', s: 3.8, w: 1.2, y0: 0.05, h: 2.5, col: brn, fill: 'bars', frame: sfr },
       { kind: 'win', s: 5.1, w: 0.7, y0: 0.9, h: 1.4, col: '#efefea', cols: 1, rows: 3, frame: sfr },
       { kind: 'french', s: 1.6, w: 1.1, y0: 3.7, h: 2.0, col: '#efefea', frame: wf, shutter: 0.5 },
       { kind: 'win', s: 4.0, w: 1.1, y0: 4.2, h: 1.2, col: '#efefea', frame: wf, shutter: 0.6 },
@@ -72,17 +73,17 @@ function build(cb: CB) {
     eave: 10.4, wall: W, plinth: { y: 0.6, c: '#7a8288', stone: true },
     openings: [
       ...[1.8, 5.4].map((s): Opening => ({ kind: 'win', s, w: 1.6, y0: 0.9, h: 1.5, col: '#efefea', frame: gyf, shutter: 0.95 })),
-      { kind: 'door', s: 8.2, w: 0.9, y0: 0.05, h: 2.4, col: '#c9ccce', fill: 'iron', frame: gyf },
+      { kind: 'door', s: 8.2, w: 0.9, y0: 0.05, h: 2.4, col: '#c9ccce', fill: 'bars', frame: gyf },
       { kind: 'win', s: 10.4, w: 1.2, y0: 0.9, h: 1.4, col: '#efefea', frame: gyf, shutter: 0.9 },
       ...[1.8, 5.4, 9.0].flatMap((s) => [3.9, 6.9].map((y0): Opening => ({ kind: 'win', s, w: 1.4, y0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 }))),
     ],
   });
   // ---- w376998984 (south front, s from the west) ----
-  const peb = mats.tiles('#a07850', 0.08), cre = mats.plaster('#ece0c4');
+  const peb = tilesAt('#a07850', 0.08), cre = mats.plaster('#ece0c4');
   const o984: Opening[] = [];
   for (const u of [0, 9.0, 18.0]) {
     o984.push(
-      { kind: 'door', s: u + 2.2, w: 0.85, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'iron', frame: { c: '#e2d8c4', w: 0.12 } },
+      { kind: 'door', s: u + 2.2, w: 0.85, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'bars', frame: { c: '#e2d8c4', w: 0.12 } },
       { kind: 'win', s: u + 4.2, w: 2.2, y0: 0.9, h: 1.2, col: '#efefea', frame: wf, shutter: 0.95 },
       { kind: 'win', s: u + 5.9, w: 1.0, y0: 0.9, h: 1.2, col: '#f2f2ee', fill: 'louvres', frame: wf },
       { kind: 'door', s: u + 7.2, w: 0.8, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'panels', frame: wf },
@@ -106,7 +107,7 @@ function build(cb: CB) {
   for (const u of [0, 9.0, 18.0]) cb.box(brick, h984.F, u + 4.2, u + 5.6, 0, 0.1, h984.g + 3.2, h984.g + 5.6);
   // ---- w377271886 (north + east fronts) ----
   const r886: P[] = [[-70.2, 336.0], [-95.9, 342.6], [-93.5, 351.5], [-80.3, 348.1], [-76.4, 347.0], [-68.0, 344.8]];
-  const mar = mats.tiles('#c8c0b8', 0.6), sf = { c: '#e2d8c4', w: 0.16, stone: true };
+  const mar = tilesAt('#c8c0b8', 0.6), sf = { c: '#e2d8c4', w: 0.16, stone: true };
   const o886: Opening[] = [];
   for (let s = 2.0, i = 0; s < 26; s += 4.0, i++) {
     o886.push(i % 3 === 2 ? { kind: 'door', s, w: 1.0, y0: 0.05, h: 2.5, col: '#c9ccce', fill: 'glass', cols: 2, rows: 3, frame: wf }
@@ -125,7 +126,7 @@ function build(cb: CB) {
     openings: [
       { kind: 'win', s: 2.6, w: 1.3, y0: 0.9, h: 1.3, col: '#efefea', frame: wf, shutter: 0.9 },
       { kind: 'door', s: 4.8, w: 0.9, y0: 0.05, h: 2.4, col: '#3a3028', fill: 'glass', cols: 1, rows: 2, frame: wf },
-      { kind: 'win', s: 7.0, w: 1.3, y0: 0.9, h: 1.3, col: '#efefea', fill: 'iron', frame: wf },
+      { kind: 'win', s: 7.0, w: 1.3, y0: 0.9, h: 1.3, col: '#efefea', fill: 'bars', frame: wf },
       ...[2.6, 6.6].flatMap((s) => [3.8, 6.8].map((y0): Opening => ({ kind: 'french', s, w: 1.3, y0, h: 2.0, col: '#efefea', frame: wf, shutter: 0.6 }))),
     ],
     balconies: [{ s0: 0.4, s1: 8.6, y: 3.6, d: 1.0, rail: '#1d1e20', edge: '#ecebe6' }],
@@ -221,7 +222,7 @@ function build(cb: CB) {
   });
   // ---- w289701181: a walled lot (concrete blocks) ----
   const lot: P[] = [[38.2, 349.0], [42.5, 364.0], [12.1, 372.6], [10.8, 368.2], [20.3, 365.5], [18.5, 358.7], [16.1, 350.0], [14.6, 344.4], [23.4, 342.0], [22.8, 339.9], [28.4, 338.4], [31.7, 350.8]];
-  const blk = mats.tiles('#958c80', 0.4), g0 = cb.ground([27, 366]);
+  const blk = tilesAt('#958c80', 0.4), g0 = cb.ground([27, 366]);
   cb.b.setUV(blk, 0.4);
   for (const [a, b] of [[[12.1, 372.6], [42.5, 364.0]], [[42.5, 364.0], [38.2, 349.0]]] as [P, P][]) {
     const { F, L } = front(a, b, lot);

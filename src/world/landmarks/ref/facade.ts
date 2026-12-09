@@ -50,7 +50,7 @@ export interface Opening {
   /** leaf / frame colour */
   col?: string;
   /** what's in the opening: glass casements (cols x rows), louvred shutters, a roller shutter (fraction down), grille */
-  fill?: 'glass' | 'louvres' | 'panels' | 'iron' | 'alu' | 'plain';
+  fill?: 'glass' | 'louvres' | 'panels' | 'iron' | 'alu' | 'plain' | 'bars';
   cols?: number; rows?: number;
   shutter?: number;
   /** surround: material colour, width, how proud; 'none' for a plain reveal */
@@ -220,6 +220,17 @@ function opening(cb: CB, F: Fr, o: Opening, y: (v: number) => number) {
     for (let i = 1; i < cols; i++) { const ss = s0 + (o.w * i) / cols; cb.box(frame, F, ss - 0.022, ss + 0.022, -d - 0.02, -d + 0.035, y0, hTop); }
     for (let j = 1; j < rows; j++) { const yy = y0 + ((hTop - y0) * j) / rows; cb.box(frame, F, s0, s1, -d - 0.02, -d + 0.025, yy - 0.015, yy + 0.015); }
     if (o.kind.startsWith('door') || o.kind === 'french') cb.box(frame, F, s0, s1, -d - 0.02, -d + 0.03, y0, y0 + Math.min(0.5, (hTop - y0) * 0.22));
+  } else if (fill === 'bars') {
+    // a plain modern grilled door / window: one leaf (two for door2), pale frosted glass behind straight vertical bars,
+    // a solid lower panel on doors
+    const n = o.kind === 'door2' ? 2 : 1, frost = paintMat('#d3d8d9', 0.3, 0.05), bar = paintMat(col, 0.45, 0.35);
+    for (let k = 0; k < n; k++) {
+      const a0 = s0 + (k * o.w) / n + 0.005, a1 = a0 + o.w / n - 0.01, low = o.kind.startsWith('door') ? y0 + (hTop - y0) * 0.4 : y0;
+      cb.box(leaf, F, a0, a0 + 0.06, -d - 0.05, -d, y0, hTop); cb.box(leaf, F, a1 - 0.06, a1, -d - 0.05, -d, y0, hTop); cb.box(leaf, F, a0, a1, -d - 0.05, -d, hTop - 0.06, hTop);
+      if (low > y0) cb.box(leaf, F, a0, a1, -d - 0.05, -d, y0, low);
+      cb.box(frost, F, a0 + 0.06, a1 - 0.06, -d - 0.04, -d - 0.03, low, hTop - 0.06);
+      for (let q = a0 + 0.12; q < a1 - 0.08; q += 0.12) cb.box(bar, F, q - 0.008, q + 0.008, -d - 0.02, -d - 0.005, low, hTop - 0.06);
+    }
   } else if (fill === 'plain') {
     // an open porch / passage: a plain back wall in the leaf colour at the reveal's depth, plain reveal sides
     cb.box(leaf, F, s0, s1, -d - 0.05, -d, y0, hTop); cb.box(leaf, F, s0, s0 + 0.05, -d, 0, y0, hTop); cb.box(leaf, F, s1 - 0.05, s1, -d, 0, y0, hTop); cb.box(leaf, F, s0, s1, -d, 0, hTop - 0.05, hTop);

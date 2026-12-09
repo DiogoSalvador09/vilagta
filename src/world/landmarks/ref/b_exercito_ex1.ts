@@ -11,7 +11,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { sign, panel } from './en125Kit';
+import { sign, panel , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -51,11 +51,11 @@ function build(cb: CB) {
     for (let k = 0; k < n; k++) { const s = (k + 0.5) * w; for (let q = s - w / 2 + 0.6; q < s + w / 2 - 0.6; q += 0.18) cb.box(paintMat('#c9ccce', 0.5, 0.4), h.F, q, q + 0.03, -2.5, -2.47, h.g, h.g + 2.3); }
   }
   // granite ground floor, white balustrade above
-  const gran = mats.tiles('#aaa6a0', 0.5);
+  const gran = tilesAt('#aaa6a0', 0.5);
   for (const id of [376064953, 376064954]) {
     const d = D[id], l = d.L;
     const op: Opening[] = id === 376064953
-      ? [{ kind: 'french', s: l * 0.2, w: 2.4, y0: 0.1, h: 2.4, col: '#efefeb', fill: 'glass', cols: 2, rows: 2, frame: wf }, { kind: 'door', s: l * 0.55, w: 0.9, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'panels', frame: wf }, { kind: 'door', s: l * 0.85, w: 1.0, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'iron', frame: wf }]
+      ? [{ kind: 'french', s: l * 0.2, w: 2.4, y0: 0.1, h: 2.4, col: '#efefeb', fill: 'glass', cols: 2, rows: 2, frame: wf }, { kind: 'door', s: l * 0.55, w: 0.9, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'panels', frame: wf }, { kind: 'door', s: l * 0.85, w: 1.0, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'bars', frame: wf }]
       : [{ kind: 'door2', s: l * 0.5, w: 2.2, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'panels', frame: wf }];
     for (let y = 3.9; y < d.h[0] - 1.2; y += 2.9) op.push(rw(l * 0.3, y), rw(l * 0.75, y));
     const h = H(id, { base: { y: 3.0, m: gran }, openings: op });
@@ -65,7 +65,7 @@ function build(cb: CB) {
   }
   // the old ochre wall
   for (const id of [376064955, 376064956]) { const l = D[id].L, h = H(id, { wall: mats.weathered('#d8b77e'), openings: id === 376064956 ? [{ kind: 'door', s: l * 0.5, w: 0.8, y0: 0.05, h: 2.0, col: '#2f6a46', fill: 'panels', frame: wf }] : [] });
-    cb.box(mats.tiles('#cfd4cc', 0.2), h.F, 0, l, -0.2, -0.05, h.g + D[id].h[0], h.g + D[id].h[0] + 0.6); }
+    cb.box(tilesAt('#cfd4cc', 0.2), h.F, 0, l, -0.2, -0.05, h.g + D[id].h[0], h.g + D[id].h[0] + 0.6); }
   // Toledo
   { const d = D[376064934], l = d.L, h = H(376064934, { openings: [{ kind: 'french', s: l * 0.3, w: 4.0, y0: 0.1, h: 2.5, col: '#3a3d40', fill: 'glass', cols: 3, rows: 1, frame: wf }, { kind: 'door', s: l * 0.62, w: 1.0, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'glass', cols: 2, rows: 4, frame: wf },
       { kind: 'french', s: l * 0.85, w: 2.0, y0: 0.1, h: 2.5, col: '#8a5a3a', fill: 'panels', frame: wf }, ...[3.9, 6.8].filter((y) => y < d.h[0] - 1).flatMap((y) => [rw(l * 0.3, y), rw(l * 0.75, y)])] });

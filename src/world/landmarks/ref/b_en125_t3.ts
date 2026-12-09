@@ -20,7 +20,7 @@ import { paintMat, stoneMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { gardenWall, tileEave, sign, panel, lineFrame } from './en125Kit';
+import { gardenWall, tileEave, sign, panel, lineFrame , tilesAt } from './en125Kit';
 
 const W = '#f4f3ef';
 
@@ -42,7 +42,7 @@ function build(cb: CB) {
     eave: 3.0, wall: mats.plaster(W), base: { y: 0.45, m: paintMat('#8f9499', 0.8, 0) },
     openings: [
       { kind: 'win', s: 1.2, w: 0.95, y0: 1.0, h: 1.05, col: '#5a3424', fill: 'glass', cols: 2, rows: 2, frame: bf },
-      { kind: 'door', s: 3.3, w: 0.95, y0: 0.05, h: 2.2, col: '#6a3c24', fill: 'iron', frame: bf },
+      { kind: 'door', s: 3.3, w: 0.95, y0: 0.05, h: 2.2, col: '#6a3c24', fill: 'bars', frame: bf },
       { kind: 'win', s: 5.4, w: 0.95, y0: 1.0, h: 1.05, col: '#5a3424', fill: 'glass', cols: 2, rows: 2, frame: bf },
     ],
   });
@@ -100,7 +100,7 @@ function build(cb: CB) {
   const h436 = house(cb, {
     a: [-1157.3, 297.9], b: [-1165.2, 299.7], ring: [[-1157.3, 297.9], [-1155.2, 308], [-1162.8, 309.6], [-1165.2, 299.7]],
     eave: 3.4, wall: mats.plaster(W), plinth: { y: 1.0, c: '#d2553a' },
-    openings: [{ kind: 'win', s: 4.8, w: 0.6, y0: 1.0, h: 1.0, col: '#2b2b2b', fill: 'iron', frame: { c: '#e0603a', w: 0.12 } }],
+    openings: [{ kind: 'win', s: 4.8, w: 0.6, y0: 1.0, h: 1.0, col: '#2b2b2b', fill: 'bars', frame: { c: '#e0603a', w: 0.12 } }],
   });
   tileEave(cb, h436.F, 8.1, h436.g + 3.4, '#c25b3c', 1.0, 0.4);
   const h437 = house(cb, {
@@ -112,7 +112,7 @@ function build(cb: CB) {
   tileEave(cb, h437.F, 7.2, h437.g + 3.2, '#9a6650', 1.0, 0.4);
   const h438 = house(cb, {
     a: [-1172.2, 301.5], b: [-1181.2, 303.8], ring: [[-1171.5, 304.9], [-1175.5, 306], [-1174.4, 311.8], [-1178.5, 313.1], [-1181.2, 303.8], [-1172.2, 301.5]],
-    eave: 3.4, wall: mats.tiles('#cbbfae', 0.3),
+    eave: 3.4, wall: tilesAt('#cbbfae', 0.3),
     openings: [{ kind: 'win', s: 3.6, w: 1.0, y0: 1.0, h: 1.1, col: '#f6f6f3', fill: 'louvres', frame: wf }],
   });
   tileEave(cb, h438.F, 9.3, h438.g + 3.4, '#c25b3c', 1.0, 0.4);

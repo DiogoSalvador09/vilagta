@@ -21,7 +21,7 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
-import { checker, tileEave } from './en125Kit';
+import { checker, tileEave , tilesAt } from './en125Kit';
 import { paintMat } from './kit';
 
 const W = '#f5f4f0', GR = '#2f6a46';
@@ -30,13 +30,13 @@ function build(cb: CB) {
   const wf = { c: '#eeeeea', w: 0.07 }, st = { c: '#ddd5c4', w: 0.14, stone: true };
   const rw = (s: number, y0 = 1.0, w = 1.1): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#efefeb', frame: wf, shutter: 0.75 });
   const gw = (s: number, y0 = 1.0, w = 1.0): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: GR, fill: 'louvres', frame: wf });
-  const gd = (s: number): Opening => ({ kind: 'door', s, w: 0.9, y0: 0.05, h: 2.3, col: '#b9bcbe', fill: 'iron', frame: wf });
+  const gd = (s: number): Opening => ({ kind: 'door', s, w: 0.9, y0: 0.05, h: 2.3, col: '#b9bcbe', fill: 'bars', frame: wf });
   const olive = checker('#6e5c37', '#8c7a4e'), brown = checker('#6b3e26', '#8a5838');
   const ring = (...p: P[]) => p;
   // 891
   house(cb, {
     a: [-1097.9, -77.8], b: [-1098.4, -85.3], ring: ring([-1098.4, -85.3], [-1097.9, -77.8], [-1111.7, -76.6], [-1112.1, -83.8]),
-    eave: 6.2, wall: mats.plaster(W), base: { y: 3.0, m: olive, uv: 0.6 }, plinth: { y: 0.4, c: '#55585b', stone: true },
+    eave: 6.2, wall: mats.plaster(W), base: { y: 6.2, m: olive, uv: 0.6 }, plinth: { y: 0.4, c: '#55585b', stone: true },
     openings: [rw(1.6), { kind: 'door', s: 3.4, w: 0.9, y0: 0.05, h: 2.25, col: '#6a4a33', fill: 'panels', frame: wf }, rw(5.8), rw(2.0, 3.8, 1.2), rw(5.6, 3.8, 1.2)],
     balconies: [{ s0: 0, s1: 7.5, y: 3.1, d: 1.0, rail: '#f2f2ee', edge: '#f2f2ee' }],
   });
@@ -44,25 +44,25 @@ function build(cb: CB) {
   const yp = '#e2d27a';
   const h92 = house(cb, {
     a: [-1097.4, -69.8], b: [-1097.9, -77.8], ring: ring([-1097.9, -77.8], [-1097.4, -69.8], [-1110.4, -69.3], [-1110.5, -76.7]),
-    eave: 6.0, wall: mats.plaster(W), base: { y: 0.9, m: mats.tiles('#b85c35', 0.2) }, plinth: { y: 0.55, c: '#cdb99a', stone: true },
+    eave: 6.0, wall: mats.plaster(W), base: { y: 0.9, m: tilesAt('#b85c35', 0.2) }, plinth: { y: 0.55, c: '#cdb99a', stone: true },
     openings: [
-      { kind: 'door', s: 2.2, w: 1.0, y0: 0.05, h: 2.45, col: GR, fill: 'iron', frame: st, arch: 0.4 },
+      { kind: 'door', s: 2.2, w: 1.0, y0: 0.05, h: 2.45, col: GR, fill: 'bars', frame: st, arch: 0.4 },
       gw(5.0), { kind: 'french', s: 2.2, w: 1.0, y0: 3.15, h: 2.1, col: GR, fill: 'louvres', frame: wf }, { kind: 'french', s: 5.6, w: 1.0, y0: 3.15, h: 2.1, col: GR, fill: 'louvres', frame: wf },
     ],
     balconies: [{ s0: 0.8, s1: 3.6, y: 3.1, d: 0.7, rail: '#f2f2ee', edge: '#f2f2ee' }, { s0: 4.4, s1: 8.0, y: 3.1, d: 0.8, rail: '#1e1f21', edge: '#f2f2ee' }],
   });
-  cb.box(paintMat(yp, 0.7, 0), h92.F, 4.2, 5.8, 0, 0.015, h92.g + 0.9, h92.g + 2.4);
+  for (const [s0, s1, y0, y1] of [[4.2, 4.45, 0.9, 2.4], [5.55, 5.8, 0.9, 2.4], [4.2, 5.8, 2.2, 2.4]]) cb.box(paintMat(yp, 0.7, 0), h92.F, s0, s1, 0, 0.015, h92.g + y0, h92.g + y1);
   house(cb, {
     a: [-1097.8, -63.4], b: [-1098.3, -69.8], ring: ring([-1098.3, -69.8], [-1097.8, -63.4], [-1110.9, -63], [-1111.6, -69.2]),
-    eave: 6.1, wall: mats.plaster(W), base: { y: 0.9, m: mats.tiles('#b85c35', 0.2) }, plinth: { y: 0.55, c: '#cdb99a', stone: true },
-    openings: [gw(1.3), { kind: 'door', s: 4.5, w: 1.0, y0: 0.05, h: 2.45, col: GR, fill: 'iron', frame: st, arch: 0.4 },
+    eave: 6.1, wall: mats.plaster(W), base: { y: 0.9, m: tilesAt('#b85c35', 0.2) }, plinth: { y: 0.55, c: '#cdb99a', stone: true },
+    openings: [gw(1.3), { kind: 'door', s: 4.5, w: 1.0, y0: 0.05, h: 2.45, col: GR, fill: 'bars', frame: st, arch: 0.4 },
       { kind: 'french', s: 1.6, w: 1.0, y0: 3.15, h: 2.1, col: GR, fill: 'louvres', frame: wf }, { kind: 'french', s: 4.6, w: 1.0, y0: 3.15, h: 2.1, col: GR, fill: 'louvres', frame: wf }],
     balconies: [{ s0: 0.6, s1: 5.8, y: 3.1, d: 0.7, rail: '#f2f2ee', edge: '#f2f2ee' }],
   });
   // 894: the single-storey house with the shop window
   const h94 = house(cb, {
     a: [-1097.3, -53.5], b: [-1097.8, -63.4], ring: ring([-1097.8, -63.4], [-1097.3, -53.5], [-1110.2, -51.2], [-1110.9, -63]),
-    eave: 3.9, wall: mats.plaster(W), base: { y: 0.9, m: mats.tiles('#c06a3e', 0.2) },
+    eave: 3.9, wall: mats.plaster(W), base: { y: 0.9, m: tilesAt('#c06a3e', 0.2) },
     openings: [
       { kind: 'french', s: 1.8, w: 2.2, y0: 0.4, h: 2.0, col: '#3d6a8a', fill: 'glass', cols: 3, rows: 2, frame: { c: '#3d6a8a', w: 0.08 } },
       rw(4.8), gd(7.6),
@@ -106,7 +106,7 @@ function build(cb: CB) {
   // 899: its south side
   house(cb, {
     a: [-1110.7, -11.6], b: [-1093.5, -12.7], ring: ring([-1094, -21.4], [-1093.5, -12.7], [-1110.7, -11.6], [-1111.2, -22.9], [-1108.5, -23], [-1108.4, -20.5]),
-    eave: 6.2, wall: mats.azulejo('#3f6a4a', '#c8b46a'), wallUV: 0.5, plinth: { y: 0.5, c: '#7f8a92', stone: true },
+    eave: 6.2, wall: mats.azulejo('#3f6a4a', '#c8b46a'), wallUV: 0.22, plinth: { y: 0.5, c: '#7f8a92', stone: true },
     bands: [{ y0: 0, y1: 6.2, c: '#c8643a', s0: 0, s1: 9.0, mat: mats.plaster('#c8643a') }],
     openings: [gd(8.0), { kind: 'door', s: 11.8, w: 0.9, y0: 0.05, h: 2.3, col: GR, fill: 'panels', frame: wf }, gw(15.4), gw(13.6, 3.8, 1.0)],
     balconies: [{ s0: 12.6, s1: 16.4, y: 3.2, d: 0.9, rail: '#1e1f21', edge: '#f2f2ee' }],

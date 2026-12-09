@@ -36,7 +36,7 @@ function build(cb: CB) {
     a: [-137.8, -150.6], b: [-139.7, -157.2], ring: [[-137.8, -150.6], [-139.7, -157.2], [-142.4, -156.4], [-140.6, -149.9], [-139.6, -150.2]],
     eave: 3.3, wall: W, plinth: { y: 0.6, c: gr }, roof: false,
     openings: [
-      { kind: 'door', s: 1.8, w: 0.8, y0: 0.05, h: 2.35, col: '#4a2e20', fill: 'iron', frame: grey },
+      { kind: 'door', s: 1.8, w: 0.8, y0: 0.05, h: 2.35, col: '#4a2e20', fill: 'bars', frame: grey },
       { kind: 'win', s: 4.0, w: 0.85, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
     ],
   });
@@ -70,7 +70,7 @@ function build(cb: CB) {
     a: [-161.2, -116.5], b: [-163.5, -125.1], ring: ring15, mass: false, roof: false,
     eave: 3.6, parapet: 4.2, wall: sand, plinth: { y: 0.6, c: '#b9b2a2' }, cornice: '#efe2c4',
     openings: [
-      { kind: 'door2', s: 5.2, w: 1.1, y0: 0.05, h: 2.4, col: '#d9dcda', fill: 'iron', frame: { c: '#ecebe6', w: 0.08 } },
+      { kind: 'door2', s: 5.2, w: 1.1, y0: 0.05, h: 2.4, col: '#d9dcda', fill: 'bars', frame: { c: '#ecebe6', w: 0.08 } },
       { kind: 'win', s: 7.4, w: 0.85, y0: 1.0, h: 1.15, col: '#efefea', frame: grey, shutter: 0.95 },
     ],
   });
@@ -81,7 +81,7 @@ function build(cb: CB) {
     eave: 3.4, parapet: 3.9, wall: mats.plaster('#a9c4e0'), plinth: { y: 0.5, c: '#7d8fa3' },
     openings: [
       { kind: 'win', s: 1.6, w: 0.9, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
-      { kind: 'door', s: 4.3, w: 0.75, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'iron', frame: wf },
+      { kind: 'door', s: 4.3, w: 0.75, y0: 0.05, h: 2.3, col: '#f3f3ef', fill: 'bars', frame: wf },
       { kind: 'win', s: 7.4, w: 0.9, y0: 1.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
     ],
   });
@@ -102,7 +102,7 @@ function build(cb: CB) {
     eave: 3.3, wall: W, plinth: { y: 0.6, c: ochre }, roof: false,
     bands: [{ y0: 0, y1: 3.3, c: ochre, s0: 0, s1: 0.25 }, { y0: 0, y1: 3.3, c: ochre, s0: 3.27, s1: 3.52 }, { y0: 3.05, y1: 3.3, c: ochre, p: 0.03 }],
     openings: [
-      { kind: 'door', s: 1.2, w: 0.75, y0: 0.05, h: 2.35, col: '#4a2e20', fill: 'iron', frame: { c: '#ecebe6', w: 0.06 } },
+      { kind: 'door', s: 1.2, w: 0.75, y0: 0.05, h: 2.35, col: '#4a2e20', fill: 'bars', frame: { c: '#ecebe6', w: 0.06 } },
       { kind: 'win', s: 2.7, w: 0.7, y0: 1.0, h: 1.2, col: '#5a3a2a', fill: 'louvres', frame: wf },
     ],
   });

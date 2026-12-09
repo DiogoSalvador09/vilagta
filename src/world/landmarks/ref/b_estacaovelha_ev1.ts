@@ -11,7 +11,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { tileEave } from './en125Kit';
+import { tileEave , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -38,7 +38,7 @@ function build(cb: CB) {
   const wf = { c: '#f4f4f1', w: 0.08 };
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const L = (id: number) => D[id].L;
-  const block = mats.tiles('#e6e0cc', 0.4), blue = paintMat('#3f73c0', 0.6, 0.2), white = paintMat('#f4f3ef', 0.85, 0), brown = '#5a3428';
+  const block = tilesAt('#e6e0cc', 0.4), blue = paintMat('#3f73c0', 0.6, 0.2), white = paintMat('#f4f3ef', 0.85, 0), brown = '#5a3428';
   const fence = (h: ReturnType<typeof house>, l: number, gate: [number, number] | null, col = blue) => {
     const o0 = 2.6, o1 = 2.8;
     for (let s = 0; s < l; s += 0.13) if (!gate || s < gate[0] || s > gate[1]) cb.box(col, h.F, s, s + 0.03, o0 + 0.08, o0 + 0.11, h.g + 0.6, h.g + 1.7);
@@ -51,8 +51,8 @@ function build(cb: CB) {
     const l = L(id), roll = id === 700826767 ? null : l * 0.5;
     const op: Opening[] = [{ kind: 'win', s: l * 0.5, w: Math.min(3, l * 0.4), y0: D[id].h[0] - 1.6, h: 0.5, col: '#2c3136', fill: 'glass', cols: 4, rows: 1, frame: wf }];
     if (roll !== null) op.push({ kind: 'door2', s: roll, w: Math.min(3.6, l * 0.45), y0: 0.05, h: 4.2, col: brown, fill: 'panels', frame: { c: '#3f73c0', w: 0.08 } });
-    else op.push({ kind: 'win', s: l * 0.25, w: 2.4, y0: 0.9, h: 1.4, col: '#2c3136', fill: 'iron', frame: wf }, { kind: 'win', s: l * 0.7, w: 2.4, y0: 0.9, h: 1.4, col: '#2c3136', fill: 'iron', frame: wf });
-    if (l > 8) op.push({ kind: 'win', s: l * 0.88, w: 0.9, y0: 1.0, h: 1.0, col: '#2c3136', fill: 'iron', frame: wf });
+    else op.push({ kind: 'win', s: l * 0.25, w: 2.4, y0: 0.9, h: 1.4, col: '#2c3136', fill: 'bars', frame: wf }, { kind: 'win', s: l * 0.7, w: 2.4, y0: 0.9, h: 1.4, col: '#2c3136', fill: 'bars', frame: wf });
+    if (l > 8) op.push({ kind: 'win', s: l * 0.88, w: 0.9, y0: 1.0, h: 1.0, col: '#2c3136', fill: 'bars', frame: wf });
     const h = H(id, { wall: block, wallUV: 0.5, openings: op });
     cb.box(paintMat('#4f86c8', 0.5, 0.3), h.F, 0, l, -0.1, 0.2, h.g + D[id].h[0] - 0.05, h.g + D[id].h[0] + 0.5);   // the blue roof edge
     for (const s of [0.1, l - 0.25]) cb.box(paintMat('#d9d3c0', 0.8, 0), h.F, s, s + 0.15, 0, 0.12, h.g, h.g + D[id].h[0]);
@@ -63,7 +63,7 @@ function build(cb: CB) {
   // the railway cottages
   const brick = { c: '#b45a3e', w: 0.22, p: 0.02 }, pink = { c: '#e3a8a0', w: 0.22, p: 0.02 }, grey = '#8a8f94';
   const cot: [number, Opening[]][] = [
-    [701559592, [{ kind: 'win', s: 1.6, w: 1.0, y0: 1.0, h: 1.0, col: grey, fill: 'glass', cols: 2, rows: 1, frame: brick }, { kind: 'door', s: 3.8, w: 0.9, y0: 0.05, h: 2.3, col: '#efefeb', fill: 'iron', frame: brick }, { kind: 'win', s: 5.6, w: 0.8, y0: 1.0, h: 1.1, col: '#5a4a3a', fill: 'glass', cols: 2, rows: 2, frame: brick }]],
+    [701559592, [{ kind: 'win', s: 1.6, w: 1.0, y0: 1.0, h: 1.0, col: grey, fill: 'glass', cols: 2, rows: 1, frame: brick }, { kind: 'door', s: 3.8, w: 0.9, y0: 0.05, h: 2.3, col: '#efefeb', fill: 'bars', frame: brick }, { kind: 'win', s: 5.6, w: 0.8, y0: 1.0, h: 1.1, col: '#5a4a3a', fill: 'glass', cols: 2, rows: 2, frame: brick }]],
     [701559593, [{ kind: 'win', s: 1.4, w: 0.9, y0: 1.0, h: 1.2, col: '#5a4a3a', fill: 'glass', cols: 2, rows: 2, frame: brick }, { kind: 'door', s: 3.6, w: 0.9, y0: 0.05, h: 2.3, col: '#6a6458', fill: 'panels', frame: brick }]],
     [701559594, [{ kind: 'win', s: 1.4, w: 0.9, y0: 1.0, h: 1.2, col: '#5a4a3a', fill: 'glass', cols: 2, rows: 2, frame: brick }, { kind: 'door', s: 3.6, w: 0.9, y0: 0.05, h: 2.3, col: '#6a6458', fill: 'panels', frame: brick }]],
     [701559595, [{ kind: 'door', s: 3.0, w: 0.9, y0: 0.05, h: 2.3, col: '#efefeb', fill: 'glass', cols: 1, rows: 3, frame: brick }]],

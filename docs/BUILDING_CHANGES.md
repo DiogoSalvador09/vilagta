@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Photo-built streets, critique fixes
+
+- **Changed:** Three critique subagents compared Lusitano, Jacinto José de Andrade, Pato Real, Comporta, Garça Real, Galeirão and Domiciliano Palma with Diogo's photos. Shared fixes: tiles now come out at their real size (en125Kit tilesAt, used in all these modules), grilled doors are plain single leaves with straight bars over frosted glass (facade.ts fill 'bars'; the ornate 'iron' stays for the old centre). Per building: colour panels no longer cover windows, the arcaded house is an open porch, the olive tiles cover the whole front, the blue tile panels show on their parapet, flat roofs get parapets instead of tile eaves, solid balcony fronts, corrected colours. Image: game before | after from the photo spots (game renders only).
+- **Files:** ref modules of the streets above, `en125Kit.ts`, `facade.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05), and three critique subagents comparing them to the game
+- **Commit:** Photo-built streets, critique fixes: rebuilt front by front from Diogo's photos
+
+![Photo-built streets, critique fixes](building-changes/2026-12-09-photo-streets-critique-fixes.jpg)
+
 ### 2026-12-09 · EN125, critique fixes
 
 - **Changed:** Two critique subagents compared the first EN125 batch with Street View; applied: Burger King's white walls with the red band and taller sign tower, lighter shop glazing (and lighter glass for every photo-rebuilt building, facade.ts), Rotações' darker finer tiles, the flat curved gable and pink piers of the lattice-gate wall, the olive house, the taller orange plinth, the blue VENDE-SE board, the thin creeper on the yellow house, the chain-link fence, the tiled porch hood, the check-tile plinth, two cottages' openings; tile eaves deepened to a real roof slope (en125Kit tileEave); gardenWall gaps can be solid gates. Image: game before | after from the photo spots (game renders only).

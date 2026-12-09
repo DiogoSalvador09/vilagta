@@ -120,7 +120,7 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
       case 'l': return [{ kind: 'win', s: s0, w: Math.min(1.1, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf }];
       case 'd': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf }];
       case 'p': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'panels', frame: tf }];
-      case 'g': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#d9dbdc', fill: 'iron', frame: tf }];
+      case 'g': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#d9dbdc', fill: 'bars', frame: tf }];
       case 'G': return [{ kind: 'door2', s: s0, w: Math.min(2.8, bw - 0.3), y0: y0 + 0.05, h: 2.4, col: col ?? '#ecebe6', fill: 'alu', shutter: 1, frame: tf }];
       case 's': return [{ kind: 'french', s: s0, w: Math.max(1, bw - 0.5), y0: y0 + 0.1, h: 2.5, col: col ?? '#3a3d40', fill: 'glass', cols: Math.max(1, Math.round(bw / 1.4)), rows: 1, frame: { c: col ?? '#3a3d40', w: 0.06 } }];
       case 'a': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.5), y0: y0 + 0.05, h: 2.5, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.8, depth: 1.5 }];
@@ -140,4 +140,16 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
   });
   if (s.eave) tileEave(cb, h.F, l, h.g + eave + (s.parapet ?? 0), '#c86a48', 0.8, 0.35);
   return h;
+}
+/** Square glazed tiles of `size` m (mats.tiles ignores its size: one tile per 1.2 m texture repeat). Assumes the
+ *  batch's default UV scale (1.2 m per texture repeat), so don't pass a uv / wallUV with it. */
+export function tilesAt(c: string, size = 0.15): THREE.Material {
+  const k = 'ta' + c + size; let m = matCache.get(k);
+  if (!m) {
+    const n = Math.max(1, Math.round(1.2 / size)), px = 256, cell = px / n;
+    const t = textTex(px, px, (x) => { x.fillStyle = c; x.fillRect(0, 0, px, px); x.strokeStyle = 'rgba(255,255,255,0.4)'; x.lineWidth = Math.max(1, cell * 0.06);
+      for (let i = 0; i <= n; i++) { x.beginPath(); x.moveTo(i * cell, 0); x.lineTo(i * cell, px); x.moveTo(0, i * cell); x.lineTo(px, i * cell); x.stroke(); } });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; matCache.set(k, (m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 })));
+  }
+  return m;
 }

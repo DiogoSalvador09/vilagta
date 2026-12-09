@@ -6,6 +6,7 @@
 // paved stone (701350496, 701529612, 701529613). 701333731: a block faced in beige stone with a glass balcony.
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
 
@@ -33,7 +34,7 @@ function build(cb: CB) {
   const dk = { c: '#3a3d40', w: 0.06 };
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f8f8f6'), ...o }); };
   const beige = paintMat('#d8c9ad', 0.8, 0), grey = paintMat('#6f7377', 0.5, 0.4), white = paintMat('#f8f8f6', 0.85, 0);
-  const stone = mats.tiles('#c9ab7e', 0.35);
+  const stone = tilesAt('#c9ab7e', 0.35);
   // townhouses: garage left or right as the photos show (mirrored in pairs)
   const town: [number, boolean][] = [[701350493, false], [701350494, true], [701350495, false], [701350497, true], [701350498, true], [701350499, false], [701350500, true],
     [701529614, true], [701529615, false], [701529616, true], [701541702, true], [701541703, true], [701541704, false]];
@@ -55,7 +56,7 @@ function build(cb: CB) {
     for (const y of [3.5, 3.8, 4.1]) cb.box(grey, h.F, garLeft ? 0 : l - gw - 0.4, garLeft ? gw + 0.4 : l, 0.85, 0.89, h.g + y, h.g + y + 0.04);
   }
   for (const id of [701350496, 701529612]) H(id, { base: { y: 1.2, m: stone }, openings: [] });
-  { const d = D[701333731], l = d.L; H(701333731, { wall: mats.tiles('#d8cbb0', 0.5), plinth: { y: 0.4, c: '#bdb09a' },
+  { const d = D[701333731], l = d.L; H(701333731, { wall: tilesAt('#d8cbb0', 0.5), plinth: { y: 0.4, c: '#bdb09a' },
     openings: [3.3, 6.2, 9.1].filter((y) => y < d.h[0] - 1).flatMap((y): Opening[] => [l * 0.25, l * 0.5, l * 0.75].map((s) => ({ kind: 'win', s, w: 1.4, y0: y - 2.3, h: 1.2, col: '#efefeb', frame: dk, shutter: 0.7 }))),
     balconies: [{ s0: l * 0.15, s1: l * 0.45, y: 3.1, d: 1.0, glass: true }] }); }
 }

@@ -14,13 +14,13 @@ import { paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { gardenWall, sign, panel } from './en125Kit';
+import { gardenWall, sign, panel , tilesAt } from './en125Kit';
 
 const W = '#f4f3ef';
 
 function build(cb: CB) {
   // ---- Rotações ----
-  const navy = mats.tiles('#17204c', 0.08);
+  const navy = tilesAt('#17204c', 0.08);
   const h56 = house(cb, {
     a: [-1408.1, 351.2], b: [-1390.8, 347.4], ring: [[-1408.1, 351.2], [-1411.7, 339.1], [-1409.3, 338.5], [-1409.8, 336.1], [-1406.9, 335.2], [-1406.2, 337.6], [-1398, 335.3], [-1396.9, 338.7], [-1388.3, 336.3], [-1387.6, 336.1], [-1386.7, 339.8], [-1390.8, 347.4]],
     eave: 4.6, wall: navy, base: { y: 2.75, m: mats.plaster('#f2f2ef') },
@@ -37,7 +37,7 @@ function build(cb: CB) {
   const h57 = house(cb, {
     a: [-1418.1, 355.2], b: [-1413.6, 354], ring: [[-1418.1, 355.2], [-1419.5, 341.4], [-1417.5, 340.9], [-1417.2, 342.8], [-1415.7, 342.5], [-1413.6, 354]],
     eave: 2.9, wall: mats.plaster('#f7f7f5'), plinth: { y: 0.35, c: '#cf8a86' },
-    openings: [{ kind: 'door2', s: 2.35, w: 2.6, y0: 0.05, h: 2.3, col: '#1f2c4a', fill: 'iron', frame: 'none', arch: 0.35 }],
+    openings: [{ kind: 'door2', s: 2.35, w: 2.6, y0: 0.05, h: 2.3, col: '#1f2c4a', fill: 'bars', frame: 'none', arch: 0.35 }],
   });
   cb.geo(mats.plaster('#f7f7f5'), new THREE.CircleGeometry(1.7, 16, 0, Math.PI), h57.F, 2.35, 0.02, h57.g + 2.9);   // the curved gable top, flat in the wall
   cb.box(mats.plaster('#f7f7f5'), h57.F, 0.65, 4.05, -0.2, 0, h57.g + 2.9, h57.g + 3.6);

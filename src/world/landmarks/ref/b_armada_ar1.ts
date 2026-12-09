@@ -10,6 +10,7 @@
 //    balconies, glazed entrances.
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
@@ -31,7 +32,7 @@ function build(cb: CB) {
   const floors = (id: number, from = 1.0) => { const n = Math.max(1, Math.floor((D[id].h[0] - 0.4) / 2.9)); return Array.from({ length: n }, (_, k) => from + k * 2.9); };
   const cols = (l: number, step: number) => { const n = Math.max(1, Math.round(l / step)); return Array.from({ length: n }, (_, k) => (k + 0.5) / n * l); };
   { const id = 263079340, l = D[id].L, xs = cols(l, 3.2);
-    H(id, { wall: mats.plaster('#efc3a0'), base: { y: 1.0, m: mats.tiles('#e8e4dc', 0.6) }, openings: floors(id, 1.6).flatMap((y) => xs.map((s) => rw(s, y, 1.2))),
+    H(id, { wall: mats.plaster('#efc3a0'), base: { y: 1.0, m: tilesAt('#e8e4dc', 0.6) }, openings: floors(id, 1.6).flatMap((y) => xs.map((s) => rw(s, y, 1.2))),
       balconies: floors(id, 1.6).slice(1).map((y) => ({ s0: 0.5, s1: l - 0.5, y: y - 0.6, d: 1.0, rail: '#f4f4f1', edge: '#f2f2ee' })) }); }
   { const id = 377158141, l = D[id].L, br = { c: '#4a3326', w: 0.06 };
     H(id, { plinth: { y: 0.8, c: '#3a3d40', stone: true }, openings: [{ kind: 'win', s: l * 0.12, w: 2.0, y0: 1.0, h: 1.1, col: '#4a3326', fill: 'glass', cols: 3, rows: 1, frame: br }, { kind: 'door', s: l * 0.32, w: 1.0, y0: 0.05, h: 2.4, col: '#4a3326', fill: 'glass', cols: 1, rows: 3, frame: br },
@@ -45,9 +46,9 @@ function build(cb: CB) {
       openings: [rw(l * 0.18, 1.0, 1.2, ws), { kind: 'door2', s: l * 0.5, w: 1.1, y0: 0.05, h: 2.6, col: '#2a5ad0', fill: 'panels', frame: ws, arch: 0.25 }, rw(l * 0.82, 1.0, 1.2, ws)] });
     cb.box(mats.plaster('#ece6da'), h.F, l * 0.3, l * 0.7, -0.22, -0.18, h.g + 4.6, h.g + 5.0); }
   { const id = 377324465, l = D[id].L, st = { c: '#e0c99a', w: 0.25, p: 0.04, stone: true };
-    H(id, { base: { y: 1.0, m: mats.tiles('#dcc59a', 0.4) }, openings: [{ kind: 'win', s: l * 0.5, w: 1.6, y0: 1.2, h: 1.3, col: '#5a3a28', fill: 'glass', cols: 2, rows: 2, frame: st }] }); }
+    H(id, { base: { y: 1.0, m: tilesAt('#dcc59a', 0.4) }, openings: [{ kind: 'win', s: l * 0.5, w: 1.6, y0: 1.2, h: 1.3, col: '#5a3a28', fill: 'glass', cols: 2, rows: 2, frame: st }] }); }
   for (const id of [718344583, 718344584, 718344585]) { const l = D[id].L, xs = cols(l, 3.4), mid = Math.floor(xs.length / 2);
-    H(id, { wall: mats.plaster('#efe0bc'), base: { y: 1.0, m: mats.tiles('#e8e4dc', 0.6) }, openings: [...xs.map((s, k) => (k === mid ? { kind: 'door', s, w: 1.2, y0: 0.05, h: 2.5, col: '#efefeb', fill: 'glass', cols: 2, rows: 3, frame: wf } as Opening : rw(s, 1.2))),
+    H(id, { wall: mats.plaster('#efe0bc'), base: { y: 1.0, m: tilesAt('#e8e4dc', 0.6) }, openings: [...xs.map((s, k) => (k === mid ? { kind: 'door', s, w: 1.2, y0: 0.05, h: 2.5, col: '#efefeb', fill: 'glass', cols: 2, rows: 3, frame: wf } as Opening : rw(s, 1.2))),
       ...floors(id).slice(1).flatMap((y) => xs.map((s) => rw(s, y, 1.2)))],
       balconies: floors(id).slice(1).map((y) => ({ s0: xs[0] - 1.0, s1: xs[Math.min(1, xs.length - 1)] + 1.0, y: y - 0.95, d: 1.0, rail: '#f2f2ee', edge: '#efe0bc' })) }); }
 }

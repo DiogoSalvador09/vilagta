@@ -17,7 +17,7 @@
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
-import { checker } from './en125Kit';
+import { checker , tilesAt } from './en125Kit';
 import { paintMat } from './kit';
 
 function build(cb: CB) {
@@ -30,14 +30,14 @@ function build(cb: CB) {
     eave: 3.0, parapet: 3.8, wall: mats.plaster('#e6b443'), plinth: { y: 0.6, c: '#9aa0a5' },
     openings: [rw(0.9, 1.0, 1.1, { c: '#f4f1e6', w: 0.12 }), { kind: 'door', s: 3.2, w: 1.4, y0: 0.05, h: 2.3, col: '#2a3a3a', fill: 'glass', cols: 1, rows: 3, frame: 'none', depth: 1.1 }, rw(5.7, 1.0, 1.2, { c: '#f4f1e6', w: 0.12 })],
   });
-  cb.box(paintMat('#9aa0a5', 0.8, 0), h70.F, 0, 7.7, -0.22, -0.18, h70.g + 3.0, h70.g + 3.8);
+  cb.box(paintMat('#9aa0a5', 0.8, 0), h70.F, 0, 7.7, -0.01, 0.05, h70.g + 3.0, h70.g + 3.8);
   for (let s = 0.6; s < 7.4; s += 0.45) cb.cyl(paintMat('#4a4f54', 0.8, 0), h70.F, s, -0.17, 0.06, 0.06, h70.g + 3.35, h70.g + 3.36, 8);
   // 471
   house(cb, {
     a: [-963, -81.2], b: [-969.7, -78.3], ring: [[-958.1, -70.2], [-964.8, -67.3], [-969.7, -78.3], [-963, -81.2]],
     eave: 6.1, wall: mats.plaster('#f6f6f3'), plinth: marble,
     openings: [rw(1.7, 1.0, 1.0, gf), rw(4.6, 1.0, 1.3, gf), rw(1.9, 3.9, 1.0), { kind: 'french', s: 5.0, w: 1.3, y0: 3.25, h: 2.1, col: '#efefeb', frame: wf, shutter: 0.5 }],
-    balconies: [{ s0: 0.2, s1: 6.6, y: 3.15, d: 1.0, rail: '#9aa0a5', edge: '#c6c9cc', solid: 0.9, front: '#c6c9cc' }],
+    balconies: [{ s0: 0.2, s1: 6.6, y: 3.15, d: 1.0, rail: '#b4b8bc', edge: '#c6c9cc', solid: 1.0, front: '#b4b8bc' }],
   });
   // 472: the block
   const st = { c: '#e8e2d4', w: 0.16, p: 0.04, stone: true };
@@ -54,7 +54,7 @@ function build(cb: CB) {
   house(cb, {
     a: [-996.9, -73.9], b: [-989.4, -77.1], ring: [[-1001.1, -83.5], [-992.9, -86.9], [-990.2, -88], [-990, -87.5], [-989.2, -85.7], [-992.5, -84.3], [-989.4, -77.1], [-996.9, -73.9]],
     eave: 3.3, parapet: 3.8, wall: mats.plaster('#f4f2ec'), base: { y: 1.0, m: mats.plaster('#e2847a') }, bands: [{ y0: 3.1, y1: 3.2, c: '#c8473c', p: 0.02 }],
-    openings: [rw(1.4, 1.1, 1.2), { kind: 'door', s: 4.0, w: 0.95, y0: 0.05, h: 2.35, col: '#d9dbdc', fill: 'iron', frame: wf }, rw(6.6, 1.1, 1.3)],
+    openings: [rw(1.4, 1.1, 1.2), { kind: 'door', s: 4.0, w: 0.95, y0: 0.05, h: 2.35, col: '#d9dbdc', fill: 'bars', frame: wf }, rw(6.6, 1.1, 1.3)],
   });
   // 875 / 876: white and brown mosaic
   const mosaic = checker('#6a4a2c', '#5c3f25');
@@ -62,7 +62,7 @@ function build(cb: CB) {
     a: [-986.3, -78.6], b: [-981, -80.9], ring: [[-985.7, -91.7], [-987.7, -96.8], [-983.6, -98.5], [-982.7, -96.2], [-977.2, -82.5], [-978.6, -81.9], [-979.6, -84.5], [-982, -83.5], [-981, -80.9], [-986.3, -78.6], [-989.2, -85.7], [-990, -87.5], [-990.2, -88], [-990.9, -89.6]],
     eave: 3.5, parapet: 3.8, wall: mats.plaster('#f4f2ec'), plinth: marble,
     bands: [{ y0: 0.6, y1: 3.8, c: '#6a4a2c', s0: 2.6, s1: 5.8, mat: mosaic }],
-    openings: [rw(0.5, 1.0, 0.8), { kind: 'door', s: 1.7, w: 0.95, y0: 0.05, h: 2.3, col: '#4a2e20', fill: 'iron', frame: { c: '#e8e2d4', w: 0.12 } }, rw(3.8, 1.0, 1.1), { kind: 'door', s: 5.2, w: 0.8, y0: 0.05, h: 2.2, col: '#4a2e20', fill: 'glass', cols: 1, rows: 2, frame: wf }],
+    openings: [rw(0.5, 1.0, 0.8), { kind: 'door', s: 1.7, w: 0.95, y0: 0.05, h: 2.3, col: '#4a2e20', fill: 'bars', frame: { c: '#e8e2d4', w: 0.12 } }, rw(3.8, 1.0, 1.1), { kind: 'door', s: 5.2, w: 0.8, y0: 0.05, h: 2.2, col: '#4a2e20', fill: 'glass', cols: 1, rows: 2, frame: wf }],
   });
   house(cb, {
     a: [-981, -80.9], b: [-978.6, -81.9], ring: [[-981, -80.9], [-982, -83.5], [-979.6, -84.5], [-978.6, -81.9]],
@@ -79,14 +79,14 @@ function build(cb: CB) {
   const of = { c: '#d9892e', w: 0.14, p: 0.03 };
   house(cb, {
     a: [-970, -85.7], b: [-962.2, -89.1], ring: [[-972.9, -92.5], [-965.1, -96], [-962.2, -89.1], [-970, -85.7]],
-    eave: 3.4, parapet: 3.9, wall: mats.tiles('#e8e6df', 0.3), plinth: { y: 0.55, c: '#7f8288', stone: true },
-    openings: [rw(1.4, 1.1, 0.9, of), { kind: 'door', s: 3.6, w: 0.9, y0: 0.05, h: 2.3, col: '#3a2c24', fill: 'iron', frame: of }, rw(6.6, 0.9, 1.9, of)],
+    eave: 3.4, parapet: 3.9, wall: tilesAt('#e8e6df', 0.3), plinth: { y: 0.55, c: '#7f8288', stone: true },
+    openings: [rw(1.4, 1.1, 0.9, of), { kind: 'door', s: 3.6, w: 0.9, y0: 0.05, h: 2.3, col: '#3a2c24', fill: 'bars', frame: of }, rw(6.6, 0.9, 1.9, of)],
   });
   // 879: the block with the shop
   const h79 = house(cb, {
     a: [-959.8, -90.1], b: [-955, -92.2], ring: [[-962.2, -89.1], [-965.1, -96], [-967.7, -101.8], [-958.4, -106], [-958.2, -105.5], [-952.8, -93.2], [-953.2, -93], [-954.3, -95.5], [-956.1, -94.7], [-955, -92.2], [-959.8, -90.1], [-961, -92.8], [-962.9, -91.9], [-961.7, -89.3]],
     eave: 11.5, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.8, c: '#a88d68', stone: true },
-    openings: [{ kind: 'door', s: 1.2, w: 0.95, y0: 0.05, h: 2.3, col: '#2c3136', fill: 'glass', cols: 1, rows: 2, frame: wf }, { kind: 'win', s: 3.5, w: 1.8, y0: 0.6, h: 1.8, col: '#2a2a2a', fill: 'iron', frame: wf },
+    openings: [{ kind: 'door', s: 1.2, w: 0.95, y0: 0.05, h: 2.3, col: '#2c3136', fill: 'glass', cols: 1, rows: 2, frame: wf }, { kind: 'win', s: 3.5, w: 1.8, y0: 0.6, h: 1.8, col: '#2a2a2a', fill: 'bars', frame: wf },
       ...[3.3, 6.2, 9.1].map((y): Opening => ({ kind: 'french', s: 2.6, w: 1.2, y0: y + 0.05, h: 2.1, col: '#efefeb', frame: wf, shutter: 0.6 }))],
     balconies: [3.3, 6.2, 9.1].map((y) => ({ s0: 0.4, s1: 4.8, y, d: 1.0, rail: '#1e1f21', edge: '#f2f2ee' })),
   });
@@ -99,8 +99,7 @@ function build(cb: CB) {
     openings: [...[2.0, 6.0, 10.0].map((s) => rw(s, 1.0, 1.2, dg)), ...[3.3, 6.2].flatMap((y) => [2.0, 6.0, 10.0].map((s) => rw(s, y + 0.6, 1.2, dg)))],
     balconies: [3.3, 6.2].flatMap((y) => [{ s0: 1.0, s1: 3.0, y, d: 0.6, rail: '#1e1f21' }, { s0: 9.0, s1: 11.0, y, d: 0.6, rail: '#1e1f21' }]),
   });
-  cb.box(paintMat('#e3b54a', 0.8, 0), h90.F, 4.4, 7.6, 0, 0.015, h90.g + 3.0, h90.g + 9.0);
-  for (const y of [3.3, 6.2]) for (const s of [2.0, 10.0]) cb.box(paintMat('#2f6a46', 0.8, 0), h90.F, s - 1.0, s + 1.0, 0.4, 0.7, h90.g + y + 2.3, h90.g + y + 2.6);
+  for (const [s0, s1] of [[4.4, 5.1], [6.9, 7.6]]) cb.box(paintMat('#e3b54a', 0.8, 0), h90.F, s0, s1, 0, 0.015, h90.g + 0.6, h90.g + 9.0);
 }
 
 const mod: RefModule = {

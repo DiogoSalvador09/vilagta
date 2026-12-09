@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { Fr, paintMat, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
 
 function build(cb: CB) {
@@ -39,7 +40,7 @@ function build(cb: CB) {
     ],
   });
   // the blue tile band and the shop's sign, the white pillars, the glass blocks over the entrance
-  cb.box(mats.tiles('#22409a', 0.12), h64.F, 0, 8.2, -0.01, 0.05, h64.g + 3.0, h64.g + 3.5);
+  cb.box(tilesAt('#22409a', 0.12), h64.F, 0, 8.2, -0.01, 0.05, h64.g + 3.0, h64.g + 3.5);
   const sign = textTex(512, 96, (x) => {
     x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, 512, 96); x.strokeStyle = '#1d3a7a'; x.lineWidth = 6; x.strokeRect(3, 3, 506, 90);
     x.fillStyle = '#1d3a7a'; x.font = 'bold 40px serif'; x.fillText('Manuel Domingos Cavaco', 18, 50); x.font = 'bold 20px sans-serif'; x.fillText('ELECTRODOMÉSTICOS', 30, 80);

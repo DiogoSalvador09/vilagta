@@ -6,6 +6,7 @@
 // balcony.
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
 
@@ -34,7 +35,7 @@ function build(cb: CB) {
     const h = house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#d9d7d0' }, cornice: '#efeeea', bands: [{ y0: 2.9, y1: d.h[0], c: '#e8b84a', s0: y0, s1: y1, p: 0.02 }], openings: op });
     for (let s = 0.3; s < 2.6; s += 0.14) cb.box(paintMat('#f4f3ef', 0.8, 0), h.F, s, s + 0.08, 0, 0.03, h.g, h.g + 1.4);
   }
-  { const d = D[376049081], l = d.L; house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.tiles('#d8cbb0', 0.5), plinth: { y: 0.4, c: '#bdb09a' },
+  { const d = D[376049081], l = d.L; house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: tilesAt('#d8cbb0', 0.5), plinth: { y: 0.4, c: '#bdb09a' },
     bands: [{ y0: 6.0, y1: d.h[0], c: '#8f9398', s0: l * 0.15, s1: l * 0.55, p: 0.05 }],
     openings: [3.3, 6.2, 9.1].filter((y) => y < d.h[0] - 1).flatMap((y): Opening[] => [l * 0.25, l * 0.5, l * 0.75].map((s) => rw(s, y - 2.3, 1.4))),
     balconies: [{ s0: l * 0.15, s1: l * 0.55, y: 3.1, d: 1.0, glass: true }] }); }

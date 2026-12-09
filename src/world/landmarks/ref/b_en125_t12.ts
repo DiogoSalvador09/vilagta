@@ -13,18 +13,18 @@ import { paintMat } from './kit';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
-import { tileEave } from './en125Kit';
+import { tileEave , tilesAt } from './en125Kit';
 
 function build(cb: CB) {
   const wf = { c: '#eeeeea', w: 0.07 };
   // 849
   house(cb, {
     a: [-2684.1, 704.3], b: [-2676.5, 702.4], ring: [[-2678.8, 693.4], [-2676.5, 702.4], [-2684.1, 704.3], [-2686.4, 695.3]],
-    eave: 3.9, parapet: 4.3, wall: mats.plaster('#e09a86'), base: { y: 1.7, m: mats.tiles('#d9824e', 0.22) }, plinth: { y: 0.45, c: '#6f6c6a', stone: true },
+    eave: 3.9, parapet: 4.3, wall: mats.plaster('#e09a86'), base: { y: 1.7, m: tilesAt('#d9824e', 0.22) }, plinth: { y: 0.45, c: '#6f6c6a', stone: true },
     bands: [{ y0: 3.7, y1: 3.9, c: '#efe2d8', p: 0.04 }],
     openings: [
       { kind: 'win', s: 1.6, w: 0.85, y0: 1.0, h: 1.2, col: '#f2f2ee', frame: { c: '#efe2d8', w: 0.12 }, shutter: 0.8 },
-      { kind: 'door', s: 3.9, w: 1.0, y0: 0.05, h: 2.5, col: '#ecece8', fill: 'iron', frame: { c: '#efe2d8', w: 0.12 } },
+      { kind: 'door', s: 3.9, w: 1.0, y0: 0.05, h: 2.5, col: '#ecece8', fill: 'bars', frame: { c: '#efe2d8', w: 0.12 } },
     ],
   });
   // the Vilas Violeta terrace (each house: a window and a door below, two windows above)
@@ -38,7 +38,7 @@ function build(cb: CB) {
   for (const [a, b, ring, eave] of vv) {
     const gw = (s: number, y0: number): Opening => ({ kind: 'win', s, w: 1.3, y0, h: 1.1, col: '#2f6a46', fill: 'glass', cols: 2, rows: 1, frame: och });
     const h = house(cb, {
-      a, b, ring, eave, wall: mats.plaster('#f8f8f6'), base: { y: 0.55, m: mats.tiles('#c8683e', 0.2) }, cornice: '#f0e2b0',
+      a, b, ring, eave, wall: mats.plaster('#f8f8f6'), base: { y: 0.55, m: tilesAt('#c8683e', 0.2) }, cornice: '#f0e2b0',
       bands: [{ y0: 2.85, y1: 3.0, c: '#e8c94c', p: 0.03 }],
       openings: [gw(1.7, 1.0), { kind: 'door', s: 4.6, w: 0.9, y0: 0.05, h: 2.2, col: '#2f6a46', fill: 'panels', frame: och }, gw(1.7, 3.7), gw(5.0, 3.7)],
     });

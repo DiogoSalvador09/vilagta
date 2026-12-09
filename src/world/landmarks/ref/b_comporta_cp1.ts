@@ -19,7 +19,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { checker, tileEave } from './en125Kit';
+import { checker, tileEave , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -45,7 +45,7 @@ const D: Record<number, F> = {
 function build(cb: CB) {
   const wf = { c: '#f4f4f1', w: 0.08 };
   const rw = (s: number, y0 = 1.0, w = 1.1, frame: Opening['frame'] = wf): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#efefeb', frame, shutter: 0.8 });
-  const gd = (s: number, col = '#d9dbdc', frame: Opening['frame'] = wf): Opening => ({ kind: 'door', s, w: 0.9, y0: 0.05, h: 2.3, col, fill: 'iron', frame });
+  const gd = (s: number, col = '#d9dbdc', frame: Opening['frame'] = wf): Opening => ({ kind: 'door', s, w: 0.9, y0: 0.05, h: 2.3, col, fill: 'bars', frame });
   const pd = (s: number, col = '#f4f4f1', frame: Opening['frame'] = wf): Opening => ({ kind: 'door', s, w: 0.9, y0: 0.05, h: 2.25, col, fill: 'panels', frame });
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const L = (id: number) => D[id].L;
@@ -57,18 +57,18 @@ function build(cb: CB) {
   { const l = L(705776553), h = H(705776553, { base: { y: 3.0, m: mats.plaster('#8fd8b8') }, plinth: { y: 0.4, c: '#2f8a5a' },
       openings: [gd(l * 0.15, '#e8e8e4'), rw(l * 0.5, 1.0, 1.1), gd(l * 0.8, '#e8e8e4'), rw(l * 0.15, 3.9, 1.1), rw(l * 0.5, 3.9, 1.1), rw(l * 0.85, 3.9, 1.1)],
       balconies: [{ s0: 0, s1: l * 0.3, y: 3.1, d: 0.7, rail: '#1e1f21', edge: '#3a5ad0' }] });
-    cb.box(paintMat('#3f62d0', 0.7, 0), h.F, l * 0.38, l * 0.62, 0, 0.015, h.g + 3.0, h.g + 6.0); }
+    for (const [a, b] of [[0.38, 0.43], [0.57, 0.62]]) cb.box(paintMat('#3f62d0', 0.7, 0), h.F, l * a, l * b, 0, 0.015, h.g + 3.0, h.g + 6.0); }
   for (const id of [705776554, 705776555, 705776557]) { const l = L(id), n = Math.max(1, Math.round(l / 3)), fr = Array.from({ length: n + 1 }, (_, k) => (k + 0.5) / (n + 1));
     H(id, { wall: cream, plinth: slip, openings: [...fr.map((f, k) => (k === Math.floor(n / 2) ? gd(l * f, '#e8e8e4') : rw(l * f))), ...fr.map((f) => rw(l * f, 3.9))] }); }
-  { const l = L(705776559); H(705776559, { base: { y: 1.0, m: mats.tiles('#c06a3e', 0.25) }, bands: [{ y0: 2.4, y1: 2.5, c: '#e39a82', p: 0.01 }, { y0: 2.75, y1: 2.85, c: '#e39a82', p: 0.01 }], openings: [rw(l * 0.15), rw(l * 0.4), pd(l * 0.6), rw(l * 0.85)] }); }
-  { const l = L(705776560); H(705776560, { wall: mats.tiles('#e4e2dc', 0.3), plinth: marble, openings: [gd(l * 0.15, '#d9dbdc'), { kind: 'win', s: l * 0.45, w: 1.3, y0: 0.6, h: 1.6, col: '#efefeb', fill: 'iron', frame: wf }, { kind: 'win', s: l * 0.72, w: 1.3, y0: 0.6, h: 1.6, col: '#efefeb', fill: 'iron', frame: wf }] }); }
+  { const l = L(705776559); H(705776559, { base: { y: 1.0, m: tilesAt('#c06a3e', 0.25) }, bands: [{ y0: 2.4, y1: 2.5, c: '#e39a82', p: 0.01 }, { y0: 2.75, y1: 2.85, c: '#e39a82', p: 0.01 }], openings: [rw(l * 0.15), rw(l * 0.4), pd(l * 0.6), rw(l * 0.85)] }); }
+  { const l = L(705776560); H(705776560, { wall: tilesAt('#e4e2dc', 0.3), plinth: marble, openings: [gd(l * 0.15, '#d9dbdc'), { kind: 'win', s: l * 0.45, w: 1.3, y0: 0.6, h: 1.6, col: '#efefeb', fill: 'bars', frame: wf }, { kind: 'win', s: l * 0.72, w: 1.3, y0: 0.6, h: 1.6, col: '#efefeb', fill: 'bars', frame: wf }] }); }
   { const bl = { c: '#3f62d0', w: 0.2, p: 0.03 }, h = H(705776561, { plinth: { y: 0.45, c: '#3f62d0' }, openings: [rw(1.6, 1.0, 1.1, bl), gd(4.0, '#c9ccce', bl), rw(6.6, 1.0, 1.0, { c: '#d8cdb5', w: 0.12 })] }); eave(705776561, h); }
   { const h = H(705776562, { wall: mats.weathered('#e6e0d2'), bands: [{ y0: 0, y1: 2.7, c: '#e9a36a', s0: 0, s1: 3.6 }], openings: [{ kind: 'win', s: 1.6, w: 1.2, y0: 0.9, h: 1.5, col: '#7a4a2e', fill: 'panels', frame: { c: '#e08a4a', w: 0.2 } }, gd(13.4, '#e8e8e4')] }); void h; }
   { const l = L(705776595), h = H(705776595, { plinth: { y: 0.6, c: '#e8e4dc', stone: true }, openings: [rw(l * 0.15, 1.0, 0.6), { kind: 'french', s: l * 0.25, w: 1.0, y0: 3.3, h: 2.0, col: '#efefeb', frame: wf, shutter: 0.5 }, rw(l * 0.7, 3.9)], balconies: [{ s0: l * 0.21, s1: l * 0.29, y: 3.25, d: 0.5, rail: '#1e1f21', edge: '#d8664a' }] });
-    cb.box(mats.tiles('#a8402c', 0.15), h.F, l * 0.38, l * 0.5, 0, 0.03, h.g + 0.9, h.g + 2.3); }
+    cb.box(tilesAt('#a8402c', 0.15), h.F, l * 0.38, l * 0.5, 0, 0.03, h.g + 0.9, h.g + 2.3); }
   { const l = L(705776596); H(705776596, { plinth: marble, openings: [{ kind: 'win', s: l * 0.2, w: 1.3, y0: 0.9, h: 1.4, col: '#f4f4f1', fill: 'louvres', frame: { c: '#5f646a', w: 0.1 } }, { kind: 'door2', s: l * 0.65, w: 2.6, y0: 0.05, h: 2.6, col: '#f4f4f1', fill: 'panels', frame: 'none', arch: 0.6, depth: 1.5 }] }); }
   { const l = L(705776597); H(705776597, { wall: mats.plaster('#ecc5aa'), plinth: { y: 0.5, c: '#b9a48a', stone: true }, openings: [{ kind: 'door2', s: l * 0.35, w: 4.0, y0: 0.05, h: 2.6, col: '#3a3d40', fill: 'glass', frame: 'none', arch: 0.6, depth: 1.6 }, { kind: 'door2', s: l * 0.62, w: 2.6, y0: 0.05, h: 2.6, col: '#3a3d40', fill: 'glass', frame: 'none', arch: 0.6, depth: 1.6 }, rw(l * 0.85, 1.0, 1.1)] }); }
-  { const l = L(705781828); H(705781828, { wall: checker('#4a4c52', '#7d8087'), wallUV: 0.6, plinth: marble, openings: [gd(l * 0.15, '#d9dbdc'), rw(l * 0.45, 1.0, 1.1)] }); }
+  { const l = L(705781828); H(705781828, { wall: mats.plaster('#f4f4f1'), base: { y: 2.7, m: checker('#3e3640', '#6a6270'), uv: 0.6 }, plinth: marble, openings: [gd(l * 0.15, '#d9dbdc'), rw(l * 0.45, 1.0, 1.1)] }); }
   for (const id of [705781829, 705781830]) { const l = L(id), h = H(id, { plinth: marble, openings: [pd(l * 0.3), rw(l * 0.75, 1.0, 1.0, { c: '#5f9fd0', w: 0.08 })] }); eave(id, h); }
   { const l = L(705781831), y = { c: '#e0b04a', w: 0.2, p: 0.03 }, h = H(705781831, { plinth: { y: 0.6, c: '#e0b04a' }, openings: [rw(l * 0.1, 1.0, 1.1, y), { kind: 'door2', s: l * 0.45, w: 2.6, y0: 0.05, h: 2.4, col: '#f4f4f1', fill: 'panels', frame: wf }, ...[-0.6, 0, 0.6].map((d): Opening => ({ kind: 'win', s: l * 0.45 + d, w: 0.35, y0: 2.75, h: 0.35, col: '#2c3136', fill: 'glass', frame: 'none' }))] });
     for (const s of [l * 0.22, l * 0.7]) cb.box(paintMat('#e0b04a', 0.7, 0), h.F, s, s + 0.25, 0, 0.05, h.g, h.g + D[705781831].h[0]); eave(705781831, h); }

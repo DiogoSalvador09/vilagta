@@ -26,7 +26,7 @@ function build(cb: CB) {
     bands: [{ y0: 0, y1: 4.0, c: '#d7cfbc', s0: 0, s1: 0.45 }],
     openings: [
       { kind: 'win', s: 2.5, w: 0.85, y0: 1.0, h: 1.3, col: '#efefea', frame: { ...stone, sill: true }, shutter: 0.85 },
-      { kind: 'door', s: 4.0, w: 0.75, y0: 0.05, h: 2.3, col: '#2c2a28', fill: 'iron', frame: stone },
+      { kind: 'door', s: 4.0, w: 0.75, y0: 0.05, h: 2.3, col: '#2c2a28', fill: 'bars', frame: stone },
       { kind: 'door', s: 5.6, w: 0.75, y0: 0.05, h: 2.3, col: '#2f6b6a', fill: 'panels', frame: stone },
       { kind: 'win', s: 7.3, w: 0.7, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 2, frame: { ...stone, sill: true } },
     ],
@@ -50,7 +50,7 @@ function build(cb: CB) {
     eave: 3.3, wall: W, plinth: { y: 0.5, c: gr }, roof: false,
     openings: [
       { kind: 'win', s: 1.2, w: 0.9, y0: 1.0, h: 1.2, col: '#4a2e20', fill: 'louvres', frame: grey },
-      { kind: 'door2', s: 3.4, w: 1.0, y0: 0.05, h: 2.35, col: '#3a2a20', fill: 'iron', frame: grey },
+      { kind: 'door2', s: 3.4, w: 1.0, y0: 0.05, h: 2.35, col: '#3a2a20', fill: 'bars', frame: grey },
     ],
   });
   rangeRoof(cb, h48.F, h48.L, 4.8, h48.g + 3.3, 1.3, 0.35, '#8f5a44');

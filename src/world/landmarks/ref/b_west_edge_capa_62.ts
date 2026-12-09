@@ -57,7 +57,7 @@ function build(cb: CB) {
     openings: [
       { kind: 'door', s: 2.5, w: 0.9, y0: 0.05, h: 2.5, col: '#5a3a22', fill: 'glass', cols: 2, rows: 3, frame: { c: '#a9adb0', w: 0.16 } },
       { kind: 'win', s: 5.4, w: 0.75, y0: 1.0, h: 1.1, col: '#efefea', frame: { c: '#a9adb0', w: 0.12 }, shutter: 0.95 },
-      { kind: 'door', s: 6.9, w: 0.75, y0: 0.05, h: 2.3, col: '#5a3a22', fill: 'iron', frame: { c: '#a9adb0', w: 0.12 } },
+      { kind: 'door', s: 6.9, w: 0.75, y0: 0.05, h: 2.3, col: '#5a3a22', fill: 'bars', frame: { c: '#a9adb0', w: 0.12 } },
     ],
   });
   // ---- w376083409 (west front, s from the north) ----
@@ -77,7 +77,7 @@ function build(cb: CB) {
     eave: 3.8, parapet: 4.2, wall: azul, wallUV: 0.3, plinth: { y: 0.7, c: '#7d858a', stone: true }, cornice: '#a8582e',
     openings: [
       { kind: 'win', s: 1.5, w: 1.0, y0: 1.0, h: 1.2, col: '#f2f2ee', fill: 'louvres', frame: { c: '#ecebe6', w: 0.1 } },
-      { kind: 'door', s: 3.4, w: 0.8, y0: 0.05, h: 2.35, col: '#c9ccce', fill: 'iron', frame: { c: '#d8d6cf', w: 0.1 } },
+      { kind: 'door', s: 3.4, w: 0.8, y0: 0.05, h: 2.35, col: '#c9ccce', fill: 'bars', frame: { c: '#d8d6cf', w: 0.1 } },
     ],
   });
   cb.plane(textTex(32, 48, (x) => { x.fillStyle = '#f2efe6'; x.fillRect(0, 0, 32, 48); x.strokeStyle = '#2f5a9a'; x.lineWidth = 2; x.strokeRect(2, 2, 28, 44); x.fillStyle = '#9a6a3a'; x.beginPath(); x.ellipse(16, 26, 7, 12, 0, 0, 7); x.fill(); }), h459.F, 3.4, 0.02, h459.g + 2.75, 0.3, 0.42);
@@ -96,7 +96,7 @@ function build(cb: CB) {
     a: [-119.7, -233.5], b: [-118.3, -228.0], ring: [[-119.7, -233.5], [-118.3, -228.0], [-111.8, -229.6], [-111.0, -229.8], [-112.4, -235.4]],
     eave: 3.4, wall: W, plinth: { y: 0.3, c: '#d6d3cb' }, bands: [{ y0: 0, y1: 3.4, c: cob, s0: 5.4, s1: 5.6 }],
     openings: [
-      { kind: 'door', s: 2.5, w: 0.75, y0: 0.05, h: 2.3, col: '#2c2e30', fill: 'iron', frame: cf },
+      { kind: 'door', s: 2.5, w: 0.75, y0: 0.05, h: 2.3, col: '#2c2e30', fill: 'bars', frame: cf },
       { kind: 'win', s: 4.0, w: 0.8, y0: 1.0, h: 1.1, col: '#efefea', cols: 2, rows: 1, frame: cf },
     ],
   });

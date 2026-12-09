@@ -16,7 +16,7 @@ import { paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
-import { gardenWall, tileEave, lineFrame } from './en125Kit';
+import { gardenWall, tileEave, lineFrame , tilesAt } from './en125Kit';
 
 const W = '#f4f3ef';
 
@@ -28,7 +28,7 @@ function build(cb: CB) {
     eave: 3.4, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#b9bdc0' },
     openings: [
       ...[2.6, 5.6, 11.4, 14.4, 17.6].map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: 1.0, h: 1.15, col: '#9ea3a7', frame: wf, shutter: 0.75 })),
-      { kind: 'door', s: 8.6, w: 0.9, y0: 0.05, h: 2.2, col: '#d9dbdc', fill: 'iron', frame: wf },
+      { kind: 'door', s: 8.6, w: 0.9, y0: 0.05, h: 2.2, col: '#d9dbdc', fill: 'bars', frame: wf },
     ],
   });
   tileEave(cb, h66.F, 21.0, h66.g + 3.4, '#c25b3c', 1.0, 0.45);
@@ -36,7 +36,7 @@ function build(cb: CB) {
   // 868: the wall at the pavement
   gardenWall(cb, [-2029.6, 523.2], [-2043.6, 527.0], { h: 1.0, c: W, gaps: [[3.2, 6.4, '#f2f2ee'], [9.0, 12.6, '#f2f2ee']] });
   { // the ochre lattice band along it
-    const m = mats.tiles('#e0b45a', 0.25), a: [number, number] = [-2029.6, 523.2], b: [number, number] = [-2043.6, 527.0];
+    const m = tilesAt('#e0b45a', 0.25), a: [number, number] = [-2029.6, 523.2], b: [number, number] = [-2043.6, 527.0];
     const { F } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b));
     for (const [s0, s1] of [[0, 3.2], [6.4, 9.0], [12.6, 14.5]]) cb.box(m, F, s0, s1, -0.12, 0.12, g + 0.55, g + 0.85);
   }

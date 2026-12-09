@@ -67,9 +67,9 @@ function build(cb: CB) {
     a: [-182.0, -65.8], b: [-184.4, -74.8], ring: [[-182.0, -65.8], [-184.4, -74.8], [-188.8, -73.5], [-187.5, -69.3], [-190.2, -68.6], [-189.0, -64.0]],
     eave: 3.4, wall: W, plinth: { y: 0.3, c: '#d6d3cb' }, cornice: '#e8c04a',
     openings: [
-      { kind: 'door', s: 1.5, w: 0.75, y0: 0.05, h: 2.3, col: '#d9dcda', fill: 'iron', frame: yf },
+      { kind: 'door', s: 1.5, w: 0.75, y0: 0.05, h: 2.3, col: '#d9dcda', fill: 'bars', frame: yf },
       { kind: 'win', s: 3.0, w: 0.7, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 2, frame: yf },
-      { kind: 'door', s: 4.6, w: 0.75, y0: 0.05, h: 2.3, col: '#d9dcda', fill: 'iron', frame: yf },
+      { kind: 'door', s: 4.6, w: 0.75, y0: 0.05, h: 2.3, col: '#d9dcda', fill: 'bars', frame: yf },
       { kind: 'win', s: 6.0, w: 0.7, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 2, frame: yf },
     ],
   });

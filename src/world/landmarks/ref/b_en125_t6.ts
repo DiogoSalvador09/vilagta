@@ -21,7 +21,7 @@ import { paintMat, textTex } from './kit';
 import type { CB, Fr } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { gardenWall, sign, panel, tileEave, lineFrame } from './en125Kit';
+import { gardenWall, sign, panel, tileEave, lineFrame , tilesAt } from './en125Kit';
 
 const W = '#f4f3ef';
 
@@ -50,11 +50,11 @@ function build(cb: CB) {
       { kind: 'door', s: 6.35, w: 0.8, y0: 0.05, h: 2.2, col: '#2a2a2a', fill: 'glass', cols: 1, rows: 3, frame: 'none' },
     ],
   });
-  cb.box(mats.tiles('#2b2d31', 0.6), h42.F, 5.8, 7.0, 0, 0.05, h42.g, h42.g + 7.6);
+  cb.box(tilesAt('#2b2d31', 0.6), h42.F, 5.8, 7.0, 0, 0.05, h42.g, h42.g + 7.6);
   bal(cb, h42.F, h42.g + 3.2, 1.4, 4.8, 0.7);
   bal(cb, h42.F, h42.g + 7.6, 0.0, 5.8, 0.0);
   // ---- Burger King ----
-  const timber = mats.tiles('#7a4a2e', 0.18), red = paintMat('#d42a1e', 0.5, 0);
+  const timber = tilesAt('#7a4a2e', 0.18), red = paintMat('#d42a1e', 0.5, 0);
   const bk = house(cb, {
     a: [-1560.9, 380.9], b: [-1549.2, 378], ring: [[-1549.2, 378], [-1560.9, 380.9], [-1567.7, 354.1], [-1556.1, 351.1]],
     eave: 4.6, parapet: 5.2, wall: mats.plaster('#ecebe8'), plinth: { y: 0.2, c: '#3a3a3a' },
@@ -151,7 +151,7 @@ function build(cb: CB) {
     a: [-1611, 426], b: [-1618.4, 427.9], ring: [[-1611, 426], [-1608.9, 434.5], [-1616.3, 436.4], [-1618.4, 427.9]],
     eave: 3.3, parapet: 4.0, wall: mats.plaster('#f8f8f6'), plinth: { y: 0.3, c: '#dedcd5' },
     openings: [
-      { kind: 'door', s: 2.2, w: 0.9, y0: 0.05, h: 2.3, col: '#ecece8', fill: 'iron', frame: wf },
+      { kind: 'door', s: 2.2, w: 0.9, y0: 0.05, h: 2.3, col: '#ecece8', fill: 'bars', frame: wf },
       { kind: 'win', s: 4.6, w: 1.2, y0: 0.9, h: 1.2, col: '#f2f2ee', frame: wf, shutter: 1 },
     ],
   });

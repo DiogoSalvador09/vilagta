@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { type Fr, paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats } from './facade';
 
 function build(cb: CB) {
@@ -31,17 +32,17 @@ function build(cb: CB) {
     eave: 3.3, wall: W, plinth: { y: 0.9, c: navy }, roof: false,
     openings: [
       { kind: 'win', s: 1.2, w: 0.75, y0: 1.0, h: 1.2, col: '#a8202a', cols: 2, rows: 2, frame: nf },
-      { kind: 'door2', s: 3.2, w: 1.0, y0: 0.05, h: 2.4, col: '#a8202a', fill: 'iron', frame: nf },
+      { kind: 'door2', s: 3.2, w: 1.0, y0: 0.05, h: 2.4, col: '#a8202a', fill: 'bars', frame: nf },
     ],
   });
   eave(h152.F, h152.g, h152.L, 3.3);
-  const gtile = mats.tiles('#4f8a5a', 0.15);
+  const gtile = tilesAt('#4f8a5a', 0.15);
   const h154 = house(cb, {
     a: [-131.9, -159.7], b: [-130.6, -155.2], ring: [[-131.9, -159.7], [-130.6, -155.2], [-124.3, -156.7], [-125.5, -161.4]],
     eave: 3.6, parapet: 4.4, wall: W, base: { y: 0.9, m: gtile, uv: 0.15 }, plinth: { y: 0.1, c: '#3a5a42' },
     openings: [
       { kind: 'win', s: 1.2, w: 0.75, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 2, frame: wf },
-      { kind: 'door', s: 3.6, w: 0.75, y0: 0.05, h: 2.3, col: '#2f5a4a', fill: 'iron', frame: wf },
+      { kind: 'door', s: 3.6, w: 0.75, y0: 0.05, h: 2.3, col: '#2f5a4a', fill: 'bars', frame: wf },
     ],
   });
   cb.b.setUV(gtile, 0.15);
@@ -77,7 +78,7 @@ function build(cb: CB) {
     a: [-183.1, -101.5], b: [-181.2, -95.0], ring: [[-183.1, -101.5], [-181.2, -95.0], [-168.7, -98.7], [-170.3, -105.0]],
     eave: 6.4, wall: W, base: { y: 1.4, m: mats.plaster('#c9bfa6') }, plinth: { y: 0.1, c: '#b8ad94' },
     openings: [
-      { kind: 'win', s: 3.0, w: 1.1, y0: 1.0, h: 1.0, col: '#efefea', fill: 'iron', frame: wf },
+      { kind: 'win', s: 3.0, w: 1.1, y0: 1.0, h: 1.0, col: '#efefea', fill: 'bars', frame: wf },
       { kind: 'french', s: 3.0, w: 1.4, y0: 3.4, h: 2.1, col: '#efefea', cols: 2, rows: 2, frame: wf },
     ],
   });

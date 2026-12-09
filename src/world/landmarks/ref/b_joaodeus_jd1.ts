@@ -14,6 +14,7 @@
 //  - 377158107: a yellow apartment block, its glazed entrance, windows in pale frames.
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
 
@@ -75,18 +76,18 @@ function build(cb: CB) {
     openings: [{ kind: 'win', s: 1.6, w: 1.0, y0: 0.9, h: 1.5, col: '#6a3a28', fill: 'glass', cols: 2, rows: 3, frame: wsr, arch: 0.2 }, { kind: 'win', s: 4.2, w: 1.0, y0: 0.9, h: 1.5, col: '#6a3a28', fill: 'glass', cols: 2, rows: 3, frame: wsr, arch: 0.2 }] });
   // 097 / 098 / 100 / 101
   const yf = { c: '#e6c27a', w: 0.16, p: 0.02 }, gr = '#2f6a46';
-  const h97 = H(377158097, { parapet: 3.6, base: { y: 0.5, m: mats.tiles('#c26a3a', 0.2) },
+  const h97 = H(377158097, { parapet: 3.6, base: { y: 0.5, m: tilesAt('#c26a3a', 0.2) },
     openings: [{ kind: 'door', s: 0.8, w: 0.8, y0: 0.05, h: 2.2, col: gr, fill: 'glass', cols: 1, rows: 3, frame: yf }, lv(2.4, gr, 1.0, 1.0, yf), lv(4.0, gr, 1.0, 1.0, yf)] });
   cb.box(mats.plaster('#f6f6f3'), h97.F, 1.6, 4.6, -0.22, -0.18, h97.g + 3.6, h97.g + 4.0); cb.box(paintMat('#e6c27a', 0.8, 0), h97.F, 1.8, 4.4, -0.17, -0.15, h97.g + 3.3, h97.g + 3.5);
   const sea = { c: '#5f9fb0', w: 0.18, p: 0.03 };
   H(377158098, { parapet: 3.4, plinth: { y: 0.7, c: '#5f8fc0' },
     openings: [{ kind: 'door', s: 2.2, w: 0.95, y0: 0.05, h: 2.4, col: '#f4f4f1', fill: 'panels', frame: sea }, { kind: 'win', s: 4.4, w: 0.9, y0: 1.0, h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 1, frame: sea }] });
   const wsf = { c: '#f4f4f1', w: 0.2, p: 0.03 };
-  H(377158100, { parapet: 4.6, wall: mats.plaster('#b8322a'), base: { y: 0.8, m: mats.tiles('#9a7e66', 0.3) }, bands: [{ y0: 3.4, y1: 3.55, c: '#f2ede2', p: 0.03 }],
+  H(377158100, { parapet: 4.6, wall: mats.plaster('#b8322a'), base: { y: 0.8, m: tilesAt('#9a7e66', 0.3) }, bands: [{ y0: 3.4, y1: 3.55, c: '#f2ede2', p: 0.03 }],
     openings: [rw(1.8, 1.0, 1.2, wsf), { kind: 'door', s: 5.0, w: 1.0, y0: 0.05, h: 2.45, col: '#f4f4f1', fill: 'panels', frame: wsf, arch: 0.25 }, rw(8.2, 1.0, 1.2, wsf)] });
   const gf = { c: '#2f6a50', w: 0.16, p: 0.03 };
   H(377158101, { parapet: 4.6, wall: mats.plaster('#f1e6cc'), plinth: { y: 0.6, c: '#2f6a50' }, bands: [{ y0: 3.8, y1: 4.0, c: '#2f6a50', p: 0.04 }],
-    openings: [{ kind: 'win', s: 1.8, w: 1.1, y0: 0.9, h: 1.6, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: gf, arch: 0.2 }, { kind: 'door', s: 4.9, w: 1.0, y0: 0.05, h: 2.6, col: '#1f3a2c', fill: 'iron', frame: gf, arch: 0.2 },
+    openings: [{ kind: 'win', s: 1.8, w: 1.1, y0: 0.9, h: 1.6, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: gf, arch: 0.2 }, { kind: 'door', s: 4.9, w: 1.0, y0: 0.05, h: 2.6, col: '#1f3a2c', fill: 'bars', frame: gf, arch: 0.2 },
       { kind: 'win', s: 8.0, w: 1.1, y0: 0.9, h: 1.6, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: gf, arch: 0.2 }] });
   { const id = 377158107, l = L(id), fr = [0.1, 0.3, 0.7, 0.9];
     H(id, { wall: mats.plaster('#efcf8a'), plinth: { y: 0.6, c: '#e8dcc0', stone: true },

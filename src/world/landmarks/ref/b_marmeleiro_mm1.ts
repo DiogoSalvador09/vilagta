@@ -15,7 +15,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { pentRoof } from './en125Kit';
+import { pentRoof , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -35,7 +35,7 @@ function build(cb: CB) {
   const lv = (s: number, col: string, y0 = 1.0, w = 1.0, frame: Opening['frame'] = wf): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col, fill: 'louvres', frame });
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const L = (id: number) => D[id].L;
-  { H(304655542, { wall: mats.plaster('#f4f4f2'), base: { y: 3.6, m: mats.tiles('#a9adb1', 1.2) }, openings: [] }); }
+  { H(304655542, { wall: mats.plaster('#f4f4f2'), base: { y: 3.6, m: tilesAt('#a9adb1', 1.2) }, openings: [] }); }
   { const l = L(374561880), h = H(374561880, { openings: [{ kind: 'door2', s: l * 0.55, w: 6.0, y0: 0.05, h: 2.8, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.9, depth: 1.8 }, rw(l * 0.15, 3.9)] });
     pentRoof(cb, h.F, l * 0.3, l * 0.85, h.g + 3.0, 0.6, 0.4);
     cb.box(paintMat('#2c3136', 0.3, 0.2), h.F, l * 0.45, l * 0.65, -1.78, -1.76, h.g + 0.1, h.g + 2.3); }
@@ -45,16 +45,16 @@ function build(cb: CB) {
   { const l = L(374561882), h = H(374561882, { parapet: D[374561882].h[0] + 0.5, wall: mats.plaster('#e6d3b4'), base: { y: 0.6, m: mats.plaster('#b9a48a') },
       bands: [l * 0.15, l * 0.5, l * 0.85].map((f) => ({ y0: 0.6, y1: 3.0, c: '#b9a48a', s0: f - 0.9, s1: f + 0.9, p: 0.01 })),
       openings: [{ kind: 'door', s: l * 0.15, w: 0.8, y0: 0.05, h: 2.3, col: '#8a8f94', fill: 'glass', cols: 1, rows: 1, frame: { c: '#9a9ea2', w: 0.12, stone: true } }, rw(l * 0.5, 1.0, 1.0), { kind: 'door', s: l * 0.85, w: 0.85, y0: 0.05, h: 2.2, col: '#f4f4f1', fill: 'panels', frame: wf }] });
-    cb.box(mats.tiles('#e6d3b4', 0.2), h.F, 0, l, -0.22, -0.18, h.g + D[374561882].h[0], h.g + D[374561882].h[0] + 0.5); }
+    cb.box(tilesAt('#e6d3b4', 0.2), h.F, 0, l, -0.22, -0.18, h.g + D[374561882].h[0], h.g + D[374561882].h[0] + 0.5); }
   { const l = L(374561883), yf = { c: '#e8b81a', w: 0.16, p: 0.02 }, gr = '#2f5a3a';
     const h = H(374561883, { plinth: { y: 0.7, c: '#e8b81a' }, openings: [{ kind: 'door', s: l * 0.2, w: 0.8, y0: 0.05, h: 2.2, col: '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: yf }, lv(l * 0.5, gr, 1.0, 1.0, yf), { kind: 'door', s: l * 0.8, w: 0.8, y0: 0.05, h: 2.2, col: '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: yf },
       lv(l * 0.3, gr, 3.9, 1.0, yf), lv(l * 0.75, gr, 3.9, 1.0, yf)] });
     pentRoof(cb, h.F, 0, l, h.g + 2.7, 0.9, 0.35);
     cb.box(paintMat('#f6f5f0', 0.7, 0), h.F, 0, l, 0, 1.0, h.g + 3.0, h.g + 3.15); for (let s = 0.1; s < l; s += 0.22) cb.cyl(paintMat('#f6f5f0', 0.7, 0), h.F, s, 0.93, 0.05, 0.05, h.g + 3.15, h.g + 3.95, 6); cb.box(paintMat('#f6f5f0', 0.7, 0), h.F, 0, l, 0.86, 1.0, h.g + 3.95, h.g + 4.05); }
-  { const l = L(375050643), br = '#5a3a28', h = H(375050643, { wall: mats.plaster('#f1e6c8'), base: { y: 0.9, m: mats.tiles('#cdbda4', 0.15) },
+  { const l = L(375050643), br = '#5a3a28', h = H(375050643, { wall: mats.plaster('#f1e6c8'), base: { y: 0.9, m: tilesAt('#cdbda4', 0.15) },
       openings: [{ kind: 'door', s: l * 0.55, w: 1.0, y0: 0.05, h: 2.3, col: br, fill: 'panels', frame: wf }, lv(l * 0.2, br, 3.9, 1.0), { kind: 'win', s: l * 0.8, w: 0.3, y0: 3.4, h: 2.4, col: '#2c3136', fill: 'glass', frame: wf }] });
     pentRoof(cb, h.F, 0, l, h.g + 2.9, 1.6, 0.4); }
-  { const l = L(1293419427); H(1293419427, { base: { y: 0.6, m: mats.tiles('#c9ab7e', 0.3) }, openings: [lv(l * 0.65, '#2a2a2a', 1.0, 1.2)] }); }
+  { const l = L(1293419427); H(1293419427, { base: { y: 0.6, m: tilesAt('#c9ab7e', 0.3) }, openings: [lv(l * 0.65, '#2a2a2a', 1.0, 1.2)] }); }
 }
 
 const mod: RefModule = {

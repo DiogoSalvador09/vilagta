@@ -10,6 +10,7 @@
 //    cornice with diamond panels.
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
+import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
@@ -29,8 +30,8 @@ function build(cb: CB) {
   const rw = (s: number, y0 = 1.0, w = 1.1, frame: Opening['frame'] = wf): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#efefeb', frame, shutter: 0.8 });
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const up = (id: number, fr: number[], frame: Opening['frame'] = wf) => { const out: Opening[] = []; for (let y = 3.9; y < D[id].h[0] - 1.2; y += 2.9) for (const f of fr) out.push(rw(D[id].L * f, y, 1.1, frame)); return out; };
-  const blocks = mats.tiles('#e8e0d0', 0.45), pink = mats.plaster('#f2c8b8');
-  { const l = D[377158134].L; H(377158134, { base: { y: 3.0, m: mats.tiles('#d9b4a8', 0.5) }, openings: [{ kind: 'french', s: l * 0.2, w: 2.6, y0: 0.1, h: 2.6, col: '#3a3d40', fill: 'glass', cols: 1, rows: 1, frame: { c: '#3a3d40', w: 0.06 } }, { kind: 'door2', s: l * 0.62, w: 2.6, y0: 0.0, h: 2.8, col: '#efeeea', fill: 'plain', frame: 'none', depth: 6 }, ...up(377158134, [0.2, 0.62, 0.9])] }); }
+  const blocks = tilesAt('#e8e0d0', 0.45), pink = mats.plaster('#f2c8b8');
+  { const l = D[377158134].L; H(377158134, { base: { y: 3.0, m: tilesAt('#d9b4a8', 0.5) }, openings: [{ kind: 'french', s: l * 0.2, w: 2.6, y0: 0.1, h: 2.6, col: '#3a3d40', fill: 'glass', cols: 1, rows: 1, frame: { c: '#3a3d40', w: 0.06 } }, { kind: 'door2', s: l * 0.62, w: 2.6, y0: 0.0, h: 2.8, col: '#efeeea', fill: 'plain', frame: 'none', depth: 6 }, ...up(377158134, [0.2, 0.62, 0.9])] }); }
   { const l = D[377158137].L; H(377158137, { wall: pink, base: { y: 3.0, m: blocks }, openings: [rw(l * 0.25, 1.0, 1.1, st), rw(l * 0.75, 1.0, 1.1, st), ...up(377158137, [0.25, 0.75], st)] }); }
   { const l = D[377271873].L, h = H(377271873, { wall: pink, base: { y: 3.0, m: blocks }, openings: [{ kind: 'win', s: l * 0.2, w: 1.4, y0: 0.9, h: 1.3, col: '#2c3136', fill: 'glass', frame: st }, { kind: 'door', s: l * 0.45, w: 1.0, y0: 0.05, h: 2.5, col: '#f4f4f1', fill: 'glass', cols: 1, rows: 2, frame: st, arch: 0.1 }, rw(l * 0.72, 1.0, 1.1, st), rw(l * 0.92, 1.0, 1.0, st), ...up(377271873, [0.2, 0.45, 0.72, 0.92])] });
     cb.box(mats.azulejo('#2f4f9f', '#5a7abf'), h.F, l * 0.45 - 0.8, l * 0.45 + 0.8, 0, 0.02, h.g + 2.75, h.g + 3.35); }

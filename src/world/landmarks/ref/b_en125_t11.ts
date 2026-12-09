@@ -17,7 +17,7 @@ import { paintMat } from './kit';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { gardenWall, tileEave, lineFrame } from './en125Kit';
+import { gardenWall, tileEave, lineFrame , tilesAt } from './en125Kit';
 
 
 function build(cb: CB) {
@@ -29,9 +29,9 @@ function build(cb: CB) {
     eave: 3.0, wall: mats.plaster('#e9dcc0'), plinth: { y: 0.35, c: '#c9b48a' },
     openings: [
       { kind: 'door', s: 2.0, w: 0.85, y0: 0.05, h: 2.1, col: blue, fill: 'panels', frame: och },
-      { kind: 'win', s: 4.2, w: 0.85, y0: 1.0, h: 1.0, col: '#3a3a3a', fill: 'iron', frame: och },
-      { kind: 'win', s: 5.9, w: 0.85, y0: 1.0, h: 1.0, col: '#3a3a3a', fill: 'iron', frame: och },
-      { kind: 'door', s: 7.4, w: 0.85, y0: 0.05, h: 2.1, col: blue, fill: 'iron', frame: och },
+      { kind: 'win', s: 4.2, w: 0.85, y0: 1.0, h: 1.0, col: '#3a3a3a', fill: 'bars', frame: och },
+      { kind: 'win', s: 5.9, w: 0.85, y0: 1.0, h: 1.0, col: '#3a3a3a', fill: 'bars', frame: och },
+      { kind: 'door', s: 7.4, w: 0.85, y0: 0.05, h: 2.1, col: blue, fill: 'bars', frame: och },
     ],
   });
   tileEave(cb, h66.F, 8.8, h66.g + 3.0, '#a8664e', 1.0, 0.45);
@@ -39,7 +39,7 @@ function build(cb: CB) {
   // 568
   const h68 = house(cb, {
     a: [-2576.2, 674.1], b: [-2562.1, 669.4], ring: [[-2562.1, 669.4], [-2576.2, 674.1], [-2580.4, 663.9], [-2576.7, 662.4], [-2575.7, 664.8], [-2568.4, 662.8]],
-    eave: 3.0, parapet: 3.3, wall: mats.tiles('#d8cdbd', 0.25), plinth: { y: 0.5, c: '#8f8c88', stone: true },
+    eave: 3.0, parapet: 3.3, wall: tilesAt('#d8cdbd', 0.25), plinth: { y: 0.5, c: '#8f8c88', stone: true },
     openings: [
       { kind: 'door', s: 1.7, w: 0.85, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'glass', cols: 1, rows: 4, frame: wf },
       { kind: 'win', s: 3.8, w: 0.9, y0: 1.0, h: 1.1, col: '#5a3a28', fill: 'louvres', frame: wf },
@@ -77,7 +77,7 @@ function build(cb: CB) {
     cb.box(m, F, 0, 8.0, -0.15, 0.05, g + 4.45, g + 4.6);
     for (let s = 0.4; s < 7.7; s += 0.3) cb.cyl(m, F, s, -0.05, 0.06, 0.06, g + 3.7, g + 4.45, 6); }
   // 572: the guesthouse
-  const brick = mats.tiles('#9a5a45', 0.12);
+  const brick = tilesAt('#9a5a45', 0.12);
   const h72 = house(cb, {
     a: [-2595, 676], b: [-2586, 673.5], ring: [[-2589.1, 662.4], [-2588.2, 665.3], [-2586.3, 672.2], [-2586, 673.5], [-2595, 676], [-2598.1, 664.9]],
     eave: 7.7, wall: brick, base: { y: 3.2, m: mats.plaster('#f6f6f3') }, cornice: '#efeeea',

@@ -10,7 +10,7 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening, type Balcony } from './facade';
-import { tileEave } from './en125Kit';
+import { tileEave , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -40,11 +40,11 @@ function build(cb: CB) {
     const h = H(id, { plinth: { y: 0.4, c: '#d9d7d0' }, bands: bay ? [{ y0: 0, y1: d.h[0], c: bay, s0: l * 0.45, s1: l * 0.62, p: 0.02 }] : [], openings: op, balconies: bl });
     tileEave(cb, h.F, l, h.g + d.h[0], '#c86a48', 0.6, 0.35);
   }
-  { const d = D[264603269], l = d.L, h = H(264603269, { bands: [{ y0: 0, y1: d.h[0], c: '#6f7a86', s0: l * 0.35, s1: l * 0.48, p: 0.02 }], openings: [{ kind: 'door', s: l * 0.32, w: 0.9, y0: 0.05, h: 2.3, col: '#d9dbdc', fill: 'iron', frame: wf }, { kind: 'door', s: l * 0.5, w: 0.9, y0: 0.05, h: 2.3, col: '#d9dbdc', fill: 'iron', frame: wf },
+  { const d = D[264603269], l = d.L, h = H(264603269, { bands: [{ y0: 0, y1: d.h[0], c: '#6f7a86', s0: l * 0.35, s1: l * 0.48, p: 0.02 }], openings: [{ kind: 'door', s: l * 0.32, w: 0.9, y0: 0.05, h: 2.3, col: '#d9dbdc', fill: 'bars', frame: wf }, { kind: 'door', s: l * 0.5, w: 0.9, y0: 0.05, h: 2.3, col: '#d9dbdc', fill: 'bars', frame: wf },
       ...fl(264603269).flatMap((y) => [l * 0.12, l * 0.68, l * 0.88].map((s) => rw(s, y, 1.2)))] });
     cb.box(mats.plaster('#5f646a'), h.F, l * 0.27, l * 0.55, 0, 0.9, h.g + 2.6, h.g + 2.75); }
-  { const d = D[718344590], l = d.L; H(718344590, { wall: mats.plaster('#efe6cc'), base: { y: 1.0, m: mats.tiles('#e8e4dc', 0.6) }, openings: [{ kind: 'door', s: l * 0.55, w: 1.2, y0: 0.05, h: 2.5, col: '#efefeb', fill: 'glass', cols: 2, rows: 3, frame: wf }, ...fl(718344590).flatMap((y) => xs(l, 3.2).map((s) => rw(s, y + 0.2, 1.2)))] }); }
-  { const d = D[718344591], l = d.L; H(718344591, { wall: mats.plaster('#dcefd6'), base: { y: 0.8, m: mats.tiles('#cbbfae', 0.4) }, openings: fl(718344591).flatMap((y) => xs(l, 3.2).map((s) => rw(s, y + 0.2, 1.1))),
+  { const d = D[718344590], l = d.L; H(718344590, { wall: mats.plaster('#efe6cc'), base: { y: 1.0, m: tilesAt('#e8e4dc', 0.6) }, openings: [{ kind: 'door', s: l * 0.55, w: 1.2, y0: 0.05, h: 2.5, col: '#efefeb', fill: 'glass', cols: 2, rows: 3, frame: wf }, ...fl(718344590).flatMap((y) => xs(l, 3.2).map((s) => rw(s, y + 0.2, 1.2)))] }); }
+  { const d = D[718344591], l = d.L; H(718344591, { wall: mats.plaster('#dcefd6'), base: { y: 0.8, m: tilesAt('#cbbfae', 0.4) }, openings: fl(718344591).flatMap((y) => xs(l, 3.2).map((s) => rw(s, y + 0.2, 1.1))),
     balconies: fl(718344591).slice(1).map((y) => ({ s0: 0, s1: 3.0, y: y - 0.8, d: 1.0, rail: '#f2f2ee', edge: '#dcefd6', solid: 0.5, front: '#dcefd6' })) }); }
 }
 

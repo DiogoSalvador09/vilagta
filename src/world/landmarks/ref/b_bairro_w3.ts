@@ -7,7 +7,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { tileEave, checker } from './en125Kit';
+import { tileEave, checker , tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -71,12 +71,12 @@ function build(cb: CB) {
       if (c === 'w') return { kind: 'win', s: s0, w: 1.1, y0: y0 + 1.0, h: 1.2, col: '#efefeb', frame: tf, shutter: 0.8 } as Opening;
       if (c === 'l') return { kind: 'win', s: s0, w: 1.0, y0: y0 + 1.0, h: 1.2, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf } as Opening;
       if (c === 'd') return { kind: 'door', s: s0, w: 0.85, y0: y0 + 0.05, h: 2.25, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf } as Opening;
-      if (c === 'g') return { kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.25, col: col ?? '#d9dbdc', fill: 'iron', frame: tf } as Opening;
+      if (c === 'g') return { kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.25, col: col ?? '#d9dbdc', fill: 'bars', frame: tf } as Opening;
       if (c === 'G') return { kind: 'door2', s: s0, w: Math.min(2.6, l / t.length - 0.3), y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'panels', frame: tf } as Opening;
       return { kind: 'door2', s: s0, w: Math.min(3.0, l / t.length - 0.5), y0: y0 + 0.05, h: 2.5, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.8, depth: 1.5 } as Opening; }); };
     const two = !!s.up && eave > 5;
     const h = house(cb, {
-      a: d.a, b: d.b, ring: d.ring, eave, wall: s.stone ? mats.tiles('#cdbda4', 0.2) : mats.plaster(s.wall),
+      a: d.a, b: d.b, ring: d.ring, eave, wall: s.stone ? tilesAt('#cdbda4', 0.2) : mats.plaster(s.wall),
       ...(s.tiles ? { base: { y: 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 } } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
       bands: s.band ? [{ y0: 2.8, y1: 3.1, c: s.band, p: 0.03 }] : [],
       openings: [...parse(s.row, 0), ...(two ? parse(s.up!, 2.9) : [])],
