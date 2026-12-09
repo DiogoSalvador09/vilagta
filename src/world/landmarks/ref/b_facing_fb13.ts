@@ -40,7 +40,9 @@ const S: Record<number, FrontSpec> = {
   1031040434: { wall: '#f6f6f3', dado: [0.6, '#d9cdb4'], row: '- w w w', up: '- B B B', bal: '#2f6a46', parapet: 0.6 },
   1031040438: { wall: '#f6f6f3', dado: [0.6, '#d9cdb4'], row: 'w d:#e6e6e2 w w w', up: 'w B w B w', bal: '#2f6a46', parapet: 0.6 },
   1031040441: { wall: '#ece6d8', dado: [0.3, '#d9d7d0'], row: 's:#d9dbdc s:#d9dbdc d:#e6e6e2 s:#d9dbdc s:#d9dbdc', up: 'B w B w B', bal: '#2f6a46', parapet: 0.6 },
-  1210075867: { wall: '#f6f6f3', tiles: ['#e6dcc8', '#ddd2bc'], tilesH: 3.0, dado: [0.3, '#cfc4b0'], row: '- w w -', up: '- B B -', bal: '#2a2c2e', parapet: 0.6 },
+  // audit round 36 (pano (-1097.4, 171) looking 355): roller windows in every bay up to the east end, dark-green iron
+  // balconies on white slabs above, plain beige square tiles on the ground floor
+  1210075867: { wall: '#f6f6f3', tiles: ['#e2d8c4', '#e0d6c2'], tilesH: 3.0, dado: [0.3, '#cfc4b0'], row: 'w w w w', up: 'B B B B', bal: '#2a4a3a', parapet: 0.6 },
   1210075868: { wall: '#f2f0ea', dado: [0.6, '#5a5c62'], band: '#2f5fb0', row: 'w w g:#2f6a46', up: 'w w -', parapet: 0.4 },
   1293419398: { wall: '#f6f6f3', dado: [0.8, '#5a6068'], band: '#c86450', row: '- w p:#e6e6e2 w', parapet: 0.4, floors: 0 },
   1293419412: { wall: '#e8dcc4', dado: [0.3, '#d9d7d0'], row: '- G:#2a3a7a -', up: '- w -', parapet: 0.4 },

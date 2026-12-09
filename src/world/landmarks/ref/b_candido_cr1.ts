@@ -52,7 +52,15 @@ const S: Record<number, FrontSpec> = {
   289693866: { wall: '#f6f6f3', tiles: ['#2f4a7a', '#8aa0c0'], row: 'w w', cornice: true },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 285207428's north face on Rua Combatentes da Grande Guerra (audit round 36, pano (-31.3, 175.6) looking 166; s from
+  // the east): white, three six-pane windows and the brown door in wide grey painted surrounds, a grey painted base, a
+  // pilaster at the west corner, the tile eave
+  const d = D[285207428];
+  specFront(cb, { a: [-26.5, 180.9], b: [-38.3, 184], L: 12.2, h: d.h, ring: d.ring },
+    { wall: '#f4f4f1', dado: [0.55, '#9a9ea2'], trim: '#9a9ea2', trimW: 0.28, row: 'c c c p:#5a3a28', eave: true, floors: 0 }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+}
 
 const mod: RefModule = { name: 'candido-cr1', ids: [282945818, 282945820, 282945821, 282945822, 283131035, 283131039, 283131040, 283131041, 283131042, 283131043, 285193152, 285193153, 285193154, 285193155, 285193156, 285193157, 285207428, 289693862, 289693863, 289693864, 289693866], build };
 export default mod;

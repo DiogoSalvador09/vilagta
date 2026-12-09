@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 36
+
+- **Changed:** 700152250 on Rua Damaso Nascimento (was grey with arched church windows): split-face block, blue cladding with the solar firm's name, blue pilasters, the Nene towing roller door and sign, the white wall and blue barred gate in front; 1210075867 on Rua do Hortelense: roller windows in every bay and dark-green iron balconies, plain beige tiles (was blank at the east end); 285207428's north face on Rua Combatentes: three six-pane windows and the brown door in wide grey surrounds, grey base, tile eave (was a green door and one window). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r27.ts`, `b_facing_fb13.ts`, `b_candido_cr1.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r36_7, r36_15, r36_16)
+- **Commit:** Audit round 36: rebuilt front by front from Google Street View (random audit round 36)
+
+![Audit round 36](building-changes/2026-12-09-audit-r36.jpg)
+
 ### 2026-12-09 · Audit round 35
 
 - **Changed:** 375948996's east face on Praceta Zeca Afonso: strip windows and two glazed doors below, pink-fronted balconies with white railings above; the Rua dos Eucaliptos blocks' balcony railings white over the green glass. Also two paved areas in roadFixes (Zeca Afonso bays, Vicente Campinas block-paved bays) that do not yet show in the renders: something drawn later still covers them. Image: game before | after from the photo spots (game renders only).
