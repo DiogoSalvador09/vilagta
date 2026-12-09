@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 25, Armada and Joao de Deus
+
+- **Changed:** 263079340 on Rua da Armada: glazed casements in thick stone surrounds on the ground floor and louvred vents in the marble base; 377439951 on Rua Joao de Deus: glazed door, pale marble base, the projecting first-floor slab with a solid white balcony front. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_armada_ar1.ts`, `b_joaodeus_jd2.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r25_0, r25_8)
+- **Commit:** Audit round 25, Armada and Joao de Deus: rebuilt front by front from Google Street View (random audit round 25)
+
+![Audit round 25, Armada and Joao de Deus](building-changes/2026-12-09-audit-r25c.jpg)
+
 ### 2026-12-09 · Audit round 26
 
 - **Changed:** Travessa da Cegonha: 705784415 split into its east part and the two-storey green-tiled house west of the yard, so the yard is open with a low white wall at its back (round 23's notch left tall grey walls round it); 374530442's west end gets its white door and small window. Image: game before | after from the photo spots (game renders only).

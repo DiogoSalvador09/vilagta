@@ -31,7 +31,9 @@ const S: Record<number, FrontSpec> = {
   377439937: { wall: '#f6f6f3', dado: [0.5, '#e8b84a'], trim: '#e8b84a', row: 'p:#4a3326 l:#5a3a28 p:#3a2a24 g:#2f4a3a', cornice: true },
   377439944: { wall: '#f6f6f3', dado: [0.5, '#e6d6c4'], row: 'd:#f4f4f1 w', up: 'w', cornice: true },
   377439948: { wall: '#f6f6f3', dado: [0.5, '#e6d6c4'], row: 'w d:#f4f4f1 w', up: 'w w', cornice: true },
-  377439951: { wall: '#f6f6f3', dado: [0.5, '#e6d6c4'], row: 'g w w', up: 'w w', bal: '#f2f2ee' },
+  // audit round 25 (pano (-84.2, 527.1) looking 75): a glazed aluminium door, two roller windows, a pale marble base
+  // ~0.8 m, the first floor on a projecting slab with a solid white balcony front
+  377439951: { wall: '#f6f6f3', dado: [0.8, '#ebe7df'], row: 'd:#d9dbdc w w', up: 'w w', bal: '#f2f2ee', balSolid: '#f4f4f1', balFull: true },
   377439954: { wall: '#f6f6f3', dado: [0.5, '#e6d6c4'], row: 'g g w', up: 'w w', bal: '#f2f2ee' },
   377482067: { wall: '#f2ece0', dado: [3.0, '#e8dcc0'], row: 'p s:#3a3d40 s:#3a3d40 s', up: 'w w w', bal: '#1e1f21' },
 };

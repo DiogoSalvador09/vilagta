@@ -9,6 +9,7 @@
 //  - 718344583 / 718344584 / 718344585: cream apartment blocks over marble bases, roller windows, white-railed
 //    balconies, glazed entrances.
 import type { CB, P } from './kit';
+import { paintMat } from './kit';
 import type { RefModule } from './index';
 import { tilesAt } from './en125Kit';
 import { house, mats, type Opening } from './facade';
@@ -32,8 +33,12 @@ function build(cb: CB) {
   const floors = (id: number, from = 1.0) => { const n = Math.max(1, Math.floor((D[id].h[0] - 0.4) / 2.9)); return Array.from({ length: n }, (_, k) => from + k * 2.9); };
   const cols = (l: number, step: number) => { const n = Math.max(1, Math.round(l / step)); return Array.from({ length: n }, (_, k) => (k + 0.5) / n * l); };
   { const id = 263079340, l = D[id].L, xs = cols(l, 3.2);
-    H(id, { wall: mats.plaster('#f6d2b4'), base: { y: 1.4, m: tilesAt('#f0efea', 1.0) }, openings: floors(id, 1.6).flatMap((y) => xs.map((s) => rw(s, y, 1.2))),
-      balconies: floors(id, 1.6).slice(1).map((y) => ({ s0: 0.5, s1: l - 0.5, y: y - 0.6, d: 1.0, rail: '#f4f4f1', edge: '#f2f2ee' })) }); }
+    // ground floor (audit round 25, pano (164.7, 401.3) looking 164): glazed casements with a low grille in thick stone
+    // surrounds, louvred vents in the marble base; roller windows above
+    const fl = floors(id, 1.6), stoneF = { c: '#ece8de', w: 0.14, p: 0.04 };
+    const h63 = H(id, { wall: mats.plaster('#f6d2b4'), base: { y: 1.4, m: tilesAt('#f0efea', 1.0) }, openings: [...xs.map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: fl[0], h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: stoneF })), ...fl.slice(1).flatMap((y) => xs.map((s) => rw(s, y, 1.2)))],
+      balconies: floors(id, 1.6).slice(1).map((y) => ({ s0: 0.5, s1: l - 0.5, y: y - 0.6, d: 1.0, rail: '#f4f4f1', edge: '#f2f2ee' })) });
+    for (const s of xs) cb.box(paintMat('#9a9c9a', 0.7, 0.2), h63.F, s - 0.55, s + 0.55, 0, 0.02, h63.g + 0.35, h63.g + 0.6); }
   { const id = 377158141, l = D[id].L, br = { c: '#4a3326', w: 0.06 };
     H(id, { plinth: { y: 0.8, c: '#3a3d40', stone: true }, openings: [{ kind: 'win', s: l * 0.12, w: 2.0, y0: 1.0, h: 1.1, col: '#4a3326', fill: 'glass', cols: 3, rows: 1, frame: br }, { kind: 'door', s: l * 0.32, w: 1.0, y0: 0.05, h: 2.4, col: '#4a3326', fill: 'glass', cols: 1, rows: 3, frame: br },
       { kind: 'win', s: l * 0.55, w: 3.0, y0: 0.9, h: 1.3, col: '#4a3326', fill: 'glass', cols: 3, rows: 1, frame: br }, rw(l * 0.85, 0.9, 1.6), ...floors(id).slice(1).flatMap((y) => [l * 0.12, l * 0.32, l * 0.55, l * 0.85].map((s): Opening => ({ kind: 'win', s, w: 1.6, y0: y, h: 1.2, col: '#4a3326', fill: 'glass', cols: 2, rows: 1, frame: br })))] }); }
