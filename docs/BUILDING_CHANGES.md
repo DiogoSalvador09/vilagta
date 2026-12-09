@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Exército
+
+- **Changed:** 13 buildings on Rua do Exército (x -400 .. -455): the pieces of the arcaded block on the south side (round arches on stone piers with the shops behind grilles, arched loggias and white-railed balconies above, pink pilasters), matching the friend's rebuilt corner; the granite-faced shops under a white balustrade balcony; the old ochre wall with its breeze-block parapet; Toledo café under its striped awning. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_exercito_ex1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Exército: rebuilt front by front from Diogo's photos
+
+![Rua do Exército](building-changes/2026-12-09-rua-do-exercito.jpg)
+
 ### 2026-12-09 · Rua António Vicente Campinas
 
 - **Changed:** 12 apartment blocks on Rua António Vicente Campinas (x -580 .. -810): the cream blocks with ochre and orange stair bays, the gable ends with their tall slot windows, the peach block over Picanço & Filhos with green balconies, Fidelidade's block with its red fascia, the white blocks with maroon balconies and the arched maroon-framed doors, Zeca's shop under its awning. Image: game before | after from the photo spots (game renders only).
