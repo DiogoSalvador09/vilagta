@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 31
+
+- **Changed:** 1030999075 on Rua dos Juncos: full-width balconies with grey railings, the glazed entrance and the wide window near its north end; the building site on Rua Sao Goncalo de Lagos: corrugated galvanised hoarding along the pavement with its notice (the open sand lot behind it is a site). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_facing_fb13.ts`, `b_audit_r30.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r31_4, r31_14)
+- **Commit:** Audit round 31: rebuilt front by front from Google Street View (random audit round 31)
+
+![Audit round 31](building-changes/2026-12-09-audit-r31.jpg)
+
 ### 2026-12-09 · OSM walls and fences
 
 - **Changed:** The walls and fences OSM maps in town were never drawn: new ref/b_osm_walls.ts builds 10 walls (yard and gap walls in the old centre, white or weathered ochre, gates, a low wall with a hedge and railing) and 3 fences (a building site's green screen, a corrugated hoarding, the weather station's chain-link), each checked on Street View; two that are house fronts, one building and the military perimeter left out. Image: game before | after from the photo spots (game renders only).

@@ -6,6 +6,9 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
+import * as THREE from 'three';
+import { paintMat } from './kit';
+import { lineFrame } from './en125Kit';
 
 const RING: P[] = [[-1064.1, 365], [-1065.6, 355.6], [-1055.6, 354.1], [-1056.6, 347.2], [-1062.3, 348.1], [-1064, 337.4], [-1057.8, 336.5], [-1058.1, 334.5], [-1049.5, 333.2], [-1049.47, 333.4], [-1047.99, 342.69], [-1045, 362]];   // the east edge split at the front's ends
 
@@ -21,5 +24,18 @@ function build(cb: CB) {
   for (const s of [1.4, 4.4, 7.4]) cb.box(mats.plaster(y), h.F, s, s + 1.4, 0, 0.02, h.g + 3.75, h.g + 4.2);
 }
 
-const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build };
+// The building site on Rua São Gonçalo de Lagos (audit round 31, pano (68.3, 365.4) looking 345): corrugated galvanised
+// hoarding ~2.5 m along the pavement ~6 m out with a yellow "ATENÇÃO OBRAS" notice, the site behind (scaffolded blocks
+// and a crane: not built, they change).
+function hoarding(cb: CB) {
+  const h = 345 * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx, at = (f: number, r: number): P => [68.3 + fx * f + rx * r, 365.4 + fz * f + rz * r];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#a9adb0' : '#d0d4d6'; x.fillRect(0, i * 8, 64, 8); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const { F, L } = lineFrame(at(6.5, -16), at(6.5, 18)), g = cb.ground(at(6.5, 0)), post = paintMat('#8a8e90', 0.5, 0.6);
+  cb.box(new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide }), F, 0, L, -0.01, 0.01, g + 0.05, g + 2.5); cb.solid(F, 0, L, -0.05, 0.05, g, g + 2.5);
+  for (let s = 0; s <= L; s += 3.4) cb.box(post, F, s - 0.03, s + 0.03, -0.06, 0.06, g, g + 2.55);
+  cb.box(paintMat('#e8d23a', 0.6, 0), F, 22.5, 24.3, -0.03, -0.015, g + 1.3, g + 2.0);
+}
+
+const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); } };
 export default mod;
