@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 8
+
+- **Changed:** 8 fronts in the north estates and the south industrial edge rebuilt from Street View, corrected after a critique pass (salmon block with its white balcony slabs, the green panel door in its stone surround, the two-storey corner house, Cafetaria Coração's glazed front, doors placed where the photo puts them). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb8.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 8: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 8](building-changes/2026-12-09-facing-fb8.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 7
 
 - **Changed:** 13 fronts on the west blocks and the social-housing rows rebuilt from Street View, corrected after a critique pass (roller windows not casements, the stone-clad block with barred shutters, the red Factory front, enclosed orange balconies). Image: game before | after from the photo spots (game renders only).
