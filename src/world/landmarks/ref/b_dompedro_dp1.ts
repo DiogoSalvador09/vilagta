@@ -35,7 +35,9 @@ const S: Record<number, FrontSpec> = {
   289693841: { wall: '#f6f6f3', dado: [0.6, '#8a8f94'], trim: '#8a8f94', row: 'p:#f4f4f1 c', cornice: true },
   289693842: { wall: '#f6f6f3', dado: [0.6, '#d9d4c8'], row: 'g:#5a5a52 c:#3a3d40', cornice: true },
   289693856: { wall: '#a8c8b0', tiles: ['#b4553a', '#e8d6c4'], row: 's s:#efefeb p:#2f6a46', cornice: true },
-  289693858: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'p:#2f6a5a C:#3a3d40', cornice: true },
+  // audit round 41 (pano (-67.3, 214.6) looking 75; s from the south): arched windows and the green panelled door in grey
+  // surrounds, a white balustrade parapet along the top
+  289693858: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#a9acae', trimW: 0.2, row: 'C:#2f6a46 p:#2f5a46 C:#2f6a46', cornice: true },
   289693860: { wall: '#d9c9a6', dado: [0.5, '#c9b896'], trim: '#e6dccb', row: 'l:#5a3a28 p:#5a3a28 l:#5a3a28', cornice: true },
   289693861: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'p:#2f6a46', cornice: true },
   292040874: { wall: '#efe4c8', trim: '#f4f4f1', row: 'l:#5a5f63 p:#8a4a2e', eave: true },

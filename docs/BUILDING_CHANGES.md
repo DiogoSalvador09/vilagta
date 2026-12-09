@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 41
+
+- **Changed:** 289693858 on Rua Dom Pedro V: arched windows and the green panelled door in grey surrounds (was one dark arched window); 285193155 on Rua Almirante Candido dos Reis: white with a grey-framed window and the glazed entrance with marble jambs (was salmon with a roller door). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_dompedro_dp1.ts`, `b_candido_cr1.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r41_3, r41_14)
+- **Commit:** Audit round 41: rebuilt front by front from Google Street View (random audit round 41)
+
+![Audit round 41](building-changes/2026-12-09-audit-r41.jpg)
+
 ### 2026-12-09 · Audit round 40, Vicente Campinas arcade block
 
 - **Changed:** 1030997380 on Rua Antonio Vicente Campinas (was white with dark shop glass): pink, the white round-arched arcade along the ground floor, white solid-fronted balcony slabs on alternate bays. Image: game before | after from the photo spots (game renders only).

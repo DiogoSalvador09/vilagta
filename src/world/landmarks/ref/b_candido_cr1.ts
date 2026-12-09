@@ -42,7 +42,9 @@ const S: Record<number, FrontSpec> = {
   285193152: { wall: '#f6f6f3', trim: '#6a9a4a', dado: [0.4, '#6a9a4a'], row: 'g:#2f5ab0', cornice: true },
   285193153: { wall: '#f6f6f3', trim: '#8a8f94', dado: [0.4, '#3a3d40'], row: 'w g', cornice: true },
   285193154: { wall: '#f2dccd', dado: [0.6, '#5f646a'], row: 'w w', cornice: true },
-  285193155: { wall: '#f2dccd', dado: [0.6, '#5f646a'], row: 'w g:#3a2a24', cornice: true },
+  // audit round 41 (pano (-34.3, 208.1) looking 75; s from the south): white, a window over a panel of blue-and-cream
+  // patterned tiles, the open entrance (nº 38) with marble jambs and a canopy at the north end; the same tiles above
+  285193155: { wall: '#f6f6f3', dado: [0.3, '#9a9ea2'], trim: '#8a8f94', row: 'c - d:#5a5e62', cornice: true },
   285193156: { wall: '#c4ccd4', dado: [0.6, '#e8e0d0'], row: 'o w', cornice: true },
   285193157: { wall: '#f6f6f3', dado: [0.5, '#3a5a3a'], trim: '#d6d1c6', row: 'p:#8a2a1e c:#b8322a', eave: true },
   285207428: { wall: '#f6f6f3', tiles: ['#c86a3a', '#e8a070'], row: 'g', cornice: true },
