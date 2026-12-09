@@ -1,7 +1,7 @@
 // EN125 in town (Avenida Fernando Salgueiro Maia) x -1055 .. -1182, from Diogo's Street View shots (data/refs/sv,
 // 2026-05; reference only). s runs left to right as the photo sees each front.
 //  - 374538417: a modern white box; its east side on the side street: a grey door and a shop window of dark glass in
-//    a beige stone surround (its EN125 end is not photographed: left to the town's generic walls).
+//    a beige stone surround; its EN125 end the Ana Cabeleireiros shopfront (black band, wide window, stone panel).
 //  - 374538419: a white cottage on a grey stone plinth, cobalt-blue panels over each opening and under the windows;
 //    two windows in brown frames either side of a brown door with an iron grille.
 //  - 374538421: a cottage faced in rubble stone, orange surrounds and an orange eave band: a white louvred window, a
@@ -35,6 +35,14 @@ function build(cb: CB) {
       { kind: 'french', s: 10.2, w: 2.6, y0: 0.4, h: 2.3, col: '#24282b', fill: 'glass', cols: 1, rows: 1, frame: { c: '#d7c4a0', w: 0.35, stone: true } },
     ],
   });
+  // ---- 417: its EN125 end (Street View li-1062, 9 Dec 2026, after Diogo's screenshot at (-1063, 267)): Ana
+  //      Cabeleireiros: white over a black glossy band, the wide shop window with the salon's logo, a beige stone panel ----
+  { const ring: [number, number][] = [[-1062, 269.1], [-1058.4, 281.3], [-1063.5, 282.6], [-1067.4, 270.4]];
+    const hn = house(cb, { a: [-1062.0, 269.1], b: [-1067.4, 270.4], ring, eave: 5.8, parapet: 6.1, wall: mats.plaster('#f7f7f5'), mass: false, roof: false,
+      base: { y: 2.85, m: paintMat('#151617', 0.25, 0.3) },
+      openings: [{ kind: 'french', s: 2.5, w: 4.0, y0: 0.55, h: 1.95, col: '#1c1d1e', fill: 'glass', cols: 1, rows: 1, frame: { c: '#151617', w: 0.12 } }] });
+    cb.box(tilesAt('#d2b88e', 0.6), hn.F, 4.75, hn.L, 0, 0.04, hn.g, hn.g + 2.85);
+    sign(cb, hn.F, hn.g, 2.5, 1.0, 1.2, 1.0, panel('#dfe2e4', [{ t: 'ANA', c: '#2a2a2a', s: 0.34, font: '600 {px}px Georgia, serif' }, { t: 'CABELEIREIROS', c: '#2a2a2a', s: 0.18 }], 256, 220), 0.02); }
   // ---- 419: blue panels ----
   const blue = '#1f5fc8', bf = { c: '#f4f3ef', w: 0.05 };
   const h419 = house(cb, {

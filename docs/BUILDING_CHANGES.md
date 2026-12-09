@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Ana Cabeleireiros on the EN125
+
+- **Changed:** Diogo's screenshot at (-1063, 267) showed a blank wall at the corner. Street View: the EN125 end of the white box is the Ana Cabeleireiros shopfront: white over a black glossy band, the wide shop window with the salon's logo, a beige stone panel at its west end. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_en125_t3.ts`
+- **Built from:** Google Street View looked up from the EN125 (2026-05, reference only, kept in data/sv-look li-1062)
+- **Commit:** Ana Cabeleireiros on the EN125: rebuilt front by front from Street View
+
+![Ana Cabeleireiros on the EN125](building-changes/2026-12-09-ana-cabeleireiros.jpg)
+
 ### 2026-12-09 · Intermarché, its real shopfront
 
 - **Changed:** The Intermarché north of the station was a plain grey box (a one-line spec on its back wall). Street View: the shopfront is on the west side over the car park: red lower wall with shop glazing and glazed entrance doors, a white canopy band all along, orange cladding to the north and brown-orange panels with the Intermarché lettering to the south. Image: game before | after from the photo spots (game renders only).
