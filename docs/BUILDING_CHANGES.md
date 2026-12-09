@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua João de Deus
+
+- **Changed:** 13 buildings on Rua João de Deus (x -50 .. -125, z 478 .. 620) rebuilt from Diogo's photos: the blocks with their tiled balconies and peach window panels, the cream house with its glass-block window and black-railed balcony, the old ochre pair with round-headed windows, the white house on a terracotta dado with green louvres, the red nº 28, the cream house trimmed in dark green. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_joaodeus_jd1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua João de Deus: 13 fronts one by one from Diogo's photos
+
+![Rua João de Deus](building-changes/2026-12-09-rua-joao-de-deus.jpg)
+
 ### 2026-12-09 · Rua Professor Egas Moniz, the housing blocks
 
 - **Changed:** Nine 1980s housing blocks on Rua Professor Egas Moniz (x -530 .. -605) rebuilt from Diogo's photos: white render with their vertical yellow stair bands, white-framed roller windows, stacks of brown slatted timber balconies at the ends, shop fronts at the foot of the stair bands, the café with its green awnings; and the cream cottage near the north end. Image: game before | after from the photo spots (game renders only).
