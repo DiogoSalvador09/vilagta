@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Estação Velha
+
+- **Changed:** 17 buildings on Rua da Estação Velha (x -228 .. -380): the row of block-walled warehouses with their blue roof edges, high window bands, brown roller doors and the low white walls with blue bar railings in front; the old railway cottages with every opening framed in red brick quoins, their old doors and the two bricked-up openings. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_estacaovelha_ev1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Estação Velha: rebuilt front by front from Diogo's photos
+
+![Rua da Estação Velha](building-changes/2026-12-09-rua-da-estacao-velha.jpg)
+
 ### 2026-12-09 · Rua da Andorinha do Mar
 
 - **Changed:** 10 buildings on Rua da Andorinha do Mar (x -1103 .. -1176): the white houses with grey panels and grey slip dados, the porch recessed in an ochre frame under a parapet of ochre blocks, the cream-tiled front with brown tile panels, the yellow nº 7, the pink cottage, the yellow blocks with blue bands and railed balconies. Image: game before | after from the photo spots (game renders only).
