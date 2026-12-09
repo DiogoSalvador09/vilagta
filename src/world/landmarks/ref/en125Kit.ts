@@ -69,3 +69,14 @@ export function tileEave(cb: CB, F: Fr, L: number, y: number, colour = '#b9634a'
   g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, L, 0, L, depth, 0, depth], 2)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, tile); (m.material as THREE.Material).side = THREE.DoubleSide; m.castShadow = true; cb.extras.push(m);
 }
+const matCache = new Map<string, THREE.Material>();
+/** Glazed wall tiles in a two-tone checkerboard (the brown "xadrez" fronts of the 1960s-70s houses); uv ~0.6 m a repeat. */
+export function checker(c1: string, c2: string): THREE.Material {
+  const k = 'ck' + c1 + c2; let m = matCache.get(k);
+  if (!m) {
+    const t = textTex(64, 64, (x) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? c1 : c2; x.fillRect(i * 16, j * 16, 16, 16); } x.strokeStyle = 'rgba(230,225,215,0.35)'; x.lineWidth = 1; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * 16, 0); x.lineTo(i * 16, 64); x.moveTo(0, i * 16); x.lineTo(64, i * 16); x.stroke(); } });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    matCache.set(k, (m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.3 })));
+  }
+  return m;
+}

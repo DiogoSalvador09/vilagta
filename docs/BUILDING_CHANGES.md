@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Lusitano
+
+- **Changed:** 22 houses on Rua do Lusitano (x -1063 .. -1112, z -147 .. 33) rebuilt front by front from Diogo's photos: checkerboard and azulejo tile-clad ground floors, arched doors with green half gates, balustrade and iron balconies, the arcaded house, the bakery block with its red round balconies, the Sociedade Columbófila Hortense on its corner with its awnings. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_lusitano_l1.ts`, `b_lusitano_l2.ts`, `en125Kit.ts` (checker tiles)
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Lusitano: 22 fronts one by one from Diogo's photos (tile-clad ground floors, arched doors, balconies, the Sociedade Columbófila on its corner)
+
+![Rua do Lusitano](building-changes/2026-12-09-rua-do-lusitano.jpg)
+
 ### 2026-12-08 · EN125, building by building (Encalhe roundabout to past Chave d'Ouro)
 
 - **Changed:** ~115 buildings fronting the EN125 rebuilt one by one from their photos, with the walls, railings and gates in front of them: openings in the order and spacing the photos show, floors, wall and trim colours, balconies, cornices, parapets, tile eaves, and the real signs (Algarve Férias, Eurobanho, Covet Veterinário, BikeBox, Rotações, Burger King, the Rosa Linda hotel's sign wall). Two footprints the photos show as empty lots (374538422, 1300740899) are now wire fences; one (1300740839) is a bare concrete frame on props, as it is being built; OSM slivers drawn as towers in front of fronts claimed flat. Images: game before | after from the Street View spots (game renders only).
