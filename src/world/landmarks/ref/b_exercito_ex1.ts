@@ -34,7 +34,7 @@ function build(cb: CB) {
   const wf = { c: '#f4f4f1', w: 0.1 };
   const rw = (s: number, y0 = 1.0, w = 1.1, frame: Opening['frame'] = wf): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#efefeb', frame, shutter: 0.75 });
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
-  const stone = paintMat('#e6dccb', 0.85, 0), pink = paintMat('#efc3b4', 0.8, 0);
+  const pink = paintMat('#efc3b4', 0.8, 0);
   // the arcaded block
   for (const id of [376049138, 376049140, 376049149, 376049151, 376049152, 376049154, 376049155, 376049157]) {
     const d = D[id], l = d.L, n = Math.max(1, Math.round(l / 4.2)), w = l / n;
@@ -45,8 +45,9 @@ function build(cb: CB) {
       for (let y = 3.9; y < d.h[0] - 1.5; y += 2.9) op.push(k % 2 || id === 376049138 || id === 376049140 ? rw(s, y, Math.min(1.3, w - 1.2)) : { kind: 'french', s, w: Math.min(1.6, w - 1.0), y0: y - 0.6, h: 2.3, col: '#efefeb', fill: 'plain', frame: 'none', arch: 0.6, depth: 1.0 });
     }
     const h = H(id, { openings: op, balconies: Array.from({ length: Math.max(0, Math.floor((d.h[0] - 4.5) / 2.9)) }, (_, j) => ({ s0: 0.2, s1: l - 0.2, y: 3.3 + j * 2.9, d: 0.9, rail: id === 376049155 || id === 376049157 ? '#c98a4a' : '#f2f2ee', edge: '#f2f2ee', solid: 1.0, front: '#f4f4f1' })) });
-    for (let k = 0; k <= n; k++) cb.box(stone, h.F, k * w - 0.35, k * w + 0.35, 0, 0.12, h.g, h.g + 3.0);
-    if (l > 6) cb.box(pink, h.F, l - 0.7, l - 0.1, 0, 0.04, h.g + 3.3, h.g + d.h[0]);
+    // white arcade piers, a pink pilaster strip over every pier (Street View pano r7_7 at (-430, -173), 9 Dec 2026)
+    for (let k = 0; k <= n; k++) cb.box(paintMat('#f2f0ea', 0.85, 0), h.F, k * w - 0.35, k * w + 0.35, 0, 0.12, h.g, h.g + 3.0);
+    for (let k = 0; k <= n; k++) cb.box(pink, h.F, Math.max(0, k * w - 0.3), Math.min(l, k * w + 0.3), 0, 0.04, h.g + 3.3, h.g + d.h[0]);
     // the shop grilles behind the arches
     for (let k = 0; k < n; k++) { const s = (k + 0.5) * w; for (let q = s - w / 2 + 0.6; q < s + w / 2 - 0.6; q += 0.18) cb.box(paintMat('#c9ccce', 0.5, 0.4), h.F, q, q + 0.03, -2.5, -2.47, h.g, h.g + 2.3); }
   }

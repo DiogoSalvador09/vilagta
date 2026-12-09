@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The Junta's office front and the Exército arcade's pink
+
+- **Changed:** Random Street View audit round 7: the west face of 705776599 on Rua do Lusitano is the Junta de Freguesia's office (white over a yellow base, a glazed door under the yellow Gabinete de atendimento sign, a window behind a green grille); the game had the generic ochre side wall. The Rua do Exército arcade's piers are white with a pink pilaster strip over every pier, not grey stone. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_garcareal_gr1.ts`, `src/world/landmarks/ref/b_exercito_ex1.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r7_7, r7_13)
+- **Commit:** The Junta's office front and the Exército arcade's pink: rebuilt front by front from Street View
+
+![The Junta's office front and the Exército arcade's pink](building-changes/2026-12-09-audit-r7-own.jpg)
+
 ### 2026-12-09 · Mesh fences through the pines
 
 - **Changed:** Random Street View audit round 6: green weld-mesh fences (~1.8 m on green posts) run along Av. das Comunidades Portuguesas through the pines and along Estrada da Mata; the game had open woodland. Added to the audit walls module. Image: game before | after from the photo spots (game renders only).

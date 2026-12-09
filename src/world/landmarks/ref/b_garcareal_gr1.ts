@@ -14,7 +14,8 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
-import { checker, tileEave , tilesAt } from './en125Kit';
+import { checker, tileEave , tilesAt, sign, panel } from './en125Kit';
+import { paintMat } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -47,6 +48,14 @@ function build(cb: CB) {
   const mint = mats.weathered('#cfe0cc');
   H(705776593, { wall: mint, plinth: { y: 0.4, c: '#c9c6bc' }, openings: [{ kind: 'win', s: 2.0, w: 1.0, y0: 1.0, h: 1.0, col: '#e8e4d8', fill: 'bars', frame: wf }, { kind: 'win', s: 4.0, w: 0.9, y0: 1.0, h: 0.9, col: gr, fill: 'glass', frame: { c: gr, w: 0.1 } }, pd(6.4, gr)] });
   { const l = L(705776594); H(705776594, { wall: mint, plinth: { y: 0.4, c: '#c9c6bc' }, openings: [pd(l * 0.3, '#e8e4d8'), { kind: 'win', s: l * 0.45, w: 0.8, y0: 1.0, h: 0.9, col: gr, fill: 'glass', frame: { c: gr, w: 0.1 } }, pd(l * 0.85, gr)] }); }
+  // 705776599's west face (Street View pano r7_13 at (-1093.6, -88.2) looking 89, 9 Dec 2026): the Junta de Freguesia's
+  // office: white over a yellow base, a glazed door, a window behind a green grille, the yellow sign; no extra volume or roof
+  { const d = D[705776599], hw = house(cb, { a: [-1090.5, -97.1], b: [-1090.6, -84.3], ring: d.ring, eave: 3.4, parapet: 3.8, mass: false, roof: false,
+      wall: mats.plaster('#f6f6f3'), base: { y: 0.35, m: mats.plaster('#e8c860') },
+      openings: [{ kind: 'door', s: 7.4, w: 1.0, y0: 0.05, h: 2.3, col: '#b8bcbe', fill: 'glass', cols: 2, rows: 3, frame: { c: '#b8bcbe', w: 0.06 } },
+        { kind: 'win', s: 10.2, w: 1.5, y0: 0.9, h: 1.2, col: '#d9dbdc', fill: 'louvres', frame: { c: '#2f6a46', w: 0.06 } }] });
+    for (let q = 9.5; q < 10.95; q += 0.16) cb.box(paintMat('#2f6a46', 0.5, 0.4), hw.F, q, q + 0.03, 0.05, 0.08, hw.g + 0.9, hw.g + 2.1);
+    sign(cb, hw.F, hw.g, 7.9, 2.55, 1.2, 0.5, panel('#e8c23a', [{ t: 'Gabinete de atendimento', c: '#3a2a10', s: 0.22 }], 512, 200), 0.04); }
   { const of = { c: '#c9774a', w: 0.25, p: 0.01 }, h = H(705776599, { wall: mats.plaster('#e2b98a'), plinth: { y: 0.4, c: '#c9774a' }, openings: [{ kind: 'win', s: 3.4, w: 1.0, y0: 1.0, h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: of }, pd(6.6, '#f4f4f1', of), { kind: 'win', s: 10.4, w: 1.0, y0: 1.0, h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: of }] }); eave(705776599, h); }
   { const l = L(705781852); H(705781852, { wall: tilesAt('#cfb98e', 0.2), /* tiled to the top (Street View r5_12, 9 Dec) */ openings: [{ kind: 'win', s: l * 0.3, w: 1.0, y0: 1.0, h: 1.1, col: '#efefeb', fill: 'bars', frame: wf }, { kind: 'door', s: l * 0.5, w: 0.8, y0: 0.05, h: 2.2, col: '#efefeb', fill: 'bars', frame: wf }, pd(l * 0.9)] }); }
   { const l = L(705781853), fl = [1.0, 3.9, 6.8, 9.7]; H(705781853, { wall: mats.plaster('#f1dc9a'), plinth: { y: 0.8, c: '#b9a48a', stone: true }, openings: [{ kind: 'door', s: l * 0.45, w: 1.1, y0: 0.05, h: 2.4, col: '#efefeb', fill: 'glass', cols: 1, rows: 3, frame: wf }, rw(l * 0.15), rw(l * 0.8, 1.0, 1.5), ...fl.slice(1).flatMap((y) => [rw(l * 0.25, y), rw(l * 0.75, y, 1.5)])],
