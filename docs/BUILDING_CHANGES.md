@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua dos Flamingos, Rua Dr José Sequeira Colaço Fernandes, Rua Zeca Afonso, Travessa da Cegonha
+
+- **Changed:** 20 buildings, reviewed by a critique subagent against Street View and corrected before pushing: the mint and white cottages with pale blue surrounds, the blocks with green railed balconies, the orange-tiled house on its stone base, the salmon-framed house, the cream houses with garage doors. specFront: B token (projecting balcony across its bay), tilesH (tile dado height, keeps the stone plinth under it), (tokens)*n repeat syntax. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_misc_g8.ts`, `en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/), reviewed by a critique subagent before pushing
+- **Commit:** Rua dos Flamingos, Rua Dr José Sequeira Colaço Fernandes, Rua Zeca Afonso, Travessa da Cegonha: rebuilt front by front from Street View
+
+![Rua dos Flamingos, Rua Dr José Sequeira Colaço Fernandes, Rua Zeca Afonso, Travessa da Cegonha](building-changes/2026-12-09-misc-streets-8.jpg)
+
 ### 2026-12-09 · Old centre, critique fixes
 
 - **Changed:** Two critique subagents compared Street View with the game on Humberto Delgado, 1º de Maio, Cândido dos Reis, Dom Pedro V and Combatentes. Applied: 29 corrected fronts (opening order and types, colours, plinths, single-storey houses no longer get a blank upper floor); specFront: wider stone surrounds (trimW), leaf colours lifted toward the photos, rollers drawn closed, new tokens D (French window on its own balconette) and b (painted blind window), tall fronts without an up line repeat the ground floor's window rhythm. Also Rua do Norte, Rua dos Pinheiros and Rua Vila Verde (west strip, 34 fronts). Image: game before | after from the photo spots (game renders only).
