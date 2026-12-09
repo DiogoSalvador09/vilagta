@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Mestre Manuel Cabanas, Rua Doutor Manuel de Arriaga, Rua António Capa
+
+- **Changed:** 10 buildings: the housing blocks on Mestre Manuel Cabanas and their shop row, the old grid houses with stone surrounds, the rose-red house by the GNR, the ochre house with its green door. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_centre_g3.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua Mestre Manuel Cabanas, Rua Doutor Manuel de Arriaga, Rua António Capa: rebuilt front by front from Street View
+
+![Rua Mestre Manuel Cabanas, Rua Doutor Manuel de Arriaga, Rua António Capa](building-changes/2026-12-09-centre-cabanas-arriaga-capa.jpg)
+
 ### 2026-12-09 · Rua Doutor Sousa Martins, Rua Conselheiro Frederico Ramirez
 
 - **Changed:** 11 buildings in the old centre: white grid houses with stone surrounds and grey plinths, the cottages under tile eaves with brown and red doors, the long low house with its parapet, the old house with the green double door. Image: game before | after from the photo spots (game renders only).
