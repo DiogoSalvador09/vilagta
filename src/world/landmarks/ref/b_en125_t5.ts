@@ -9,6 +9,7 @@
 //  - The north side's villas (1031036653, 1031036652, 375090643) stand behind a low stone wall carrying green privacy
 //    mesh on posts, broken by the side street at x -1449.
 // The villas themselves keep their generic walls and aerial roofs (their photographed fronts are on the back streets).
+import * as THREE from 'three';
 import { paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
@@ -19,7 +20,7 @@ const W = '#f4f3ef';
 
 function build(cb: CB) {
   // ---- Rotações ----
-  const navy = mats.tiles('#1f2c6b', 0.12);
+  const navy = mats.tiles('#17204c', 0.08);
   const h56 = house(cb, {
     a: [-1408.1, 351.2], b: [-1390.8, 347.4], ring: [[-1408.1, 351.2], [-1411.7, 339.1], [-1409.3, 338.5], [-1409.8, 336.1], [-1406.9, 335.2], [-1406.2, 337.6], [-1398, 335.3], [-1396.9, 338.7], [-1388.3, 336.3], [-1387.6, 336.1], [-1386.7, 339.8], [-1390.8, 347.4]],
     eave: 4.6, wall: navy, base: { y: 2.75, m: mats.plaster('#f2f2ef') },
@@ -38,7 +39,9 @@ function build(cb: CB) {
     eave: 2.9, wall: mats.plaster('#f7f7f5'), plinth: { y: 0.35, c: '#cf8a86' },
     openings: [{ kind: 'door2', s: 2.35, w: 2.6, y0: 0.05, h: 2.3, col: '#1f2c4a', fill: 'iron', frame: 'none', arch: 0.35 }],
   });
-  cb.cyl(mats.plaster('#f7f7f5'), h57.F, 2.35, -0.15, 1.6, 1.6, h57.g + 2.3, h57.g + 3.4, 16);   // the rounded top
+  cb.geo(mats.plaster('#f7f7f5'), new THREE.CircleGeometry(1.7, 16, 0, Math.PI), h57.F, 2.35, 0.02, h57.g + 2.9);   // the curved gable top, flat in the wall
+  cb.box(mats.plaster('#f7f7f5'), h57.F, 0.65, 4.05, -0.2, 0, h57.g + 2.9, h57.g + 3.6);
+  for (const s0 of [0, 4.4]) cb.box(paintMat('#cf8a86', 0.8, 0), h57.F, s0, s0 + 0.3, 0, 0.04, h57.g, h57.g + 2.9);
   // ---- south side: garden walls along the road (+8 m) ----
   gardenWall(cb, [-1387.5, 367.0], [-1396.0, 365.0], { h: 0.6, c: W, rail: 1.7, screen: '#f2f2ee', gaps: [[6.6, 7.8, '#f2f2ee']] });
   gardenWall(cb, [-1396.0, 365.0], [-1404.5, 365.4], { h: 0.6, c: W, rail: 1.7, screen: '#f2f2ee' });

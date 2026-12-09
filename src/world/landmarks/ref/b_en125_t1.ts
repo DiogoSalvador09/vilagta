@@ -112,7 +112,7 @@ function block(cb: CB, a: P, b: P, ring: P[], o: { bay: [number, number]; bayC: 
 }
 
 function blocks(cb: CB) {
-  const glazed = (s: number, w: number): Opening => ({ kind: 'french', s, w, y0: 0.1, h: 2.5, col: '#4a4d50', fill: 'glass', cols: Math.max(1, Math.round(w / 1.3)), rows: 1, frame: { c: '#e2e2de', w: 0.08 } });
+  const glazed = (s: number, w: number): Opening => ({ kind: 'french', s, w, y0: 0.1, h: 2.5, col: '#6d7880', fill: 'glass', cols: Math.max(1, Math.round(w / 1.3)), rows: 1, frame: { c: '#e2e2de', w: 0.08 } });
   // nº 3
   const A = block(cb, [-852.1, 223.2], [-868.4, 227.3], [[-852.1, 223.2], [-868.4, 227.3], [-863.3, 247.9], [-846.7, 243.7]], {
     bay: [4.6, 11.8], bayC: '#e3bd6a', railC: '#2a2a2a',

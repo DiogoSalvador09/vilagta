@@ -99,7 +99,7 @@ function build(cb: CB) {
   // ---- 436 / 437 / 438 ----
   const h436 = house(cb, {
     a: [-1157.3, 297.9], b: [-1165.2, 299.7], ring: [[-1157.3, 297.9], [-1155.2, 308], [-1162.8, 309.6], [-1165.2, 299.7]],
-    eave: 3.4, wall: mats.plaster(W), plinth: { y: 0.45, c: '#e0603a' },
+    eave: 3.4, wall: mats.plaster(W), plinth: { y: 1.0, c: '#d2553a' },
     openings: [{ kind: 'win', s: 4.8, w: 0.6, y0: 1.0, h: 1.0, col: '#2b2b2b', fill: 'iron', frame: { c: '#e0603a', w: 0.12 } }],
   });
   tileEave(cb, h436.F, 8.1, h436.g + 3.4, '#c25b3c', 1.0, 0.4);
@@ -108,7 +108,7 @@ function build(cb: CB) {
     eave: 3.2, wall: mats.plaster('#ddd0aa'), plinth: { y: 0.3, c: '#c9b993' },
     openings: [{ kind: 'door', s: 3.5, w: 0.8, y0: 0.05, h: 2.15, col: '#9ec3dc', fill: 'glass', cols: 1, rows: 3, frame: wf }],
   });
-  sign(cb, h437.F, h437.g, 1.4, 1.9, 0.9, 0.6, panel('#ffffff', [{ t: 'VENDE-SE', c: '#c8202a', s: 0.45 }, { t: 'TERRENO', c: '#1d3f86', s: 0.25 }], 256, 192));
+  sign(cb, h437.F, h437.g, 1.4, 1.9, 0.9, 0.6, panel('#1f57a8', [{ t: 'VENDE-SE', c: '#ffffff', s: 0.45 }, { t: 'TERRENO', c: '#ffffff', s: 0.25 }], 256, 192));
   tileEave(cb, h437.F, 7.2, h437.g + 3.2, '#9a6650', 1.0, 0.4);
   const h438 = house(cb, {
     a: [-1172.2, 301.5], b: [-1181.2, 303.8], ring: [[-1171.5, 304.9], [-1175.5, 306], [-1174.4, 311.8], [-1178.5, 313.1], [-1181.2, 303.8], [-1172.2, 301.5]],

@@ -37,7 +37,7 @@ function build(cb: CB) {
   tileEave(cb, h68.F, 7.9, h68.g + 6.0, '#c25b3c', 0.9, 0.45);
   gardenWall(cb, [-2779.3, 731.8], [-2769.3, 729.0], { h: 0.7, c: W, rail: 1.45, railC: '#1e1f21', gaps: [[2.6, 3.6, '#1e1f21']] });
   // 265: the wall with the brown garage gate (south)
-  gardenWall(cb, [-2783.5, 752.2], [-2789.8, 754.2], { h: 2.2, c: '#f6f6f3', gaps: [[1.2, 5.0, '#6a4a33']] });
+  gardenWall(cb, [-2783.5, 752.2], [-2789.8, 754.2], { h: 2.2, c: '#f6f6f3', gaps: [[1.2, 5.0, '#7a4a2e', 'solid']] });
   // 545: the villa behind its brick-slip wall
   const h45 = house(cb, {
     a: [-2791.1, 723.9], b: [-2783.7, 721.8], ring: [[-2787.3, 711.4], [-2783.7, 721.8], [-2791.1, 723.9], [-2792.3, 721.4], [-2795.3, 722.3], [-2797.8, 715.4]],

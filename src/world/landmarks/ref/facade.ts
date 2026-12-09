@@ -196,7 +196,7 @@ function archTop(s0: number, s1: number, y0: number, y1: number, rise: number): 
 function opening(cb: CB, F: Fr, o: Opening, y: (v: number) => number) {
   const s0 = o.s - o.w / 2, s1 = o.s + o.w / 2, y0 = y(o.y0), y1 = y(o.y0 + o.h);
   const col = o.col ?? (o.kind.startsWith('door') ? '#2f5a3f' : '#f1f0ea');
-  const leaf = paintMat(col, 0.55, 0.08), dk = paintMat('#1c1b1a', 0.9, 0), glass = glassMat('#2f3a42');
+  const leaf = paintMat(col, 0.55, 0.08), dk = paintMat('#1c1b1a', 0.9, 0), glass = glassMat('#5f6e78');
   const d = o.depth ?? (o.kind.startsWith('door') ? 0.22 : 0.17);
   // the surround
   if (o.frame !== 'none') {

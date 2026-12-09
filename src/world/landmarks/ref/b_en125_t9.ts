@@ -96,8 +96,8 @@ function build(cb: CB) {
     eave: 3.0, wall: mats.plaster('#ecc93c'), plinth: { y: 0.3, c: '#c9a630' },
     openings: [{ kind: 'win', s: 6.8, w: 0.6, y0: 1.2, h: 0.7, col: '#f2f2ee', fill: 'glass', frame: wf }],
   });
-  const ivy = paintMat('#5d7a3a', 0.95, 0);
-  for (const [s0, s1, y0, y1] of [[0, 5.5, 1.6, 3.0], [1.0, 3.0, 0.4, 1.6], [7.8, 12.1, 2.0, 3.0], [9.5, 11.2, 0.8, 2.0]]) cb.box(ivy, h62.F, s0, s1, 0.02, 0.12, h62.g + y0, h62.g + y1);
+  const ivy = paintMat('#7f8f45', 0.95, 0);
+  for (const [s0, s1, y0, y1] of [[0.6, 1.0, 1.6, 3.0], [2.2, 2.5, 1.8, 3.0], [8.4, 8.9, 2.0, 3.0], [10.2, 10.5, 1.5, 3.0]]) cb.box(ivy, h62.F, s0, s1, 0.02, 0.05, h62.g + y0, h62.g + y1);   // thin creeper stems
   tileEave(cb, h62.F, 12.1, h62.g + 3.0, '#c25b3c', 1.0, 0.45);
 }
 

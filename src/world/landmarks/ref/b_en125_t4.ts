@@ -156,7 +156,7 @@ function build(cb: CB) {
   // ---- 3829 behind its wall ----
   const h29 = house(cb, {
     a: [-1294.7, 308], b: [-1286.8, 306.6], ring: [[-1295.9, 299.7], [-1291.9, 299.1], [-1292.3, 296.1], [-1288.5, 295.5], [-1286.8, 306.6], [-1294.7, 308]],
-    eave: 3.5, wall: mats.plaster('#f7f7f5'), plinth: { y: 0.3, c: '#e2e0da' },
+    eave: 3.5, wall: mats.plaster('#62653f'), plinth: { y: 0.3, c: '#e8e6df' }, bands: [{ y0: 3.2, y1: 3.5, c: '#f2f1ec', p: 0.03 }],
     openings: [lw(2.3), { kind: 'door', s: 3.95, w: 0.85, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'glass', cols: 1, rows: 3, frame: wf }, lw(5.5)],
   });
   tileEave(cb, h29.F, 8.0, h29.g + 3.5, '#c25b3c', 1.0, 0.4);

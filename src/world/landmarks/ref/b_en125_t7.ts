@@ -15,7 +15,7 @@ import { paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
-import { gardenWall, tileEave } from './en125Kit';
+import { gardenWall, tileEave, pentRoof, checker } from './en125Kit';
 
 const W = '#f4f3ef';
 
@@ -26,7 +26,7 @@ function build(cb: CB) {
   const h77 = house(cb, {
     a: [-1851.6, 472.1], b: [-1843.4, 469.6], ring: [[-1851.6, 472.1], [-1855.1, 461], [-1854.5, 460.8], [-1846.9, 458.5], [-1843.4, 469.6]],
     eave: 3.3, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.3, c: '#dedcd5' },
-    openings: [lv(1.5, 0.7, gr), lv(2.6, 0.7, gr), { kind: 'door', s: 4.4, w: 0.85, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'glass', cols: 1, rows: 2, frame: wf }, lv(6.2, 0.7, gr), lv(7.3, 0.7, gr)],
+    openings: [lv(1.5, 0.7, gr), lv(2.6, 0.7, gr), { kind: 'door', s: 4.4, w: 0.85, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'panels', frame: wf }, lv(6.6, 0.8, gr)],
   });
   tileEave(cb, h77.F, 8.6, h77.g + 3.3, '#c25b3c', 1.0, 0.45);
   // 679 / 681
@@ -58,9 +58,9 @@ function build(cb: CB) {
       { ...lv(2.0, 1.0, gr), y0: 3.8 }, { ...lv(4.3, 0.8, gr), y0: 3.8 }, { ...lv(6.6, 1.1, gr), y0: 3.8 },
     ],
   });
-  cb.box(paintMat('#efdb92', 0.85, 0), h83.F, 3.4, 5.2, 0, 1.2, h83.g + 2.5, h83.g + 2.7);   // the porch hood
+  pentRoof(cb, h83.F, 3.0, 6.0, h83.g + 2.7, 1.0, 0.4, '#c25b3c');   // the tiled porch hood
   tileEave(cb, h83.F, 13.3, h83.g + 6.0, '#c25b3c', 1.0, 0.6);
-  gardenWall(cb, [-1893.4, 484.9], [-1878.2, 480.6], { h: 0.5, c: W, rail: 1.4, railC: '#1e1f21', gaps: [[5.8, 9.0, '#1e1f21']] });
+  gardenWall(cb, [-1893.4, 484.9], [-1878.2, 480.6], { h: 0.5, c: W, rail: 1.4, railC: '#1e1f21', gaps: [[5.8, 9.0, '#1f4a35']] });
   // 684: blue surrounds
   const bl = { c: '#2f5fb0', w: 0.14, p: 0.03 };
   house(cb, {
@@ -74,7 +74,7 @@ function build(cb: CB) {
   // 689: the cottage on the check plinth
   const h89 = house(cb, {
     a: [-1912.5, 490.9], b: [-1907.5, 489.1], ring: [[-1910.5, 480.7], [-1907.5, 489.1], [-1912.5, 490.9], [-1915.5, 482.7]],
-    eave: 3.4, wall: mats.plaster('#f6f6f3'), base: { y: 0.4, m: mats.tiles('#a8432c', 0.2) },
+    eave: 3.4, wall: mats.plaster('#f6f6f3'), base: { y: 0.55, m: checker('#a8432c', '#f2f0ea'), uv: 0.6 },
     openings: [
       { kind: 'win', s: 1.2, w: 1.0, y0: 1.0, h: 1.1, col: '#e9e9e5', frame: wf, shutter: 0.85 },
       { kind: 'door', s: 2.8, w: 0.8, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'panels', frame: wf },

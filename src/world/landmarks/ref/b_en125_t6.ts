@@ -57,19 +57,19 @@ function build(cb: CB) {
   const timber = mats.tiles('#7a4a2e', 0.18), red = paintMat('#d42a1e', 0.5, 0);
   const bk = house(cb, {
     a: [-1560.9, 380.9], b: [-1549.2, 378], ring: [[-1549.2, 378], [-1560.9, 380.9], [-1567.7, 354.1], [-1556.1, 351.1]],
-    eave: 4.6, parapet: 5.2, wall: timber, plinth: { y: 0.2, c: '#3a3a3a' },
+    eave: 4.6, parapet: 5.2, wall: mats.plaster('#ecebe8'), plinth: { y: 0.2, c: '#3a3a3a' },
     openings: [
-      { kind: 'french', s: 4.2, w: 6.4, y0: 0.05, h: 2.8, col: '#2c3136', fill: 'glass', cols: 4, rows: 1, frame: { c: '#3a3a3a', w: 0.08 } },
+      { kind: 'french', s: 4.2, w: 6.4, y0: 0.05, h: 2.8, col: '#55626b', fill: 'glass', cols: 8, rows: 1, frame: { c: '#3a3a3a', w: 0.05 } },
       { kind: 'door2', s: 9.4, w: 1.8, y0: 0.05, h: 2.4, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: { c: '#3a3a3a', w: 0.08 } },
     ],
   });
+  cb.box(red, bk.F, 0, 11.7, 0, 0.05, bk.g + 2.9, bk.g + 3.3);
   for (let s = 0.6; s < 8.2; s += 1.1) cb.box(red, bk.F, s, s + 0.55, 0, 2.2, bk.g + 3.25, bk.g + 3.45);
   cb.box(red, bk.F, 0.4, 8.2, 2.0, 2.2, bk.g + 3.05, bk.g + 3.45);
   sign(cb, bk.F, bk.g, 8.0, 3.5, 2.4, 0.6, panel('#7a4a2e', [{ t: 'PLAY', c: '#e33a26', s: 0.7 }], 512, 128));
   // the sign tower at its south-east corner with the round logo
-  const tw = paintMat('#6b4129', 0.8, 0);
-  cb.box(tw, bk.F, 10.8, 12.1, -1.2, 0.3, bk.g, bk.g + 7.2); cb.solid(bk.F, 10.8, 12.1, -1.2, 0.3, bk.g, bk.g + 7.2);
-  cb.plane(logo(), bk.F, 11.45, 0.32, bk.g + 6.2, 1.2, 1.2, { transparent: true });
+  cb.box(timber, bk.F, 10.8, 12.1, -1.2, 0.3, bk.g, bk.g + 8.5); cb.solid(bk.F, 10.8, 12.1, -1.2, 0.3, bk.g, bk.g + 8.5);
+  cb.plane(logo(), bk.F, 11.45, 0.32, bk.g + 7.4, 1.2, 1.2, { transparent: true });
   // ---- 658: the Algarve villa ----
   const gs = '#2f6a3c';
   const h58 = house(cb, {

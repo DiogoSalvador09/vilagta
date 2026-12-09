@@ -32,7 +32,7 @@ function build(cb: CB) {
     ],
   });
   tileEave(cb, h66.F, 21.0, h66.g + 3.4, '#c25b3c', 1.0, 0.45);
-  gardenWall(cb, [-1974.6, 508.7], [-1953.5, 503.7], { h: 0.2, c: '#d8d6cf', rail: 1.1, screen: '#3b6b46', gaps: [[7.8, 9.4, '#3b6b46']] });
+  gardenWall(cb, [-1974.6, 508.7], [-1953.5, 503.7], { h: 0.35, c: '#d8d6cf', rail: 1.1, railC: '#9aa0a2', gaps: [[7.8, 9.4, '#9aa0a2']] });
   // 868: the wall at the pavement
   gardenWall(cb, [-2029.6, 523.2], [-2043.6, 527.0], { h: 1.0, c: W, gaps: [[3.2, 6.4, '#f2f2ee'], [9.0, 12.6, '#f2f2ee']] });
   { // the ochre lattice band along it

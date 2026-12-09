@@ -27,7 +27,7 @@ export function sign(cb: CB, F: Fr, g: number, s: number, y: number, w: number, 
 export const lineFrame = (a: P, b: P) => ({ F: Fr.on(a, b), L: Math.hypot(b[0] - a[0], b[1] - a[1]) });
 /** A garden wall from a to b: plastered, `h` high, a coping; optional railing of vertical bars above it to `rail` m;
  *  gaps [s0, s1] left open (gates / drives), each optionally closed by a gate of `gate` colour. */
-export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: string; rail?: number; railC?: string; gaps?: [number, number, string?][]; base?: string; t?: number; bal?: boolean; screen?: string }) {
+export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: string; rail?: number; railC?: string; gaps?: [number, number, string?, string?][]; base?: string; t?: number; bal?: boolean; screen?: string }) {
   const { F, L } = lineFrame(a, b), t = o.t ?? 0.2, g = Math.min(cb.ground(a), cb.ground(b));
   const wall = paintMat(o.c, 0.85, 0), cap = paintMat(o.cap ?? o.c, 0.7, 0), bar = paintMat(o.railC ?? '#2a2a2a', 0.5, 0.5);
   const gaps = [...(o.gaps ?? [])].sort((p, q) => p[0] - q[0]);
@@ -51,7 +51,9 @@ export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: 
       for (let q = s0 + 0.06; q < s1 - 0.03; q += 0.12) cb.box(bar, F, q - 0.012, q + 0.012, -0.012, 0.012, g + o.h + 0.06, g + o.rail);
     }
   }
-  for (const [s0, s1, c] of gaps) if (c) {
+  for (const [s0, s1, c, kind] of gaps) if (c && kind === 'solid') {
+    const top = Math.max(o.rail ?? 0, o.h + 0.2); cb.box(paintMat(c, 0.6, 0.3), F, s0, s1, -0.04, 0.04, g, g + top); cb.solid(F, s0, s1, -0.05, 0.05, g, g + top);
+  } else if (c) {
     const top = o.rail ?? o.h + 0.2, m = paintMat(c, 0.5, 0.4);
     cb.box(m, F, s0, s1, -0.03, 0.03, g + 0.05, g + 0.15); cb.box(m, F, s0, s1, -0.03, 0.03, g + top - 0.08, g + top);
     for (let q = s0 + 0.05; q < s1; q += 0.11) cb.box(m, F, q - 0.015, q + 0.015, -0.015, 0.015, g + 0.05, g + top);
@@ -60,6 +62,8 @@ export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: 
 }
 /** The tile eave strip over a cottage front (the aerial roof starts behind it). */
 export function tileEave(cb: CB, F: Fr, L: number, y: number, colour = '#b9634a', depth = 0.9, rise = 0.35) {
+  // Street View shows full tile hip roofs from the street, not a sliver: at least 2.4 m of slope at ~22 degrees
+  depth = Math.max(depth, 2.4); rise = Math.max(rise, depth * 0.4);
   const tile = tileMat(colour), g = new THREE.BufferGeometry();
   const v = [0, 0, 0.3, L, 0, 0.3, L, rise, -depth, 0, rise, -depth].map((n) => n);
   // vertices in the frame (s, y, o): from the eave line 0.3 m out, rising back over the wall

@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · EN125, critique fixes
+
+- **Changed:** Two critique subagents compared the first EN125 batch with Street View; applied: Burger King's white walls with the red band and taller sign tower, lighter shop glazing (and lighter glass for every photo-rebuilt building, facade.ts), Rotações' darker finer tiles, the flat curved gable and pink piers of the lattice-gate wall, the olive house, the taller orange plinth, the blue VENDE-SE board, the thin creeper on the yellow house, the chain-link fence, the tiled porch hood, the check-tile plinth, two cottages' openings; tile eaves deepened to a real roof slope (en125Kit tileEave); gardenWall gaps can be solid gates. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_en125_t1/t3/t4/t5/t6/t7/t8/t9/t13/t14.ts`, `en125Kit.ts`, `facade.ts`
+- **Built from:** Google Street View looked up from the road (2026-05, reference only, kept in data/), and two critique subagents comparing it to the game
+- **Commit:** EN125, critique fixes: rebuilt front by front from Street View
+
+![EN125, critique fixes](building-changes/2026-12-09-en125-critique-fixes.jpg)
+
 ### 2026-12-09 · Rua António Fernando Santos Tossan, Beco do Forcado and nearby
 
 - **Changed:** 16 buildings, reviewed by a critique subagent against Street View and corrected before pushing: the peach three-storey blocks on Tossan with their stone-faced ground floors and separate iron balconettes, the yellow-trimmed cottage, the pillared porch, the cottages with terracotta and grey tile bases under tile eaves, the white blocks with boxed balconies. specFront: P token (square-pillar porch), solid fronts for bay balconies, eaveH (eave from the photo when the LiDAR includes a taller part behind). Image: game before | after from the photo spots (game renders only).
