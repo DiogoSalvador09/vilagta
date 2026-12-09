@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Dom Pedro V
+
+- **Changed:** 16 buildings on Rua Dom Pedro V: the grid houses with grey surrounds and marble plinths, the yellow-banded house with its garage door, the green Estofador front on its red-and-white tile dado, the arched casements, the old flaking ochre house, the cream cottages under tile eaves. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_dompedro_dp1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua Dom Pedro V: rebuilt front by front from Street View
+
+![Rua Dom Pedro V](building-changes/2026-12-09-rua-dom-pedro-v.jpg)
+
 ### 2026-12-09 · Rua Almirante Cândido dos Reis
 
 - **Changed:** 21 buildings on Rua Almirante Cândido dos Reis: the single-storey grid houses with grey or stone surrounds, the brown-trimmed row under tile eaves, the green-framed arched casements, the pink and blue-grey houses on marble plinths, the azulejo and tile-faced fronts. Image: game before | after from the photo spots (game renders only).
