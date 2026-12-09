@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 29, Rua dos Pombais
+
+- **Changed:** 1030999083 on Rua dos Pombais (was blue-grey on a rough stone ground floor with solid balconies): cream, roller windows, glass-fronted balconies, the white box bay, the entrance at the south end; the parking bays in front (the pano stands in one). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r29.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r29_10)
+- **Commit:** Audit round 29, Rua dos Pombais: rebuilt front by front from Google Street View (random audit round 29)
+
+![Audit round 29, Rua dos Pombais](building-changes/2026-12-09-audit-r29c.jpg)
+
 ### 2026-12-09 · Audit round 29, Rotacoes and Manuel Caldeira
 
 - **Changed:** Rotacoes: navy tiles to the ground (no white band), the centre bay is the showroom glass with its shutter half up, red letters straight on the tiles, pink pilaster strips; 374435950's north face on Rua Manuel Caldeira (was a dark brown ground floor): salmon to a blue-grey base, red-framed windows, the red entrance door, red-railed balconies. Image: game before | after from the photo spots (game renders only).

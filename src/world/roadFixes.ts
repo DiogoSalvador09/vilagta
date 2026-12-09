@@ -239,6 +239,8 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[-347, -522], [-334, -522], [-334, -537], [-347, -537]].flatMap(([x, z]) => dm(x, z)), h: [] });
   // ...and its bays continue east up to the store front: the pano itself stands in a bay (round 28, same pano)
   r.areas.push({ k: 'parking', p: [[-338.1, -517.9], [-341.4, -529.4], [-327, -533.6], [-323.7, -522]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 29: the bays in front of 1030999083 on Rua dos Pombais, the pano standing in one (pano (-609.3, -343) looking 247)
+  r.areas.push({ k: 'parking', p: [[-604.5, -334.2], [-611.8, -331.1], [-619.7, -349.5], [-612.3, -352.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
