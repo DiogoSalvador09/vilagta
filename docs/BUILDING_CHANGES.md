@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Cegonha Branca, Rua dos Flamingos, Rua da Barquinha
+
+- **Changed:** 23 houses in the west bairro (x -1028 .. -1198): ochre- and green-trimmed cottages, orange-banded and blue-banded houses, the orange-tile and stone-tile fronts, the double arcades of round-arched porches and loggias, the yellow villa with its arched porch, each front laid out in the order its photo shows. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_bairro_w3.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Cegonha Branca, Rua dos Flamingos, Rua da Barquinha: rebuilt front by front from Diogo's photos
+
+![Rua da Cegonha Branca, Rua dos Flamingos, Rua da Barquinha](building-changes/2026-12-09-west-bairro-streets.jpg)
+
 ### 2026-12-09 · Rua São Gonçalo de Lagos
 
 - **Changed:** 8 buildings on Rua São Gonçalo de Lagos: the pink blocks over ground floors of pale stone blocks (nº 20 with its azulejo panel over the door), the white block with the open passage and the estate agent's shopfront, the white houses with dark timber balconies and brown-framed windows, the old factory's long flaking wall with its bricked-up openings. Image: game before | after from the photo spots (game renders only).
