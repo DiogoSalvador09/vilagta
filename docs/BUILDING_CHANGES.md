@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Three fronts corrected from round 8
+
+- **Changed:** Random Street View audit round 8: the west-edge terrace (374323363) is cream, not yellow; 285193144 on Rua Dr Sousa Martins has azulejos on its ground floor and a solid balcony slab over; 377956952 on Rua Zeca Afonso has solid white balconies flanking a railed one over a grey tile plinth. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb4.ts`, `src/world/landmarks/ref/b_centre_g2.ts`, `src/world/landmarks/ref/b_misc_g8.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r8_0, r8_4, r8_10)
+- **Commit:** Three fronts corrected from round 8: rebuilt front by front from Street View
+
+![Three fronts corrected from round 8](building-changes/2026-12-09-audit-r8-own.jpg)
+
 ### 2026-12-09 · The Junta's office front and the Exército arcade's pink
 
 - **Changed:** Random Street View audit round 7: the west face of 705776599 on Rua do Lusitano is the Junta de Freguesia's office (white over a yellow base, a glazed door under the yellow Gabinete de atendimento sign, a window behind a green grille); the game had the generic ochre side wall. The Rua do Exército arcade's piers are white with a pink pilaster strip over every pier, not grey stone. Image: game before | after from the photo spots (game renders only).

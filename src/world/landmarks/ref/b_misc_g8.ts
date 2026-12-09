@@ -45,7 +45,7 @@ const S: Record<number, FrontSpec> = {
   376049120: { wall: '#f0e0b4', dado: [0.5, '#d9c49a'], row: 'l l', parapet: 0.3 },
   376049125: { wall: '#f2f0ea', trim: '#d9907c', trimW: 0.35, row: 'g:#8aa0b0 c w:#b8925e', up: 'w:#b8925e w:#b8925e', parapet: 0.3 },
   376964472: { wall: '#f0dcb8', tiles: ['#d9a59a', '#f4efe8'], tilesH: 1.3, row: 'd G:#9aa0a5 g:#f4f4f1 w', up: 'w w', parapet: 0.3 },
-  377956952: { wall: '#f1d4a8', dado: [0.5, '#d9c49a'], row: 'w w d:#f4f4f1', up: 'w w w', bal: '#f2f2ee', parapet: 0.3 },
+  377956952: { wall: '#f1d4a8', dado: [0.5, '#9a9ea2'], row: 'w w d:#f4f4f1', up: 'D B D', bal: '#f2f2ee', balSolid: '#f4f4f2', parapet: 0.3 },   // solid white balconies flank a railed one (r8_10)
   686637914: { wall: '#f6f6f3', dado: [0.8, '#cfcac2'], row: '(w d w w)*4', up: '(w w w w)*4', parapet: 0.3 },
   1030997386: { wall: '#e9c27a', dado: [0.8, '#e6ddd0'], row: 'G w w g:#f4f4f1', up: 'w w w', bal: '#f2f2ee', parapet: 0.3 },
 };

@@ -22,7 +22,7 @@ const S: Record<number, FrontSpec> = {
   282061294: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'w w w w w w p:#5a3a28', parapet: 0.5 },
   285193142: { wall: '#f6f6f3', dado: [0.5, '#e8d8b0'], trim: '#d8c49a', row: 'l:#4a3a30 p:#5a3a28', eave: true },
   285193143: { wall: '#f6f6f3', dado: [0.5, '#e8d8b0'], trim: '#d8c49a', row: 'l:#4a3a30', eave: true },
-  285193144: { wall: '#f6f6f3', dado: [0.6, '#5f646a'], row: 'p:#9aa0a5 w', cornice: true },
+  285193144: { wall: '#f6f6f3', tiles: ['#a9bcd8', '#eef2f6'], tilesH: 2.8, dado: [0.3, '#5f646a'], row: 'p:#9aa0a5 w', up: 'B w', bal: '#f2f2ee', balSolid: '#f2f2ee', cornice: true },   // azulejos, balcony slab (r8_4)
   285193146: { wall: '#f6f6f3', dado: [0.6, '#5f646a'], row: 'd:#d9dbdc w', cornice: true },
   285207431: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'w d:#efefeb w', cornice: true },
   285207435: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'l:#f4f4f1 d:#f4f4f1', eave: true },

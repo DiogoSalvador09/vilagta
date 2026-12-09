@@ -25,7 +25,7 @@ const D: Record<number, F> = {
 const S: Record<number, FrontSpec> = {
   374323361: { wall: '#f2d79c', dado: [0.4, '#e6dcc4'], row: 'G:#ecebe6 G:#2f7a4a', up: 'l:#2f7a4a l:#2f7a4a', eave: true },
   374323362: { wall: '#f2d79c', dado: [0.4, '#e6dcc4'], row: 'p:#2f7a4a l:#2f7a4a', up: 'l:#2f7a4a l:#2f7a4a', eave: true },
-  374323363: { wall: '#f2d79c', dado: [0.4, '#e6dcc4'], row: 'G:#2f7a4a p:#2f7a4a', up: 'l:#2f7a4a l:#2f7a4a', eave: true },
+  374323363: { wall: '#efe2c4', dado: [0.4, '#e6dcc4'], row: 'G:#2f7a4a p:#2f7a4a', up: 'l:#2f7a4a l:#2f7a4a', eave: true },
   374323365: { wall: '#f4ecd8', dado: [0.4, '#e6dcc4'], row: 'G:#2f7a4a', parapet: 0.5 },
   374323366: { wall: '#f2cf8a', dado: [0.4, '#e6dcc4'], row: 'G:#2f7a4a', parapet: 0.5 },
   374323367: { wall: '#f2cf8a', dado: [0.4, '#e6dcc4'], row: 'G:#2f7a4a', parapet: 0.5 },
