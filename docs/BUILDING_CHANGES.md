@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · One aerial roof per building
+
+- **Changed:** Corner houses drawn with a second front (house() with mass: false and no roof: false) asked refShells for the aerial roof again over the whole outline, on top of the roof the volume already gets. ref/index.ts now keeps one aerial roof per building across all modules: 48 second roofs dropped, no building left without one (265 volumes still get the roof they lacked). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/index.ts`
+- **Built from:** Diogo's H-key inconsistency screenshots (Downloads/VRSA, 9 Dec 2026), checked in the game
+- **Commit:** One aerial roof per building: rebuilt front by front from Diogo's in-game screenshots
+
+![One aerial roof per building](building-changes/2026-12-09-roofs-one-per-building.jpg)
+
 ### 2026-12-09 · Roofs on top of roofs
 
 - **Changed:** The tile eave strip on the rebuilt fronts (en125Kit tileEave) was a 2.4 m slab rising back over the wall, so it sat on top of the roof refShells draws from the aerial photo, or stood up over flat-roofed houses. It is now a 0.45 m eave lip tucked under the shell's roof. Applies to every EN125 / street / road-facing front built with it. Image: game before | after from the photo spots (game renders only).

@@ -125,6 +125,24 @@ function giveMissingRoofs(grp: THREE.Group, items: RefShell[], aerial: RefShell[
 }
 export const MISSING_ROOFS = { n: 0 };
 
+/** One aerial roof per building. A corner house's second front (house() with mass: false and no roof: false) asks for
+ *  the aerial roof over the whole outline again, on top of the roof its volume already gets: two roofs a few cm apart,
+ *  or one standing proud of the other (Diogo, 9 Dec: "roofs on top of roofs"). A volume's roof wins; of several
+ *  front-only roofs over the same building only the first stays. Across modules too. */
+function dedupeRoofs(all: RefShell[]) {
+  const box = (it: RefShell) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of it.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return [x0, x1, z0, z1]; };
+  const mid = (it: RefShell): [number, number] => [it.pts.reduce((s, p) => s + p[0], 0) / it.pts.length, it.pts.reduce((s, p) => s + p[1], 0) / it.pts.length];
+  const kept: { it: RefShell; b: number[]; m: [number, number] }[] = [];
+  const overlaps = (it: RefShell, b: number[], m: [number, number]) => kept.some((k) => b[0] < k.b[1] && b[1] > k.b[0] && b[2] < k.b[3] && b[3] > k.b[2] && (inRing(m[0], m[1], k.it.pts) || inRing(k.m[0], k.m[1], it.pts)));
+  for (const it of all) if (it.roof === 'aerial' && !it.noWalls) kept.push({ it, b: box(it), m: mid(it) });
+  for (const it of all) {
+    if (it.roof !== 'aerial' || !it.noWalls) continue;
+    const b = box(it), m = mid(it);
+    if (overlaps(it, b, m)) { it.roof = false; DROPPED_ROOFS.n++; } else kept.push({ it, b, m });
+  }
+}
+export const DROPPED_ROOFS = { n: 0 };
+
 /** Async: yields every ~40 ms between modules, so the loading screen keeps moving (perf 7 Dec 2026). */
 export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (items: RefShell[]) => THREE.Mesh | null): Promise<THREE.Group> {
   const g = new THREE.Group(); g.name = 'ref-builds';
@@ -155,7 +173,8 @@ export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?
       all.push(...bk.items, ...own);
     } catch (e) { console.error(`ref build ${m.name} failed`, e); }
   }
-  console.info('ref volumes given the aerial roof they lacked', MISSING_ROOFS.n);
+  dedupeRoofs(all);
+  console.info('ref volumes given the aerial roof they lacked', MISSING_ROOFS.n, '; second roofs dropped', DROPPED_ROOFS.n);
   console.info('ref walls drawn on by their own modules (plain shells there)', all.reduce((n, it) => n + (it.drawn?.size ?? 0), 0), 'of', all.reduce((n, it) => n + (it.noWalls ? 0 : it.pts.length), 0));
   const sh = shells?.(all);
   // ~140 modules came to ~8600 meshes (a batch each, a material per paint colour): merged at load (mergeStatic.ts).
