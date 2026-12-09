@@ -181,6 +181,11 @@ function ecopontoGeo() {
   return k.build();
 }
 
+/** OSM bus stops (world x, z) whose Street View shows only the stop pole, no shelter: Rua Mestre Manuel Cabanas,
+ *  both on Av. Fernando Salgueiro Maia at the west end, the school stop by Rotações, the north-bound one at the
+ *  Comunidades roundabout, Duarte Pacheco by the tennis club (its real shelter is b_audit_r24). */
+const POLE_ONLY: [number, number][] = [[-581.1, 121.4], [-1611.2, 409.8], [-1609.3, 418.3], [-1322.6, 332.3], [-879.8, 221.2], [-94.8, 764.1]];
+
 /** Bus shelter: frame, roof, bench and stop pole (glass separately). */
 function shelterGeo() {
   const f = new Kit(), G = '#3b3f45';
@@ -706,8 +711,9 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
       case 'busstop': {
         // Shelter set back from the kerb with its open side to the road, slid along the kerb to clear
         // the real trees; where no spot is clear only the stop pole stands.
-        let done = false;
-        for (const shift of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+        // stops Street View shows with a pole only, no shelter (bus-stop pass, 9 Dec 2026: data/sv-look bus_*)
+        let done = POLE_ONLY.some(([px, pz]) => Math.hypot(px - x, pz - z) < 4);
+        if (!done) for (const shift of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
           let sx = x - fx * 0.6 + w.tx * shift, sz = z - fz * 0.6 + w.tz * shift;
           if (sdf(sx, sz) < 0.95) [sx, sz] = toEdge(sx, sz, 0.95);
           if (idx.inside(sx, sz) || trees.inBox(sx, sz, yaw, 2.1, 0.95)) continue;
@@ -718,8 +724,9 @@ export async function buildStreetLife(world: World, terrain: Terrain, groundAt: 
           solid(sx, sy, sz, yaw, 1.85, 1.25, 0.1);
           done = true; break;
         }
-        if (!done) { let sx = x, sz = z; if (sdf(sx, sz) < 0.5) [sx, sz] = toEdge(sx, sz, 0.5); B.stop.add(sx, groundAt(sx, sz), sz, yaw); }
-        count(done ? 'busstop' : 'busstop-pole'); break;
+        const poleOnly = POLE_ONLY.some(([px, pz]) => Math.hypot(px - x, pz - z) < 4);
+        if (!done || poleOnly) { let sx = x, sz = z; if (sdf(sx, sz) < 0.5) [sx, sz] = toEdge(sx, sz, 0.5); B.stop.add(sx, groundAt(sx, sz), sz, yaw); }
+        count(done && !poleOnly ? 'busstop' : 'busstop-pole'); break;
       }
       case 'postbox': B.post.add(x, y, z, yaw); solid(x, y, z, yaw, 0.24, 0.62, 0.24); count('postbox'); break;
       case 'phone': B.phone.add(x, y, z, yaw); solid(x, y, z, yaw, 0.38, 1.1, 0.3); count('phone'); break;

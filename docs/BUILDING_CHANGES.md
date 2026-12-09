@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Bus stops and Rua da Leitaria
+
+- **Changed:** Every OSM bus stop in town checked on Street View: six have only the stop pole, so streetlife.ts now draws the pole there (POLE_ONLY list) instead of a generic glass shelter; the two real shelters stay. Rua da Leitaria no. 12 (the machine-detected block -482, a grey wall with three windows): rebuilt as a volume with its cream front, yellow-framed roller windows and glazed door, the parapet with the yellow bands and diamonds. Image: game before | after from the photo spots (game renders only).
+- **Files:** `streetlife.ts`, `b_audit_r30.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look bus_*, r30_3)
+- **Commit:** Bus stops and Rua da Leitaria: rebuilt front by front from Google Street View (bus-stop pass and audit round 30)
+
+![Bus stops and Rua da Leitaria](building-changes/2026-12-09-audit-r30c.jpg)
+
 ### 2026-12-09 · The railway
 
 - **Changed:** The Linha do Algarve, the station yard and its sidings were missing from the game: new ref/b_railway.ts draws every OSM railway=rail way (16) as ballast, concrete sleepers and Iberian-gauge rails on the ground, the overhead line on the main line (masts every ~45 m, cantilever arms, contact and messenger wires) and barriers with X signs at the OSM level crossings. Visual only, no colliders. Image: game before | after from the photo spots (game renders only).
