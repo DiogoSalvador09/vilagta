@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Garça Real
+
+- **Changed:** 15 buildings on Rua da Garça Real (x -1076 .. -1237): the old mint-washed cottages, the ochre house with brown-orange surrounds, the diamond-tiled and brown-mosaic fronts, the cream houses with white panels round their openings, the grey modern house with its tile string course and glass balcony, the yellow block with green curved balconies. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_garcareal_gr1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Garça Real: rebuilt front by front from Diogo's photos
+
+![Rua da Garça Real](building-changes/2026-12-09-rua-da-garca-real.jpg)
+
 ### 2026-12-09 · Rua da Comporta
 
 - **Changed:** 17 buildings on Rua da Comporta (x -1000 .. -1075, z -83 .. -190) rebuilt from Diogo's photos: the mint-green house with its blue panel and iron balcony, the cream two-storey row on stone-slip plinths, the white house on a terracotta dado, the tile-faced and checkerboard fronts, the blue-trimmed cottage, the peach house with its arcade, nº 23 with its ochre trim and garage doors. Image: game before | after from the photo spots (game renders only).
