@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Mike's Gym, Top Car and the old factory
+
+- **Changed:** The block south of the old station was one machine-traced 82 m outline drawn as a generic hall with arched windows. Street View every 20 m along it: Mike's Gym (white on grey, barred windows either side of a glazed door and fanlight, its sign), Top Car / Cartageno & Cartageno (the open workshop bay on a lilac base, grey sign band and panels), then the old factory, pinkish white with green steel windows and a green double door. Same outline (extra -25 dropped and redrawn). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_estacaovelha_topcar.ts`
+- **Built from:** Google Street View looked up from the street every 20 m (2026-05, reference only, kept in data/sv-look tc*, x25)
+- **Commit:** Mike's Gym, Top Car and the old factory: rebuilt front by front from Street View
+
+![Mike's Gym, Top Car and the old factory](building-changes/2026-12-09-topcar-row.jpg)
+
 ### 2026-12-09 · Ana Cabeleireiros on the EN125
 
 - **Changed:** Diogo's screenshot at (-1063, 267) showed a blank wall at the corner. Street View: the EN125 end of the white box is the Ana Cabeleireiros shopfront: white over a black glossy band, the wide shop window with the salon's logo, a beige stone panel at its west end. Image: game before | after from the photo spots (game renders only).
