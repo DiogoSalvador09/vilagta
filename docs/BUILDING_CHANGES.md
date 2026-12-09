@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 24
+
+- **Changed:** The REALBIG workshop end of 263269675 on Rua do Comercio (strip window, three dark windows, blue cladding with the sign) and the white electrical kiosk at its corner; the bus shelter by the tennis club on Duarte Pacheco; Praceta Zeca Afonso: 1030997383's shopfronts, tiled entrance and glass balcony, 1030997386's west face with the tan band and arched loggias. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_facing_fb1.ts`, `b_facing_fb12.ts`, `b_misc_g8.ts`, `b_audit_r24.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r24_*)
+- **Commit:** Audit round 24: rebuilt front by front from Google Street View (random audit round 24)
+
+![Audit round 24](building-changes/2026-12-09-audit-r24.jpg)
+
 ### 2026-12-09 · Audit round 23
 
 - **Changed:** Travessa da Cegonha: the yard behind the low white wall notched out of 705784415 (its outline filled it; the 2023 photo's shadowed strip), the wall with its tiled cap and hatch added; 375953559's west front on Beco da Praca de Touros (timber balcony bays, white towers, yellow strip over the entrance); the asphalt car park off Rua Barao do Rio Zezere. Image: game before | after from the photo spots (game renders only).

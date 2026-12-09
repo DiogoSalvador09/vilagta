@@ -57,6 +57,12 @@ function build(cb: CB) {
   const d = D[686637914];
   specFront(cb, { a: d.ring[0], b: d.ring[3], L: Math.hypot(d.ring[3][0] - d.ring[0][0], d.ring[3][1] - d.ring[0][1]), h: d.h, ring: d.ring },
     { wall: '#f4f3ef', dado: [0.5, '#d9d7d0'], row: '(w q w w q)*5', up: '(w q w w q)*5', parapet: 0.3 }, (c, h) => house(c, { ...h, mass: false, roof: false }), mats);
+  // 1030997386's west face on Praceta Zeca Afonso (audit round 24, pano (-562.9, -40.3) looking 74): white, a tall tan
+  // band over the ground floor with plain windows, arched open loggias with white railings on the first floor at its
+  // south end
+  const e = D[1030997386];
+  specFront(cb, { a: [-559.5, -60.9], b: [-554.5, -41.8], L: 19.7, h: e.h, ring: e.ring },
+    { wall: '#f6f6f3', dado: [2.9, '#d9b888'], row: 'w w w w w w w', up: 'w w w w B a a', bal: '#f2f2ee', parapet: 0.3 }, (c, h) => house(c, { ...h, mass: false, roof: false }), mats);
 }
 
 const mod: RefModule = { name: 'misc-g8', ids: [705784405, 705784406, 705784407, 1031040435, 1031040439, 1031040440, 377158063, 377158067, 377158073, 377158075, 377158076, 377168824, 377168826, 377168843, 376049120, 376049125, 376964472, 377956952, 686637914, 1030997386], build };

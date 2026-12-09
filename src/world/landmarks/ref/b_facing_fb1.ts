@@ -2,9 +2,9 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { specFront, type FrontSpec } from './en125Kit';
+import { specFront, lineFrame, type FrontSpec } from './en125Kit';
 import * as THREE from 'three';
-import { textTex } from './kit';
+import { textTex, paintMat } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -46,6 +46,17 @@ function build(cb: CB) {
       { kind: 'win', s: 28.1, w: 0.6, y0: 5.0, h: 0.6, col: '#3a4450', fill: 'glass', frame: dk },
     ] });
   for (const s of [2.6, 9.9, 17.2, 24.7, 31.9]) cb.box(mats.plaster('#c9c6bc'), h.F, s - 0.06, s + 0.06, 0, 0.02, h.g, h.g + 6.2);
+  // its south end on Rua do Comércio, the REALBIG car workshop (audit round 24, pano (-381.8, -420.7) looking 345):
+  // white below a long low strip window, three dark windows upstairs, the blue cladding carrying the white sign; and
+  // the white electrical kiosk with a grey steel door just south of the corner
+  const hs = house(cb, { a: [-397.9, -433.2], b: [-384.3, -437.1], ring: d.ring, mass: false, roof: false, eave: 7.6, wall: mats.plaster('#ecebe6'),
+    bands: [{ y0: 6.2, y1: 7.6, c: '#3f6fae', mat: new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.5, metalness: 0.4 }) }],
+    openings: [{ kind: 'win', s: 7.0, w: 10.0, y0: 2.0, h: 0.5, col: '#3a4450', fill: 'glass', cols: 8, rows: 1, frame: dk },
+      ...[3.2, 7.0, 10.8].map((s) => ({ kind: 'win' as const, s, w: 1.6, y0: 3.6, h: 1.3, col: '#2c3136', fill: 'glass' as const, cols: 2, rows: 1, frame: { c: '#2c3136', w: 0.06 } }))] });
+  cb.plane(textTex(512, 96, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 512, 96); x.fillStyle = '#1f3f7a'; x.font = 'bold 54px Arial'; x.fillText('REALBIG', 20, 66); x.font = '30px Arial'; x.fillText('Oficina Auto', 300, 64); }), hs.F, 7.0, 0.05, hs.g + 6.9, 6.0, 1.1);
+  { const k = lineFrame([-384.6, -431.4], [-381.6, -432.3]), g = cb.ground([-383, -432.8]);
+    cb.box(mats.plaster('#f2f1ec'), k.F, 0, k.L, 0, 4, g, g + 2.9); cb.solid(k.F, 0, k.L, 0, 4, g, g + 2.9);
+    cb.box(paintMat('#8e9294', 0.5, 0.4), k.F, 1.0, 2.0, -0.03, 0, g + 0.05, g + 2.1); }
 }
 
 const mod: RefModule = { name: 'facing-fb1', ids: [263079341, 263129373, 263130121, 263269664, 263269675, 279740895, 282020990, 282035229], build };

@@ -32,7 +32,9 @@ const S: Record<number, FrontSpec> = {
   1030997377: { wall: '#f2dcb8', trim: '#f6f4ef', dado: [0.5, '#d9cdb4'], row: 's:#e8e6e0 s:#e8e6e0 d:#e6e6e2 s:#e8e6e0 s:#e8e6e0 s:#e8e6e0', up: 'B w w B w B', bal: '#3a4a44', parapet: 0.6 },
   1030997378: { wall: '#f0c8a8', tiles: ['#e4d9c6', '#dacfbb'], tilesH: 3.0, dado: [0.2, '#cfc4b0'], trim: '#e8dfcc', trimW: 0.2, row: 'w w p:#f2f2ee d:#e6e6e2 w', up: 'B B w w B', bal: '#3a5a4c', parapet: 0.6 },
   1030997379: { wall: '#f0d4b4', dado: [0.4, '#f2efe8'], band: '#f2e6d0', trim: '#efe6d4', trimW: 0.2, row: 'w w d:#e6e6e2 w w', up: 'B B w w B B', bal: '#5a6660', parapet: 0.6 },
-  1030997383: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 's:#8a8c8e G', up: 'D w', bal: '#d8dadc', parapet: 0.6 },
+  // audit round 24 (pano (-562.9, -40.3) looking 74): glazed shopfronts either side of a recessed tiled entrance, grey
+  // roller shutters above behind a steel-and-glass balcony
+  1030997383: { wall: '#f6f6f3', dado: [0.4, '#b8a088'], row: 's:#5a6e78 d:#5a5e62 s:#5a6e78 s:#5a6e78', up: 'B B w w', bal: '#c9ccce', balSolid: '#d6e4e8', parapet: 0.6 },
   1030999074: { wall: '#f6f6f3', tiles: ['#8c8c8e', '#7f7f82'], tilesH: 3.0, dado: [0.3, '#6e6e70'], row: 'w - d:#3a3d40 l l l w', up: 'w w w B w w w', bal: '#f4f4f1', parapet: 0.6 },
 };
 
