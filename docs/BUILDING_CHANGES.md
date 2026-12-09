@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Billboards at the north roundabout, the sports hall totem
+
+- **Changed:** Random Street View audit round 10: the roadside billboards at the north roundabout (a big one on two legs by the graffiti warehouse, two more along the road; drawn as generic posters, not the adverts) and the teal-and-white car-park totem at the sports hall on Estrada da Mata. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_r10.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r10_7, r10_16)
+- **Commit:** Billboards at the north roundabout, the sports hall totem: rebuilt front by front from Street View
+
+![Billboards at the north roundabout, the sports hall totem](building-changes/2026-12-09-billboards-totem.jpg)
+
 ### 2026-12-09 · Round 10: a gable end, a lot fence, a tiled front
 
 - **Changed:** Random Street View audit round 10: 377012092's gable end on Av. Eng. Sebastião Ramirez is white, almost blank, three small windows stacked in the middle under a pitched roof (new module; the game had four windows on two storeys); the overgrown lot on Rua 25 de Abril has a beige ~1 m wall under a dark-green steel bar fence (the game had a bare fence on a yellow kerb); 705781905 on Rua Domiciliano Palma is faced in yellow-and-green tiles under a white cornice. Image: game before | after from the photo spots (game renders only).
