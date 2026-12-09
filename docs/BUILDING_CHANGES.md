@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua António Vicente Campinas
+
+- **Changed:** 12 apartment blocks on Rua António Vicente Campinas (x -580 .. -810): the cream blocks with ochre and orange stair bays, the gable ends with their tall slot windows, the peach block over Picanço & Filhos with green balconies, Fidelidade's block with its red fascia, the white blocks with maroon balconies and the arched maroon-framed doors, Zeca's shop under its awning. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_vicentecampinas_vc1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua António Vicente Campinas: rebuilt front by front from Diogo's photos
+
+![Rua António Vicente Campinas](building-changes/2026-12-09-rua-antonio-vicente-campinas.jpg)
+
 ### 2026-12-09 · Rua do Limoeiro
 
 - **Changed:** 16 Algarve-style villas on Rua do Limoeiro (x -1389 .. -1445): white or pale yellow, two storeys, a projecting pent roof of tiles over the ground floor and at the eaves, beige stone window frames with white louvres, garage doors, curved bay windows on the corner villas; their garden walls with white balusters, black iron railings and gates, rubble-stone piers or green screens as each photo shows. en125Kit gets pentRoof(). Image: game before | after from the photo spots (game renders only).
