@@ -20,9 +20,10 @@ const gapAt = (x: number) => STRIPS.find((q) => x >= q.x0 && x <= q.x1)?.gap ?? 
  *  roundabout (paver pavements both sides, data/en125/b-*, c-*), and again from x -2835 to Monte Gordo's roundabout. */
 export const LANE_X: [number, number][] = [[-2245, X1], [X0, -2835]];
 const onLane = (x: number) => LANE_X.some(([a, b]) => x >= a && x <= b);
-/** East of the first roundabout west of town (x > -1936) the lane is red paint on the carriageway, inside its south
- *  edge, at road level (Street View, the whole town part: data/en125/de-*); west of it, beside the road on the ground. */
-const INSIDE_X = -1936, ROAD_LIFT = 0.05;
+/** The lane is never paint on the carriageway: Street View at (-856, 210), (-1388, 360) and the McDonald's (-1812, 467)
+ *  (data/sv-look cv-*, 9 Dec 2026, after Diogo's screenshots showed it "in the middle of the road") has it as its own red
+ *  track behind the kerb, level with the pavement, all the way. (8 Dec had it inside the south edge east of x -1936.) */
+const INSIDE_X = Infinity, ROAD_LIFT = 0.05;
 const inside = (x: number) => x > INSIDE_X;
 const MUNICIPIO: { dir: [number, number]; z0: number; z1: number }[] = [{ dir: [1, 0], z0: -15, z1: 60 }, { dir: [-1, 0], z0: -250, z1: -190 }];
 const isEn125 = (r: World['roads'][number]) => r.drivable && r.cls === 'primary' && !r.roundabout && (r.name === 'Avenida Fernando Salgueiro Maia' || r.name === null)
