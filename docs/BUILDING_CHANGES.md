@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua 1º de Maio
+
+- **Changed:** 24 buildings on Rua 1º de Maio: the white single-storey Pombaline-grid houses with stone or grey surrounds and plinths, their brown panelled doors, casements and louvres; the azulejo-faced houses; the yellow-framed house; the red-trimmed corner. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_primeiromaio_m1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua 1º de Maio: rebuilt front by front from Street View
+
+![Rua 1º de Maio](building-changes/2026-12-09-rua-1-de-maio.jpg)
+
 ### 2026-12-09 · Rua General Humberto Delgado
 
 - **Changed:** 18 buildings on Rua General Humberto Delgado, from Google Street View looked up from the street: the Pombaline houses in white with grey stone surrounds and cornices, green French windows on iron balconettes, the brick-faced house and the grey-trimmed house with arched casements, the cottages with brown casements under tile eaves. specFront gets casement window tokens (c, C arched). Image: game before | after from the photo spots (game renders only).
