@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 19
+
+- **Changed:** 16 houses in the tiled bairro west of the Pingo Doce rebuilt from Street View and corrected after a critique pass: brown stone-tile, orange chevron, orange fish-scale and cream brick-tile claddings, the light-blue house, single storeys whose LiDAR eave read as two. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb19.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 19: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 19](building-changes/2026-12-09-facing-fb19.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 18
 
 - **Changed:** 15 fronts in the bairros west of the Pingo Doce rebuilt from Street View, corrected and extended after a critique pass (blue-shuttered gable house, the pink house with grey bays, green garages and a carport, the terracotta-check cottage, the restaurant pavilion, the yellow-post veranda). Kit: arched porches get a moulded arch so they no longer read as flat dark holes. Image: game before | after from the photo spots (game renders only).
