@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Limoeiro
+
+- **Changed:** 16 Algarve-style villas on Rua do Limoeiro (x -1389 .. -1445): white or pale yellow, two storeys, a projecting pent roof of tiles over the ground floor and at the eaves, beige stone window frames with white louvres, garage doors, curved bay windows on the corner villas; their garden walls with white balusters, black iron railings and gates, rubble-stone piers or green screens as each photo shows. en125Kit gets pentRoof(). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_limoeiro_lm1.ts`, `en125Kit.ts` (pentRoof)
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Limoeiro: rebuilt front by front from Diogo's photos
+
+![Rua do Limoeiro](building-changes/2026-12-09-rua-do-limoeiro.jpg)
+
 ### 2026-12-09 · Rua da Armada
 
 - **Changed:** 8 buildings on Rua da Armada (x -124 .. 207): the long peach block over its white marble base with the bar balcony along the first floor, the white block with dark brown aluminium windows, the house trimmed in pale blue, the blue nº 33 with its arched window surrounds and blue double door, the white house with brown windows in beige stone, the cream blocks at the east end. Image: game before | after from the photo spots (game renders only).

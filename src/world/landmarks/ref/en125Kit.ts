@@ -80,3 +80,13 @@ export function checker(c1: string, c2: string): THREE.Material {
   }
   return m;
 }
+/** A pent strip of tile roof projecting OUT from a front (over a ground floor or a porch): from `out` m in front at y
+ *  up to the wall face at y + rise; tile underside shows as the soffit. */
+export function pentRoof(cb: CB, F: Fr, s0: number, s1: number, y: number, out = 0.8, rise = 0.4, colour = '#c86a48') {
+  const tile = tileMat(colour), g = new THREE.BufferGeometry(), pos: number[] = [];
+  for (const [s, o, dy] of [[s0, out, 0], [s1, out, 0], [s1, 0, rise], [s0, 0, rise]] as const) { const [x, z] = F.W(s, o); pos.push(x, y + dy, z); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, s1 - s0, 0, s1 - s0, out, 0, out], 2)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, tile); (m.material as THREE.Material).side = THREE.DoubleSide; m.castShadow = true; cb.extras.push(m);
+  cb.box(paintMat('#f2efe6', 0.8, 0), F, s0, s1, out - 0.06, out + 0.02, y - 0.12, y);
+}
