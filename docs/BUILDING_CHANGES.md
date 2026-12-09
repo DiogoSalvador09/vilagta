@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 20
+
+- **Changed:** Rua dos Fronteiricos: the two machine-detected hipped-roof cottages (-89, -619) were the terraced houses' projecting garage blocks: now flat-topped white blocks with a sectional garage door on a stone base, green-shuttered windows on the houses behind (1030997374/375); 686637914's Rua da Utopia face gets the small square windows between the roller windows (new spec token q). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r20.ts`, `b_misc_g8.ts`, `en125Kit.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r20_*)
+- **Commit:** Audit round 20: rebuilt front by front from Google Street View (random audit round 20)
+
+![Audit round 20](building-changes/2026-12-09-audit-r20.jpg)
+
 ### 2026-12-09 · Audit round 19
 
 - **Changed:** The Guadiana Sol courtyard wall (brick tiles, name, letterboxes, white gates) on Rua Jornal do Algarve; the hedge along the tennis club on Duarte Pacheco; the green obra board on Comunidades Portuguesas; car parks off Rua do Esteiro and Rua das Marinhas; 376049091's windows moved to its Egas Moniz face, its Rua da Utopia face blank with the cream panel and pilaster; Egas Moniz bands pale yellow; rubble-stone wall and piers at the Algarve villa (375090658). Image: game before | after from the photo spots (game renders only).

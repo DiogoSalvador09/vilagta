@@ -56,7 +56,7 @@ function build(cb: CB) {
   // plain white, roller-shuttered windows alternating with small ones, no shops; no extra volume or roof
   const d = D[686637914];
   specFront(cb, { a: d.ring[0], b: d.ring[3], L: Math.hypot(d.ring[3][0] - d.ring[0][0], d.ring[3][1] - d.ring[0][1]), h: d.h, ring: d.ring },
-    { wall: '#f4f3ef', dado: [0.5, '#d9d7d0'], row: '(w c w w c)*5', up: '(w c w w c)*5', parapet: 0.3 }, (c, h) => house(c, { ...h, mass: false, roof: false }), mats);
+    { wall: '#f4f3ef', dado: [0.5, '#d9d7d0'], row: '(w q w w q)*5', up: '(w q w w q)*5', parapet: 0.3 }, (c, h) => house(c, { ...h, mass: false, roof: false }), mats);
 }
 
 const mod: RefModule = { name: 'misc-g8', ids: [705784405, 705784406, 705784407, 1031040435, 1031040439, 1031040440, 377158063, 377158067, 377158073, 377158075, 377158076, 377168824, 377168826, 377168843, 376049120, 376049125, 376964472, 377956952, 686637914, 1030997386], build };
