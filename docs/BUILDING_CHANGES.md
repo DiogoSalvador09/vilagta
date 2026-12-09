@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The old shed on Rua dos Pombais
+
+- **Changed:** Random Street View audit round 2: the 100 m building on Rua dos Pombais (w173661451) is an old industrial shed, not an apartment block: pale weathered render between pilasters, a band of steel-framed multi-pane windows at mid height, a green weld-mesh fence on a low white wall in front. New module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_pombais_shed.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rt17)
+- **Commit:** The old shed on Rua dos Pombais: rebuilt front by front from Street View
+
+![The old shed on Rua dos Pombais](building-changes/2026-12-09-pombais-shed.jpg)
+
 ### 2026-12-09 · No phantom gate at Escola António Aleixo
 
 - **Changed:** Random Street View audit round 2: the school gate the civic3 bake put on the grounds edge nearest a street (a white portal with three flags, at (100, 765) on Av. Eng. Sebastião Ramirez) is not there in reality: Street View shows only the green mesh fence. The fence now runs on unbroken there and the portal is gone (the real gate's position is still unknown). Image: game before | after from the photo spots (game renders only).
