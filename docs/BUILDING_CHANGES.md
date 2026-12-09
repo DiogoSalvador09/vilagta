@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 40, Vicente Campinas arcade block
+
+- **Changed:** 1030997380 on Rua Antonio Vicente Campinas (was white with dark shop glass): pink, the white round-arched arcade along the ground floor, white solid-fronted balcony slabs on alternate bays. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_pombalina_pb1.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r40_16)
+- **Commit:** Audit round 40, Vicente Campinas arcade block: rebuilt front by front from Google Street View (random audit round 40)
+
+![Audit round 40, Vicente Campinas arcade block](building-changes/2026-12-09-audit-r40b.jpg)
+
 ### 2026-12-09 · Audit rounds 39-40 car parks
 
 - **Changed:** Car parks the game drew as calcada or sand: Rua do Campo das Jorra, the nose-in bays on Rua Padre Jorge Leiria, the cobbled car park on the open lot of Rua da Angola, the painted bays on Av. Dr. Alvaro Cunhal. Image: game before | after from the photo spots (game renders only).

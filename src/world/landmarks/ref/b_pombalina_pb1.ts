@@ -49,7 +49,9 @@ const S: Record<number, FrontSpec> = {
   375949013: { wall: '#f6f6f3', dado: [0.5, '#d9d7d0'], band: '#e8a0a0', row: 's', up: 'w', bal: '#f2f2ee' },
   375949016: { wall: '#f6f6f3', dado: [0.5, '#d9d7d0'], band: '#e8a0a0', row: 's', up: 'w', bal: '#f2f2ee' },
   375949017: { wall: '#f6f6f3', dado: [0.5, '#d9d7d0'], band: '#e8a0a0', row: 's', up: 'w', bal: '#f2f2ee' },
-  1030997380: { wall: '#f6f6f3', dado: [3.0, '#f2ece0'], row: 's:#f4f4f1 a (s:#f4f4f1)*10', up: '(w)*12' },
+  // audit round 40 (pano (-638.7, 21.5) looking 344): pink, white balcony slabs with solid white fronts on alternate bays,
+  // a white round-arched arcade along the ground floor with the cafés behind it
+  1030997380: { wall: '#f2c4bc', dado: [3.0, '#f4f2ec'], row: '(a)*12', up: '(B w)*6', bal: '#f4f4f1', balSolid: '#f4f4f1' },
 };
 
 function build(cb: CB) {
