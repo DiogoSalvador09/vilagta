@@ -36,8 +36,8 @@ function build(cb: CB) {
   { const l = D[377271873].L, h = H(377271873, { wall: pink, base: { y: 3.0, m: blocks }, openings: [{ kind: 'win', s: l * 0.2, w: 1.4, y0: 0.9, h: 1.3, col: '#2c3136', fill: 'glass', frame: st }, { kind: 'door', s: l * 0.45, w: 1.0, y0: 0.05, h: 2.5, col: '#f4f4f1', fill: 'glass', cols: 1, rows: 2, frame: st, arch: 0.1 }, rw(l * 0.72, 1.0, 1.1, st), rw(l * 0.92, 1.0, 1.0, st), ...up(377271873, [0.2, 0.45, 0.72, 0.92])] });
     cb.box(mats.azulejo('#2f4f9f', '#5a7abf'), h.F, l * 0.45 - 0.8, l * 0.45 + 0.8, 0, 0.02, h.g + 2.75, h.g + 3.35); }
   for (const id of [377324459, 377324460, 377324461]) { const l = D[id].L;
-    H(id, { plinth: { y: 0.6, c: '#5f646a', stone: true }, openings: id === 377324461 ? [{ kind: 'door2', s: l * 0.55, w: 1.8, y0: 0.05, h: 2.5, col: '#4a3326', fill: 'glass', cols: 2, rows: 2, frame: wf, depth: 1.4 }] : [{ kind: 'win', s: l * 0.45, w: Math.min(2.6, l - 0.8), y0: 0.8, h: 1.2, col: '#4a3326', fill: 'glass', cols: 3, rows: 1, frame: br }],
-      balconies: [{ s0: 0.2, s1: l - 0.2, y: 3.1, d: 0.8, rail: '#4a3326', edge: '#f2f2ee', solid: 0.9, front: '#4a3326' }] }); }
+    H(id, { plinth: { y: 0.6, c: '#8f969c', stone: true }, openings: id === 377324461 ? [{ kind: 'door2', s: l * 0.55, w: 1.8, y0: 0.05, h: 2.5, col: '#4a3326', fill: 'glass', cols: 2, rows: 2, frame: wf, depth: 1.4 }] : [{ kind: 'win', s: l * 0.45, w: Math.min(2.6, l - 0.8), y0: 0.8, h: 1.2, col: '#4a3326', fill: 'glass', cols: 3, rows: 1, frame: br }],
+      balconies: [{ s0: 0.2, s1: l - 0.2, y: 3.1, d: 0.8, rail: '#5a3a28', edge: '#f2f2ee' }] }); }
   for (const id of [717516789, 717516791]) { const l = D[id].L, n = Math.max(2, Math.round(l / 4));
     H(id, { eave: Math.min(D[id].h[0], 5.5), wall: mats.weathered('#ece6da'), plinth: { y: 0.5, c: '#d6c9b4' }, bands: [{ y0: 4.2, y1: 4.5, c: '#e6ded0', p: 0.06 }],
       openings: Array.from({ length: n }, (_, k): Opening => ({ kind: 'win', s: (k + 0.5) * l / n, w: 1.6, y0: 1.0, h: 1.8, depth: 0.04, col: '#e2d6c4', fill: 'plain', frame: { c: '#e6ded0', w: 0.12 } })) }); }

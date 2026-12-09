@@ -8,7 +8,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { pentRoof , tilesAt } from './en125Kit';
+import { pentRoof, tileEave } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -40,7 +40,7 @@ const S: Record<number, [string, boolean | null, 'bal' | 'iron' | 'stone' | 'scr
 function build(cb: CB) {
   const st = { c: '#e2d3b4', w: 0.16, p: 0.03, stone: true };
   const lv = (s: number, y0: number, w = 0.9): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#f6f6f3', fill: 'louvres', frame: st });
-  const white = paintMat('#f6f6f3', 0.85, 0), iron = paintMat('#1e1f21', 0.5, 0.4), stone = tilesAt('#c9a882', 0.3), green = paintMat('#2f5a3a', 0.9, 0);
+  const white = paintMat('#f6f6f3', 0.85, 0), iron = paintMat('#1e1f21', 0.5, 0.4), green = paintMat('#2f5a3a', 0.9, 0);
   for (const [k, [col, gl, wall, bay]] of Object.entries(S)) {
     const d = D[+k], l = d.L, e = d.h[0];
     const op: Opening[] = [];
@@ -50,14 +50,14 @@ function build(cb: CB) {
     if (!bay) op.push(...[0.25, 0.75].map((f) => lv(l * f, 3.9)));
     const h = house(cb, { a: d.a, b: d.b, ring: d.ring, eave: e, wall: mats.plaster(col), plinth: { y: 0.3, c: '#e2d3b4', stone: true }, openings: op });
     pentRoof(cb, h.F, -0.2, l + 0.2, h.g + 2.9, 0.9, 0.45);
-    pentRoof(cb, h.F, -0.3, l + 0.3, h.g + e, 0.6, 0.5);
-    if (bay) { const s = l * 0.4; cb.cyl(mats.plaster(col), h.F, s, 0.2, 1.3, 1.3, h.g + 2.9, h.g + e, 16); cb.cyl(paintMat('#2c3136', 0.2, 0.3), h.F, s, 0.21, 1.25, 1.25, h.g + 3.5, h.g + 5.0, 16); for (let a = 0; a < 5; a++) { const q = s - 1.1 + a * 0.55; cb.box(white, h.F, q, q + 0.06, 1.4, 1.52, h.g + 3.5, h.g + 5.0); } }
+    tileEave(cb, h.F, l, h.g + e, '#c86a48');
+    if (bay) { const s = l * 0.4; cb.cyl(mats.plaster(col), h.F, s, 0.2, 1.3, 1.3, h.g + 2.9, h.g + 3.5, 16); cb.cyl(mats.plaster(col), h.F, s, 0.2, 1.3, 1.3, h.g + 5.0, h.g + e, 16); cb.cyl(paintMat('#5f6e78', 0.15, 0.35), h.F, s, 0.2, 1.31, 1.31, h.g + 3.5, h.g + 5.0, 16); cb.cyl(white, h.F, s, 0.2, 1.45, 1.45, h.g + 3.3, h.g + 3.5, 16); for (let a = 0; a < 7; a++) { const t = (a / 6 - 0.5) * Math.PI * 0.85, q = s + 1.32 * Math.sin(t), z = 0.2 + 1.32 * Math.cos(t); cb.box(white, h.F, q - 0.03, q + 0.03, z - 0.03, z + 0.03, h.g + 3.5, h.g + 5.0); } }
     // the garden wall ~3 m out, a gate where the path is
     const o = 3.0, gate: [number, number] = gl === null ? [l * 0.15, l * 0.15 + 1.0] : gl ? [0.3, 2.9] : [l - 2.9, l - 0.3];
     for (const [a, b] of [[0, gate[0]], [gate[1], l]]) {
       if (b - a < 0.2) continue;
-      if (wall === 'stone') { cb.box(stone, h.F, a, b, o, o + 0.3, h.g - 0.2, h.g + 1.3); }
-      else { cb.box(wall === 'screen' ? stone : white, h.F, a, b, o, o + 0.25, h.g - 0.2, h.g + (wall === 'solid' ? 1.8 : 0.6));
+      if (wall === 'stone') { cb.box(mats.weathered('#d6c29c'), h.F, a, b, o, o + 0.3, h.g - 0.2, h.g + 1.3); }
+      else { cb.box(wall === 'screen' ? mats.plaster(col) : white, h.F, a, b, o, o + 0.25, h.g - 0.2, h.g + (wall === 'solid' ? 1.8 : 0.6));
         if (wall === 'bal') { cb.box(white, h.F, a, b, o, o + 0.25, h.g + 1.05, h.g + 1.15); for (let s = a + 0.1; s < b - 0.05; s += 0.22) cb.cyl(white, h.F, s, o + 0.12, 0.05, 0.05, h.g + 0.6, h.g + 1.05, 6); }
         if (wall === 'iron') { cb.box(iron, h.F, a, b, o + 0.1, o + 0.14, h.g + 1.55, h.g + 1.6); for (let s = a + 0.06; s < b; s += 0.13) cb.box(iron, h.F, s, s + 0.02, o + 0.11, o + 0.13, h.g + 0.6, h.g + 1.6); }
         if (wall === 'screen') cb.box(green, h.F, a, b, o + 0.1, o + 0.14, h.g + 0.6, h.g + 1.7); }

@@ -29,7 +29,7 @@ function build(cb: CB) {
   const rw = (s: number, y0: number, w = 1.1): Opening => ({ kind: 'win', s, w, y0, h: 1.2, col: '#efefeb', frame: wf, shutter: 0.75 });
   for (const id of [376049072, 376049073, 376049074, 376049075, 376049076, 376049077, 376049078, 376049079, 376049080]) {
     const d = D[id], l = d.L, y0 = l * 0.44, y1 = l * 0.6, m = (y0 + y1) / 2;
-    const op: Opening[] = [{ kind: 'door', s: m, w: 1.5, y0: 0.05, h: 2.6, col: '#4a3326', fill: 'glass', cols: 2, rows: 3, frame: wf, arch: 0.5 }];
+    const op: Opening[] = [{ kind: 'door', s: m, w: 1.6, y0: 0.05, h: 2.4, col: '#3a3d40', fill: 'glass', cols: 2, rows: 3, frame: { c: '#4a3326', w: 0.08 } }];
     for (const y of [1.0, 3.9, 6.8, 9.7]) for (let f = 0.08; f < 0.96; f += 2.7 / l) { if (f * l > y0 - 0.6 && f * l < y1 + 0.6) continue; op.push(rw(f * l, y)); }
     for (const y of [4.1, 7.0, 9.9]) op.push({ kind: 'win', s: m, w: 1.2, y0: y, h: 0.8, col: '#efefeb', fill: 'glass', frame: wf });
     const h = house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#d9d7d0' }, cornice: '#efeeea', bands: [{ y0: 2.9, y1: d.h[0], c: '#e8b84a', s0: y0, s1: y1, p: 0.02 }], openings: op });

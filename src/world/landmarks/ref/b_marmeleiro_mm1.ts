@@ -36,7 +36,7 @@ function build(cb: CB) {
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const L = (id: number) => D[id].L;
   { H(304655542, { wall: mats.plaster('#f4f4f2'), base: { y: 3.6, m: tilesAt('#a9adb1', 1.2) }, openings: [] }); }
-  { const l = L(374561880), h = H(374561880, { openings: [{ kind: 'door2', s: l * 0.55, w: 6.0, y0: 0.05, h: 2.8, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.9, depth: 1.8 }, rw(l * 0.15, 3.9)] });
+  { const l = L(374561880), h = H(374561880, { openings: [{ kind: 'door2', s: l * 0.55, w: 6.0, y0: 0.05, h: 2.8, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.9, depth: 1.8 }] });
     pentRoof(cb, h.F, l * 0.3, l * 0.85, h.g + 3.0, 0.6, 0.4);
     cb.box(paintMat('#2c3136', 0.3, 0.2), h.F, l * 0.45, l * 0.65, -1.78, -1.76, h.g + 0.1, h.g + 2.3); }
   { const l = L(1293419470), h = H(1293419470, { eave: 2.5, wall: mats.plaster('#f6f6f3'), openings: [{ kind: 'door2', s: l * 0.5, w: l - 0.6, y0: 0.0, h: 2.3, col: '#f2f1ec', fill: 'plain', frame: 'none', depth: 4.0 }] });

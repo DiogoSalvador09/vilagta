@@ -41,10 +41,10 @@ function build(cb: CB) {
     const op: Opening[] = [];
     for (let k = 0; k < n; k++) {
       const s = (k + 0.5) * w;
-      op.push({ kind: 'door2', s, w: w - 0.7, y0: 0.0, h: 3.0, col: '#efeeea', fill: 'plain', frame: { c: '#e6dccb', w: 0.12, p: 0.02 }, arch: Math.min(1.0, (w - 0.7) / 2), depth: 2.6 });
-      for (let y = 3.9; y < d.h[0] - 1.5; y += 2.9) op.push(k % 2 ? rw(s, y, Math.min(1.3, w - 1.2)) : { kind: 'french', s, w: Math.min(1.6, w - 1.0), y0: y - 0.6, h: 2.3, col: '#efefeb', fill: 'plain', frame: 'none', arch: 0.6, depth: 1.0 });
+      op.push({ kind: 'door2', s, w: w - 0.7, y0: 0.0, h: 3.0, col: '#f2f2ee', fill: id === 376049152 ? 'plain' : 'glass', cols: 2, rows: 2, frame: { c: '#e6dccb', w: 0.12, p: 0.02 }, arch: Math.min(1.0, (w - 0.7) / 2), depth: 2.6 });
+      for (let y = 3.9; y < d.h[0] - 1.5; y += 2.9) op.push(k % 2 || id === 376049138 || id === 376049140 ? rw(s, y, Math.min(1.3, w - 1.2)) : { kind: 'french', s, w: Math.min(1.6, w - 1.0), y0: y - 0.6, h: 2.3, col: '#efefeb', fill: 'plain', frame: 'none', arch: 0.6, depth: 1.0 });
     }
-    const h = H(id, { openings: op, balconies: Array.from({ length: Math.max(0, Math.floor((d.h[0] - 4.5) / 2.9)) }, (_, j) => ({ s0: 0.2, s1: l - 0.2, y: 3.3 + j * 2.9, d: 0.5, rail: '#f2f2ee', edge: '#f2f2ee' })) });
+    const h = H(id, { openings: op, balconies: Array.from({ length: Math.max(0, Math.floor((d.h[0] - 4.5) / 2.9)) }, (_, j) => ({ s0: 0.2, s1: l - 0.2, y: 3.3 + j * 2.9, d: 0.9, rail: id === 376049155 || id === 376049157 ? '#c98a4a' : '#f2f2ee', edge: '#f2f2ee', solid: 1.0, front: '#f4f4f1' })) });
     for (let k = 0; k <= n; k++) cb.box(stone, h.F, k * w - 0.35, k * w + 0.35, 0, 0.12, h.g, h.g + 3.0);
     if (l > 6) cb.box(pink, h.F, l - 0.7, l - 0.1, 0, 0.04, h.g + 3.3, h.g + d.h[0]);
     // the shop grilles behind the arches

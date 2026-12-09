@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Photo-built streets round 2, critique fixes
+
+- **Changed:** Three more critique subagents compared Egas Moniz, João de Deus, Andorinha do Mar, Estação Velha, Alfredo Barreto, Armada, Limoeiro, Vicente Campinas, Exército, Marmeleiro, Padre Jorge Leiria, Caleiro Lopes, São Gonçalo, the west bairro and the Pombalina blocks with Diogo's photos. Applied: Limoeiro's villas get full tile hip roofs and real glazed bay windows, plastered and stone garden walls; Pombalina blocks get separate two-bay balconies instead of one rail across every floor (specFront no longer draws a full-width balcony unless balFull), thinner red frames; the Exército arcade glazed behind its arches with solid balcony parapets; Vicente Campinas' white shopfronts and corrected bay colours; Armada's peach block on its white marble base; Andorinha's grey panels as bands round the windows, its yellow block two storeys; Alfredo Barreto townhouses mirrored as the photos show, horizontal-bar rails; warehouse doors within their walls; tile grout softened. Image: game before | after from the photo spots (game renders only).
+- **Files:** ref modules of the streets above, `en125Kit.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05), and three critique subagents comparing them to the game
+- **Commit:** Photo-built streets round 2, critique fixes: rebuilt front by front from Diogo's photos
+
+![Photo-built streets round 2, critique fixes](building-changes/2026-12-09-photo-streets-critique-fixes-2.jpg)
+
 ### 2026-12-09 · Photo-built streets, critique fixes
 
 - **Changed:** Three critique subagents compared Lusitano, Jacinto José de Andrade, Pato Real, Comporta, Garça Real, Galeirão and Domiciliano Palma with Diogo's photos. Shared fixes: tiles now come out at their real size (en125Kit tilesAt, used in all these modules), grilled doors are plain single leaves with straight bars over frosted glass (facade.ts fill 'bars'; the ornate 'iron' stays for the old centre). Per building: colour panels no longer cover windows, the arcaded house is an open porch, the olive tiles cover the whole front, the blue tile panels show on their parapet, flat roofs get parapets instead of tile eaves, solid balcony fronts, corrected colours. Image: game before | after from the photo spots (game renders only).

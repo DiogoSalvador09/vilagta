@@ -50,7 +50,7 @@ function build(cb: CB) {
   ware.forEach((id, k) => {
     const l = L(id), roll = id === 700826767 ? null : l * 0.5;
     const op: Opening[] = [{ kind: 'win', s: l * 0.5, w: Math.min(3, l * 0.4), y0: D[id].h[0] - 1.6, h: 0.5, col: '#2c3136', fill: 'glass', cols: 4, rows: 1, frame: wf }];
-    if (roll !== null) op.push({ kind: 'door2', s: roll, w: Math.min(3.6, l * 0.45), y0: 0.05, h: 4.2, col: brown, fill: 'panels', frame: { c: '#3f73c0', w: 0.08 } });
+    if (roll !== null) op.push({ kind: 'door2', s: roll, w: Math.min(3.6, l * 0.45), y0: 0.05, h: Math.min(4.2, D[id].h[0] - 1.0), col: brown, fill: 'panels', frame: 'none' });
     else op.push({ kind: 'win', s: l * 0.25, w: 2.4, y0: 0.9, h: 1.4, col: '#2c3136', fill: 'bars', frame: wf }, { kind: 'win', s: l * 0.7, w: 2.4, y0: 0.9, h: 1.4, col: '#2c3136', fill: 'bars', frame: wf });
     if (l > 8) op.push({ kind: 'win', s: l * 0.88, w: 0.9, y0: 1.0, h: 1.0, col: '#2c3136', fill: 'bars', frame: wf });
     const h = H(id, { wall: block, wallUV: 0.5, openings: op });

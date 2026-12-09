@@ -38,14 +38,14 @@ function build(cb: CB) {
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const fl = (id: number, from = 3.9) => { const out: number[] = []; for (let y = from; y < D[id].h[0] - 1.2; y += 2.9) out.push(y); return out; };
   const xs = (l: number, step: number) => { const n = Math.max(1, Math.round(l / step)); return Array.from({ length: n }, (_, k) => (k + 0.5) / n * l); };
-  const shops = (l: number, col = '#3a3d40') => xs(l, 4.0).map((s): Opening => ({ kind: 'french', s, w: 3.0, y0: 0.1, h: 2.6, col, fill: 'glass', cols: 2, rows: 1, frame: { c: col, w: 0.06 } }));
+  const shops = (l: number, col = '#ecece8') => xs(l, 4.0).map((s): Opening => ({ kind: 'french', s, w: 3.0, y0: 0.1, h: 2.6, col, fill: 'glass', cols: 2, rows: 1, frame: { c: col, w: 0.06 } }));
   // gable ends with the slot window
   for (const id of [374323358, 1030997376]) { const l = D[id].L; H(id, { wall: mats.plaster('#f1e2b8'), plinth: { y: 0.5, c: '#c9b48a', stone: true },
     openings: [{ kind: 'win', s: l * 0.75, w: 0.5, y0: 2.4, h: 2.8, col: '#d9d9d5', fill: 'glass', cols: 1, rows: 4, frame: { c: '#f6f1e2', w: 0.14 }, arch: 0.25 }, { kind: 'door', s: l * 0.15, w: 0.7, y0: 0.05, h: 1.2, col: '#2f6a46', fill: 'louvres', frame: 'none' }] }); }
   { const id = 374323369, l = D[id].L, h = H(id, { wall: mats.plaster('#efc8a8'), base: { y: 3.0, m: mats.plaster('#f2ece0') }, openings: [...shops(l), ...fl(id).flatMap((y) => xs(l, 3.0).map((s) => rw(s, y, 1.4)))],
       balconies: fl(id).map((y): Balcony => ({ s0: 0.5, s1: l * 0.45, y: y - 0.85, d: 0.9, rail: '#2f6a46', edge: '#f2ece0' })) });
     sign(cb, h.F, h.g, l * 0.4, 0.9, 2.0, 1.0, panel('#f39a3a', [{ t: 'PICANÇO', c: '#ffffff', s: 0.4 }, { t: '& FILHOS', c: '#ffffff', s: 0.25 }], 512, 256), 0.03); }
-  for (const [id, bay] of [[374406846, '#e3b85a'], [374406847, '#e3b85a'], [374406851, '#d9773e'], [374406852, '#d9773e']] as [number, string][]) {
+  for (const [id, bay] of [[374406846, '#ecd391'], [374406847, '#e3b85a'], [374406851, '#cf8050'], [374406852, '#c9a07a']] as [number, string][]) {
     const l = D[id].L, bx = [l * 0.18, l * 0.82];
     const h = H(id, { wall: mats.plaster('#f1e6c8'), plinth: { y: 0.5, c: '#c9b48a' }, bands: bx.map((s) => ({ y0: 0, y1: D[id].h[0], c: bay, s0: s - 1.4, s1: s + 1.4, p: 0.02 })),
       openings: [1.0, 3.9, 6.8].filter((y) => y < D[id].h[0] - 1).flatMap((y) => [...bx.map((s) => rw(s, y, 2.0)), rw(l * 0.42, y + 0.3, 0.6), rw(l * 0.58, y + 0.3, 0.6)]) });

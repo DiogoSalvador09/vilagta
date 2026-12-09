@@ -22,11 +22,11 @@ const D: Record<number, F> = {
 };
 const S: Record<number, FrontSpec> = {
   377158079: { wall: '#f1e6c8', row: 'w w w', up: 'w w w' },
-  377158109: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], row: 'w w d w', up: 'w w w', bal: '#f2f2ee', balSolid: '#f0a888' },
+  377158109: { wall: '#f6f6f3', dado: [0.9, '#e6dccb'], row: 'w w d:#f4f4f1 w', up: 'B w B', bal: '#f4f4f1', balSolid: '#f0a888' },
   377158110: { wall: '#ddd2b4', dado: [0.5, '#c9c6c0'], row: 'l:#1f5a3a l:#1f5a3a d:#d9dbdc w w', up: 'w w w w', bal: '#1e1f21', balSolid: '#f2f2ee' },
   377158114: { wall: '#f4eedc', tiles: ['#c9a86a', '#e6cc94'], dado: [0.9, '#e6dccb'], row: 'w w w' },
-  377158139: { wall: '#f6f6f3', dado: [0.6, '#3a3d40'], row: 'w s:#4a3326 p:#4a3326 w', up: 'w s:#4a3326 w w', bal: '#1e1f21' },
-  377158140: { wall: '#f6f6f3', dado: [0.6, '#3a3d40'], row: 'w w p:#2a2a2a w', up: 'w s:#2c2c2c s:#2c2c2c', bal: '#1e1f21' },
+  377158139: { wall: '#f6f6f3', dado: [0.6, '#3a3d40'], row: 'w c:#4a3326 p:#4a3326 l:#f4f4f1', up: 'D c:#4a3326 - c:#2f5f9f', bal: '#1e1f21' },
+  377158140: { wall: '#f6f6f3', dado: [0.6, '#3a3d40'], row: 'l:#f4f4f1 l:#f4f4f1 p:#3a2a24 c:#3a3d40', up: 'D c:#2c2c2c - c:#2c2c2c', bal: '#1e1f21' },
   377168833: { wall: '#f6f6f3', tiles: ['#b4553a', '#c86a48'], dado: [0.6, '#5f646a'], row: 'w w', up: 'w', bal: '#1e1f21' },
   377439937: { wall: '#f6f6f3', dado: [0.5, '#e8b84a'], trim: '#e8b84a', row: 'p:#4a3326 l:#5a3a28 p:#3a2a24 g:#2f4a3a', cornice: true },
   377439944: { wall: '#f6f6f3', dado: [0.5, '#e6d6c4'], row: 'd:#f4f4f1 w', up: 'w', cornice: true },

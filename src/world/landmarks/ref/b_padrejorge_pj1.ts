@@ -36,7 +36,7 @@ function build(cb: CB) {
   for (const [id, bay, bal] of blocks) {
     const d = D[id], l = d.L, cols = xs(l, 2.6), mid = cols.length > 3 ? [Math.floor(cols.length / 3), Math.floor(2 * cols.length / 3)] : [];
     const op: Opening[] = [], bl: Balcony[] = [];
-    fl(id).forEach((y, j) => cols.forEach((s, k) => { if (mid.includes(k) && j > 0) { op.push({ kind: 'french', s, w: 0.9, y0: y - 0.6, h: 2.0, col: '#efefeb', frame: wf, shutter: 0.6 }); bl.push({ s0: s - 0.75, s1: s + 0.75, y: y - 0.65, d: 0.7, rail: '#2c2c2c', edge: '#f2f2ee', ...(bal ? { solid: 0.9, front: bal } : {}) }); } else op.push(rw(s, y, k % 2 ? 0.8 : 1.1)); }));
+    fl(id).forEach((y, j) => cols.forEach((s, k) => { if (mid.includes(k) && j > 0) { op.push({ kind: 'french', s, w: 0.9, y0: y - 0.6, h: 2.0, col: '#efefeb', frame: wf, shutter: 0.6 }); bl.push({ s0: s - 0.75, s1: s + 0.75, y: y - 0.65, d: 0.7, rail: '#2c2c2c', edge: '#f2f2ee', ...{ solid: 0.9, front: bal ?? '#f2f2ee' } }); } else op.push(rw(s, y, k % 2 ? 0.8 : 1.1)); }));
     const h = H(id, { plinth: { y: 0.4, c: '#d9d7d0' }, bands: bay ? [{ y0: 0, y1: d.h[0], c: bay, s0: l * 0.45, s1: l * 0.62, p: 0.02 }] : [], openings: op, balconies: bl });
     tileEave(cb, h.F, l, h.g + d.h[0], '#c86a48', 0.6, 0.35);
   }

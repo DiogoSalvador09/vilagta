@@ -99,7 +99,7 @@ export function pentRoof(cb: CB, F: Fr, s0: number, s1: number, y: number, out =
  *  w roller window, l louvred window, d glazed door, p panel door, g grilled door, G garage door, s shopfront,
  *  a arched open porch, o open passage, '-' a blank bay; ':colour' after a token sets its leaf colour.
  *  row = ground floor, up = each upper floor (repeated up to the eave). */
-export interface FrontSpec { wall: string; eaveH?: number; trimW?: number; tilesH?: number; dado?: [number, string]; tiles?: [string, string]; trim?: string; band?: string; row: string; up?: string;
+export interface FrontSpec { wall: string; balFull?: boolean; eaveH?: number; trimW?: number; tilesH?: number; dado?: [number, string]; tiles?: [string, string]; trim?: string; band?: string; row: string; up?: string;
   bal?: string; balSolid?: string; eave?: boolean; parapet?: number; cornice?: boolean; floors?: number }
 export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring: P[] }, s: FrontSpec,
   house: (cb: CB, h: any) => { F: Fr; L: number; g: number }, mats: { plaster: (c: string) => THREE.Material; tiles: (c: string, sz?: number) => THREE.Material }) {
@@ -136,7 +136,7 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
     ...(s.tiles ? { base: { y: s.tilesH ?? 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 }, ...(s.dado ? { plinth: { y: s.dado[0], c: s.dado[1], stone: true } } : {}) } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
     bands: s.band ? [{ y0: 2.8, y1: 3.05, c: s.band, p: 0.03 }] : [],
     openings: ops,
-    balconies: own.length ? own : s.bal ? ups.map((y) => ({ s0: 0.2, s1: l - 0.2, y: y + 0.1, d: 0.8, rail: s.bal!, edge: '#f2f2ee', ...(s.balSolid ? { solid: 0.9, front: s.balSolid } : {}) })) : [],
+    balconies: own.length ? own : s.bal && s.balFull !== false && !/[DB]/.test(expand(s.up ?? '')) && s.balFull ? ups.map((y) => ({ s0: 0.2, s1: l - 0.2, y: y + 0.1, d: 0.8, rail: s.bal!, edge: '#f2f2ee', ...(s.balSolid ? { solid: 0.9, front: s.balSolid } : {}) })) : [],
   });
   if (s.eave) tileEave(cb, h.F, l, h.g + eave + (s.parapet ?? 0), '#c86a48', 0.8, 0.35);
   return h;
@@ -147,7 +147,7 @@ export function tilesAt(c: string, size = 0.15): THREE.Material {
   const k = 'ta' + c + size; let m = matCache.get(k);
   if (!m) {
     const n = Math.max(1, Math.round(1.2 / size)), px = 256, cell = px / n;
-    const t = textTex(px, px, (x) => { x.fillStyle = c; x.fillRect(0, 0, px, px); x.strokeStyle = 'rgba(255,255,255,0.4)'; x.lineWidth = Math.max(1, cell * 0.06);
+    const t = textTex(px, px, (x) => { x.fillStyle = c; x.fillRect(0, 0, px, px); x.strokeStyle = 'rgba(255,255,255,0.15)'; x.lineWidth = Math.max(1, cell * 0.04);
       for (let i = 0; i <= n; i++) { x.beginPath(); x.moveTo(i * cell, 0); x.lineTo(i * cell, px); x.moveTo(0, i * cell); x.lineTo(px, i * cell); x.stroke(); } });
     t.wrapS = t.wrapT = THREE.RepeatWrapping; matCache.set(k, (m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 })));
   }
