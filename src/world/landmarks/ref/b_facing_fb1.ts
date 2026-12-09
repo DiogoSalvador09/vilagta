@@ -46,6 +46,12 @@ function build(cb: CB) {
       { kind: 'win', s: 28.1, w: 0.6, y0: 5.0, h: 0.6, col: '#3a4450', fill: 'glass', frame: dk },
     ] });
   for (const s of [2.6, 9.9, 17.2, 24.7, 31.9]) cb.box(mats.plaster('#c9c6bc'), h.F, s - 0.06, s + 0.06, 0, 0.02, h.g, h.g + 6.2);
+  // 263079341's east front on Av. da República south of 285896734 (audit round 36, pano (225.7, 433.2) looking 255; s
+  // from the south): the same peach block, a ground floor in white stone set behind square peach columns, the recessed
+  // glazed lobby, solid-fronted balconies with planters above
+  { const e = D[263079341];
+    specFront(cb, { a: [219.2, 445], b: [216.8, 436], L: 9.3, h: e.h, ring: e.ring }, { wall: '#eebc9c', tiles: ['#ece8de', '#e8e4da'], tilesH: 3.2, row: 's:#f4f4f1 d s:#f4f4f1', up: 'B B B', bal: '#f4f4f1', balSolid: '#f2f1ec' },
+      (c: CB, hh: any) => house(c, { ...hh, mass: false, roof: false }), mats); }
   // its south end on Rua do Comércio, the REALBIG car workshop (audit round 24, pano (-381.8, -420.7) looking 345):
   // white below a long low strip window, three dark windows upstairs, the blue cladding carrying the white sign; and
   // the white electrical kiosk with a grey steel door just south of the corner

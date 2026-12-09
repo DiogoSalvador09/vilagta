@@ -19,7 +19,9 @@ const D: Record<number, F> = {
 };
 const S: Record<number, FrontSpec> = {
   285879836: { wall: '#e2ddce', dado: [1.0, '#c4c2b4'], row: 'l:#6e5a48 p:#7a4e3a l:#6e5a48', parapet: 0.3 },
-  285896734: { wall: '#ead2b4', dado: [0.3, '#d9d7d0'], row: 's:#f2f2ee s:#f2f2ee', up: 'B B', bal: '#f2f2ee' },
+  // audit round 36 (pano (225.7, 433.2) looking 255): peach over a ground floor clad in white stone, the insurance
+  // shopfront, solid-fronted white balconies above
+  285896734: { wall: '#eebc9c', tiles: ['#ece8de', '#e8e4da'], tilesH: 3.2, row: 's:#f4f4f1 s:#f4f4f1', up: 'B B', bal: '#f4f4f1', balSolid: '#f2f1ec' },
   289693843: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], trim: '#d9d7d0', row: 'w g:#4a3a2e', eave: true },
   289693859: { wall: '#d8c9a6', dado: [0.4, '#c9c4b6'], trim: '#c9c4b6', trimW: 0.2, row: 'p:#4a2e22 l:#4a2e22', parapet: 0.4 },
   289693865: { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], row: 'p:#4a2e22 w d:#2f6a4a', up: 'w w', parapet: 0.3 },

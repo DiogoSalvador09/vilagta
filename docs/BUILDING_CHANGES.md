@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 36, Varandas do Guadiana
+
+- **Changed:** The Varandas do Guadiana block on Av. da Republica: 285896734 peach over a white stone ground floor with the shopfronts and solid-fronted balconies; 263079341's east front south of it the same, with the recessed glazed lobby (was grey with an ochre ground floor). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_facing_fb3.ts`, `b_facing_fb1.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r36_0)
+- **Commit:** Audit round 36, Varandas do Guadiana: rebuilt front by front from Google Street View (random audit round 36)
+
+![Audit round 36, Varandas do Guadiana](building-changes/2026-12-09-audit-r36b.jpg)
+
 ### 2026-12-09 · Audit round 36
 
 - **Changed:** 700152250 on Rua Damaso Nascimento (was grey with arched church windows): split-face block, blue cladding with the solar firm's name, blue pilasters, the Nene towing roller door and sign, the white wall and blue barred gate in front; 1210075867 on Rua do Hortelense: roller windows in every bay and dark-green iron balconies, plain beige tiles (was blank at the east end); 285207428's north face on Rua Combatentes: three six-pane windows and the brown door in wide grey surrounds, grey base, tile eave (was a green door and one window). Image: game before | after from the photo spots (game renders only).
