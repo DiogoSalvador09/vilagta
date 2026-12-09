@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 17
+
+- **Changed:** Electrical cabin, blue sign pylon, recycling bank and portrait billboard on Av. das Comunidades Portuguesas; the empty steel frame and concrete lamp pole on the riverside walk at Rua de Arenilha; the curved bow window on the Praceta do Limoeiro villa (374561864); a solid white front wall at 374561873; Rua da Princesa no. 33 (derelict, green grilled door, grey garage) and no. 35 (white, roller window, grilled brown door). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r17.ts`, `b_audit_r5_limoeiro.ts`, `b_limoeiro_lm1.ts`, `b_centre_g1.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r17_*)
+- **Commit:** Audit round 17: rebuilt front by front from Google Street View (random audit round 17)
+
+![Audit round 17](building-changes/2026-12-09-audit-r17.jpg)
+
 ### 2026-12-09 · Audit round 16
 
 - **Changed:** Transformer kiosk, utility block and fenced generator by the retail park on Av. Fernando Salgueiro Maia; rubble-stone pier and chain-link with teal mesh before the blue-trimmed cottage; townhouse 701529615 garage on the left like its neighbour; 374323371 balcony bays and louvred centre windows; 705781874 pale yellow with its small window, barred brown door and roller window. Image: game before | after from the photo spots (game renders only).

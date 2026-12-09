@@ -34,7 +34,7 @@ const S: Record<number, [string, boolean | null, 'bal' | 'iron' | 'stone' | 'scr
   374561847: ['#f8f8f6', null, 'solid', true], 374561848: ['#f8f8f6', false, 'iron'], 374561849: ['#f8f8f6', true, 'bal'], 374561850: ['#f8f8f6', false, 'bal'],
   374561851: ['#f2dc96', true, 'iron'], 374561852: ['#f2dc96', false, 'bal'], 374561865: ['#f8f8f6', false, 'stone'], 374561866: ['#f8f8f6', false, 'bal'],
   374561867: ['#efcf6e', null, 'screen', true], 374561868: ['#f2dc96', null, 'bal'], 374561869: ['#f8f8f6', null, 'bal'], 374561870: ['#f8f8f6', null, 'iron', true],
-  374561871: ['#f8f8f6', null, 'stone', true], 374561872: ['#f8f8f6', true, 'screen'], 374561873: ['#f8f8f6', true, 'iron'], 374561874: ['#f8f8f6', true, 'screen'],
+  374561871: ['#f8f8f6', null, 'stone', true], 374561872: ['#f8f8f6', true, 'screen'], 374561873: ['#f8f8f6', true, 'solid'], 374561874: ['#f8f8f6', true, 'screen'],
 };
 
 function build(cb: CB) {

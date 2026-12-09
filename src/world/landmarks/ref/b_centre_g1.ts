@@ -36,8 +36,10 @@ const S: Record<number, FrontSpec> = {
   285240708: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'o w w', up: 'w w w' },
   285865505: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'p:#2a2a2a C:#c8a070', cornice: true },
   287691059: { wall: '#f6f6f3', band: '#2f6a46', dado: [0.8, '#5f646a'], row: 's s', cornice: true },
-  285865519: { wall: '#ece6da', dado: [0.5, '#8f8a80'], trim: '#e6dccb', row: 'w:#7a6a5a p:#3a2a24 G:#4a6a3a', cornice: true },
-  285865520: { wall: '#ece6da', dado: [0.5, '#8f8a80'], trim: '#e6dccb', row: 'G:#d9dbdc w p:#8a6a48', cornice: true },
+  // round 17 audit (pano (104.6, 116.2) looking 255): 519 is nº 35, white with a roller window and a brown door with a
+  // grille; 520 is nº 33, derelict, a green grilled door at its south end and a grey metal double garage door
+  285865519: { wall: '#f4f4f1', dado: [0.6, '#c9c9c4'], trim: '#d9d7d0', row: 'w g:#7a5a3a', cornice: true },
+  285865520: { wall: '#e4dfd2', trim: '#e4dfd2', row: 'g:#3f6a3a - G:#b4b8ba', cornice: true },
   285865524: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: '- -', cornice: true },
   285879835: { wall: '#d9cfb8', dado: [0.6, '#bdb6a8'], row: 'w:#7a5a42 - p:#8a4a32', cornice: true },
   286066322: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'G c:#2f6a5a', cornice: true },
