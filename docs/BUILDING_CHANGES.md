@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 27
+
+- **Changed:** The DIANA LDA industrial unit (700297471) on Rua Damaso Nascimento (was a grey wall with two arched church windows): split-face block, blue corrugated top with the name, blue pilasters, two rows of small windows, the open loading bay, the yard's blue bar railings and the white annex; 377956952 on Rua Zeca Afonso: projecting balconies at the sides, the recessed one in the middle. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r27.ts`, `b_misc_g8.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r27_8, r27_1)
+- **Commit:** Audit round 27: rebuilt front by front from Google Street View (random audit round 27)
+
+![Audit round 27](building-changes/2026-12-09-audit-r27.jpg)
+
 ### 2026-12-09 · Audit round 25, Armada and Joao de Deus
 
 - **Changed:** 263079340 on Rua da Armada: glazed casements in thick stone surrounds on the ground floor and louvred vents in the marble base; 377439951 on Rua Joao de Deus: glazed door, pale marble base, the projecting first-floor slab with a solid white balcony front. Image: game before | after from the photo spots (game renders only).
