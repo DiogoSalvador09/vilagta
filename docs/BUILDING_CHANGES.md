@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · More bays on Av. Doutor Álvaro Cunhal
+
+- **Changed:** Random Street View audit round 2: bays on asphalt along Av. Doutor Álvaro Cunhal's north side at x -653 .. -622 (the game had a calçada plaza there); added as a parking area on the asphalt the 2023 photo shows. The car park system now fills it. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/roadFixes.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rt13) + the 2023 aerial photo
+- **Commit:** More bays on Av. Doutor Álvaro Cunhal: rebuilt front by front from Street View
+
+![More bays on Av. Doutor Álvaro Cunhal](building-changes/2026-12-09-cunhal-bays-east.jpg)
+
 ### 2026-12-09 · The sports ground's hedge and fence on Av. Duarte Pacheco
 
 - **Changed:** Random Street View audit: along the back of the pavement on Av. Ministro Duarte Pacheco the sports ground has a clipped hedge (~1.2 m) with a green weld-mesh fence behind it to ~2.5 m; the game had open ground. Added parallel to the pitches' east edge, z 765 .. 812. Image: game before | after from the photo spots (game renders only).
