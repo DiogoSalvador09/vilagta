@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Galeirão
+
+- **Changed:** 12 buildings on Rua do Galeirão (x -1018 .. -1089): the white house with its wide yellow window surrounds, the olive checkerboard front, the blue azulejo cottage on its black-and-white check plinth, the house with brown tile panels round green shutters, the old cottages on blue-and-white and green tile dados, nº 23 with its glass-block strip, the modern block with glass balconies. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_galeirao_gl1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Galeirão: rebuilt front by front from Diogo's photos
+
+![Rua do Galeirão](building-changes/2026-12-09-rua-do-galeirao.jpg)
+
 ### 2026-12-09 · Rua da Garça Real
 
 - **Changed:** 15 buildings on Rua da Garça Real (x -1076 .. -1237): the old mint-washed cottages, the ochre house with brown-orange surrounds, the diamond-tiled and brown-mosaic fronts, the cream houses with white panels round their openings, the grey modern house with its tile string course and glass balcony, the yellow block with green curved balconies. Image: game before | after from the photo spots (game renders only).
