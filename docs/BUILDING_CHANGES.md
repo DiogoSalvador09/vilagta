@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 42, Playa ruin
+
+- **Changed:** 375903467's east end and south side (what Av. Municipio de Playa sees): rubble stone and red brick with a bricked-up doorway each, instead of the plain shell walls with a window. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r30.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r42_6)
+- **Commit:** Audit round 42, Playa ruin: rebuilt front by front from Google Street View (random audit round 42)
+
+![Audit round 42, Playa ruin](building-changes/2026-12-09-audit-r42.jpg)
+
 ### 2026-12-09 · Audit round 41, Comunidades Portuguesas fence
 
 - **Changed:** The ~1.8 m green weld-mesh fence with its gate along the far pavement of Av. das Comunidades Portuguesas by the pines. Image: game before | after from the photo spots (game renders only).
