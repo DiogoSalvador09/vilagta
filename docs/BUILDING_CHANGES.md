@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Padre Jorge Leiria
+
+- **Changed:** 10 buildings on Rua Padre Jorge Leiria (x -6 .. 68): the 1960s housing blocks under low tile roofs with their stepped stair bays and small balconies (the ochre bay and ochre balcony fronts on 377014032), the block with a grey stair bay and canopy, the cream block on a marble base, the mint-green corner block. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_padrejorge_pj1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Padre Jorge Leiria: rebuilt front by front from Diogo's photos
+
+![Rua Padre Jorge Leiria](building-changes/2026-12-09-rua-padre-jorge-leiria.jpg)
+
 ### 2026-12-09 · Rua do Marmeleiro
 
 - **Changed:** 8 buildings on Rua do Marmeleiro (x -1276 .. -1372): the white villa with its big arched porch, the beige house with taupe panels under a breeze-block parapet, the yellow-trimmed house with its balustrade balcony over an arched porch, the cream house with the round opening in its porch, the carport pergola, the supermarket's clad side wall. Image: game before | after from the photo spots (game renders only).
