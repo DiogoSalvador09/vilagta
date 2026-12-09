@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · OSM walls and fences
+
+- **Changed:** The walls and fences OSM maps in town were never drawn: new ref/b_osm_walls.ts builds 10 walls (yard and gap walls in the old centre, white or weathered ochre, gates, a low wall with a hedge and railing) and 3 fences (a building site's green screen, a corrugated hoarding, the weather station's chain-link), each checked on Street View; two that are house fronts, one building and the military perimeter left out. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_osm_walls.ts`
+- **Built from:** OpenStreetMap barrier=wall/fence ways (data/raw/osm.json, data/en125/bake-walls.mjs), each checked on Google Street View aimed at it (2026-05, reference only; data/sv-look wall_*)
+- **Commit:** OSM walls and fences: rebuilt front by front from OSM barrier ways checked on Google Street View
+
+![OSM walls and fences](building-changes/2026-12-09-osm-walls.jpg)
+
 ### 2026-12-09 · Bus stops and Rua da Leitaria
 
 - **Changed:** Every OSM bus stop in town checked on Street View: six have only the stop pole, so streetlife.ts now draws the pole there (POLE_ONLY list) instead of a generic glass shelter; the two real shelters stay. Rua da Leitaria no. 12 (the machine-detected block -482, a grey wall with three windows): rebuilt as a volume with its cream front, yellow-framed roller windows and glazed door, the parapet with the yellow bands and diamonds. Image: game before | after from the photo spots (game renders only).
