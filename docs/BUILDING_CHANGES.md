@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The modern block on Barão do Rio Zêzere / Sousa Martins
+
+- **Changed:** Random Street View audit round 3: the big block between Rua Barão do Rio Zêzere and Rua Doutor Sousa Martins (w376092912) was drawn as old rough render with a green door; Street View shows a modern block on both street fronts: grey-tiled base, cream render, grey roller shutters and wide aluminium windows on the ground floor, glass-railed balconies above. New module (the second front draws no extra volume or roof). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_r3.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r3_2, r3_14)
+- **Commit:** The modern block on Barão do Rio Zêzere / Sousa Martins: rebuilt front by front from Street View
+
+![The modern block on Barão do Rio Zêzere / Sousa Martins](building-changes/2026-12-09-audit-r3.jpg)
+
 ### 2026-12-09 · The old shed on Rua dos Pombais
 
 - **Changed:** Random Street View audit round 2: the 100 m building on Rua dos Pombais (w173661451) is an old industrial shed, not an apartment block: pale weathered render between pilasters, a band of steel-framed multi-pane windows at mid height, a green weld-mesh fence on a low white wall in front. New module. Image: game before | after from the photo spots (game renders only).
