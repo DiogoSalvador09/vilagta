@@ -244,6 +244,15 @@ function missingStreets(r: RawWorld): void {
   // round 32: the vacant lot on Rua Montemor-o-Novo (pano (117.7, 590.8) looking 75): dry earth and rubble, not paving
   // (the 7 m paved halo round the neighbours had covered it); its tarp fence and ruined wall are b_audit_r30.ts
   r.areas.push({ k: 'scrub', p: [[118.3, 581.3], [125, 579.5], [128.8, 593.5], [122, 595.3]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 33: the bays with the yellow kerb and the P sign in front of 1030999076/77 on Rua dos Eucaliptos (pano
+  // (-749.3, -307.7) looking 255); the nose-in strip along Rua do Celeiro and the bare earth lot under the trees behind it
+  // (pano (-515.3, -475.9) looking 145; the lot behind is already bare earth); the car park in front of the shops on Av. Fernando Salgueiro Maia (pano
+  // (-1254.1, 317.4) looking 165) and the paved one further east (pano (-842.7, 206.9) looking 165); the game had calçada,
+  // calçada, sand and sand
+  r.areas.push({ k: 'parking', p: [[-750.1, -299.2], [-755.9, -297.6], [-760.1, -313.1], [-754.3, -314.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'parking', p: [[-508.7, -476.9], [-505.8, -472.8], [-518.9, -463.6], [-521.8, -467.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'parking', p: [[-1242.4, 322.5], [-1240.3, 330.3], [-1259.6, 335.4], [-1261.7, 327.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'plaza', p: [[-826.1, 210.7], [-822.5, 224.3], [-846.7, 230.7], [-850.3, 217.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

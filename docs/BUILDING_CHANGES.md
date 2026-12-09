@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 33 car parks
+
+- **Changed:** Car parks the game drew as calcada or sand: the bays in front of the Rua dos Eucaliptos blocks, the nose-in strip on Rua do Celeiro, the car park in front of the shops on Av. Fernando Salgueiro Maia and the paved one further east on the same avenue. Image: game before | after from the photo spots (game renders only).
+- **Files:** `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r33_*)
+- **Commit:** Audit round 33 car parks: rebuilt front by front from Google Street View (random audit round 33)
+
+![Audit round 33 car parks](building-changes/2026-12-09-audit-r33.jpg)
+
 ### 2026-12-09 · Audit round 32, Montemor-o-Novo lot and Frederico Ramirez
 
 - **Changed:** The vacant lot on Rua Montemor-o-Novo: earth and scrub instead of the paved halo, the black tarp fence across its back and the ruined two-storey wall on its south side; 376977588 on Rua Cons. Frederico Ramirez continues the banded block: roller windows in every bay, brown floor bands and the brown panels under the windows. Image: game before | after from the photo spots (game renders only).
