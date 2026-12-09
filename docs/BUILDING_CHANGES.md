@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 4
+
+- **Changed:** 15 fronts on the west-edge estates rebuilt from Street View: the ochre terrace with its green garages and louvred shutters, the white rows behind their fences, the long blocks. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb4.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 4: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 4](building-changes/2026-12-09-facing-fb4.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 3
 
 - **Changed:** 13 old-centre and west-edge fronts rebuilt from Street View, corrected after a critique pass (bay counts between pilasters, bricked opening, door kinds). Kit: a garage door given a colour now renders as a painted sectional door in that colour. Image: game before | after from the photo spots (game renders only).
