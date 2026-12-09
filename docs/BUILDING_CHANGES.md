@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Lusitano, the rest
+
+- **Changed:** 11 more buildings on Rua do Lusitano: the peach and yellow blocks with their red-framed doors and red-barred balconies, the stone-faced block, the blue house on its orange plinth, the checkerboard-tiled houses, the villa with its outside stair, the cream block with brown balcony rails. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_lusitano_l3.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Lusitano, the rest: rebuilt front by front from Diogo's photos
+
+![Rua do Lusitano, the rest](building-changes/2026-12-09-rua-do-lusitano-rest.jpg)
+
 ### 2026-12-09 · Rua Professor Egas Moniz, north end
 
 - **Changed:** 15 buildings at the north end of Rua Professor Egas Moniz (x -455 .. -525): the grey marble shopfronts under a white balcony, the cream block over Susana & Peres, the pink-based blocks with mint glass balconies, the pale yellow houses, the old cottage with tile-panel parapet, the yellow corner block. en125Kit gets specFront(), a front from a one-line description in photo order. Image: game before | after from the photo spots (game renders only).
