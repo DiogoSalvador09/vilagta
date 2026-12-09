@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Industrial estate units
+
+- **Changed:** 8 warehouse units on the estate north-east of Rua do Comércio added to the warehouse module: big folding doors placed where Street View puts them (matched across frames), three high windows, barred windows by the small door, a 1 m yard wall with blue bars to 1.9 m, gates with solid blue lower panels, lighter matte block. The row opposite (700297472-478) stays generic for now: drawing it clashed with the existing building there. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_comercio_warehouses.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Industrial estate units: rebuilt front by front from Street View
+
+![Industrial estate units](building-changes/2026-12-09-facing-fb9.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 8
 
 - **Changed:** 8 fronts in the north estates and the south industrial edge rebuilt from Street View, corrected after a critique pass (salmon block with its white balcony slabs, the green panel door in its stone surround, the two-storey corner house, Cafetaria Coração's glazed front, doors placed where the photo puts them). Image: game before | after from the photo spots (game renders only).
