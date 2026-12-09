@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { paintMat, textTex } from './kit';
+import { lineFrame } from './en125Kit';
 
 const rel = (pano: P, hdDeg: number) => { const h = hdDeg * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx;
   return (fwd: number, right: number): P => [pano[0] + fx * fwd + rx * right, pano[1] + fz * fwd + rz * right]; };
@@ -32,5 +33,40 @@ function build(cb: CB) {
   board(cb, c(25, 0), 320, 6.0, 3.0, 1.6, textTex(600, 300, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#c8302a'; x.fillRect(0, 0, 360, 300); x.fillStyle = '#2f8a4a'; x.fillRect(360, 0, 240, 300); x.fillStyle = '#ffffff'; x.font = 'bold 54px Arial'; x.fillText('VOTE', 30, 120); }));
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build };
+// The condominium courtyard off Rua Jornal do Algarve (audit round 39, pano (177.5, 502.7) looking 255): not a sand lot
+// but a podium deck ~2.7 m high over the underground garage, filling the space between the blocks; along the street its
+// wall of grey speckled render: letterboxes, the transformer room's steel doors with a louvred door, a white bay, the
+// ramp down to a white sectional garage door between white walls, grey stone panels with meter boxes; a white railing
+// round the deck's edge.
+function podium(cb: CB) {
+  const a = rel([177.5, 502.7], 255), H = 2.7;
+  const g = cb.ground(a(9, 0)), grey = paintMat('#9c9890', 0.95, 0), white = paintMat('#f2f1ec', 0.85, 0), steel = paintMat('#a9acae', 0.5, 0.5);
+  // the deck: two slabs either side of the ramp, paved on top
+  for (const [r0, r1] of [[-18, 0.4], [6.2, 16]] as [number, number][]) {
+    const c = a(26, (r0 + r1) / 2), m = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0, H, 36), grey); m.position.set(c[0], g + H / 2, c[1]); m.rotation.y = -255 * Math.PI / 180; cb.extras.push(m);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0, 0.06, 36), paintMat('#d9d4c8', 0.9, 0)); top.position.set(c[0], g + H + 0.03, c[1]); top.rotation.y = m.rotation.y; cb.extras.push(top);
+  }
+  // the deck carries on over the garage behind the ramp's door
+  { const c = a(32, 3.3), m = new THREE.Mesh(new THREE.BoxGeometry(5.8, H, 24), grey); m.position.set(c[0], g + H / 2, c[1]); m.rotation.y = -255 * Math.PI / 180; cb.extras.push(m);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.06, 24), paintMat('#d9d4c8', 0.9, 0)); top.position.set(c[0], g + H + 0.03, c[1]); top.rotation.y = m.rotation.y; cb.extras.push(top);
+    const { F, L } = lineFrame(a(20, 0.4), a(20, 6.2)); cb.solid(F, 0, L, -24, 0, g, g + H); }
+  // the street wall's details (a thin skin on the deck's front at fwd 8)
+  const skin = (r0: number, r1: number, y0: number, y1: number, m: THREE.Material, d = 0.04) => { const c = a(8 - d / 2 - 0.03, (r0 + r1) / 2), k = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0, y1 - y0, d), m); k.position.set(c[0], g + y0 + (y1 - y0) / 2, c[1]); k.rotation.y = -255 * Math.PI / 180; cb.extras.push(k); };
+  skin(-18, -14.5, 0.6, 1.7, paintMat('#d9dbdc', 0.5, 0.2));
+  skin(-12.5, -10.5, 0.1, 2.3, steel); skin(-9.5, -7.5, 0.1, 2.3, steel); for (let y = 0.2; y < 1.4; y += 0.12) skin(-9.4, -7.6, y, y + 0.05, paintMat('#6f7274', 0.5, 0.4), 0.06);
+  skin(-7, 0.4, 0, H, white, 0.05);
+  skin(6.2, 9.5, 0, H, white, 0.05); skin(9.5, 16, 0, H, paintMat('#8a8a86', 0.9, 0), 0.05); skin(11.5, 12.1, 0.8, 1.9, white, 0.07);
+  // the ramp's side walls and the garage door at its foot, set back
+  for (const r of [0.6, 6.0]) { const c = a(8.8, r), k = new THREE.Mesh(new THREE.BoxGeometry(0.25, H, 1.6), white); k.position.set(c[0], g + H / 2, c[1]); k.rotation.y = -255 * Math.PI / 180; cb.extras.push(k); }
+  // (the 2024 LiDAR ground already rises to the deck's level, so the ramp can't go down: its sectional door closes it
+  // ~1.5 m in from the street)
+  { const c = a(9.6, 3.3), k = new THREE.Mesh(new THREE.BoxGeometry(5.6, H, 0.1), paintMat('#ecebe6', 0.6, 0.1)); k.position.set(c[0], g + H / 2, c[1]); k.rotation.y = -255 * Math.PI / 180; cb.extras.push(k); }
+  // colliders: the two deck blocks
+  for (const [r0, r1] of [[-18, 0.4], [6.2, 16]] as [number, number][]) { const { F, L } = lineFrame(a(8, r0), a(8, r1)); cb.solid(F, 0, L, -36, 0, g, g + H); }   // n points back to the street: the deck is on -o
+  // the railing round the deck's front
+  for (const [r0, r1] of [[-18, 0.4], [6.2, 16]] as [number, number][]) { const c = a(8.3, (r0 + r1) / 2), k = new THREE.Mesh(new THREE.BoxGeometry(r1 - r0, 0.05, 0.05), white); k.position.set(c[0], g + H + 1.0, c[1]); k.rotation.y = -255 * Math.PI / 180; cb.extras.push(k);
+    for (let q = r0; q <= r1; q += 1.2) { const p = a(8.3, q), b = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.0, 0.04), white); b.position.set(p[0], g + H + 0.5, p[1]); cb.extras.push(b); } }
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); } };
 export default mod;

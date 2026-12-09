@@ -260,6 +260,9 @@ function missingStreets(r: RawWorld): void {
   // bays on Rua António Vicente Campinas (pano (-656.9, 26.6) looking 344); the game had pavement and sand
   r.areas.push({ k: 'parking', p: [[-562.1, -30.1], [-566.9, -28.8], [-572.4, -48], [-567.6, -49.4]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'plaza', p: [[-662.4, 21.9], [-664.6, 14.2], [-651.1, 10.4], [-648.9, 18.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 39: the paved podium deck of the courtyard off Rua Jornal do Algarve (pano (177.5, 502.7) looking 255; its street
+  // wall is b_audit_r38.ts); the game had sand
+  r.areas.push({ k: 'plaza', p: [[174.2, 522.2], [139.7, 531.5], [130.9, 498.6], [165.4, 489.4]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

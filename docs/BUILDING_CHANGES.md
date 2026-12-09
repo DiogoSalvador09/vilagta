@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 39, Jornal do Algarve courtyard podium
+
+- **Changed:** The condominium courtyard off Rua Jornal do Algarve (was an open sand mound): the podium deck's street wall in grey render with the letterboxes, transformer doors, white bays, the garage ramp's sectional door, meter panels and the white railing on top; the deck paved. The 2024 LiDAR ground already rises to the deck, so the ramp is closed near the street. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r39_6)
+- **Commit:** Audit round 39, Jornal do Algarve courtyard podium: rebuilt front by front from Google Street View (random audit round 39)
+
+![Audit round 39, Jornal do Algarve courtyard podium](building-changes/2026-12-09-audit-r39.jpg)
+
 ### 2026-12-09 · Audit round 38 boards
 
 - **Changed:** The white stone street-name block and the yellow obra board at the Duarte Pacheco / Sebastiao Ramirez corner; the large roadside billboard on its steel frame at Rua do Comercio's dirt car park (generic posters, not copies). Image: game before | after from the photo spots (game renders only).
