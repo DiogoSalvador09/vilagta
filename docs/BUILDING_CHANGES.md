@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 20
+
+- **Changed:** 15 houses near Monte Gordo's edge rebuilt from Street View and corrected after a critique pass: the red pillared-porch bungalow, the orange two-storey with brown-shuttered balconies, the arched-loggia cottages, the lilac azulejo front, ochre and salmon surrounds. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb20.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 20: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 20](building-changes/2026-12-09-facing-fb20.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 19
 
 - **Changed:** 16 houses in the tiled bairro west of the Pingo Doce rebuilt from Street View and corrected after a critique pass: brown stone-tile, orange chevron, orange fish-scale and cream brick-tile claddings, the light-blue house, single storeys whose LiDAR eave read as two. Image: game before | after from the photo spots (game renders only).
