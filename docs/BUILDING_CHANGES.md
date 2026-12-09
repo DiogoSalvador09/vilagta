@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Comércio, the warehouse row
+
+- **Changed:** 14 warehouse units on Rua do Comércio's south side: block walls, white, brown and green sectional doors and the small doors as Street View shows them, the high window band, and the yards' fronts: low white walls with blue bar railings, sliding gates and white piers with the meter boxes. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_comercio_warehouses.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua do Comércio, the warehouse row: rebuilt front by front from Street View
+
+![Rua do Comércio, the warehouse row](building-changes/2026-12-09-rua-do-comercio-warehouses.jpg)
+
 ### 2026-12-09 · Photo-built streets round 2, critique fixes
 
 - **Changed:** Three more critique subagents compared Egas Moniz, João de Deus, Andorinha do Mar, Estação Velha, Alfredo Barreto, Armada, Limoeiro, Vicente Campinas, Exército, Marmeleiro, Padre Jorge Leiria, Caleiro Lopes, São Gonçalo, the west bairro and the Pombalina blocks with Diogo's photos. Applied: Limoeiro's villas get full tile hip roofs and real glazed bay windows, plastered and stone garden walls; Pombalina blocks get separate two-bay balconies instead of one rail across every floor (specFront no longer draws a full-width balcony unless balFull), thinner red frames; the Exército arcade glazed behind its arches with solid balcony parapets; Vicente Campinas' white shopfronts and corrected bay colours; Armada's peach block on its white marble base; Andorinha's grey panels as bands round the windows, its yellow block two storeys; Alfredo Barreto townhouses mirrored as the photos show, horizontal-bar rails; warehouse doors within their walls; tile grout softened. Image: game before | after from the photo spots (game renders only).
