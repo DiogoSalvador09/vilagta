@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The industrial estate's north row, and every warehouse claimed
+
+- **Changed:** The warehouse module claimed only 4 of its units, so the rest were also drawn by the generic pass in the same place (the flicker on the estate). It now claims every unit it draws, and the north row (700297472-478) is back: block walls, the folding doors where Street View puts them (one open workshop, one unit with windows only), high windows, yard walls with blue rails. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_comercio_warehouses.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/sv-look f-151 .. f-157)
+- **Commit:** The industrial estate's north row, and every warehouse claimed: rebuilt front by front from Street View
+
+![The industrial estate's north row, and every warehouse claimed](building-changes/2026-12-09-estate-north-row.jpg)
+
 ### 2026-12-09 · Mike's Gym, Top Car and the old factory
 
 - **Changed:** The block south of the old station was one machine-traced 82 m outline drawn as a generic hall with arched windows. Street View every 20 m along it: Mike's Gym (white on grey, barred windows either side of a glazed door and fanlight, its sign), Top Car / Cartageno & Cartageno (the open workshop bay on a lilac base, grey sign band and panels), then the old factory, pinkish white with green steel windows and a green double door. Same outline (extra -25 dropped and redrawn). Image: game before | after from the photo spots (game renders only).
