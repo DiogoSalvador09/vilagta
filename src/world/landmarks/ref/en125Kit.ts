@@ -134,7 +134,7 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
   const own = ops.filter((o) => o.bal || o.balW).map((o) => (o.balW ? { s0: o.s - o.balW / 2, s1: o.s + o.balW / 2, y: o.y0 - 0.05, d: 0.9, rail: lift(s.bal) ?? '#2a2a2a', edge: '#f2f2ee', ...(s.balSolid ? { solid: 0.9, front: s.balSolid } : {}) } : { s0: o.s - o.w / 2 - 0.25, s1: o.s + o.w / 2 + 0.25, y: o.y0 - 0.05, d: 0.4, rail: lift(s.bal) ?? '#2a2a2a', edge: '#ecebe6' }));
   const h = house(cb, {
     a: d.a, b: d.b, ring: d.ring, eave, wall: mats.plaster(lift(s.wall, 0.08)!), ...(s.parapet ? { parapet: eave + s.parapet } : {}), ...(s.cornice ? { cornice: '#efeeea' } : {}),
-    ...(s.tiles ? { base: { y: s.tilesH ?? 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 }, ...(s.dado ? { plinth: { y: s.dado[0], c: s.dado[1], stone: true } } : {}) } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(lift(s.dado[1], 0.1)!) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
+    ...(s.tiles ? { base: { y: s.tilesH ?? 2.9, m: checker(lift(s.tiles[0], 0.12)!, lift(s.tiles[1], 0.12)!), uv: 0.6 }, ...(s.dado ? { plinth: { y: s.dado[0], c: s.dado[1], stone: true } } : {}) } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(lift(s.dado[1], 0.1)!) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
     bands: s.band ? [{ y0: 2.8, y1: 3.05, c: s.band, p: 0.03 }] : [],
     openings: ops,
     balconies: own.length ? own : s.bal && s.balFull !== false && !/[DB]/.test(expand(s.up ?? '')) && s.balFull ? ups.map((y) => ({ s0: 0.2, s1: l - 0.2, y: y + 0.1, d: 0.8, rail: s.bal!, edge: '#f2f2ee', ...(s.balSolid ? { solid: 0.9, front: s.balSolid } : {}) })) : [],
