@@ -24,7 +24,9 @@ const S: Record<number, FrontSpec> = {
   376049100: { wall: '#e6b46a', tiles: ['#f4f2ec', '#f4f2ec'], tilesH: 2.9, dado: [0.8, '#8a8c8e'], row: 'G:#4a4c4e w:#5a5c5e', up: 'B B', bal: '#2a2c2e', parapet: 0.6 },
   376049102: { wall: '#f2f0ea', dado: [0.6, '#e8b4b4'], band: '#e6b46a', row: 'p:#f4f4f1 w - w w w', up: 'B:#f4f4f1 w - w B:#f4f4f1 w', bal: '#e6b46a', balSolid: '#e6b46a', parapet: 0.6 },
   376049135: { wall: '#c8402e', dado: [0.3, '#8a2a22'], trim: '#e8e4dc', band: '#f4f4f1', row: 'd:#2a2a2a', up: 'c c', cornice: true },
-  376064935: { wall: '#f6f6f3', dado: [0.8, '#a9acae'], band: '#e6b46a', row: 'w w g:#d9dbdc w w', parapet: 0.6 },
+  // audit round 25 (pano (-450.6, -133.9) looking 76): a grey marble base (not dark), no ochre band; the upper floors
+  // stand on projecting cream balcony slabs with solid cream fronts and railings
+  376064935: { wall: '#f2ecdc', dado: [0.8, '#c4c8ca'], row: 'w w g:#d9dbdc w w', up: 'B B - B B', bal: '#d9dbdc', balSolid: '#ece2c8', parapet: 0.6 },
   376254813: { wall: '#e8e0cc', tiles: ['#e8e0cc', '#ddd4c0'], tilesH: 3.0, dado: [0.3, '#cfc4b0'], row: 'l:#5a3a28 l:#5a3a28 l:#5a3a28 l:#5a3a28 p:#6a1e1e l:#5a3a28 l:#5a3a28 g:#d9dbdc', up: 'w w w w w w w w', parapet: 0.6 },
   376254815: { wall: '#f6f6f3', dado: [0.3, '#e6b44a'], band: '#e6b44a', trim: '#e6b44a', trimW: 0.2, row: 'p:#f2f2ee l:#f4f4f1 l:#f4f4f1 p:#f2f2ee', up: 'w w w w', parapet: 0.6 },
   376964459: { wall: '#f6f6f3', dado: [3.0, '#8a98a8'], row: 's:#e6e4dc s:#e6e4dc d:#e6e4dc s:#e6e4dc s:#e6e4dc', up: 'w w w w w', parapet: 0.6 },

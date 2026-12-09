@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 25, Catarina Eufemia
+
+- **Changed:** 376064935 on Rua Catarina Eufemia: grey marble base instead of the dark band, no ochre stripe, upper floors on projecting cream balcony slabs with solid fronts. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_facing_fb7.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r25_5)
+- **Commit:** Audit round 25, Catarina Eufemia: rebuilt front by front from Google Street View (random audit round 25)
+
+![Audit round 25, Catarina Eufemia](building-changes/2026-12-09-audit-r25b.jpg)
+
 ### 2026-12-09 · Audit round 25
 
 - **Changed:** 375953560's south-west end on Rua da Angola: a blank white gable over a grey base, not the ochre front with big windows the shells drew. Image: game before | after from the photo spots (game renders only).
