@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · A blank gable on Rua da Angola
+
+- **Changed:** Random Street View audit round 4: w376049080's north gable on Rua da Angola is a blank white wall with a grey render panel; the shells had drawn windows and a door there. Drawn as a blank second front (no extra volume or roof). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_caleirolopes_ac1.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look r4_6)
+- **Commit:** A blank gable on Rua da Angola: rebuilt front by front from Street View
+
+![A blank gable on Rua da Angola](building-changes/2026-12-09-angola-gable.jpg)
+
 ### 2026-12-09 · The block's other face on Rua da Utopia
 
 - **Changed:** Random Street View audit round 3: w686637914's long north face on Rua da Utopia was the shells' generic wall (a maroon ground floor with doors); Street View shows plain white with roller-shuttered windows alternating with small ones. Drawn as a second front (no extra volume or roof). Image: game before | after from the photo spots (game renders only).
