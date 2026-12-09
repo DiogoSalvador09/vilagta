@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 42, Salgueiro Maia bus shelter
+
+- **Changed:** The glass bus shelter at the east end of the green-screened fence on Av. Fernando Salgueiro Maia, and the fence's base faced in rubble stone (was plain render). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_en125_t5.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r42_2)
+- **Commit:** Audit round 42, Salgueiro Maia bus shelter: rebuilt front by front from Google Street View (random audit round 42)
+
+![Audit round 42, Salgueiro Maia bus shelter](building-changes/2026-12-09-audit-r42b.jpg)
+
 ### 2026-12-09 · Audit round 42, Playa ruin
 
 - **Changed:** 375903467's east end and south side (what Av. Municipio de Playa sees): rubble stone and red brick with a bricked-up doorway each, instead of the plain shell walls with a window. Image: game before | after from the photo spots (game renders only).

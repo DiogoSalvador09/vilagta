@@ -14,7 +14,7 @@ import { paintMat } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { gardenWall, panel , tilesAt } from './en125Kit';
+import { gardenWall, panel , tilesAt, lineFrame } from './en125Kit';
 
 const W = '#f4f3ef';
 
@@ -60,6 +60,15 @@ function build(cb: CB) {
   gardenWall(cb, [-1436.5, 358.3], [-1447.0, 361.1], mesh);
   gardenWall(cb, [-1452.0, 362.5], [-1466.0, 366.4], mesh);
   gardenWall(cb, [-1466.0, 366.4], [-1479.0, 370.0], mesh);
+  // round 42 audit (pano (-1430.7, 364.4) looking 344): the base is natural rubble stone, and a bus shelter stands on
+  // the calçada in front at the east end
+  for (const [a, b] of [[[-1425.0, 355.1], [-1436.5, 358.3]], [[-1436.5, 358.3], [-1447.0, 361.1]], [[-1452.0, 362.5], [-1466.0, 366.4]], [[-1466.0, 366.4], [-1479.0, 370.0]]] as [[number, number], [number, number]][]) {
+    const { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)); for (const o of [-0.115, 0.115]) cb.box(mats.stone('#cbb48e'), F, 0, L, o - 0.01, o + 0.01, g, g + 0.8); }
+  { const p0: [number, number] = [-1426.2, 357.3], p1: [number, number] = [-1421.8, 356.1], { F, L } = lineFrame(p0, p1), g = cb.ground(p0), steel = paintMat('#5a5e62', 0.5, 0.5);
+    for (const q of [0, L]) cb.box(steel, F, q - 0.05, q + 0.05, 1.4, 1.5, g, g + 2.5);
+    cb.box(paintMat('#d9dbdc', 0.5, 0.3), F, -0.1, L + 0.1, 0.2, 1.7, g + 2.5, g + 2.6);
+    cb.box(new THREE.MeshStandardMaterial({ color: '#cfe0e6', transparent: true, opacity: 0.4, roughness: 0.2 }), F, 0.2, L - 0.2, 0.24, 0.27, g + 0.2, g + 2.4);
+    cb.box(steel, F, 1.2, 3.2, 0.5, 0.8, g + 0.45, g + 0.5); cb.solid(F, 0, L, 0.2, 0.3, g, g + 2.5); }
 }
 
 const mod: RefModule = { name: 'en125-t5', ids: [374544556, 374544557], build };
