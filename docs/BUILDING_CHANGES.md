@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 15
+
+- **Changed:** 11 cottages, garage annexes and end walls in the far-west bairros rebuilt from Street View, corrected and extended after a critique pass. Kit: a coloured garage door is now a panelled door (smooth, not louvred); new token L for a full-height louvred door. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb15.ts`, `src/world/landmarks/ref/en125Kit.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 15: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 15](building-changes/2026-12-09-facing-fb15.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 14
 
 - **Changed:** 13 cottages and small houses in the far-west bairros rebuilt from Street View and corrected after a critique pass (yellow cottages with marble dados, the terracotta garage, ochre-trimmed houses with brown louvres, the white garage box with its side window, the yellow porch house). Image: game before | after from the photo spots (game renders only).

@@ -96,7 +96,7 @@ export function pentRoof(cb: CB, F: Fr, s0: number, s1: number, y: number, out =
 }
 
 /** A front from a one-line description (the order the photo shows, left to right):
- *  w roller window, l louvred window, d glazed door, p panel door, g grilled door, G garage door, s shopfront,
+ *  w roller window, l louvred window, L louvred door, d glazed door, p panel door, g grilled door, G garage door, s shopfront,
  *  a arched open porch, o open passage, '-' a blank bay; ':colour' after a token sets its leaf colour.
  *  row = ground floor, up = each upper floor (repeated up to the eave). */
 export interface FrontSpec { wall: string; balFull?: boolean; eaveH?: number; trimW?: number; tilesH?: number; dado?: [number, string]; tiles?: [string, string]; trim?: string; band?: string; row: string; up?: string;
@@ -119,10 +119,11 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
       case 'P': return [{ kind: 'door2', s: s0, w: Math.max(1, bw - 0.4), y0: y0, h: 2.6, col: '#f2f1ec', fill: 'plain', frame: { c: s.wall, w: 0.25, p: 0.05 }, depth: 2.0 }];
       case 'b': return [{ kind: 'win', s: s0, w: Math.min(1.0, bw - 0.4), y0: y0 + 0.9, h: 1.3, col: col ?? s.wall, fill: 'plain', frame: tf, depth: 0.03 }];
       case 'l': return [{ kind: 'win', s: s0, w: Math.min(1.1, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf }];
+      case 'L': return [{ kind: 'door', s: s0, w: Math.min(1.1, bw - 0.3), y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf }];   // louvred door
       case 'd': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf }];
       case 'p': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'panels', frame: tf }];
       case 'g': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#d9dbdc', fill: 'bars', frame: tf }];
-      case 'G': return [{ kind: 'door2', s: s0, w: Math.min(2.8, bw - 0.3), y0: y0 + 0.05, h: 2.4, col: col ?? '#ecebe6', ...(col ? { fill: 'louvres' } : { fill: 'alu', shutter: 1 }), frame: tf }];
+      case 'G': return [{ kind: 'door2', s: s0, w: Math.min(2.8, bw - 0.3), y0: y0 + 0.05, h: 2.4, col: col ?? '#ecebe6', ...(col ? { fill: 'panels' } : { fill: 'alu', shutter: 1 }), frame: tf }];
       case 's': return [{ kind: 'french', s: s0, w: Math.max(1, bw - 0.5), y0: y0 + 0.1, h: 2.5, col: col ?? '#3a3d40', fill: 'glass', cols: Math.max(1, Math.round(bw / 1.4)), rows: 1, frame: { c: col ?? '#3a3d40', w: 0.06 } }];
       case 'a': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.5), y0: y0 + 0.05, h: 2.5, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.8, depth: 0.9 }];
       case 'o': return [{ kind: 'door2', s: s0, w: Math.min(3.0, bw - 0.4), y0: y0, h: 2.7, col: '#efeeea', fill: 'plain', frame: 'none', depth: 4 }];
