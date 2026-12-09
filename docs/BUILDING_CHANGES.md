@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Two missing boundary walls
+
+- **Changed:** Random Street View audit round 4: a ~3 m weathered white masonry wall on Rua Barão do Rio Zêzere (the game had an open lot) and a ~1.3 m rubble-stone garden wall with its gate opening on Rua do Limoeiro (the game had an open plaza). New module. The Limoeiro gate leaf is still only a low dark bar. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_walls.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r4_3, r4_9)
+- **Commit:** Two missing boundary walls: rebuilt front by front from Street View
+
+![Two missing boundary walls](building-changes/2026-12-09-audit-walls.jpg)
+
 ### 2026-12-09 · A blank gable on Rua da Angola
 
 - **Changed:** Random Street View audit round 4: w376049080's north gable on Rua da Angola is a blank white wall with a grey render panel; the shells had drawn windows and a door there. Drawn as a blank second front (no extra volume or roof). Image: game before | after from the photo spots (game renders only).
