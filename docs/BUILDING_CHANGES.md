@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Armando Luís Caleiro Lopes
+
+- **Changed:** 10 buildings on Rua Armando Luís Caleiro Lopes (x -633 .. -672): nine 1980s housing blocks of the Egas Moniz type (white, the yellow stair band with its round-headed entrance, roller windows; under renovation in the May 2026 photos), and the beige stone-faced block with its grey band and glass balcony. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_caleirolopes_ac1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Armando Luís Caleiro Lopes: rebuilt front by front from Diogo's photos
+
+![Rua Armando Luís Caleiro Lopes](building-changes/2026-12-09-rua-armando-caleiro-lopes.jpg)
+
 ### 2026-12-09 · Rua Padre Jorge Leiria
 
 - **Changed:** 10 buildings on Rua Padre Jorge Leiria (x -6 .. 68): the 1960s housing blocks under low tile roofs with their stepped stair bays and small balconies (the ochre bay and ochre balcony fronts on 377014032), the block with a grey stair bay and canopy, the cream block on a marble base, the mint-green corner block. Image: game before | after from the photo spots (game renders only).
