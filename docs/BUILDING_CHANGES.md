@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 10
+
+- **Changed:** 11 fronts in the west industrial streets and the Monte Gordo-side villas rebuilt from Street View, corrected after a critique pass (two-storey villas whose LiDAR eave was the porch roof, wide workshop openings, the maroon-and-white garage front, grey slatted garages). Five more warehouse units on the Comércio estate row with doors matched across frames (the café and the showroom have no sectional door). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb10.ts`, `src/world/landmarks/ref/b_comercio_warehouses.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 10: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 10](building-changes/2026-12-09-facing-fb10.jpg)
+
 ### 2026-12-09 · Industrial estate units
 
 - **Changed:** 8 warehouse units on the estate north-east of Rua do Comércio added to the warehouse module: big folding doors placed where Street View puts them (matched across frames), three high windows, barred windows by the small door, a 1 m yard wall with blue bars to 1.9 m, gates with solid blue lower panels, lighter matte block. The row opposite (700297472-478) stays generic for now: drawing it clashed with the existing building there. Image: game before | after from the photo spots (game renders only).
