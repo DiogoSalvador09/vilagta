@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · A street OSM forgot, off Rua João de Deus
+
+- **Changed:** Random Street View audit (camera placed at the real pano position): the street running east from Rua João de Deus across Jacinto José de Andrade to Padre Jorge Leiria is not in OSM, so the game paved it all as calçada with a lamp where the carriageway is. Added as a 6.5 m residential way (roadFixes.ts missingStreets), placed on the asphalt the 2023 photo shows. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/roadFixes.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rs13) + the 2023 aerial photo
+- **Commit:** A street OSM forgot, off Rua João de Deus: rebuilt front by front from Street View
+
+![A street OSM forgot, off Rua João de Deus](building-changes/2026-12-09-missing-street-jdeus.jpg)
+
 ### 2026-12-09 · The industrial estate's north row, and every warehouse claimed
 
 - **Changed:** The warehouse module claimed only 4 of its units, so the rest were also drawn by the generic pass in the same place (the flicker on the estate). It now claims every unit it draws, and the north row (700297472-478) is back: block walls, the folding doors where Street View puts them (one open workshop, one unit with windows only), high windows, yard walls with blue rails. Image: game before | after from the photo spots (game renders only).

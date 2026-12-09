@@ -199,7 +199,20 @@ export function noParkHere(x: number, z: number): boolean {
   return false;
 }
 
+/** Streets OSM doesn't have, that Street View and the 2023 photo show (9 Dec 2026, random Street View audit): the
+ *  asphalt street from Rua João de Deus east across Jacinto José de Andrade to Padre Jorge Leiria (z ~572 .. 594): the
+ *  game paved it all as calçada, with a lamp standing where its carriageway is (pano rs13, aerial mid-grey asphalt
+ *  4-6 m south of the pano's line, crossing at Jacinto). Split at the crossing so the junction is a junction. */
+function missingStreets(r: RawWorld): void {
+  const tpl = r.roads.find((w) => w.c === 'residential' && w.d === 1);
+  if (!tpl) return;
+  const dm = (x: number, z: number) => [Math.round(x * 10), Math.round(z * 10)];
+  for (const pts of [[[-66.7, 594.4], [-33.7, 585.6]], [[-33.7, 585.6], [17.0, 572.0]]])
+    r.roads.push({ ...tpl, n: -1, c: 'residential', w: 6.5, d: 1, ra: 0, br: 0, s: null, o: 0, p: pts.flatMap(([x, z]) => dm(x, z)) });
+}
+
 export function applyRoadFixes(r: RawWorld): void {
+  missingStreets(r);
   pavementsFromWalls(r);
   bombeirosRoundabout(r);   // first: the photo fixes below then work on the right widths
   ramirezFactoryCorner(r);
