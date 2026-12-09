@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Jornal do Algarve, Rua da Princesa, Rua Estreita
+
+- **Changed:** 20 buildings in the old centre: white grid houses with stone surrounds and grey plinths, the pink house with arched windows and a red door, the derelict flaking pair, the green-banded shop fronts, the old cottages. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_centre_g1.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Rua Jornal do Algarve, Rua da Princesa, Rua Estreita: rebuilt front by front from Street View
+
+![Rua Jornal do Algarve, Rua da Princesa, Rua Estreita](building-changes/2026-12-09-centre-jornal-princesa-estreita.jpg)
+
 ### 2026-12-09 · Rua Combatentes da Grande Guerra
 
 - **Changed:** 15 buildings on Rua Combatentes da Grande Guerra (old centre): the white grid houses with stone surrounds, the faded red house with its iron balconies, the flaking old cottages, the green-banded shop corner, the long wall with grey-framed blind windows, the orange-banded block. Image: game before | after from the photo spots (game renders only).
