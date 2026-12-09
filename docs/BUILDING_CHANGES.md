@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Road-facing fronts, batch 11
+
+- **Changed:** 14 fronts in the west bairro streets rebuilt from Street View and corrected after a critique pass: the green azulejo and orange check-tiled houses, the blue house, the yellow-and-pink cottage, the two-storey houses behind column porches, marble dados and stone surrounds. Game camera now aims at each front's middle. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_facing_fb11.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/)
+- **Commit:** Road-facing fronts, batch 11: rebuilt front by front from Street View
+
+![Road-facing fronts, batch 11](building-changes/2026-12-09-facing-fb11.jpg)
+
 ### 2026-12-09 · Road-facing fronts, batch 10
 
 - **Changed:** 11 fronts in the west industrial streets and the Monte Gordo-side villas rebuilt from Street View, corrected after a critique pass (two-storey villas whose LiDAR eave was the porch roof, wide workshop openings, the maroon-and-white garage front, grey slatted garages). Five more warehouse units on the Comércio estate row with doors matched across frames (the café and the showroom have no sectional door). Image: game before | after from the photo spots (game renders only).
