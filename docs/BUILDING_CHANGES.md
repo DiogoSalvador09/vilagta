@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Andorinha do Mar
+
+- **Changed:** 10 buildings on Rua da Andorinha do Mar (x -1103 .. -1176): the white houses with grey panels and grey slip dados, the porch recessed in an ochre frame under a parapet of ochre blocks, the cream-tiled front with brown tile panels, the yellow nº 7, the pink cottage, the yellow blocks with blue bands and railed balconies. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_andorinha_am1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Andorinha do Mar: rebuilt front by front from Diogo's photos
+
+![Rua da Andorinha do Mar](building-changes/2026-12-09-rua-da-andorinha-do-mar.jpg)
+
 ### 2026-12-09 · Rua Domiciliano Palma (Berréu)
 
 - **Changed:** 16 buildings on Rua Domiciliano Palma (x -1124 .. -1171): the peach nº 16 with green shutters, the brick-slip and marble dados, the orange checkerboard front beside its azulejo panel, the beige-tiled cottage, the navy-trimmed house with tile panels in its parapet, the zigzag-tiled front, the slate-faced house, Edifício Girassol. Image: game before | after from the photo spots (game renders only).
