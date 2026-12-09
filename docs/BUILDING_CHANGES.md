@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · EN125, the leftovers
+
+- **Changed:** 11 more EN125 fronts: the white cottages under tile roofs with blue, green or yellow trims, the blue-trimmed house, the pale blue cottage with white shutters, the cream cottage with green shutters, the villas behind their walls. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_en125_t14.ts`
+- **Built from:** Google Street View looked up from the road (2026-05, reference only, kept in data/)
+- **Commit:** EN125, the leftovers: rebuilt front by front from Street View
+
+![EN125, the leftovers](building-changes/2026-12-09-en125-leftovers.jpg)
+
 ### 2026-12-09 · Rua João de Deus, the rest
 
 - **Changed:** 13 more buildings on Rua João de Deus: the green-shuttered block with its white balcony fronts, the dark-framed block with its glazed bay strips, the red-tiled house, the yellow- and orange-trimmed cottages, the houses with curved balconies, nº 20, the cream block over its shops. Image: game before | after from the photo spots (game renders only).
