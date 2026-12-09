@@ -6,6 +6,8 @@
 //    a black wrought-iron sliding gate left of centre (nº 13); villas behind.
 //  - round 6: the green weld-mesh fences (~1.8 m, green posts) along Av. das Comunidades Portuguesas through the pines
 //    (pano (-587.1, 805.4) looking 67, ~5.5 m out) and along Estrada da Mata (pano (-433.2, 945.1) looking 339, ~5 m out).
+//  - round 8: the flaking whitewashed wall (~1.8 m) along the pavement in front of the vacant lot on the EN125 at the
+//    side street (pano (-1075.4, 267.4) looking 165, ~4 m out, centre to right).
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import * as THREE from 'three';
@@ -32,6 +34,7 @@ function build(cb: CB) {
   gardenWall(cb, l(6, -7), l(6, 9), { h: 1.3, c: '#c8a878', cap: '#b89a70', t: 0.35, rail: 0, gaps: [[5.2, 8.6, '#1f2022']] });
   const c = rel([-587.1, 805.4], 67); meshFence(cb, c(5.5, -25), c(5.5, 25));
   const m = rel([-433.2, 945.1], 339); meshFence(cb, m(5, -25), m(5, 25));
+  const v = rel([-1075.4, 267.4], 165); gardenWall(cb, v(4, -1.5), v(4, 13), { h: 1.8, c: '#ebe7dd', cap: '#e2ddd2', t: 0.25 });
 }
 
 const mod: RefModule = { name: 'audit-walls', ids: [], build };
