@@ -86,6 +86,26 @@ function build(cb: CB) {
     for (const s of [g0 - 0.6, g1]) { cb.box(white, h.F, s, s + 0.6, o - 0.1, o + 0.35, h.g, h.g + (est ? 2.0 : 1.7)); cb.box(paintMat('#d9dbdc', 0.5, 0.2), h.F, s + 0.1, s + 0.5, o + 0.35, o + 0.37, h.g + 0.8, h.g + 1.4); }
     void mats;
   }
+  // 700152238's west face on Rua Barão do Rio Zêzere (audit round 28, pano (-376.5, -458.4) looking 75; the shells drew
+  // grey walls with arched windows): cream split-face block, blue corrugated cladding along the top, a tall brown roller
+  // door between two pilasters with a slot window over it; ~2 m in front, a white wall with blue railings and the blue
+  // plinth gate with round emblems between square white pillars
+  { const d = { a: [-366.8, -466] as P, b: [-358.3, -436.5] as P, ring: [[-353.5, -470], [-345.2, -440.6], [-358.3, -436.5], [-366.8, -466]] as P[] };
+    const stripes = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!; for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#3a68a6' : '#5a8ac0'; x.fillRect(i * 8, 0, 8, 64); } return c; })());
+    stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.colorSpace = THREE.SRGBColorSpace;
+    const hw = house(cb, { a: d.a, b: d.b, ring: d.ring, mass: false, roof: false, eave: 8.0, wall: tilesAt('#e8e0cc', 0.3),
+      bands: [{ y0: 6.4, y1: 8.0, c: '#3f6fae', mat: new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.5, metalness: 0.4 }) }],
+      openings: [{ kind: 'door2', s: 6.05, w: 3.7, y0: 0.05, h: 4.3, col: '#5a3a2c', fill: 'panels', frame: { c: '#4a3026', w: 0.1 } },
+        { kind: 'win', s: 6.05, w: 2.3, y0: 4.7, h: 0.4, col: '#2c3136', fill: 'glass', cols: 3, rows: 1, frame: { c: '#5a5e62', w: 0.05 } }] });
+    for (const q of [0.1, 4.1, 7.9]) cb.box(paintMat('#5a6e88', 0.6, 0.3), hw.F, q - 0.07, q + 0.07, 0, 0.03, hw.g, hw.g + 6.4);
+    const F = hw.F, g = hw.g, white = mats.plaster('#ecebe6'), blue = paintMat('#3a5aa8', 0.5, 0.3), O = 2.0;
+    for (const [s0, s1, gate] of [[-6, 3.3, false], [3.6, 12.3, true], [12.6, 16, false]] as [number, number, boolean][]) {
+      cb.box(gate ? blue : white, F, s0, s1, O - 0.12, O + 0.12, g, g + (gate ? 0.55 : 1.2)); cb.solid(F, s0, s1, O - 0.15, O + 0.15, g, g + 2.0);
+      for (let q = s0 + 0.1; q < s1; q += 0.14) cb.box(blue, F, q, q + 0.025, O - 0.02, O + 0.02, g + (gate ? 0.55 : 1.2), g + 2.0);
+      for (const y of [gate ? 0.6 : 1.25, 1.95]) cb.box(blue, F, s0, s1, O - 0.03, O + 0.03, g + y, g + y + 0.05);
+      if (gate) for (const q of [5.8, 9.9]) cb.box(paintMat('#f2f2ee', 0.6, 0), F, q - 0.22, q + 0.22, O + 0.12, O + 0.14, g + 0.06, g + 0.5);
+    }
+    for (const q of [3.45, 12.45]) { cb.box(white, F, q - 0.25, q + 0.25, O - 0.25, O + 0.25, g, g + 2.2); cb.solid(F, q - 0.25, q + 0.25, O - 0.25, O + 0.25, g, g + 2.2); } }
 }
 
 const mod: RefModule = { name: 'comercio-warehouses', ids: Object.keys(U).map(Number), build };   // every unit drawn here (was 4: the rest were drawn twice)

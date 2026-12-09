@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 28
+
+- **Changed:** 700152238's west face on Rua Barao do Rio Zezere (was grey with arched windows): split-face block, blue cladding, brown roller door with a slot window, and the white wall with blue railings and the blue emblem gate in front; 705776591 at the corner of Rua da Barquinha (was a plain grey wall): cream over a dark marble base, salmon panels behind the barred windows and door, pink slab edge, the striped corner. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_comercio_warehouses.ts`, `b_audit_r28.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r28_10, r28_16)
+- **Commit:** Audit round 28: rebuilt front by front from Google Street View (random audit round 28)
+
+![Audit round 28](building-changes/2026-12-09-audit-r28.jpg)
+
 ### 2026-12-09 · Audit round 27, Salgueiro Maia warehouse
 
 - **Changed:** 375090641 on Av. Fernando Salgueiro Maia (was a salmon two-storey house): a white warehouse with a glass curtain front; the portrait billboard on its pole, the fenced lot with tall timber poles and a low white wall, the drive-thru pylon at the car park. Image: game before | after from the photo spots (game renders only).
