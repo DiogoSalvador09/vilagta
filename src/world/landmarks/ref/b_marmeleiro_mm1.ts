@@ -1,6 +1,6 @@
 // Rua do Marmeleiro (x -1276 .. -1372, z 397 .. 469), from Diogo's Street View shots (data/refs/sv, 2026-05;
 // reference only).
-//  - 304655542: the supermarket's long side wall: grey sheet cladding over a white upper band, a lamp.
+//  - 304655542: Pingo Doce: its long side wall (grey sheet cladding over a white upper band, a lamp) and its car-park front.
 //  - 374561880: a white villa: a big arched porch under a tile pent roof, a wide glazed door, a balustrade wall on a
 //    rubble-stone base in front.        - 1293419413: its low white wing with a tile roof.
 //  - 1293419470: the carport beside it: a timber pergola roof on white posts, a white iron gate.
@@ -15,7 +15,8 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { pentRoof , tilesAt } from './en125Kit';
+import { pentRoof , tilesAt, panel, sign } from './en125Kit';
+import * as THREE from 'three';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -36,6 +37,33 @@ function build(cb: CB) {
   const H = (id: number, o: Partial<Parameters<typeof house>[1]> & { openings: Opening[] }) => { const d = D[id]; return house(cb, { a: d.a, b: d.b, ring: d.ring, eave: d.h[0], wall: mats.plaster('#f6f6f3'), ...o }); };
   const L = (id: number) => D[id].L;
   { H(304655542, { wall: mats.plaster('#f4f4f2'), base: { y: 3.6, m: tilesAt('#a9adb1', 1.2) }, openings: [] }); }
+  // Pingo Doce's car-park front (north, facing the EN125; Street View pd-1 .. pd-3, 9 Dec 2026): grey sheet cladding
+  // under a white upper band like its side, the glazed entrance near the west end in a dark grey portal, the logo over
+  // it; in front, rows of white shade-sail carports on steel posts over the parking bays.
+  { const d = D[304655542], P = house(cb, { a: [-1283.9, 371.4], b: [-1333.7, 385.1], ring: d.ring, eave: d.h[0], mass: false, roof: false,
+      wall: mats.plaster('#f4f4f2'), base: { y: 3.6, m: tilesAt('#a9adb1', 1.2) },
+      openings: [{ kind: 'french', s: 44.5, w: 6.0, y0: 0.05, h: 2.8, col: '#3a3d40', fill: 'glass', cols: 4, rows: 1, frame: { c: '#3a3d40', w: 0.1 } }] });
+    const dark = paintMat('#3a3d40', 0.6, 0.2), sail = paintMat('#f4f4f2', 0.8, 0).clone(), postM = paintMat('#9aa0a4', 0.4, 0.6);
+    sail.side = THREE.DoubleSide;
+    cb.box(dark, P.F, 40.6, 48.4, -0.02, 0.35, P.g, P.g + 3.9);   // the portal
+    sign(cb, P.F, P.g, 44.5, 3.15, 4.2, 0.6, panel('#f4f4f2', [{ t: 'Pingo Doce', c: '#3f8a2c', s: 0.8, font: '700 {px}px Arial, sans-serif' }], 1024, 160), 0.37);
+    // the shade sails, on the two carport blocks the 2023 photo shows (extra-buildings -50, -387, dropped below):
+    // a sail per ~7.5 m bay along each block, a twisted quad (high and low corners) on a centre post, 2.7-3.25 m up
+    const SAILS: P[][] = [[[-1294.2, 351.8], [-1291.9, 361], [-1323.4, 368.8], [-1325.7, 359.5]], [[-1344.4, 365.2], [-1330, 361.7], [-1327.8, 370.6], [-1342.2, 374.1]]];
+    for (const q0 of SAILS) {
+      const e = (i: number) => Math.hypot(q0[(i + 1) % 4][0] - q0[i][0], q0[(i + 1) % 4][1] - q0[i][1]);
+      const q = e(0) >= e(1) ? q0 : [q0[1], q0[2], q0[3], q0[0]];   // q[0] -> q[1] the long side, q[3] -> q[2] the other
+      const at = (u: number, v: number): P => { const A = [q[0][0] + (q[1][0] - q[0][0]) * u, q[0][1] + (q[1][1] - q[0][1]) * u], B = [q[3][0] + (q[2][0] - q[3][0]) * u, q[3][1] + (q[2][1] - q[3][1]) * u]; return [A[0] + (B[0] - A[0]) * v, A[1] + (B[1] - A[1]) * v]; };
+      const n = Math.max(1, Math.round(e(e(0) >= e(1) ? 0 : 1) / 7.5)), yb = P.g + 2.7;
+      for (let k = 0; k < n; k++) {
+        const u0 = k / n + 0.01, u1 = (k + 1) / n - 0.01, c = at((u0 + u1) / 2, 0.5);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.05, 8), postM); post.position.set(c[0], P.g + 1.52, c[1]); cb.extras.push(post);
+        const v = [[at(u0, 0.03), 0.55], [at(u1, 0.03), 0], [at(u1, 0.97), 0.55], [at(u0, 0.97), 0]].map(([w, dy]) => [(w as P)[0], yb + (dy as number), (w as P)[1]]);
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, sail); m.castShadow = true; cb.extras.push(m);
+      }
+    }
+  }
   { const l = L(374561880), h = H(374561880, { openings: [{ kind: 'door2', s: l * 0.55, w: 6.0, y0: 0.05, h: 2.8, col: '#f2f1ec', fill: 'plain', frame: 'none', arch: 0.9, depth: 1.8 }] });
     pentRoof(cb, h.F, l * 0.3, l * 0.85, h.g + 3.0, 0.6, 0.4);
     cb.box(paintMat('#2c3136', 0.3, 0.2), h.F, l * 0.45, l * 0.65, -1.78, -1.76, h.g + 0.1, h.g + 2.3); }
@@ -59,6 +87,7 @@ function build(cb: CB) {
 
 const mod: RefModule = {
   name: 'marmeleiro-mm1',
+  dropExtras: [-50, -387],
   ids: [304655542, 374561880, 374561881, 374561882, 374561883, 375050643, 1293419427, 1293419470],
   build,
 };
