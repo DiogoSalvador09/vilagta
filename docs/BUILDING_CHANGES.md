@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Two fronts corrected: Sousa Martins and Garça Real
+
+- **Changed:** Random Street View audit round 5: 285207437 on Rua Dr Sousa Martins is one storey (white, yellow pilasters and parapet band, grey stone base, a brown panelled door and a shuttered window); its 5.1 m LiDAR eave had given it a second floor. 705781852 on Rua da Garça Real is faced in beige diamond tiles to the top, not white render over a 3 m tiled base. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_centre_g2.ts`, `src/world/landmarks/ref/b_garcareal_gr1.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r5_2, r5_12)
+- **Commit:** Two fronts corrected: Sousa Martins and Garça Real: rebuilt front by front from Street View
+
+![Two fronts corrected: Sousa Martins and Garça Real](building-changes/2026-12-09-audit-r5-own.jpg)
+
 ### 2026-12-09 · Two missing boundary walls
 
 - **Changed:** Random Street View audit round 4: a ~3 m weathered white masonry wall on Rua Barão do Rio Zêzere (the game had an open lot) and a ~1.3 m rubble-stone garden wall with its gate opening on Rua do Limoeiro (the game had an open plaza). New module. The Limoeiro gate leaf is still only a low dark bar. Image: game before | after from the photo spots (game renders only).

@@ -26,7 +26,7 @@ const S: Record<number, FrontSpec> = {
   285193146: { wall: '#f6f6f3', dado: [0.6, '#5f646a'], row: 'd:#d9dbdc w', cornice: true },
   285207431: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'w d:#efefeb w', cornice: true },
   285207435: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'l:#f4f4f1 d:#f4f4f1', eave: true },
-  285207437: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'p:#6a2a1e w', cornice: true },
+  285207437: { wall: '#f6f6f3', dado: [0.6, '#9a9a98'], trim: '#e8c860', trimW: 0.2, band: '#e8c860', row: 'p:#6a3a22 w', parapet: 1.0, floors: 0, eaveH: 3.6 },   // one storey (Street View r5_2, 9 Dec)
   285207439: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'c c:#6a3a28 p:#6a2a1e', cornice: true },
   286249008: { wall: '#efe9dc', dado: [0.5, '#c9b896'], trim: '#e6dccb', row: 'c p:#2f5a3a', cornice: true },
   377956944: { wall: '#f6f6f3', dado: [0.6, '#8a8f94'], row: 'w w', up: 'w w' },
