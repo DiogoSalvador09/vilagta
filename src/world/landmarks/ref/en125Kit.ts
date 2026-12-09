@@ -104,6 +104,8 @@ export function specFront(cb: CB, d: { a: P; b: P; L: number; h: number[]; ring:
     const [c, col] = tok.split(':'), s0 = (i + 0.5) * l / t.length, bw = l / t.length;
     switch (c) {
       case 'w': return [{ kind: 'win', s: s0, w: Math.min(1.2, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#efefeb', frame: tf, shutter: 0.8 }];
+      case 'c': return [{ kind: 'win', s: s0, w: Math.min(1.0, bw - 0.4), y0: y0 + 0.9, h: 1.4, col: col ?? '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: tf }];
+      case 'C': return [{ kind: 'win', s: s0, w: Math.min(1.0, bw - 0.4), y0: y0 + 0.9, h: 1.5, col: col ?? '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: tf, arch: 0.25 }];
       case 'l': return [{ kind: 'win', s: s0, w: Math.min(1.1, bw - 0.4), y0: y0 + 1.0, h: 1.2, col: col ?? '#f4f4f1', fill: 'louvres', frame: tf }];
       case 'd': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'glass', cols: 1, rows: 3, frame: tf }];
       case 'p': return [{ kind: 'door', s: s0, w: 0.9, y0: y0 + 0.05, h: 2.3, col: col ?? '#f4f4f1', fill: 'panels', frame: tf }];

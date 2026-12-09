@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua General Humberto Delgado
+
+- **Changed:** 18 buildings on Rua General Humberto Delgado, from Google Street View looked up from the street: the Pombaline houses in white with grey stone surrounds and cornices, green French windows on iron balconettes, the brick-faced house and the grey-trimmed house with arched casements, the cottages with brown casements under tile eaves. specFront gets casement window tokens (c, C arched). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_humberto_hd1.ts`, `en125Kit.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua General Humberto Delgado: rebuilt front by front from Diogo's photos
+
+![Rua General Humberto Delgado](building-changes/2026-12-09-rua-humberto-delgado.jpg)
+
 ### 2026-12-09 · Rua Domiciliano Cavêm, Rua Manuel Caldeira, Rua Joaquim Robocho
 
 - **Changed:** 21 apartment blocks: the salmon 1980s blocks with red window frames, red-barred balconies and red doors (Clínica Pombalina's among them), and the white Robocho blocks over their shop row; specFront window frames made thinner. Image: game before | after from the photo spots (game renders only).
