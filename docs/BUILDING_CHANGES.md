@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 34, Rua da Palmeira field
+
+- **Changed:** The field on Rua da Palmeira: the roofless white ruin, two timber utility poles and the sagging post-and-wire fence with its torn green screen along the pavement. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r30.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r34_17)
+- **Commit:** Audit round 34, Rua da Palmeira field: rebuilt front by front from Google Street View (random audit round 34)
+
+![Audit round 34, Rua da Palmeira field](building-changes/2026-12-09-audit-r34b.jpg)
+
 ### 2026-12-09 · Audit round 34
 
 - **Changed:** 374561855 on Av. Fernando Salgueiro Maia: cream villa with the arched two-bay porch, a hipped tile roof, the low red-brick wall with black railings and the white baluster stretch in front; the paved car park with angled bays in front of the pink block on Rua Domiciliano Cavem (was bare sand). Image: game before | after from the photo spots (game renders only).

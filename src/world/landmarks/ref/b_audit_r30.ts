@@ -51,5 +51,21 @@ function montemor(cb: CB) {
   cb.solid(ru.F, 0, ru.L, -0.25, 0.25, g2, g2 + 4);
 }
 
-const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); montemor(cb); } };
+// The field on Rua da Palmeira (audit round 34, pano (-1519.4, -148.6) looking 351): a roofless white ruin (~5 x 4 m,
+// ~2.7 m) left of centre ~14 m in, two timber utility poles (~8 m) right of centre, a sagging post-and-wire fence with
+// a torn green screen along the back of the pavement.
+function palmeira(cb: CB) {
+  const h = 351 * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx, at = (f: number, r: number): P => [-1519.4 + fx * f + rx * r, -148.6 + fz * f + rz * r];
+  const ruin = mats.weathered('#ece8de');
+  for (const [a, b, top] of [[[14, -9], [14, -4], 2.7], [[14, -4], [18, -4], 2.5], [[18, -4], [18, -9], 2.2], [[18, -9], [14, -9], 2.6]] as [[number, number], [number, number], number][]) {
+    const { F, L } = lineFrame(at(...a), at(...b)), g = cb.ground(at(...a)); cb.box(ruin, F, 0, L, -0.15, 0.15, g, g + top); cb.solid(F, 0, L, -0.15, 0.15, g, g + top); }
+  const timber = paintMat('#7a6248', 0.9, 0);
+  for (const [f, r] of [[6, 4.2], [24, 1.5]]) { const p = at(f, r), m = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 8.5, 8), timber); m.position.set(p[0], cb.ground(p) + 4.25, p[1]); m.castShadow = true; cb.extras.push(m); }
+  const { F, L } = lineFrame(at(2.2, -6), at(2.2, 16)), g = cb.ground(at(2.2, 4));
+  for (let q = 0; q <= L; q += 3.2) cb.box(timber, F, q - 0.05, q + 0.05, -0.05, 0.05, g, g + 1.2);
+  for (const y of [0.4, 0.8, 1.15]) cb.box(paintMat('#8a8e90', 0.4, 0.6), F, 0, L, -0.005, 0.005, g + y, g + y + 0.01);
+  cb.box(paintMat('#2f4a3a', 0.9, 0), F, 8.5, 12.5, -0.01, 0.01, g + 0.05, g + 0.6);
+}
+
+const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); } };
 export default mod;
