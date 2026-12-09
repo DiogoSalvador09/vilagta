@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua da Armada
+
+- **Changed:** 8 buildings on Rua da Armada (x -124 .. 207): the long peach block over its white marble base with the bar balcony along the first floor, the white block with dark brown aluminium windows, the house trimmed in pale blue, the blue nº 33 with its arched window surrounds and blue double door, the white house with brown windows in beige stone, the cream blocks at the east end. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_armada_ar1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Armada: rebuilt front by front from Diogo's photos
+
+![Rua da Armada](building-changes/2026-12-09-rua-da-armada.jpg)
+
 ### 2026-12-09 · Rua Alfredo Barreto
 
 - **Changed:** 16 buildings on Rua Alfredo Barreto (x -446 .. -574): the row of modern white townhouses, each with its grey roller garage, the open porch recessed under a beige soffit with steps and a low front wall and grey bar gate, the beige box and grey-railed balcony upstairs, mirrored in pairs as the photos show; the row ends' blank walls over crazy-paved stone; the beige stone-faced block. facade.ts gets an open-porch opening fill ('plain'). Image: game before | after from the photo spots (game renders only).
