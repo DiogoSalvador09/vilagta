@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Intermarché, its real shopfront
+
+- **Changed:** The Intermarché north of the station was a plain grey box (a one-line spec on its back wall). Street View: the shopfront is on the west side over the car park: red lower wall with shop glazing and glazed entrance doors, a white canopy band all along, orange cladding to the north and brown-orange panels with the Intermarché lettering to the south. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_intermarche.ts`, `src/world/landmarks/ref/b_facing_fb1.ts`
+- **Built from:** Google Street View looked up from the car park (2026-05, reference only, kept in data/sv-look im-*)
+- **Commit:** Intermarché, its real shopfront: rebuilt front by front from Street View
+
+![Intermarché, its real shopfront](building-changes/2026-12-09-intermarche.jpg)
+
 ### 2026-12-09 · Família Viva, beside the GYM
 
 - **Changed:** Diogo's screenshot at (-146, -323) showed a long blank wall. Street View: a grey hall under a black timber-clad fascia carrying the Família Viva sign, high white-framed windows over white poster panels, a grey sliding door, then a white shed trimmed in blue with a blue roller door. Own module now (it was a one-line spec in road-facing batch 1). Image: game before | after from the photo spots (game renders only).
