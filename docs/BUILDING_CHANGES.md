@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 16
+
+- **Changed:** Transformer kiosk, utility block and fenced generator by the retail park on Av. Fernando Salgueiro Maia; rubble-stone pier and chain-link with teal mesh before the blue-trimmed cottage; townhouse 701529615 garage on the left like its neighbour; 374323371 balcony bays and louvred centre windows; 705781874 pale yellow with its small window, barred brown door and roller window. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r16.ts`, `b_en125_t6.ts`, `b_alfredobarreto_ab1.ts`, `b_misc_g9.ts`, `b_bairro_w3.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r16_*)
+- **Commit:** Audit round 16: rebuilt front by front from Google Street View (random audit round 16)
+
+![Audit round 16](building-changes/2026-12-09-audit-r16.jpg)
+
 ### 2026-12-09 · Audit round 15
 
 - **Changed:** Prefab hut row on Rua Armando Luis Caleiro Lopes; billboards, empty frame and reed fence at the Municipio de Playa roundabout; garden walls and paved car park on Av. Fernando Salgueiro Maia; cream villa with arched porch and lattice balcony plus its white neighbour and fences (374538440/442); 3829 white not green, 374543828 green with its avenue front, 3830 flat pierced parapet; 1031040225's west front with the slatted loggia; derelict 285879837 on Rua da Princesa. Image: game before | after from the photo spots (game renders only).

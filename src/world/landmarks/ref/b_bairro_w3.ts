@@ -50,7 +50,7 @@ const S: Record<number, Spec> = {
   705781869: { wall: '#f6f6f3', trim: '#e0a04a', row: 'w' },
   705781870: { wall: '#f6f6f3', trim: '#e0a04a', row: 'w w' },
   705781871: { wall: '#f1e6c8', row: 'w l:#f4f4f1', eave: true },
-  705781874: { wall: '#efcf7a', dado: [0.9, '#9aa0a5'], row: 'g:#3a2a24 w', up: 'w' },
+  705781874: { wall: '#f4dc9c', dado: [0.9, '#9aa0a5'], row: 'c g:#5a3a28 w - -', up: 'w' },
   705781875: { wall: '#f1e6c8', dado: [0.9, '#a9acae'], row: 'd:#f4f4f1', eave: true },
   705781876: { wall: '#f6f6f3', band: '#2f5fc8', dado: [0.4, '#2f5fc8'], row: 'w l:#4a2e20', up: 'w' },
   705781877: { wall: '#f6f6f3', band: '#2f5fc8', dado: [0.4, '#2f5fc8'], row: 'l:#4a2e20 d:#4a2e20' },

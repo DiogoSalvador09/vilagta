@@ -27,7 +27,7 @@ const S: Record<number, FrontSpec> = {
   375953558: { wall: '#efe4cc', dado: [0.4, '#d9d4c8'], row: '(w w w)*2', up: '(w w w)*2' },
   375953559: { wall: '#efe4cc', dado: [0.4, '#d9d4c8'], row: '(w w w)*2', up: '(w w w)*2' },
   374323370: { eaveH: 8.9, wall: '#efc8a8', dado: [3.0, '#ece6da'], trim: '#f4f1e6', band: '#f4ead6', row: 'w w d w w', up: 'D D c D D', bal: '#2a2a2a' },
-  374323371: { eaveH: 8.9, wall: '#efc8a8', dado: [3.0, '#ece6da'], trim: '#f4f1e6', band: '#f4ead6', row: 'w w d w w', up: 'D D c D D', bal: '#2a2a2a' },
+  374323371: { eaveH: 8.9, wall: '#f4d0aa', dado: [3.0, '#ece6da'], trim: '#f4f1e6', band: '#f4ead6', row: 'w w d w w', up: 'B B l l B B', bal: '#2a2a2a' },
   374323373: { eaveH: 8.9, wall: '#efc8a8', dado: [3.0, '#ece6da'], trim: '#f4f1e6', band: '#f4ead6', row: 'c c d w w', up: 'D D c D D', bal: '#2a2a2a' },
   374323375: { wall: '#efc8a8', dado: [3.0, '#ece6da'], trim: '#f4f1e6', row: 'd', up: 'c' },
   705784400: { wall: '#f6f6f3', dado: [0.6, '#5f646a'], trim: '#a9acae', trimW: 0.2, row: 'c p:#3a7a4a c', floors: 0, cornice: true },

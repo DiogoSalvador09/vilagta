@@ -37,7 +37,7 @@ function build(cb: CB) {
   const stone = tilesAt('#c9ab7e', 0.35);
   // townhouses: garage left or right as the photos show (mirrored in pairs)
   const town: [number, boolean][] = [[701350493, false], [701350494, false], [701350495, false], [701350497, true], [701350498, true], [701350499, false], [701350500, true],
-    [701529614, true], [701529615, false], [701529616, true], [701541702, false], [701541703, true], [701541704, false]];
+    [701529614, true], [701529615, true], [701529616, true], [701541702, false], [701541703, true], [701541704, false]];
   for (const [id, garLeft] of town) {
     const d = D[id], l = d.L, gw = Math.min(3.0, l * 0.42), gs = garLeft ? gw / 2 + 0.2 : l - gw / 2 - 0.2, ps0 = garLeft ? gw + 0.5 : 0.3, ps1 = garLeft ? l - 0.3 : l - gw - 0.5, pm = (ps0 + ps1) / 2;
     const h = H(id, { openings: [

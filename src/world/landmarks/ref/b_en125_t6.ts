@@ -120,7 +120,11 @@ function build(cb: CB) {
     ],
     balconies: [{ s0: 4.2, s1: 7.6, y: 3.1, d: 0.8, rail: '#1e1f21' }],
   });
-  gardenWall(cb, [-1543.7, 403.9], [-1555.7, 407.5], { h: 0.4, c: '#d7d4cc', rail: 1.6, screen: '#2f5a43' });
+  // audit round 16 (pano (-1549.3, 397.6) looking 163): a rubble-stone pier wall with the letterboxes first, then
+  // chain-link on posts hung with teal privacy mesh
+  { const A: [number, number] = [-1543.7, 403.9], B: [number, number] = [-1555.7, 407.5], k = 3.5 / Math.hypot(B[0] - A[0], B[1] - A[1]), M: [number, number] = [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k];
+    gardenWall(cb, A, M, { h: 1.3, c: '#c8b496', cap: '#bfae92', t: 0.35 });
+    gardenWall(cb, M, B, { h: 0.25, c: '#d7d4cc', rail: 1.9, railC: '#4a4e50', screen: '#5aae96' }); }
   const h47 = house(cb, {
     a: [-1545.4, 408.6], b: [-1558.2, 411.3], ring: [[-1545.4, 408.6], [-1542.3, 425.1], [-1554.2, 427.7], [-1558.2, 411.3]],
     eave: 3.0, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.3, c: '#dedcd5' },
