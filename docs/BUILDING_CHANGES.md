@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Casa do Benfica and the Tommy Dourador car wash
+
+- **Changed:** Diogo's screenshot at (-244, -292) showed a long red RESTAURANTE front. Street View: the restaurant is only the west 5.6 m (red dado and fascia); the rest is the Tommy Dourador car wash on a grey base: a brown-framed window, the wide dark wash bay under its oval sign, two windows, the rust-brown gate with an open grille above. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_casa_benfica_nortenha.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/sv-look est-rest*)
+- **Commit:** Casa do Benfica and the Tommy Dourador car wash: rebuilt front by front from Street View
+
+![Casa do Benfica and the Tommy Dourador car wash](building-changes/2026-12-09-tommy-dourador.jpg)
+
 ### 2026-12-09 · Continente Modelo and Pingo Doce on the EN125
 
 - **Changed:** Continente Modelo built (it was a generic box): glass curtain wall under a white flat canopy and grey fascia, CONTINENTE in free-standing red letters, modelo on the glass, the red C roundel panel, BAGGA and wells. Pingo Doce gets its car-park front (grey cladding under a white band, the glazed entrance in a dark portal, the logo) and its white shade-sail carports on posts, on the two carport blocks the 2023 photo shows (they were generic flat slabs). Image: game before | after from the photo spots (game renders only).

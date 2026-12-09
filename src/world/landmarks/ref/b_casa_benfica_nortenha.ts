@@ -5,7 +5,8 @@
 // photos show them.
 //  - Casa do Benfica (701286155), south front (s from the west): white over a red dado under a red fascia (its name sign
 //    comes from the shop-sign layer): the restaurant's windows and door with a red RESTAURANTE panel, brown-framed
-//    windows, the car wash's big dark opening with its round logo.
+//    windows; then the Tommy Dourador car wash (9 Dec 2026, Street View): its dark wash bay under the oval sign, brown
+//    windows, the rust-brown gate with an open grille above.
 //  - Nortenha (376222504), north front (s from the east): cream: the green garage door, a grille door, grilled windows,
 //    the café window; windows above. West front (s from the north): the café window, the white grille door, a window with
 //    green shutters; a green-shuttered french window with an iron balcony above.
@@ -39,18 +40,25 @@ function build(cb: CB) {
   const red = '#c8282a', bf = { c: '#6a4228', w: 0.08 };
   const hb = house(cb, {
     a: [-258.6, -300.8], b: [-237.4, -306.6], ring: [[-258.6, -300.8], [-237.4, -306.6], [-245.1, -335.5], [-266.4, -329.9]],
-    eave: 5.0, parapet: 5.6, wall: mats.weathered('#f2f0ea'), wallUV: 3, plinth: { y: 1.0, c: red }, cornice: '#ecebe6',
+    eave: 5.0, parapet: 5.6, wall: mats.weathered('#f2f0ea'), wallUV: 3, plinth: { y: 0.35, c: '#bdbab2' }, cornice: '#ecebe6',
+    // (9 Dec 2026, Street View est-rest*: the restaurant is only the west 5.6 m; the rest is the Tommy Dourador car
+    //  wash: a brown-framed window, the wide dark wash bay under the oval sign, two windows, the rust-brown gate)
     openings: [
-      ...[1.6, 4.0, 8.2].map((s): Opening => ({ kind: 'win', s, w: 1.6, y0: 1.0, h: 1.7, col: '#d8c8a0', cols: 1, rows: 1, frame: { c: red, w: 0.08 } })),
-      { kind: 'door', s: 6.2, w: 1.0, y0: 0.05, h: 2.5, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 2, frame: { c: red, w: 0.1 } },
-      { kind: 'win', s: 10.6, w: 1.4, y0: 1.2, h: 1.4, col: '#3a3028', cols: 2, rows: 2, frame: bf },
-      { kind: 'door2', s: 14.6, w: 4.0, y0: 0.05, h: 3.6, col: '#1d1e20', fill: 'panels', frame: 'none' },
-      ...[18.4, 20.6].map((s): Opening => ({ kind: 'win', s, w: 1.3, y0: 1.2, h: 1.4, col: '#3a3028', cols: 2, rows: 2, frame: bf })),
+      { kind: 'win', s: 1.5, w: 1.3, y0: 1.0, h: 1.5, col: '#d8c8a0', cols: 1, rows: 1, frame: { c: red, w: 0.08 } },
+      { kind: 'door', s: 3.4, w: 1.0, y0: 0.05, h: 2.5, col: '#c9d0d4', fill: 'glass', cols: 1, rows: 2, frame: { c: red, w: 0.1 } },
+      { kind: 'win', s: 4.9, w: 0.9, y0: 1.0, h: 1.5, col: '#d8c8a0', cols: 1, rows: 1, frame: { c: red, w: 0.08 } },
+      { kind: 'win', s: 7.6, w: 1.3, y0: 1.3, h: 1.6, col: '#5a4030', fill: 'louvres', frame: bf },
+      { kind: 'door2', s: 11.2, w: 3.6, y0: 0.05, h: 3.4, col: '#141516', fill: 'plain', frame: 'none', depth: 6 },
+      ...[15.0, 17.2].map((s): Opening => ({ kind: 'win', s, w: 1.3, y0: 1.3, h: 1.6, col: '#5a4030', fill: 'louvres', frame: bf })),
+      { kind: 'door2', s: 19.8, w: 3.6, y0: 0.05, h: 2.6, col: '#6e3a26', fill: 'panels', frame: 'none' },
+      { kind: 'win', s: 19.8, w: 3.6, y0: 2.7, h: 1.1, col: '#2a2420', fill: 'bars', frame: 'none' },
     ],
   });
-  cb.box(paintMat(red, 0.7, 0), hb.F, 0, 11.6, 0, 0.12, hb.g + 3.0, hb.g + 3.5);
+  cb.box(paintMat(red, 0.7, 0), hb.F, 0, 5.6, 0, 0.12, hb.g + 3.0, hb.g + 3.5);   // the restaurant's red fascia
+  cb.box(paintMat(red, 0.7, 0), hb.F, 0, 5.6, 0, 0.04, hb.g, hb.g + 1.0);           // and its red dado
   cb.plane(textTex(256, 64, (x) => { x.fillStyle = red; x.fillRect(0, 0, 256, 64); x.fillStyle = '#ffffff'; x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.fillText('RESTAURANTE', 128, 44); }), hb.F, 2.8, 0.05, hb.g + 2.6, 2.4, 0.6);
-  cb.plane(textTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); x.fillStyle = '#1f3a5a'; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill(); x.strokeStyle = '#f2f2ee'; x.lineWidth = 4; x.beginPath(); x.arc(64, 64, 52, 0, 7); x.stroke(); for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(200,220,240,0.7)'; x.beginPath(); x.arc(30 + i * 13, 40 + (i % 2) * 40, 5, 0, 7); x.fill(); } }), hb.F, 17.0, 0.05, hb.g + 4.2, 1.6, 1.6, { transparent: true });
+  cb.plane(textTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); x.fillStyle = '#1f3a5a'; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill(); x.strokeStyle = '#f2f2ee'; x.lineWidth = 4; x.beginPath(); x.arc(64, 64, 52, 0, 7); x.stroke(); for (let i = 0; i < 6; i++) { x.fillStyle = 'rgba(200,220,240,0.7)'; x.beginPath(); x.arc(30 + i * 13, 40 + (i % 2) * 40, 5, 0, 7); x.fill(); } }), hb.F, 11.2, 0.05, hb.g + 4.2, 2.6, 1.6, { transparent: true });
+  cb.plane(textTex(256, 160, (x) => { x.clearRect(0, 0, 256, 160); x.fillStyle = '#e8dcb0'; x.textAlign = 'center'; x.font = 'italic bold 40px Georgia, serif'; x.fillText('Tommy', 128, 62); x.fillText('Dourador', 128, 104); x.font = 'italic 20px Georgia, serif'; x.fillText('Lavagem Auto', 128, 134); }), hb.F, 11.2, 0.07, hb.g + 4.2, 2.4, 1.5, { transparent: true });
   // ---- Nortenha (north + west fronts) ----
   const rn: P[] = [[-301.8, -267.7], [-312.0, -265.2], [-312.5, -264.5], [-313.0, -263.3], [-312.8, -261.8], [-310.9, -254.6], [-304.1, -256.3], [-299.2, -257.4]];
   const cr = mats.plaster('#f2e8d0'), gr = '#2f6a4a';
