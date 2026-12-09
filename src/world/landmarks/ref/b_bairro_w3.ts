@@ -35,7 +35,7 @@ const D: Record<number, F> = {
   705781850: { a: [-1150.2, -148.6], b: [-1159.1, -144.4], L: 9.8, h: [3.2, 4.1], ring: [[-1141.1, -129.3], [-1148.4, -130], [-1152.9, -130.4], [-1159.1, -144.4], [-1150.2, -148.6]] },
   705781851: { a: [-1159.5, -145.5], b: [-1173.9, -139.4], L: 15.6, h: [8.2, 11.9], ring: [[-1152.9, -130.4], [-1156.5, -130.4], [-1170.1, -130.4], [-1173.9, -139.4], [-1159.5, -145.5]] },
 };
-type Spec = { wall: string; dado?: [number, string]; trim?: string; band?: string; row: string; up?: string; bal?: string; eave?: boolean; tiles?: [string, string]; stone?: boolean; parapet?: number; cornice?: boolean };
+type Spec = { wall: string; dado?: [number, string]; trim?: string; band?: string; row: string; up?: string; bal?: string; eave?: boolean; tiles?: [string, string]; stone?: boolean; flags?: string; parapet?: number; cornice?: boolean };
 const S: Record<number, Spec> = {
   705784396: { wall: '#f0c6a6', trim: '#c9774a', dado: [0.3, '#e0a888'], row: 'g w', parapet: 0.9, cornice: true },   // a cornice parapet hides the roof (r9_4)
   705784397: { wall: '#f6f6f3', trim: '#e0a04a', dado: [0.8, '#bdb6aa'], row: 'l:#5a3a28 g G', up: 'w w', bal: '#e0a04a' },
@@ -45,7 +45,9 @@ const S: Record<number, Spec> = {
   705784412: { wall: '#f6f6f3', band: '#d9773e', dado: [0.8, '#d9773e'], row: 'w g', eave: true },
   705784413: { wall: '#f6f6f3', band: '#d9773e', dado: [0.8, '#d9773e'], row: 'd:#f4f4f1 w', up: 'w w', bal: '#1e1f21' },
   705784414: { wall: '#f6f6f3', tiles: ['#c8642a', '#d8743a'], row: 'd:#f4f4f1 w w', up: 'w' },
-  705784417: { wall: '#f6f6f3', tiles: ['#b9a08a', '#cdb8a0'], row: 'd:#f4f4f1 l:#f4f4f1 l:#f4f4f1', up: 'w' },
+  // audit round 43 (pano (-1128.9, 52.9) looking 87; s from the north): the ground floor in irregular pinkish flagstone
+  // under the cantilevered white upper floor, two white doors with transoms (nº 12), white louvred shutters
+  705784417: { wall: '#f6f6f3', flags: '#d8bca8', row: 'd:#f4f4f1 d:#f4f4f1 l:#f4f4f1 l:#f4f4f1', up: 'w' },
   705781865: { wall: '#f1e6c8', row: 'w', eave: true },
   705781869: { wall: '#f6f6f3', trim: '#e0a04a', row: 'w' },
   705781870: { wall: '#f6f6f3', trim: '#e0a04a', row: 'w w' },
@@ -77,7 +79,7 @@ function build(cb: CB) {
     const two = !!s.up && eave > 5;
     const h = house(cb, {
       a: d.a, b: d.b, ring: d.ring, eave, ...(s.parapet ? { parapet: eave + s.parapet } : {}), ...(s.cornice ? { cornice: '#f2e2d2' } : {}), wall: s.stone ? tilesAt('#cdbda4', 0.2) : mats.plaster(s.wall),
-      ...(s.tiles ? { base: { y: 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 } } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
+      ...(s.flags ? { base: { y: 2.9, m: mats.stone(s.flags) } } : s.tiles ? { base: { y: 2.9, m: checker(s.tiles[0], s.tiles[1]), uv: 0.6 } } : s.dado ? { base: { y: s.dado[0], m: mats.plaster(s.dado[1]) } } : { plinth: { y: 0.3, c: '#d9d7d0' } }),
       bands: s.band ? [{ y0: 2.8, y1: 3.1, c: s.band, p: 0.03 }] : [],
       openings: [...parse(s.row, 0), ...(two ? parse(s.up!, 2.9) : [])],
       balconies: two && s.bal ? [{ s0: 0.2, s1: l - 0.2, y: 3.0, d: 0.8, rail: s.bal, edge: '#f2f2ee' }] : [],

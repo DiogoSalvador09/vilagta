@@ -274,6 +274,9 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[68.4, 761.4], [62.6, 763.1], [57.1, 743.8], [62.9, 742.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'parking', p: [[-615.5, -202.9], [-617, -214.8], [-605.1, -216.3], [-603.6, -204.4]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'parking', p: [[-790.7, -272.5], [-792.3, -278.3], [-778.8, -281.9], [-777.2, -276.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 43: the asphalt bays in front of the yellow/pink block on Rua Dr. José Sequeira Colaço Fernandes (pano
+  // (-400.8, 207.5) looking 346); the game had calçada
+  r.areas.push({ k: 'parking', p: [[-408.8, 208.5], [-411, 199.7], [-395.5, 195.9], [-393.3, 204.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 43
+
+- **Changed:** 705784417 on Rua da Cegonha Branca: the ground floor in pinkish flagstone instead of the brown checkerboard tiles, two white doors with transoms, white louvred shutters; the asphalt bays in front of the yellow/pink block on Rua Dr. Jose Sequeira Colaco Fernandes (was calcada). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_bairro_w3.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r43_0, r43_10)
+- **Commit:** Audit round 43: rebuilt front by front from Google Street View (random audit round 43)
+
+![Audit round 43](building-changes/2026-12-09-audit-r43.jpg)
+
 ### 2026-12-09 · Audit round 42, Salgueiro Maia bus shelter
 
 - **Changed:** The glass bus shelter at the east end of the green-screened fence on Av. Fernando Salgueiro Maia, and the fence's base faced in rubble stone (was plain render). Image: game before | after from the photo spots (game renders only).
