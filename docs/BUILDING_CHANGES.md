@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Pato Real
+
+- **Changed:** 24 buildings on Rua do Pato Real (x -950 .. -1070) rebuilt front by front from Diogo's photos: the yellow cottage under its pierced grey parapet, the pink-dado and red-trimmed cottages, the brown-mosaic and checkerboard-tiled fronts, the wall of stone slips with its row of clay pots, the yellow arcade house, the brown-tiled block with its deep entrance; OSM slivers between fronts claimed flat. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_patoreal_p1.ts`, `b_patoreal_p2.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Pato Real: 24 fronts one by one from Diogo's photos
+
+![Rua do Pato Real](building-changes/2026-12-09-rua-do-pato-real.jpg)
+
 ### 2026-12-09 · Rua Jacinto José de Andrade
 
 - **Changed:** 28 houses on Rua Jacinto José de Andrade (x -12 .. -103, z 438 .. 590) rebuilt front by front from Diogo's photos: the grey and yellow cottages with their grilled doors and breeze-block panels, the green-tiled house, the navy-trimmed pair (nº 25), the mint-green houses with the curved balcony and slit window, the pink cottages with the striped crenellated parapet, the pink-trimmed and stone-framed houses. Image: game before | after from the photo spots (game renders only).
