@@ -100,6 +100,19 @@ function build(cb: CB) {
     balconies: [3.3, 6.2].flatMap((y) => [{ s0: 1.0, s1: 3.0, y, d: 0.6, rail: '#1e1f21' }, { s0: 9.0, s1: 11.0, y, d: 0.6, rail: '#1e1f21' }]),
   });
   for (const [s0, s1] of [[4.4, 5.1], [6.9, 7.6]]) cb.box(paintMat('#e3b54a', 0.8, 0), h90.F, s0, s1, 0, 0.015, h90.g + 0.6, h90.g + 9.0);
+  // 890's east face on Rua da Columbófila (audit round 29, pano (-993.1, -52.4) looking 248): white ground floor in an
+  // orange pilaster frame with a black-framed window, a wide white-framed window right, a navy base, orange upper floors
+  // with a curved iron balcony over the framed bay
+  { const orange = '#eebc6a', bk = { c: '#2a2e33', w: 0.14, p: 0.03 };
+    house(cb, { a: [-996.1, -46.9], b: [-1002.9, -62.3], ring: [[-1002.9, -62.3], [-996.1, -46.9], [-1007.2, -41.9], [-1014, -57.3]], mass: false, roof: false,
+      eave: 9.0, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.6, c: '#22304e' },
+      bands: [{ y0: 3.0, y1: 9.0, c: orange, s0: 1.1, s1: 16.8, p: 0.01 }, { y0: 0.6, y1: 3.0, c: orange, s0: 1.8, s1: 2.1, p: 0.05 }, { y0: 0.6, y1: 3.0, c: orange, s0: 4.6, s1: 4.9, p: 0.05 },
+        { y0: 0.6, y1: 3.0, c: orange, s0: 5.3, s1: 5.6, p: 0.03 }, { y0: 2.6, y1: 3.0, c: orange, s0: 1.8, s1: 4.9, p: 0.08 }],
+      openings: [{ kind: 'win', s: 3.35, w: 1.1, y0: 1.1, h: 1.1, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 4, frame: bk },
+        { kind: 'win', s: 7.4, w: 2.8, y0: 0.95, h: 1.4, col: '#f4f4f1', fill: 'glass', cols: 4, rows: 2, frame: { c: '#f4f4f1', w: 0.1 } },
+        { kind: 'french', s: 3.25, w: 2.0, y0: 3.2, h: 2.1, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 3, frame: { c: '#f4f4f1', w: 0.08 } },
+        { kind: 'win', s: 7.4, w: 2.4, y0: 3.9, h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 3, rows: 1, frame: { c: '#f4f4f1', w: 0.08 } }],
+      balconies: [{ s0: 1.9, s1: 4.6, y: 3.1, d: 0.5, rail: '#1e1f21' }] }); }
 }
 
 const mod: RefModule = {

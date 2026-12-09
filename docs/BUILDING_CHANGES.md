@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 29
+
+- **Changed:** 375921890's east face on Rua da Columbofila (was dark stone cladding): white ground floor in an orange pilaster frame, black-framed window, wide white window, navy base, orange upper floors with the curved iron balcony; 285207431 on Rua Dr. Sousa Martins: small beige tiles over a grey stone base, window-door-window-window, stained parapet; the Intermarche car park's bays continued up to the store (the pano stands in a bay). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_patoreal_p1.ts`, `b_centre_g2.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r28_5, r29_0, r29_2)
+- **Commit:** Audit round 29: rebuilt front by front from Google Street View (random audit rounds 28-29)
+
+![Audit round 29](building-changes/2026-12-09-audit-r29.jpg)
+
 ### 2026-12-09 · Audit round 28
 
 - **Changed:** 700152238's west face on Rua Barao do Rio Zezere (was grey with arched windows): split-face block, blue cladding, brown roller door with a slot window, and the white wall with blue railings and the blue emblem gate in front; 705776591 at the corner of Rua da Barquinha (was a plain grey wall): cream over a dark marble base, salmon panels behind the barred windows and door, pink slab edge, the striped corner. Image: game before | after from the photo spots (game renders only).

@@ -24,7 +24,9 @@ const S: Record<number, FrontSpec> = {
   285193143: { wall: '#f6f6f3', dado: [0.5, '#e8d8b0'], trim: '#d8c49a', row: 'l:#4a3a30', eave: true },
   285193144: { wall: '#f6f6f3', tiles: ['#a9bcd8', '#eef2f6'], tilesH: 2.8, dado: [0.3, '#5f646a'], row: 'p:#9aa0a5 w', up: 'B w', bal: '#f2f2ee', balSolid: '#f2f2ee', cornice: true },   // azulejos, balcony slab (r8_4)
   285193146: { wall: '#f6f6f3', dado: [0.6, '#5f646a'], row: 'd:#d9dbdc w', cornice: true },
-  285207431: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'w d:#efefeb w', cornice: true },
+  // audit round 29 (pano (7.1, 254.7) looking 74): faced in small beige tiles over a grey stone base, window, door (nº 12),
+  // window, window, all with roller shutters, a stained render parapet over a white cornice
+  285207431: { wall: '#ecdcc4', tiles: ['#ece8dc', '#e6e1d4'], tilesH: 2.95, dado: [0.8, '#9a9ea2'], trim: '#e6e2d8', row: 'w d:#efefeb w w', cornice: true, parapet: 0.9 },
   285207435: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'l:#f4f4f1 d:#f4f4f1', eave: true },
   285207437: { wall: '#f6f6f3', dado: [0.6, '#9a9a98'], trim: '#e8c860', trimW: 0.2, band: '#e8c860', row: 'p:#6a3a22 w', parapet: 1.0, floors: 0, eaveH: 3.6 },   // one storey (Street View r5_2, 9 Dec)
   285207439: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'c c:#6a3a28 p:#6a2a1e', cornice: true },

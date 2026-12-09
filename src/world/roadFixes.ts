@@ -237,6 +237,8 @@ function missingStreets(r: RawWorld): void {
   // round 23: the asphalt car park with painted bays off Rua Barão do Rio Zêzere towards the Intermarché (pano
   // (-328.8, -521.6) looking 344; the 2023 photo's dark block x -347 .. -334, z -537 .. -522); the game had sand
   r.areas.push({ k: 'parking', p: [[-347, -522], [-334, -522], [-334, -537], [-347, -537]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // ...and its bays continue east up to the store front: the pano itself stands in a bay (round 28, same pano)
+  r.areas.push({ k: 'parking', p: [[-338.1, -517.9], [-341.4, -529.4], [-327, -533.6], [-323.7, -522]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
