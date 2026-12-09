@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua do Marmeleiro
+
+- **Changed:** 8 buildings on Rua do Marmeleiro (x -1276 .. -1372): the white villa with its big arched porch, the beige house with taupe panels under a breeze-block parapet, the yellow-trimmed house with its balustrade balcony over an arched porch, the cream house with the round opening in its porch, the carport pergola, the supermarket's clad side wall. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_marmeleiro_mm1.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua do Marmeleiro: rebuilt front by front from Diogo's photos
+
+![Rua do Marmeleiro](building-changes/2026-12-09-rua-do-marmeleiro.jpg)
+
 ### 2026-12-09 · Rua do Exército
 
 - **Changed:** 13 buildings on Rua do Exército (x -400 .. -455): the pieces of the arcaded block on the south side (round arches on stone piers with the shops behind grilles, arched loggias and white-railed balconies above, pink pilasters), matching the friend's rebuilt corner; the granite-faced shops under a white balustrade balcony; the old ochre wall with its breeze-block parapet; Toledo café under its striped awning. Image: game before | after from the photo spots (game renders only).
