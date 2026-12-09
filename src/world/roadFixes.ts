@@ -214,6 +214,9 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[-262, 439], [-222, 439], [-222, 456.5], [-262, 456.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
   // the bays along Av. Doutor Álvaro Cunhal's north side under the flats' grey-tiled podium (pano rs8 at (-840, -256)):
   // asphalt, 5 m deep, 3.3 m off the way's line, x -868 .. -821; the game had calçada
+  // the calçada square by the pines on Av. Engenheiro Sebastião Ramirez with its billboards (pano rs12 at (63, 775); the
+  // billboards are b_ramirez_billboards.ts): the game had sand and scrub
+  r.areas.push({ k: 'plaza', p: [[77.5, 774.7], [50.5, 781.9], [54.1, 795.4], [81.1, 788.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'parking', p: [[-866.9, -248.3], [-820.9, -261.5], [-822.3, -266.3], [-868.3, -253.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 

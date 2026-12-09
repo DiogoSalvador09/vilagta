@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The billboard square on Av. Sebastião Ramirez
+
+- **Changed:** Random Street View audit: by the pines on Av. Engenheiro Sebastião Ramirez there is a calçada square with two big roadside billboards on steel posts and a red sign totem; the game had sand and scrub. Square added as a plaza (roadFixes.ts), billboards (generic posters, not copies of the adverts) and the totem in a new module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_ramirez_billboards.ts`, `src/world/roadFixes.ts`
+- **Built from:** Google Street View at the exact pano position (2026-05, reference only, data/sv-look rs12)
+- **Commit:** The billboard square on Av. Sebastião Ramirez: rebuilt front by front from Street View
+
+![The billboard square on Av. Sebastião Ramirez](building-changes/2026-12-09-ramirez-billboards.jpg)
+
 ### 2026-12-09 · Two car parks the game paved as plazas
 
 - **Changed:** Random Street View audit: the asphalt car park in front of the school on Rua de Santo António de Arenilha (it was a sand plaza) and the bays along Av. Doutor Álvaro Cunhal's north side (it was calçada) added as parking areas on the asphalt the 2023 photo shows (roadFixes.ts). Car parks that meet a road no longer get a raised pavement slab over their bays (ground/extras.ts), and the roads' verge bands no longer paint calçada over them (ground/masks.ts). Image: game before | after from the photo spots (game renders only).
