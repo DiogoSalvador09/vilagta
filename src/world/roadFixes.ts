@@ -253,6 +253,9 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[-508.7, -476.9], [-505.8, -472.8], [-518.9, -463.6], [-521.8, -467.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'parking', p: [[-1242.4, 322.5], [-1240.3, 330.3], [-1259.6, 335.4], [-1261.7, 327.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'plaza', p: [[-826.1, 210.7], [-822.5, 224.3], [-846.7, 230.7], [-850.3, 217.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 34: the paved car park with angled bays in front of the pink block on Rua Domiciliano Cavêm (pano
+  // (-1008.7, 140.8) looking 74; up to the blocks 374435966/67); the game had bare sand
+  r.areas.push({ k: 'parking', p: [[-1006.8, 125.7], [-993.3, 121.8], [-986.7, 144.9], [-1000.2, 148.8]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

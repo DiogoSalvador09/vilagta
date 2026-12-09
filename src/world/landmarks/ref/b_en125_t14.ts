@@ -28,7 +28,9 @@ const S: Record<number, FrontSpec> = {
   // roller garage door and a window under a red tile roof
   374538440: { wall: '#f2e4c2', dado: [0.45, '#c49a7a'], row: 'a a', up: 'B B', bal: '#f4f4f1', eave: true },
   374538442: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'G w', floors: 0, eave: true },
-  374561855: { wall: '#f6f6f3', row: 'w p w', up: 'w w', eave: true },
+  // audit round 34 (pano (-1459.4, 373.1) looking 164; s from the east): cream, an arched porch of two bays below, the
+  // upper floor white with a shuttered window at the east end, a hipped tile roof (build())
+  374561855: { wall: '#f2e2b8', dado: [0.3, '#e2d4b0'], row: 'a a', up: 'l:#f4f4f1 - -', eave: true },
   375090664: { wall: '#f6f6f3', dado: [0.4, '#2f5fc8'], trim: '#2f5fc8', row: 'l:#4a78b8 d l:#4a78b8', eave: true },
   375090670: { wall: '#f6f6f3', dado: [0.4, '#e6c25a'], row: 'w d w', eave: true },
   375090676: { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], row: 'l:#2f6a46 p l:#2f6a46', eave: true },
@@ -46,11 +48,14 @@ function build(cb: CB) {
   // round 31 audit: hipped terracotta roofs over the villa and its annex (the aerial roof read flat), the pent tile roof
   // over the villa's arched porch
   pentRoof(cb, H[374538440].F, -0.2, D[374538440].L + 0.2, H[374538440].g + 3.0, 0.9, 0.4);
-  for (const [id, dv] of [[374538440, [-2.55, -9.4]], [374538442, [-2.05, -7.45]]] as [number, [number, number]][]) {
+  for (const [id, dv] of [[374538440, [-2.55, -9.4]], [374538442, [-2.05, -7.45]], [374561855, [0.15, 10.6]]] as [number, [number, number]][]) {
     const r = D[id].ring, cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length;
     const dl = Math.hypot(dv[0], dv[1]), m = new THREE.Mesh(hipRoof(dl, D[id].L, 1.6), tileMat('#c86a48'));
     m.position.set(cx, H[id].g + D[id].h[0], cz); m.rotation.y = Math.atan2(-dv[1], dv[0]); m.castShadow = true; cb.extras.push(m);
   }
+  // 374561855's front: a low red-brick wall with black railings, a white baluster stretch at the east end, gate piers
+  gardenWall(cb, [-1452.8, 380.4], [-1456.2, 380.4], { h: 0.9, c: '#f2f1ec', rail: 1.3, bal: true });
+  gardenWall(cb, [-1456.2, 380.4], [-1466.5, 380.4], { h: 0.5, c: '#b8563e', cap: '#c06a50', rail: 1.6, railC: '#1e1f21' });
   // the fences along the back of the pavement in front of 374538442 / 374538440 (3.5 m out from the villa's front),
   // left to right: a grey slatted gate on a white wall, a grey slatted fence on a rubble-stone plinth, a white lattice on
   // the villa's low cream wall, white lattice sliding gates

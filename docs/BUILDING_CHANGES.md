@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 34
+
+- **Changed:** 374561855 on Av. Fernando Salgueiro Maia: cream villa with the arched two-bay porch, a hipped tile roof, the low red-brick wall with black railings and the white baluster stretch in front; the paved car park with angled bays in front of the pink block on Rua Domiciliano Cavem (was bare sand). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_en125_t14.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r34_2, r34_7)
+- **Commit:** Audit round 34: rebuilt front by front from Google Street View (random audit round 34)
+
+![Audit round 34](building-changes/2026-12-09-audit-r34.jpg)
+
 ### 2026-12-09 · Audit round 33 car parks
 
 - **Changed:** Car parks the game drew as calcada or sand: the bays in front of the Rua dos Eucaliptos blocks, the nose-in strip on Rua do Celeiro, the car park in front of the shops on Av. Fernando Salgueiro Maia and the paved one further east on the same avenue. Image: game before | after from the photo spots (game renders only).
