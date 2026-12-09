@@ -42,7 +42,20 @@ function build(cb: CB) {
   { const l = L(705781879), h = H(705781879, { base: { y: 0.8, m: greySlip }, bands: [0.2, 0.88].map((f) => ({ y0: 0.8, y1: 2.7, c: '#9a9ea2', s0: L(705781879) * f - 0.85, s1: L(705781879) * f + 0.85, p: 0.015 })), openings: [lv(l * 0.2, '#f4f4f1', 1.0, 1.3), pd(l * 0.55, '#f4f4f1', wf, 0.25), lv(l * 0.88, '#f4f4f1', 1.0, 0.8)] });
     void h; }
   { const l = L(705781900), h = H(705781900, { parapet: 3.4, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#d9d4c8' }, openings: [{ kind: 'door2', s: l * 0.35, w: 3.2, y0: 0.05, h: 2.3, col: '#efefeb', fill: 'plain', frame: { c: '#d9922e', w: 0.2 }, depth: 1.2 }, rw(l * 0.8, 1.0, 1.1)] });
-    for (let s = l * 0.15; s < l * 0.95; s += 0.7) cb.box(paintMat('#d9922e', 0.7, 0), h.F, s, s + 0.25, 0.005, 0.03, h.g + 2.85, h.g + 3.25); }
+    // the parapet's slots: groups of thin ochre slots (round 31 audit), an ochre coping band over the ground floor
+    for (const [a, n] of [[0.6, 4], [3.1, 10], [6.3, 4]] as [number, number][]) for (let k = 0; k < n; k++) cb.box(paintMat('#c98a2e', 0.7, 0), h.F, a + k * 0.24, a + k * 0.24 + 0.12, 0.005, 0.03, h.g + 2.95, h.g + 3.25);
+    cb.box(paintMat('#d9a04a', 0.7, 0), h.F, 0, l, 0, 0.12, h.g + 2.6, h.g + 2.72);
+    // inside the porch (s 1.0 .. 4.2, 1.2 deep): ochre walls, a grey panel door, a roller window, the meter box; in front a
+    // white rail on a low white wall with a small gate at the left
+    const ochre = paintMat('#d99a3a', 0.85, 0), s0 = l * 0.35 - 1.6, s1 = l * 0.35 + 1.6;
+    cb.box(ochre, h.F, s0, s1, -1.19, -1.17, h.g, h.g + 2.35);
+    for (const q of [s0, s1]) cb.box(ochre, h.F, q - 0.01, q + 0.01, -1.2, 0, h.g, h.g + 2.35);
+    cb.box(paintMat('#8a8c88', 0.6, 0.2), h.F, s0 + 0.5, s0 + 1.3, -1.16, -1.15, h.g + 0.05, h.g + 2.1);
+    cb.box(paintMat('#e8e6e0', 0.6, 0), h.F, s0 + 1.7, s0 + 2.7, -1.16, -1.15, h.g + 1.0, h.g + 2.1);
+    cb.box(mats.plaster('#f4f4f1'), h.F, s0 + 0.9, s1, -0.1, 0.1, h.g, h.g + 0.5); cb.solid(h.F, s0, s1, -0.1, 0.1, h.g, h.g + 1.1);
+    for (let q = s0 + 0.05; q < s1; q += 0.12) cb.box(paintMat('#f4f4f1', 0.6, 0), h.F, q, q + 0.025, -0.02, 0.02, h.g + 0.5, h.g + 1.1);
+    cb.box(paintMat('#f4f4f1', 0.6, 0), h.F, s0, s1, -0.03, 0.03, h.g + 1.08, h.g + 1.12);
+    cb.box(paintMat('#d9d7d0', 0.6, 0.2), h.F, s0, s0 + 0.85, -0.03, 0.03, h.g + 0.05, h.g + 0.75); }
   { const l = L(705781901); H(705781901, { wall: mats.plaster('#efe2c0'), base: { y: 0.8, m: tilesAt('#b9a48a', 0.15) }, bands: [{ y0: 2.85, y1: 3.1, c: '#5f8fd0', p: 0.05 }], openings: [rw(l * 0.25, 1.0, 1.3), rw(l * 0.7, 1.0, 1.3), rw(l * 0.25, 3.8, 1.2), rw(l * 0.7, 3.8, 1.2)],
     balconies: [{ s0: 0.2, s1: l - 0.2, y: 3.1, d: 0.6, rail: '#2f5fb0', edge: '#5f8fd0' }] }); }
   { const l = L(705784393), h = H(705784393, { wall: tilesAt('#e8e2d4', 0.3), bands: [{ y0: 2.6, y1: 2.7, c: '#a83a2a', p: 0.02 }], openings: [{ kind: 'door', s: l * 0.2, w: 0.9, y0: 0.05, h: 2.3, col: '#3a2620', fill: 'bars', frame: wf }, lv(l * 0.65, '#3a3a38', 1.0, 0.9), lv(l * 0.92, '#3a3a38', 1.0, 0.6)] });

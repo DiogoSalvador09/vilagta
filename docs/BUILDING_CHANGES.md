@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 31, Andorinha do Mar
+
+- **Changed:** 705781900 on Rua da Andorinha do Mar: the recessed porch gets its ochre walls, grey panel door, roller window and the white rail on a low wall with the small gate; the parapet's thin ochre slots in groups and the ochre coping band. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_andorinha_am1.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r31_5)
+- **Commit:** Audit round 31, Andorinha do Mar: rebuilt front by front from Google Street View (random audit round 31)
+
+![Audit round 31, Andorinha do Mar](building-changes/2026-12-09-audit-r31c.jpg)
+
 ### 2026-12-09 · Audit round 31, Salgueiro Maia villa
 
 - **Changed:** 374538440 and its annex 374538442 on Av. Fernando Salgueiro Maia: hipped terracotta roofs (the aerial roof read flat), the pent tile roof over the arched porch, an open white balcony railing instead of a solid slab. Image: game before | after from the photo spots (game renders only).
