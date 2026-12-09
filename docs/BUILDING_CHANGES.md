@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Two car parks the game paved as plazas
+
+- **Changed:** Random Street View audit: the asphalt car park in front of the school on Rua de Santo António de Arenilha (it was a sand plaza) and the bays along Av. Doutor Álvaro Cunhal's north side (it was calçada) added as parking areas on the asphalt the 2023 photo shows (roadFixes.ts). Car parks that meet a road no longer get a raised pavement slab over their bays (ground/extras.ts), and the roads' verge bands no longer paint calçada over them (ground/masks.ts). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/roadFixes.ts`, `src/world/ground/extras.ts`, `src/world/ground/masks.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look rs1, rs8) + the 2023 aerial photo
+- **Commit:** Two car parks the game paved as plazas: rebuilt front by front from Street View
+
+![Two car parks the game paved as plazas](building-changes/2026-12-09-carparks-arenilha-cunhal.jpg)
+
 ### 2026-12-09 · The transformer tower by Rua da Garça Real
 
 - **Changed:** Random Street View audit: a tall narrow white transformer tower (about 2.8 m square, 7.5 m high, grey double door, line brackets) stands on the waste ground about 6 m from the pano at (-1234, -149). Not in OSM, so the game had nothing there. New module. Image: game before | after from the photo spots (game renders only).

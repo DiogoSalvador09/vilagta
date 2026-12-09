@@ -90,6 +90,10 @@ export function paintClasses(world: World, box: Box, mpp: number, style: Style, 
   }
   // planted medians between twin one-way carriageways (Street View rd037 / rd038 / rd040, Av. das Comunidades
   // Portuguesas: kerbed, soil with shrubs, oleanders and trees; the game had calçada): a band between the two edges
+  // paved car parks again, over the roads' verge bands: bays that meet the road are asphalt to its edge, not a strip
+  // of calçada (Street View, Av. Doutor Álvaro Cunhal's bays, 9 Dec 2026)
+  { const c = style('parking');
+    if (c) { g.fillStyle = c; for (const a of world.areas) { if (a.kind !== 'parking' || a.unpaved) continue; g.beginPath(); poly(a.pts); for (const hole of a.holes) poly(hole); g.fill('evenodd'); } } }
   {
     const c = style('median');
     if (c) {

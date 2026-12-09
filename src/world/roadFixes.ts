@@ -199,7 +199,7 @@ export function noParkHere(x: number, z: number): boolean {
   return false;
 }
 
-/** Streets OSM doesn't have, that Street View and the 2023 photo show (9 Dec 2026, random Street View audit): the
+/** Streets (and a car park) OSM doesn't have, that Street View and the 2023 photo show (9 Dec 2026, random Street View audit): the
  *  asphalt street from Rua João de Deus east across Jacinto José de Andrade to Padre Jorge Leiria (z ~572 .. 594): the
  *  game paved it all as calçada, with a lamp standing where its carriageway is (pano rs13, aerial mid-grey asphalt
  *  4-6 m south of the pano's line, crossing at Jacinto). Split at the crossing so the junction is a junction. */
@@ -209,6 +209,12 @@ function missingStreets(r: RawWorld): void {
   const dm = (x: number, z: number) => [Math.round(x * 10), Math.round(z * 10)];
   for (const pts of [[[-66.7, 594.4], [-33.7, 585.6]], [[-33.7, 585.6], [17.0, 572.0]]])
     r.roads.push({ ...tpl, n: -1, c: 'residential', w: 6.5, d: 1, ra: 0, br: 0, s: null, o: 0, p: pts.flatMap(([x, z]) => dm(x, z)) });
+  // ...and the asphalt car park in front of the school on Rua de Santo António de Arenilha (pano rs1 at (-246, 434):
+  // painted bays; the 2023 photo's dark block x -262 .. -222, z 439 .. 457); the game had a sand plaza
+  r.areas.push({ k: 'parking', p: [[-262, 439], [-222, 439], [-222, 456.5], [-262, 456.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // the bays along Av. Doutor Álvaro Cunhal's north side under the flats' grey-tiled podium (pano rs8 at (-840, -256)):
+  // asphalt, 5 m deep, 3.3 m off the way's line, x -868 .. -821; the game had calçada
+  r.areas.push({ k: 'parking', p: [[-866.9, -248.3], [-820.9, -261.5], [-822.3, -266.3], [-868.3, -253.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
