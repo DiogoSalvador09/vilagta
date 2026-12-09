@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua João de Deus, the rest
+
+- **Changed:** 13 more buildings on Rua João de Deus: the green-shuttered block with its white balcony fronts, the dark-framed block with its glazed bay strips, the red-tiled house, the yellow- and orange-trimmed cottages, the houses with curved balconies, nº 20, the cream block over its shops. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_joaodeus_jd2.ts`
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua João de Deus, the rest: rebuilt front by front from Diogo's photos
+
+![Rua João de Deus, the rest](building-changes/2026-12-09-rua-joao-de-deus-rest.jpg)
+
 ### 2026-12-09 · Rua Mestre Manuel Cabanas, Rua Doutor Manuel de Arriaga, Rua António Capa
 
 - **Changed:** 10 buildings: the housing blocks on Mestre Manuel Cabanas and their shop row, the old grid houses with stone surrounds, the rose-red house by the GNR, the ochre house with its green door. Image: game before | after from the photo spots (game renders only).
