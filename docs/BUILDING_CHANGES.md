@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 23
+
+- **Changed:** Travessa da Cegonha: the yard behind the low white wall notched out of 705784415 (its outline filled it; the 2023 photo's shadowed strip), the wall with its tiled cap and hatch added; 375953559's west front on Beco da Praca de Touros (timber balcony bays, white towers, yellow strip over the entrance); the asphalt car park off Rua Barao do Rio Zezere. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_misc_g9.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r22_0, r23_*)
+- **Commit:** Audit round 23: rebuilt front by front from Google Street View (random audit round 23)
+
+![Audit round 23](building-changes/2026-12-09-audit-r23.jpg)
+
 ### 2026-12-09 · Audit round 22
 
 - **Changed:** The warehouse 263269675 on Rua Barao do Rio Zezere (was a blank wall with one door): grey precast panels, blue corrugated cladding along the top, two tall brown doors, the green door between grilled windows, high strip windows; the row of prefab cabins, site fence and bins on Av. das Comunidades Portuguesas. Image: game before | after from the photo spots (game renders only).
