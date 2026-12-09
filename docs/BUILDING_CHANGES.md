@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 15
+
+- **Changed:** Prefab hut row on Rua Armando Luis Caleiro Lopes; billboards, empty frame and reed fence at the Municipio de Playa roundabout; garden walls and paved car park on Av. Fernando Salgueiro Maia; cream villa with arched porch and lattice balcony plus its white neighbour and fences (374538440/442); 3829 white not green, 374543828 green with its avenue front, 3830 flat pierced parapet; 1031040225's west front with the slatted loggia; derelict 285879837 on Rua da Princesa. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r15.ts`, `b_en125_t14.ts`, `b_en125_t4.ts`, `b_facing_fb6.ts`, `b_facing_fb13.ts`, `b_centre_g1.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r15_*)
+- **Commit:** Audit round 15: rebuilt front by front from Google Street View (random audit round 15)
+
+![Audit round 15](building-changes/2026-12-09-audit-r15.jpg)
+
 ### 2026-12-09 · Audit round 14
 
 - **Changed:** White wall with red railing along the pines on Av. Eng. Sebastiao Ramirez; hedge, posts, gate pillar and pavers on Av. Fernando Salgueiro Maia; shop railing and nose-in car park on Rua Dr. Jose Sequeira Colaco Fernandes; the white single-storey building and car park on Rua das Marinhas; zigzag relief tiles and white parapet on Berreu 705781905; green balcony fronts on Rua dos Eucaliptos (1030999076/77). Image: game before | after from the photo spots (game renders only).

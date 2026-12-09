@@ -152,11 +152,13 @@ function build(cb: CB) {
     eave: 3.2, parapet: 3.8, wall: mats.plaster('#f7f7f5'), plinth: { y: 0.3, c: '#e2e0da' },
     openings: [lw(1.3, 0.9, '#f2f2ee', bl), lw(2.9, 0.9, '#f2f2ee', bl), { kind: 'door', s: 4.6, w: 0.85, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'panels', frame: bl }],
   });
-  for (let s = 0.2; s < 6.4; s += 0.9) cb.box(mats.plaster('#f7f7f5'), h30.F, s, s + 0.45, -0.22, -0.18, h30.g + 3.8, h30.g + 4.15);
+  // a flat parapet pierced by a row of small openings (audit round 15: not crenellated)
+  cb.box(mats.plaster('#f7f7f5'), h30.F, 0, 6.6, -0.22, -0.02, h30.g + 3.8, h30.g + 4.2);
+  for (let s = 0.4; s < 6.2; s += 0.55) cb.box(paintMat('#5a5e62', 0.9, 0), h30.F, s, s + 0.3, -0.24, -0.22, h30.g + 3.9, h30.g + 4.08);
   // ---- 3829 behind its wall ----
   const h29 = house(cb, {
     a: [-1294.7, 308], b: [-1286.8, 306.6], ring: [[-1295.9, 299.7], [-1291.9, 299.1], [-1292.3, 296.1], [-1288.5, 295.5], [-1286.8, 306.6], [-1294.7, 308]],
-    eave: 3.5, wall: mats.plaster('#62653f'), plinth: { y: 0.3, c: '#e8e6df' }, bands: [{ y0: 3.2, y1: 3.5, c: '#f2f1ec', p: 0.03 }],
+    eave: 3.5, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.3, c: '#e8e6df' }, bands: [{ y0: 3.2, y1: 3.5, c: '#f2f1ec', p: 0.03 }],
     openings: [lw(2.3), { kind: 'door', s: 3.95, w: 0.85, y0: 0.05, h: 2.2, col: '#f2f2ee', fill: 'glass', cols: 1, rows: 3, frame: wf }, lw(5.5)],
   });
   tileEave(cb, h29.F, 8.0, h29.g + 3.5, '#c25b3c', 1.0, 0.4);

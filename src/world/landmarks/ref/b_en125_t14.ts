@@ -2,10 +2,11 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { specFront, type FrontSpec } from './en125Kit';
+import { specFront, gardenWall, type FrontSpec } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
+  374538442: { a: [-1201.8, 292.9], b: [-1197.3, 291.6], L: 4.7, h: [3.8, 3.8], ring: [[-1201.8, 292.9], [-1203.9, 285.4], [-1199.3, 284.2], [-1197.3, 291.6]] },
   374538440: { a: [-1196.2, 289], b: [-1190.3, 287.3], L: 6.1, h: [6.4, 8.7], ring: [[-1192.9, 277.9], [-1190.3, 287.3], [-1196.2, 289], [-1198.7, 279.6]] },
   374561855: { a: [-1455.5, 385.2], b: [-1463.3, 385.2], L: 7.8, h: [7.3, 8.3], ring: [[-1455.5, 385.2], [-1455.2, 395.8], [-1463.2, 395.9], [-1463.3, 385.2]] },
   375090664: { a: [-1674.8, 423.9], b: [-1667.2, 422], L: 7.8, h: [2.9, 4.9], ring: [[-1674.8, 423.9], [-1678.1, 411.4], [-1670, 409.6], [-1667.2, 422]] },
@@ -19,7 +20,11 @@ const D: Record<number, F> = {
   1300740861: { a: [-2526.8, 654.8], b: [-2522.9, 653.4], L: 4.1, h: [6.4, 6.9], ring: [[-2529.8, 648.5], [-2527.1, 646.9], [-2522.9, 653.4], [-2526.8, 654.8]] },
 };
 const S: Record<number, FrontSpec> = {
-  374538440: { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], row: 'w d w', up: 'w w', bal: '#f2f2ee', eave: true },
+  // round 14/15 audit (pano (-1194.3, 300.6) looking 345): a cream two-storey villa, two arches of an open porch below,
+  // two French windows on a white lattice balcony above; 374538442 left of it is a white one-storey house with a grey
+  // roller garage door and a window under a red tile roof
+  374538440: { wall: '#f2e4c2', dado: [0.45, '#c49a7a'], row: 'a a', up: 'B B', bal: '#f4f4f1', balSolid: '#f4f4f1', eave: true },
+  374538442: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'G w', floors: 0, eave: true },
   374561855: { wall: '#f6f6f3', row: 'w p w', up: 'w w', eave: true },
   375090664: { wall: '#f6f6f3', dado: [0.4, '#2f5fc8'], trim: '#2f5fc8', row: 'l:#4a78b8 d l:#4a78b8', eave: true },
   375090670: { wall: '#f6f6f3', dado: [0.4, '#e6c25a'], row: 'w d w', eave: true },
@@ -32,7 +37,17 @@ const S: Record<number, FrontSpec> = {
   1300740861: { wall: '#f6f6f3', tiles: ['#c86a3a', '#e8a070'], row: 'g w w', eave: true },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // the fences along the back of the pavement in front of 374538442 / 374538440 (3.5 m out from the villa's front),
+  // left to right: a grey slatted gate on a white wall, a grey slatted fence on a rubble-stone plinth, a white lattice on
+  // the villa's low cream wall, white lattice sliding gates
+  const P = (s: number): P => [-1196.2 + 0.961 * s + 0.277 * 3.5, 289 - 0.277 * s + 0.961 * 3.5];
+  gardenWall(cb, P(-8.6), P(-4.5), { h: 0.3, c: '#f2f1ec', rail: 1.65, screen: '#a9adb0' });
+  gardenWall(cb, P(-4.5), P(0), { h: 0.75, c: '#c8b496', rail: 1.55, screen: '#a9adb0' });
+  gardenWall(cb, P(0), P(6.3), { h: 0.55, c: '#f2e4c2', rail: 1.45, railC: '#f4f4f1' });
+  gardenWall(cb, P(6.3), P(10.7), { h: 0.1, c: '#f2f1ec', rail: 1.8, railC: '#f4f4f1' });
+}
 
-const mod: RefModule = { name: 'en125-t14', ids: [374538440, 374561855, 375090664, 375090670, 375090676, 375090678, 375090687, 375102322, 375102323, 1031037764, 1300740861], build };
+const mod: RefModule = { name: 'en125-t14', ids: [374538440, 374538442, 374561855, 375090664, 375090670, 375090676, 375090678, 375090687, 375102322, 375102323, 1031037764, 1300740861], build };
 export default mod;

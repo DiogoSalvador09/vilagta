@@ -40,7 +40,6 @@ const S: Record<number, FrontSpec> = {
   285865520: { wall: '#ece6da', dado: [0.5, '#8f8a80'], trim: '#e6dccb', row: 'G:#d9dbdc w p:#8a6a48', cornice: true },
   285865524: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: '- -', cornice: true },
   285879835: { wall: '#d9cfb8', dado: [0.6, '#bdb6a8'], row: 'w:#7a5a42 - p:#8a4a32', cornice: true },
-  285879837: { wall: '#d9cfb8', dado: [0.6, '#bdb6a8'], row: 'w:#7a5a42', cornice: true },
   286066322: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'G c:#2f6a5a', cornice: true },
   286087793: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'c c', up: 'c c', cornice: true },
   285211336: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'g:#5a3a28 w', cornice: true },
@@ -50,7 +49,16 @@ const S: Record<number, FrontSpec> = {
   285211341: { wall: '#f6f6f3', row: 'w', cornice: true },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 285879837 on Rua da Princesa (audit round 15, pano (148.9, 279.7) looking 75): derelict, cracked white-and-ochre
+  // render over a grey rendered dado to ~1.7 m, a small high window boarded with weathered planks, a red-brown plank
+  // door, a barred window at the south end, a moulded cornice under a low parapet
+  const d = D[285879837], fr = { c: '#d6d0c2', w: 0.1 };
+  house(cb, { a: d.a, b: d.b, ring: d.ring, eave: 2.7, parapet: 3.2, cornice: '#e6e0d2', wall: mats.weathered('#e4d8ba'), base: { y: 1.7, m: mats.weathered('#cfcbc2') },
+    openings: [{ kind: 'win', s: 1.6, w: 0.85, y0: 1.75, h: 0.55, col: '#8a6e52', fill: 'panels', frame: fr }, { kind: 'door', s: 3.65, w: 0.85, y0: 0.05, h: 2.1, col: '#7a4232', fill: 'panels', frame: fr },
+      { kind: 'win', s: 5.35, w: 0.5, y0: 1.75, h: 0.55, col: '#5a3a2a', fill: 'bars', frame: fr }] });
+}
 
 const mod: RefModule = { name: 'centre-g1', ids: [283109816, 285240702, 285240703, 285240704, 285240707, 285240708, 285865505, 287691059, 285865519, 285865520, 285865524, 285879835, 285879837, 286066322, 286087793, 285211336, 285211337, 285211339, 285211340, 285211341], build };
 export default mod;

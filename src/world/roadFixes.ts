@@ -227,6 +227,9 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[-341.3, 150.9], [-351.5, 166.9], [-345.7, 170.6], [-335.5, 154.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'parking', p: [[-905.2, -189.2], [-911.9, -214.3], [-917.9, -212.7], [-911.2, -187.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'plaza', p: [[-1504.5, 393.6], [-1532.5, 401.1], [-1531.4, 405.1], [-1503.4, 397.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 15: the paved car park in front of the garden walls further west on the same avenue (pano (-1598.9, 407.8));
+  // the game had sand with a bench
+  r.areas.push({ k: 'plaza', p: [[-1570.8, 412.3], [-1617.1, 424.7], [-1615.7, 430.1], [-1569.3, 417.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

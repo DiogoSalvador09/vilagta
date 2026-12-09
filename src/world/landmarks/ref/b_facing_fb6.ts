@@ -13,14 +13,19 @@ const D: Record<number, F> = {
   375953560: { a: [-586.6, -180.4], b: [-593.9, -187.5], L: 10.2, h: [11.3, 12.8], ring: [[-593.9, -187.5], [-586.6, -180.4], [-583.1, -177.8], [-576.4, -175.1], [-579.6, -163.1], [-586.3, -164.9], [-594, -168.7], [-597, -171.7], [-599.2, -174.4], [-601, -180.8]] },
 };
 const S: Record<number, FrontSpec> = {
-  374543828: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: '- g:#efefeb w -', parapet: 0.4, floors: 0 },
+  374543828: { wall: '#767c48', dado: [0.3, '#d9d7d0'], band: '#f2f1ec', row: '- g:#efefeb w -', parapet: 0.4, floors: 0 },
   374561856: { wall: '#f0e2b8', dado: [0.3, '#d9d7d0'], band: '#f4f4f1', row: 'a p:#f4f4f1 a', up: 'w w w', eave: true },
   374561859: { wall: '#f2c9a8', dado: [0.3, '#d9d7d0'], band: '#f4f4f1', row: 'a p:#f4f4f1 a', up: 'w w w', eave: true },
   375090657: { wall: '#ecdca4', dado: [0.3, '#d9d7d0'], row: '- l:#4a2e22 - l:#4a2e22 - l:#4a2e22 -', parapet: 0.4, floors: 0, eave: true },
   375953560: { wall: '#f2cf8a', tiles: ['#f4f2ec', '#f4f2ec'], tilesH: 3.0, dado: [0.8, '#8a8c8e'], row: 's:#3a3d40 - G:#4a4c4e - p:#3a3d40', up: 'B:#3a3d40 - D:#3a3d40 - w', bal: '#3a3d40' },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 374543828's front on the avenue (audit round 15, pano (-1283.1, 325.6) looking 344): olive green, a white band
+  // under the parapet, a roller window and a white barred door
+  specFront(cb, { a: [-1300.8, 309], b: [-1294.7, 308], L: 6.2, h: [3.7], ring: D[374543828].ring }, { ...S[374543828], row: 'w g:#efefeb -' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+}
 
 const mod: RefModule = { name: 'facing-fb6', ids: [374543828, 374561856, 374561859, 375090657, 375953560], build };
 export default mod;

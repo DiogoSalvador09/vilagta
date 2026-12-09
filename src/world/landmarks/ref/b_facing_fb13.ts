@@ -2,6 +2,7 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
+import { paintMat } from './kit';
 import { specFront, type FrontSpec } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
@@ -46,7 +47,21 @@ const S: Record<number, FrontSpec> = {
   1030999080: { wall: '#e4e4e0', row: '- - - -', up: '- - - -', parapet: 0.6 },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 1031040225's long west front on Rua 28 de Junho (audit round 15, pano (-673, 309.4) looking 76): white, a salmon
+  // base band, roller windows, and at the step a recessed loggia closed by pale-green vertical slats on every floor
+  const side = (cb2: CB, h: any) => house(cb2, { ...h, mass: false, roof: false });
+  const r = D[1031040225].ring, sw = { wall: '#f6f6f3', dado: [0.7, '#eea080'] as [number, string], up: 'w w -', row: 'w w -', floors: 3 };
+  const n = specFront(cb, { a: [-668.8, 301.3], b: [-665.9, 310.3], L: 9.46, h: [12.2], ring: r }, sw, side, mats);
+  specFront(cb, { a: [-667.2, 311.2], b: [-664.6, 320.5], L: 9.66, h: [12.2], ring: r }, { ...sw, row: 'w w w', up: 'w w w' }, side, mats);
+  const slat = paintMat('#cfe8da', 0.8, 0), dark = paintMat('#6a6e70', 0.9, 0);
+  for (const y of [0, 2.9, 5.8, 8.7]) {
+    cb.box(dark, n.F, 6.7, 9.3, 0.02, 0.05, n.g + y + 0.7, n.g + y + 2.8);
+    for (let q = 6.75; q < 9.3; q += 0.17) cb.box(slat, n.F, q, q + 0.12, 0.05, 0.08, n.g + y + (y ? 0.1 : 0.7), n.g + y + 1.2);
+    if (y) for (let q = 6.75; q < 9.3; q += 0.17) cb.box(slat, n.F, q, q + 0.12, 0.05, 0.08, n.g + y - 0.8, n.g + y - 0.05);
+  }
+}
 
 const mod: RefModule = { name: 'facing-fb13', ids: [1030999075, 1030999076, 1030999077, 1030999081, 1030999082, 1031036659, 1031040225, 1031040226, 1031040434, 1031040438, 1031040441, 1210075867, 1210075868, 1293419398, 1293419412, 1293419415, 1293419418, 1030999080], build };
 export default mod;
