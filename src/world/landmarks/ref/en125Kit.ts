@@ -86,6 +86,25 @@ export function checker(c1: string, c2: string): THREE.Material {
   }
   return m;
 }
+/** Relief tiles laid in a zigzag (herringbone columns, each tile shaded light to dark like the 1970s "ondulado"
+ *  fronts); uv ~0.6 m a repeat. */
+export function zigzag(c1: string, c2: string): THREE.Material {
+  const k = 'zz' + c1 + c2; let m = matCache.get(k);
+  if (!m) {
+    // 8 columns a repeat (~0.3 m each on a front), each tile a 16 x 16 rhombus shaded across its width
+    const t = textTex(128, 128, (x) => {
+      for (let i = 0; i < 8; i++) for (let j = -1; j < 9; j++) {
+        const x0 = i * 16, y0 = j * 16, up = i % 2 === 0, g = x.createLinearGradient(x0, 0, x0 + 16, 0);
+        g.addColorStop(0, up ? c1 : c2); g.addColorStop(1, up ? c2 : c1); x.fillStyle = g;
+        x.beginPath(); x.moveTo(x0, y0 + (up ? 8 : 0)); x.lineTo(x0 + 16, y0 + (up ? 0 : 8)); x.lineTo(x0 + 16, y0 + (up ? 16 : 24)); x.lineTo(x0, y0 + (up ? 24 : 16)); x.closePath(); x.fill();
+        x.strokeStyle = 'rgba(90,80,50,0.3)'; x.lineWidth = 1; x.beginPath(); x.moveTo(x0, y0 + (up ? 8 : 0)); x.lineTo(x0 + 16, y0 + (up ? 0 : 8)); x.stroke();
+      }
+    });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    matCache.set(k, (m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35 })));
+  }
+  return m;
+}
 /** A pent strip of tile roof projecting OUT from a front (over a ground floor or a porch): from `out` m in front at y
  *  up to the wall face at y + rise; tile underside shows as the soffit. */
 export function pentRoof(cb: CB, F: Fr, s0: number, s1: number, y: number, out = 0.8, rise = 0.4, colour = '#c86a48') {

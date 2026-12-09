@@ -15,10 +15,19 @@
 //    looking 165, ~6 m out); the glass bus shelter by the Pingo Doce car park (pano (-1312.7, 333.8) looking 165, ~8 m out,
 //    right); the tall steel frame (two 4 m goal-like frames joined at the top) on the sandy lot on Rua de Arenilha
 //    (pano (281.7, 736) looking 228, ~10 m out, right).
+//  - round 14: the ~1 m white wall with a red railing on top along the pine wood on Av. Eng. Sebastião Ramirez, ~9 m
+//    south of the road's line behind the cycle lane and a gravel verge (pano (-66.2, 809.7) looking 97); the ~1.8 m
+//    hedge behind white posts and a low dark timber fence on Av. Fernando Salgueiro Maia, a grey block gate pillar, a
+//    white wall stub and an electrical box left of it, a wire fence on timber posts further left (pano (-1519.1, 389.2)
+//    looking 165, ~12.5 m out); the steel railing along the raised pavement in front of the shops at Rua Dr. José
+//    Sequeira Colaço Fernandes (pano (-335.2, 160.8) looking 307, ~2.2 m off the front); the white single-storey
+//    flat-roofed building with a cornice right beside the street on Rua das Marinhas (pano (-899.2, -181.5) looking
+//    345, 3.8 m left, to ~8.6 m ahead, ~4.4 m high to its parapet).
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import * as THREE from 'three';
 import { paintMat } from './kit';
+import { mats } from './facade';
 import { gardenWall, lineFrame } from './en125Kit';
 
 const rel = (pano: P, hdDeg: number) => { const h = hdDeg * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx;
@@ -70,6 +79,33 @@ function build(cb: CB) {
     for (const p of c) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 8), steel); m.position.set(p[0], cb.ground(p) + 2, p[1]); cb.extras.push(m); }
     for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) { const { F, L } = lineFrame(c[a], c[b]), g = cb.ground(c[a]); cb.box(steel, F, 0, L, -0.04, 0.04, g + 3.92, g + 4.0); } }
   const v = rel([-1075.4, 267.4], 165); gardenWall(cb, v(4, -1.5), v(4, 13), { h: 1.8, c: '#ebe7dd', cap: '#e2ddd2', t: 0.25 });
+
+  // round 14
+  const pts: P[] = [[-55.6, 819.2], [27.4, 797.5], [55.4, 790.3]];
+  for (let i = 0; i + 1 < pts.length; i++) gardenWall(cb, pts[i], pts[i + 1], { h: 1.0, c: '#f0efea', cap: '#e8e6e0', t: 0.25, rail: 1.85, railC: '#c8302a' });
+  const fs = rel([-1519.1, 389.2], 165), green = paintMat('#2c4a26', 0.95, 0), white = paintMat('#f2f1ec', 0.8, 0), dark = paintMat('#3a3430', 0.9, 0);
+  { const { F, L } = lineFrame(fs(12.6, -1.4), fs(12.6, 16)), g = cb.ground(fs(12.6, 6));
+    cb.box(green, F, 0, L, -0.5, 0.5, g, g + 1.8); cb.solid(F, 0, L, -0.5, 0.5, g, g + 1.8); }
+  { const { F, L } = lineFrame(fs(11.8, -1.4), fs(11.8, 16)), g = cb.ground(fs(11.8, 6));
+    cb.box(white, F, 0, L, -0.3, 0.3, g - 0.1, g + 0.1);
+    for (let q = 0.2; q <= L; q += 4.5) cb.box(white, F, q - 0.15, q + 0.15, -0.15, 0.15, g, g + 0.65);
+    for (const y of [0.25, 0.5]) cb.box(dark, F, 0, L, -0.03, 0.03, g + y, g + y + 0.08); }
+  { const { F } = lineFrame(fs(12.4, -3.8), fs(12.4, -2.7)), g = cb.ground(fs(12.4, -3.2));
+    cb.box(paintMat('#8e8f8a', 0.95, 0), F, 0, 1.1, -0.35, 0.35, g, g + 2.3); cb.solid(F, 0, 1.1, -0.35, 0.35, g, g + 2.3);
+    cb.box(white, F, 1.1, 2.4, 0.3, 0.6, g, g + 2.7); cb.solid(F, 1.1, 2.4, 0.3, 0.6, g, g + 2.7); }
+  { const { F } = lineFrame(fs(11.6, -2.0), fs(11.6, -1.2)), g = cb.ground(fs(11.6, -1.6)); cb.box(paintMat('#c9cbc8', 0.6, 0.2), F, 0, 0.8, -0.2, 0.2, g, g + 0.95); }
+  postFence(cb, fs(12.6, -13), fs(12.6, -4), 1.2, '#6a5a44', 2.5);
+  // the shops' raised pavement railing (front a (-344, 150.3) -> b (-352.6, 163.8), out (0.843, 0.537))
+  { const o = 2.2, a: P = [-344 + 0.843 * o - 0.537 * -1, 150.3 + 0.537 * o + 0.843 * -1], b: P = [-352.6 + 0.843 * o, 163.8 + 0.537 * o];
+    const { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)), steel = paintMat('#b9bcbe', 0.4, 0.6);
+    for (let q = 0; q <= L; q += 2.0) cb.box(steel, F, q - 0.03, q + 0.03, -0.03, 0.03, g, g + 1.1);
+    for (const y of [0.1, 1.05]) cb.box(steel, F, 0, L, -0.025, 0.025, g + y, g + y + 0.05);
+    for (let q = 0.12; q < L; q += 0.12) cb.box(steel, F, q, q + 0.015, -0.01, 0.01, g + 0.1, g + 1.05);
+    cb.solid(F, 0, L, -0.05, 0.05, g, g + 1.1); }
+  // the white single-storey building on Rua das Marinhas, its blank side to the street
+  { const m = rel([-899.2, -181.5], 345), { F, L } = lineFrame(m(-6, -6.9), m(8.6, -6.9)), g = cb.ground(m(1, -6.9)), w = mats.weathered('#f1f0eb');
+    cb.box(w, F, 0, L, -3.1, 3.1, g - 0.3, g + 4.0); cb.solid(F, 0, L, -3.1, 3.1, g, g + 4.0);
+    cb.box(paintMat('#f4f4f1', 0.7, 0), F, -0.3, L + 0.3, -3.4, 3.4, g + 4.0, g + 4.4); }
 }
 
 const mod: RefModule = { name: 'audit-walls', ids: [], build };

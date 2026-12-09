@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 14
+
+- **Changed:** White wall with red railing along the pines on Av. Eng. Sebastiao Ramirez; hedge, posts, gate pillar and pavers on Av. Fernando Salgueiro Maia; shop railing and nose-in car park on Rua Dr. Jose Sequeira Colaco Fernandes; the white single-storey building and car park on Rua das Marinhas; zigzag relief tiles and white parapet on Berreu 705781905; green balcony fronts on Rua dos Eucaliptos (1030999076/77). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_walls.ts`, `b_berreu_br1.ts`, `b_facing_fb13.ts`, `en125Kit.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r14_*)
+- **Commit:** Audit round 14: rebuilt front by front from Google Street View (random audit round 14)
+
+![Audit round 14](building-changes/2026-12-09-audit-r14.jpg)
+
 ### 2026-12-09 · Round 13: a field fence, a hedge and railing, a bus shelter, a steel frame
 
 - **Changed:** Random Street View audit round 13: a timber-post wire fence across the dry field on Rua da Garça Real; a ~0.9 m hedge with a black iron railing and the recycling bins on the EN125 at (-960, 239); the glass bus shelter by the Pingo Doce car park; the tall steel frame on the sandy lot on Rua de Arenilha. Added to the audit walls module. Image: game before | after from the photo spots (game renders only).

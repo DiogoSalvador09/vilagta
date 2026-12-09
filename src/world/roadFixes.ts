@@ -220,6 +220,13 @@ function missingStreets(r: RawWorld): void {
   // ...and further east, x -653 .. -622 (pano rt13 at (-629, -314): bays on asphalt under a blank cream side wall)
   r.areas.push({ k: 'parking', p: [[-651.9, -308.2], [-621.9, -316.5], [-623.4, -321.8], [-653.4, -313.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'parking', p: [[-866.9, -248.3], [-820.9, -261.5], [-822.3, -266.3], [-868.3, -253.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 14 of the Street View audit: the nose-in bays on asphalt in front of the shops' raised pavement on Rua Dr.
+  // José Sequeira Colaço Fernandes (pano (-335.2, 160.8)), the car park along the left of Rua das Marinhas past the
+  // white single-storey building (pano (-899.2, -181.5)), and the yellow-paved pavement in front of the hedge on Av.
+  // Fernando Salgueiro Maia (pano (-1519.1, 389.2)); the game had calçada, sand and sand
+  r.areas.push({ k: 'parking', p: [[-341.3, 150.9], [-351.5, 166.9], [-345.7, 170.6], [-335.5, 154.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'parking', p: [[-905.2, -189.2], [-911.9, -214.3], [-917.9, -212.7], [-911.2, -187.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'plaza', p: [[-1504.5, 393.6], [-1532.5, 401.1], [-1531.4, 405.1], [-1503.4, 397.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
