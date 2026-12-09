@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Old centre, critique fixes
+
+- **Changed:** Two critique subagents compared Street View with the game on Humberto Delgado, 1º de Maio, Cândido dos Reis, Dom Pedro V and Combatentes. Applied: 29 corrected fronts (opening order and types, colours, plinths, single-storey houses no longer get a blank upper floor); specFront: wider stone surrounds (trimW), leaf colours lifted toward the photos, rollers drawn closed, new tokens D (French window on its own balconette) and b (painted blind window), tall fronts without an up line repeat the ground floor's window rhythm. Also Rua do Norte, Rua dos Pinheiros and Rua Vila Verde (west strip, 34 fronts). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/en125Kit.ts`, `b_humberto_hd1.ts`, `b_primeiromaio_m1.ts`, `b_candido_cr1.ts`, `b_dompedro_dp1.ts`, `b_combatentes_cg1.ts`, `b_west_g7.ts`
+- **Built from:** Google Street View looked up from the street (2026-05, reference only, kept in data/), and two critique subagents comparing Street View to the game
+- **Commit:** Old centre, critique fixes: rebuilt front by front from Street View
+
+![Old centre, critique fixes](building-changes/2026-12-09-old-centre-critique-fixes.jpg)
+
 ### 2026-12-09 · Rua da Estação Velha east end, Rua do Celeiro, Rua de Ayamonte
 
 - **Changed:** 10 buildings: the old railway cottages with brick-framed openings, the blue-based workshops and garages, the yellow workshop with its high window band, the cream blocks. (The Rua do Comércio warehouses are left for a second pass: their renders did not match.) Image: game before | after from the photo spots (game renders only).

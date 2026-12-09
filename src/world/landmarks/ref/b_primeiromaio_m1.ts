@@ -33,9 +33,9 @@ const D: Record<number, F> = {
 };
 const S: Record<number, FrontSpec> = {
   282277584: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'c:#6a3a28 p:#5a3a28', eave: true },
-  282277586: { wall: '#f6f6f3', dado: [0.5, '#8a8f94'], trim: '#8a8f94', row: 'p:#7a4a2e C C', up: 'c c', bal: '#1e1f21', cornice: true },
+  282277586: { wall: '#f6f6f3', dado: [0.6, '#7d8a90'], trim: '#7d8a90', trimW: 0.2, row: 'p:#7a4a2e c c', up: 'D D', bal: '#e6e6e2', cornice: true },
   282277587: { wall: '#f6f6f3', dado: [0.5, '#8a8f94'], trim: '#8a8f94', row: 'p:#5a3a28 p:#5a3a28', cornice: true },
-  282277589: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'c:#7a4a2e p:#7a4a2e', cornice: true },
+  282277589: { wall: '#f6f6f3', dado: [0.6, '#c9c6c0'], trim: '#d6d1c6', trimW: 0.22, row: 'd:#4a2a20 c:#5a3a28 g:#6a3a28', cornice: true },
   282277590: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'l c p:#5a3a28', cornice: true },
   283105223: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'p:#5a3a28 - l:#4a3326 l:#4a3326', cornice: true },
   283105224: { wall: '#f6f6f3', dado: [0.5, '#c9c6c0'], trim: '#d6d1c6', row: 'p:#5a3a28 l:#4a3326', cornice: true },
