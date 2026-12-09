@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · The EN125 primary school and a pilastered block
+
+- **Changed:** Random Street View audit round 12: the primary school on the EN125 (374544555) is white and single storey with a raised centre carrying ESCOLA PRIMÁRIA, brown arched doors at each end and a band of brown-framed windows, behind a low white wall under a mesh fence (the game had a pink two-storey block); 1537677052 on Rua Dr José Sequeira Colaço Fernandes is a four-storey yellow block between red pilasters with balconies and arched doors (the game had two storeys). New module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_r12.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r12_0, r12_8)
+- **Commit:** The EN125 primary school and a pilastered block: rebuilt front by front from Street View
+
+![The EN125 primary school and a pilastered block](building-changes/2026-12-09-audit-r12.jpg)
+
 ### 2026-12-09 · Billboards at the north roundabout, the sports hall totem
 
 - **Changed:** Random Street View audit round 10: the roadside billboards at the north roundabout (a big one on two legs by the graffiti warehouse, two more along the road; drawn as generic posters, not the adverts) and the teal-and-white car-park totem at the sports hall on Estrada da Mata. Image: game before | after from the photo spots (game renders only).
