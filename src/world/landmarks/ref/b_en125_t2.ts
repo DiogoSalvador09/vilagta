@@ -139,6 +139,11 @@ function build2(cb: CB) {
     ],
   });
   tileEave(cb, h442.F, 8.9, h442.g + 2.9, '#a8664e', 1.0, 0.4);
+  // its west end on the side street (audit round 26, pano (-1065.7, 264.8) looking 345): white, a white door right of
+  // the middle and a small window at the south corner (the shells drew it blank grey)
+  house(cb, { a: [-1064.2, 246.6], b: [-1062.0, 255.4], ring: [[-1055.7, 244.4], [-1053.4, 253.2], [-1062.0, 255.4], [-1064.2, 246.6]], mass: false, roof: false,
+    eave: 2.9, wall: mats.plaster('#f4f3ef'), plinth: { y: 0.3, c: '#dedcd5' },
+    openings: [{ kind: 'door', s: 5.6, w: 0.85, y0: 0.05, h: 2.1, col: '#f6f6f3', fill: 'panels', frame: wf }, { kind: 'win', s: 8.2, w: 0.6, y0: 1.2, h: 0.8, col: '#6d6a64', fill: 'glass', frame: wf }] });
   // ---- 374530443: the ochre cottage ----
   const slips = paintMat('#b9a08e', 0.85, 0), brownD = '#3a2a20';
   const h443 = house(cb, {

@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 26
+
+- **Changed:** Travessa da Cegonha: 705784415 split into its east part and the two-storey green-tiled house west of the yard, so the yard is open with a low white wall at its back (round 23's notch left tall grey walls round it); 374530442's west end gets its white door and small window. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_misc_g9.ts`, `b_en125_t2.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r26_5, r26_16)
+- **Commit:** Audit round 26: rebuilt front by front from Google Street View (random audit round 26)
+
+![Audit round 26](building-changes/2026-12-09-audit-r26.jpg)
+
 ### 2026-12-09 · Audit round 25, Catarina Eufemia
 
 - **Changed:** 376064935 on Rua Catarina Eufemia: grey marble base instead of the dark band, no ochre stripe, upper floors on projecting cream balcony slabs with solid fronts. Image: game before | after from the photo spots (game renders only).

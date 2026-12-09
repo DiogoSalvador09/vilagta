@@ -2,7 +2,7 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { specFront, lineFrame, type FrontSpec } from './en125Kit';
+import { specFront, lineFrame, tilesAt, type FrontSpec } from './en125Kit';
 import { paintMat } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
@@ -15,8 +15,9 @@ const D: Record<number, F> = {
   374323375: { a: [-738.6, 22.9], b: [-737.6, 26.6], L: 3.8, h: [13.1, 14.6], ring: [[-734.2, 21.7], [-733.2, 25.3], [-737.6, 26.6], [-738.6, 22.9]] },
   705784400: { a: [-1090, 32.3], b: [-1090.4, 24.2], L: 8.1, h: [2.8, 4.3], ring: [[-1108.7, 25.2], [-1090.4, 24.2], [-1090, 32.3], [-1108.1, 33.8]] },
   // the OSM outline covered the yard behind the low white wall at the end of Travessa da Cegonha (Street View r22_0 /
-  // r23_15 at (-1108, 34.1) looking 176; the 2023 photo's shadowed strip x -1110 .. -1104): notched out
-  705784415: { a: [-1089.2, 46.9], b: [-1089.5, 34.4], L: 12.5, h: [6, 14.7], ring: [[-1113.4, 36.3], [-1110.5, 36.1], [-1110.5, 47.5], [-1103.5, 47.5], [-1103.5, 35.5], [-1089.5, 34.4], [-1089.2, 46.9], [-1107.8, 49], [-1112.3, 49.3]] },
+  // r23_15 / r26_5 at (-1108, 34.1) looking 176; the 2023 photo's shadowed strip x -1110 .. -1104): split in two, the
+  // east part here, the two-storey green-tiled house west of the yard in build(); a low white wall closes the yard's back
+  705784415: { a: [-1089.2, 46.9], b: [-1089.5, 34.4], L: 12.5, h: [6, 14.7], ring: [[-1103.5, 35.5], [-1089.5, 34.4], [-1089.2, 46.9], [-1103.5, 48.5]] },
   374561884: { a: [-1374.7, 470.3], b: [-1379.6, 470.6], L: 4.9, h: [3.1, 3.2], ring: [[-1373.8, 479.3], [-1379.4, 479.7], [-1379.7, 475.4], [-1379.2, 475.4], [-1379.6, 470.6], [-1374.7, 470.3]] },
   374561885: { a: [-1379.6, 470.6], b: [-1388, 471.1], L: 8.4, h: [3.1, 3.6], ring: [[-1379.2, 475.4], [-1379.7, 475.4], [-1379.4, 479.7], [-1379.4, 480.5], [-1377.3, 480.4], [-1377.1, 483.4], [-1383.6, 483.7], [-1383.9, 479.7], [-1387.4, 479.9], [-1388, 471.1], [-1379.6, 470.6]] },
   705781908: { a: [-1141, -71.7], b: [-1142.2, -61.7], L: 10.1, h: [3.4, 6.6], ring: [[-1142.2, -61.7], [-1141, -71.7], [-1125.8, -71.3], [-1126.9, -61.7]] },
@@ -47,6 +48,11 @@ const S: Record<number, FrontSpec> = {
 
 function build(cb: CB) {
   for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // west of the yard: the two-storey house faced in dark-green tiles on the ground floor, a white glazed enclosed balcony
+  // floor above; the yard's back closed by a low white wall
+  house(cb, { a: [-1110.5, 36.1], b: [-1113.4, 36.3], ring: [[-1113.4, 36.3], [-1110.5, 36.1], [-1110.5, 49.1], [-1112.3, 49.3]], eave: 6.0,
+    wall: mats.plaster('#f4f4f1'), base: { y: 2.9, m: tilesAt('#3f6a46', 0.2) }, openings: [] });
+  { const { F, L } = lineFrame([-1110.5, 48.8], [-1103.5, 48.5]), g = cb.ground([-1107, 48.6]); cb.box(mats.plaster('#f4f4f1'), F, 0, L, -0.12, 0.12, g, g + 2.2); cb.solid(F, 0, L, -0.15, 0.15, g, g + 2.2); }
   // the yard's low white wall with its tiled cap and a small brown hatch, across the notch
   { const { F, L } = lineFrame([-1110.5, 36.3], [-1103.5, 35.7]), g = cb.ground([-1107, 36]);
     cb.box(mats.plaster('#f4f4f1'), F, 0, L, -0.12, 0.12, g, g + 1.2); cb.box(paintMat('#8a7a6a', 0.9, 0), F, -0.05, L + 0.05, -0.18, 0.18, g + 1.2, g + 1.28);
