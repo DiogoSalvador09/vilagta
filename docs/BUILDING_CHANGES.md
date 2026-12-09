@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Round 13: a field fence, a hedge and railing, a bus shelter, a steel frame
+
+- **Changed:** Random Street View audit round 13: a timber-post wire fence across the dry field on Rua da Garça Real; a ~0.9 m hedge with a black iron railing and the recycling bins on the EN125 at (-960, 239); the glass bus shelter by the Pingo Doce car park; the tall steel frame on the sandy lot on Rua de Arenilha. Added to the audit walls module. Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_audit_walls.ts`
+- **Built from:** Google Street View at the exact pano positions (2026-05, reference only, data/sv-look r13_17, r13_6, r13_10, r13_4)
+- **Commit:** Round 13: a field fence, a hedge and railing, a bus shelter, a steel frame: rebuilt front by front from Street View
+
+![Round 13: a field fence, a hedge and railing, a bus shelter, a steel frame](building-changes/2026-12-09-audit-r13-objects.jpg)
+
 ### 2026-12-09 · The EN125 primary school and a pilastered block
 
 - **Changed:** Random Street View audit round 12: the primary school on the EN125 (374544555) is white and single storey with a raised centre carrying ESCOLA PRIMÁRIA, brown arched doors at each end and a band of brown-framed windows, behind a low white wall under a mesh fence (the game had a pink two-storey block); 1537677052 on Rua Dr José Sequeira Colaço Fernandes is a four-storey yellow block between red pilasters with balconies and arched doors (the game had two storeys). New module. Image: game before | after from the photo spots (game renders only).

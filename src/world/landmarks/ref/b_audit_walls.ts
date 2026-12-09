@@ -10,6 +10,11 @@
 //    side street (pano (-1075.4, 267.4) looking 165, ~4 m out, centre to right).
 //  - round 10: a beige rendered wall (~1 m) with a dark-green steel bar fence (~1.2 m) on top along the overgrown lot on
 //    Rua 25 de Abril (pano (-267.8, 270.2) looking 254, ~4 m out, across the view).
+//  - round 13: a timber-post wire fence (~1.2 m) across the dry field on Rua da Garça Real (pano (-1193.3, -121.9) looking
+//    218, ~3 m out); a ~0.9 m hedge with a black iron railing and the recycling bins on the EN125 (pano (-960.3, 239.1)
+//    looking 165, ~6 m out); the glass bus shelter by the Pingo Doce car park (pano (-1312.7, 333.8) looking 165, ~8 m out,
+//    right); the tall steel frame (two 4 m goal-like frames joined at the top) on the sandy lot on Rua de Arenilha
+//    (pano (281.7, 736) looking 228, ~10 m out, right).
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import * as THREE from 'three';
@@ -29,6 +34,16 @@ function meshFence(cb: CB, a: P, b: P, h = 1.8) {
   cb.solid(F, 0, L, -0.05, 0.05, g, g + h);
 }
 
+
+/** posts every `step` m and wire strands, a -> b */
+function postFence(cb: CB, a: P, b: P, h: number, postC: string, step = 3.5) {
+  const { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)), post = paintMat(postC, 0.9, 0), wire = paintMat('#8a8e90', 0.4, 0.6);
+  for (let s = 0; s <= L; s += step) cb.box(post, F, s - 0.05, s + 0.05, -0.05, 0.05, g, g + h);
+  for (const y of [0.4, 0.8, h - 0.05]) cb.box(wire, F, 0, L, -0.005, 0.005, g + y, g + y + 0.01);
+}
+const bx = (cb: CB, c: P, face: number, w: number, d: number, y0: number, h: number, col: string, rough = 0.6, metal = 0.2) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paintMat(col, rough, metal)); m.position.set(c[0], cb.ground(c) + y0 + h / 2, c[1]); m.rotation.y = face; cb.extras.push(m); };
+
 function build(cb: CB) {
   const z = rel([-100.8, -392.2], 75);
   gardenWall(cb, z(7, -16), z(7, 9), { h: 3.0, c: '#e8e4da', cap: '#dcd7cc', t: 0.3 });
@@ -37,6 +52,23 @@ function build(cb: CB) {
   const c = rel([-587.1, 805.4], 67); meshFence(cb, c(5.5, -25), c(5.5, 25));
   const m = rel([-433.2, 945.1], 339); meshFence(cb, m(5, -25), m(5, 25));
   const w = rel([-267.8, 270.2], 254); gardenWall(cb, w(4, -14), w(4, 14), { h: 1.0, c: '#e6d8bc', cap: '#ddd0b4', rail: 2.2, railC: '#2f4a3a' });
+
+  const gr = rel([-1193.3, -121.9], 218); postFence(cb, gr(6, -12), gr(6, 30), 1.2, '#6a5a44');
+  const ip = rel([-960.3, 239.1], 165); { const { F, L } = lineFrame(ip(6, -9), ip(6, 4)), g = cb.ground(ip(6, -2));
+    cb.box(paintMat('#3d5f2c', 0.95, 0), F, 0, L, -0.35, 0.35, g, g + 0.9); cb.solid(F, 0, L, -0.35, 0.35, g, g + 1.2);
+    for (let s = 0; s <= L; s += 0.13) cb.box(paintMat('#1f2022', 0.5, 0.5), F, s, s + 0.02, -0.55, -0.53, g, g + 1.2);
+    cb.box(paintMat('#1f2022', 0.5, 0.5), F, 0, L, -0.56, -0.52, g + 1.15, g + 1.2); }
+  { const face = Math.atan2(-Math.sin(165 * Math.PI / 180), Math.cos(165 * Math.PI / 180));
+    for (const r of [5.2, 6.6, 8.0]) bx(cb, ip(5.5, r), face, 1.2, 1.2, 0, 1.6, '#5a4232', 0.8, 0.1);
+    bx(cb, ip(5.5, 10.2), face, 1.6, 1.3, 0, 1.3, '#e8e8e4', 0.6, 0.1); }
+  const bs = rel([-1312.7, 333.8], 165); { const { F } = lineFrame(bs(8, 2.5), bs(8, 6.5)), g = cb.ground(bs(8, 4.5)), steel = paintMat('#c9ccce', 0.4, 0.6);
+    for (const s of [0, 4]) cb.box(steel, F, s - 0.05, s + 0.05, -1.5, -1.4, g, g + 2.5);
+    cb.box(paintMat('#f2f2ee', 0.5, 0.2), F, -0.1, 4.1, -1.6, 0.2, g + 2.5, g + 2.62);
+    cb.box(new THREE.MeshStandardMaterial({ color: '#cfe0e6', transparent: true, opacity: 0.35, roughness: 0.1 }), F, 0, 4, -1.52, -1.48, g + 0.1, g + 2.4);
+    cb.box(steel, F, 0.5, 3.5, -1.3, -0.9, g + 0.45, g + 0.5); }
+  const ar = rel([281.7, 736], 228); { const steel = paintMat('#3a3c3e', 0.5, 0.6), c = [ar(10, 3), ar(10, 7), ar(17, 3), ar(17, 7)];
+    for (const p of c) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 8), steel); m.position.set(p[0], cb.ground(p) + 2, p[1]); cb.extras.push(m); }
+    for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) { const { F, L } = lineFrame(c[a], c[b]), g = cb.ground(c[a]); cb.box(steel, F, 0, L, -0.04, 0.04, g + 3.92, g + 4.0); } }
   const v = rel([-1075.4, 267.4], 165); gardenWall(cb, v(4, -1.5), v(4, 13), { h: 1.8, c: '#ebe7dd', cap: '#e2ddd2', t: 0.25 });
 }
 
