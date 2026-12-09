@@ -50,7 +50,7 @@ export interface Opening {
   /** leaf / frame colour */
   col?: string;
   /** what's in the opening: glass casements (cols x rows), louvred shutters, a roller shutter (fraction down), grille */
-  fill?: 'glass' | 'louvres' | 'panels' | 'iron' | 'alu';
+  fill?: 'glass' | 'louvres' | 'panels' | 'iron' | 'alu' | 'plain';
   cols?: number; rows?: number;
   shutter?: number;
   /** surround: material colour, width, how proud; 'none' for a plain reveal */
@@ -220,6 +220,9 @@ function opening(cb: CB, F: Fr, o: Opening, y: (v: number) => number) {
     for (let i = 1; i < cols; i++) { const ss = s0 + (o.w * i) / cols; cb.box(frame, F, ss - 0.022, ss + 0.022, -d - 0.02, -d + 0.035, y0, hTop); }
     for (let j = 1; j < rows; j++) { const yy = y0 + ((hTop - y0) * j) / rows; cb.box(frame, F, s0, s1, -d - 0.02, -d + 0.025, yy - 0.015, yy + 0.015); }
     if (o.kind.startsWith('door') || o.kind === 'french') cb.box(frame, F, s0, s1, -d - 0.02, -d + 0.03, y0, y0 + Math.min(0.5, (hTop - y0) * 0.22));
+  } else if (fill === 'plain') {
+    // an open porch / passage: a plain back wall in the leaf colour at the reveal's depth, plain reveal sides
+    cb.box(leaf, F, s0, s1, -d - 0.05, -d, y0, hTop); cb.box(leaf, F, s0, s0 + 0.05, -d, 0, y0, hTop); cb.box(leaf, F, s1 - 0.05, s1, -d, 0, y0, hTop); cb.box(leaf, F, s0, s1, -d, 0, hTop - 0.05, hTop);
   } else if (fill === 'louvres') {
     const n = o.kind === 'win' ? 2 : 2;
     for (let k = 0; k < n; k++) {

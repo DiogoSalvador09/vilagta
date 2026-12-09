@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Rua Alfredo Barreto
+
+- **Changed:** 16 buildings on Rua Alfredo Barreto (x -446 .. -574): the row of modern white townhouses, each with its grey roller garage, the open porch recessed under a beige soffit with steps and a low front wall and grey bar gate, the beige box and grey-railed balcony upstairs, mirrored in pairs as the photos show; the row ends' blank walls over crazy-paved stone; the beige stone-faced block. facade.ts gets an open-porch opening fill ('plain'). Image: game before | after from the photo spots (game renders only).
+- **Files:** `src/world/landmarks/ref/b_alfredobarreto_ab1.ts`, `facade.ts` (fill 'plain')
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua Alfredo Barreto: rebuilt front by front from Diogo's photos
+
+![Rua Alfredo Barreto](building-changes/2026-12-09-rua-alfredo-barreto.jpg)
+
 ### 2026-12-09 · Rua da Estação Velha
 
 - **Changed:** 17 buildings on Rua da Estação Velha (x -228 .. -380): the row of block-walled warehouses with their blue roof edges, high window bands, brown roller doors and the low white walls with blue bar railings in front; the old railway cottages with every opening framed in red brick quoins, their old doors and the two bricked-up openings. Image: game before | after from the photo spots (game renders only).
