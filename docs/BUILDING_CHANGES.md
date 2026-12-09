@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 31, Salgueiro Maia villa
+
+- **Changed:** 374538440 and its annex 374538442 on Av. Fernando Salgueiro Maia: hipped terracotta roofs (the aerial roof read flat), the pent tile roof over the arched porch, an open white balcony railing instead of a solid slab. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_en125_t14.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r31_6)
+- **Commit:** Audit round 31, Salgueiro Maia villa: rebuilt front by front from Google Street View (random audit round 31)
+
+![Audit round 31, Salgueiro Maia villa](building-changes/2026-12-09-audit-r31b.jpg)
+
 ### 2026-12-09 · Audit round 31
 
 - **Changed:** 1030999075 on Rua dos Juncos: full-width balconies with grey railings, the glazed entrance and the wide window near its north end; the building site on Rua Sao Goncalo de Lagos: corrugated galvanised hoarding along the pavement with its notice (the open sand lot behind it is a site). Image: game before | after from the photo spots (game renders only).

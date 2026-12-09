@@ -2,7 +2,10 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { specFront, gardenWall, type FrontSpec } from './en125Kit';
+import { specFront, gardenWall, pentRoof, type FrontSpec } from './en125Kit';
+import * as THREE from 'three';
+import { hipRoof } from '../kit';
+import { tileMat } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -23,7 +26,7 @@ const S: Record<number, FrontSpec> = {
   // round 14/15 audit (pano (-1194.3, 300.6) looking 345): a cream two-storey villa, two arches of an open porch below,
   // two French windows on a white lattice balcony above; 374538442 left of it is a white one-storey house with a grey
   // roller garage door and a window under a red tile roof
-  374538440: { wall: '#f2e4c2', dado: [0.45, '#c49a7a'], row: 'a a', up: 'B B', bal: '#f4f4f1', balSolid: '#f4f4f1', eave: true },
+  374538440: { wall: '#f2e4c2', dado: [0.45, '#c49a7a'], row: 'a a', up: 'B B', bal: '#f4f4f1', eave: true },
   374538442: { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'G w', floors: 0, eave: true },
   374561855: { wall: '#f6f6f3', row: 'w p w', up: 'w w', eave: true },
   375090664: { wall: '#f6f6f3', dado: [0.4, '#2f5fc8'], trim: '#2f5fc8', row: 'l:#4a78b8 d l:#4a78b8', eave: true },
@@ -38,7 +41,16 @@ const S: Record<number, FrontSpec> = {
 };
 
 function build(cb: CB) {
-  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  const H: Record<number, { F: any; g: number }> = {};
+  for (const id of Object.keys(S).map(Number)) H[id] = specFront(cb, D[id], S[id], house, mats) as any;
+  // round 31 audit: hipped terracotta roofs over the villa and its annex (the aerial roof read flat), the pent tile roof
+  // over the villa's arched porch
+  pentRoof(cb, H[374538440].F, -0.2, D[374538440].L + 0.2, H[374538440].g + 3.0, 0.9, 0.4);
+  for (const [id, dv] of [[374538440, [-2.55, -9.4]], [374538442, [-2.05, -7.45]]] as [number, [number, number]][]) {
+    const r = D[id].ring, cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length;
+    const dl = Math.hypot(dv[0], dv[1]), m = new THREE.Mesh(hipRoof(dl, D[id].L, 1.6), tileMat('#c86a48'));
+    m.position.set(cx, H[id].g + D[id].h[0], cz); m.rotation.y = Math.atan2(-dv[1], dv[0]); m.castShadow = true; cb.extras.push(m);
+  }
   // the fences along the back of the pavement in front of 374538442 / 374538440 (3.5 m out from the villa's front),
   // left to right: a grey slatted gate on a white wall, a grey slatted fence on a rubble-stone plinth, a white lattice on
   // the villa's low cream wall, white lattice sliding gates
