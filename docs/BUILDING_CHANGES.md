@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 37
+
+- **Changed:** 375903467 on Av. Municipio de Playa (was a flat grey box): the derelict cottage, rubble stone and red brick with render patches, three bricked-up doorways, a terracotta hipped roof; 1031040440 on Rua Dr. Jose Sequeira Colaco Fernandes: green railed balconies in every bay of every floor. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r30.ts`, `b_misc_g8.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r37_5, r37_8)
+- **Commit:** Audit round 37: rebuilt front by front from Google Street View (random audit round 37)
+
+![Audit round 37](building-changes/2026-12-09-audit-r37.jpg)
+
 ### 2026-12-09 · Audit round 36, Varandas do Guadiana
 
 - **Changed:** The Varandas do Guadiana block on Av. da Republica: 285896734 peach over a white stone ground floor with the shopfronts and solid-fronted balconies; 263079341's east front south of it the same, with the recessed glazed lobby (was grey with an ochre ground floor). Image: game before | after from the photo spots (game renders only).

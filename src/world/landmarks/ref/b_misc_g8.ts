@@ -33,7 +33,9 @@ const S: Record<number, FrontSpec> = {
   705784407: { wall: '#f6f6f3', dado: [0.45, '#e6dcc2'], row: 'l:#f4f4f1 l:#f4f4f1', cornice: true },
   1031040435: { wall: '#f6f6f3', dado: [0.6, '#d6e2dc'], row: 'w w w d w w', up: 'w B w B w w', bal: '#3f8a72' },
   1031040439: { wall: '#f6f6f3', dado: [0.6, '#d6e2dc'], row: 'w w d w w', up: 'w B w B w', bal: '#3f8a72' },
-  1031040440: { wall: '#f6f6f3', dado: [0.6, '#d6e2dc'], row: 's:#6a2a22 s:#6a2a22 w w d', up: 'B w w B w', bal: '#3f8a72' },
+  // audit round 37 (pano (-470.8, 226.6) looking 165): a full grid of roller windows, green railed balconies in every
+  // bay of every floor
+  1031040440: { wall: '#f6f6f3', dado: [0.6, '#d6e2dc'], row: 's:#6a2a22 s:#6a2a22 w w d', up: 'B B B B B', bal: '#3f8a72' },
   377158063: { wall: '#f2d9a6', dado: [0.9, '#ddd3c2'], row: '- - - -', up: 'w w w w', parapet: 0.3 },
   377158067: { wall: '#c8703a', tiles: ['#c8703a', '#d8844a'], tilesH: 2.9, dado: [0.5, '#5f646a'], row: 'w w g', parapet: 0.3 },
   377158073: { wall: '#efd79a', dado: [0.4, '#c4c6c4'], row: 'G:#f4f4f1 p:#f4f4f1', parapet: 0.3 },

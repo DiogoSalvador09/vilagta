@@ -7,7 +7,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
 import * as THREE from 'three';
-import { paintMat } from './kit';
+import { paintMat, rangeRoof } from './kit';
 import { lineFrame } from './en125Kit';
 
 const RING: P[] = [[-1064.1, 365], [-1065.6, 355.6], [-1055.6, 354.1], [-1056.6, 347.2], [-1062.3, 348.1], [-1064, 337.4], [-1057.8, 336.5], [-1058.1, 334.5], [-1049.5, 333.2], [-1049.47, 333.4], [-1047.99, 342.69], [-1045, 362]];   // the east edge split at the front's ends
@@ -67,5 +67,16 @@ function palmeira(cb: CB) {
   cb.box(paintMat('#2f4a3a', 0.9, 0), F, 8.5, 12.5, -0.01, 0.01, g + 0.05, g + 0.6);
 }
 
-const mod: RefModule = { name: 'audit-r30', ids: [], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); } };
+// 375903467 on Av. Município de Playa (audit round 37, pano (-927.3, -90.9) looking 245; the game drew a flat grey box):
+// a derelict single-storey cottage, walls of exposed rubble stone and red brick with old render patches, three doorways
+// bricked up and rendered over, a terracotta hipped roof.
+function playaRuin(cb: CB) {
+  const ring: P[] = [[-936.7, -90.9], [-934.5, -85.9], [-943.4, -82], [-953.3, -78.2], [-954.7, -81.3], [-956, -84.3], [-944.2, -87.6]];
+  const h = house(cb, { a: [-943.4, -82], b: [-934.5, -85.9], ring, eave: 3.1, wall: mats.weathered('#a8705a'),
+    bands: [1.6, 4.3, 7.4].map((q) => ({ y0: 0.4, y1: 2.5, c: '#bcb4a6', s0: q - 0.7, s1: q + 0.7, p: 0.02, mat: mats.weathered('#c4bcae') })), openings: [] });
+  for (let k = 0; k < 14; k++) { const q = 0.3 + k * 0.68, y = 0.3 + ((k * 7) % 5) * 0.5; cb.box(mats.weathered(k % 3 ? '#b85a44' : '#8a7a6a'), h.F, q, q + 0.45, 0, 0.02, h.g + y, h.g + y + 0.3); }
+  rangeRoof(cb, h.F, 9.7, 4.6, h.g + 3.1, 1.3, 0.35, '#c06a48');
+}
+
+const mod: RefModule = { name: 'audit-r30', ids: [375903467], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); playaRuin(cb); } };
 export default mod;
