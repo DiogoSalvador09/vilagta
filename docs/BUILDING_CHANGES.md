@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 38 boards
+
+- **Changed:** The white stone street-name block and the yellow obra board at the Duarte Pacheco / Sebastiao Ramirez corner; the large roadside billboard on its steel frame at Rua do Comercio's dirt car park (generic posters, not copies). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r38_3, r38_7)
+- **Commit:** Audit round 38 boards: rebuilt front by front from Google Street View (random audit round 38)
+
+![Audit round 38 boards](building-changes/2026-12-09-audit-r38.jpg)
+
 ### 2026-12-09 · Audit round 37, Rua do Comercio dealer and snack bar
 
 - **Changed:** 700826789 / 700826788 on Rua do Comercio (were plain grey units with louvred doors and blue railings): the motorbike dealer's glass first-floor showroom under its banner, dark shop entrance and white roller door; the snack bar's glazed ground floor and two dark windows above; blue cladding along the top; the white wall with grey bar panels and the grey gate. Image: game before | after from the photo spots (game renders only).
