@@ -112,8 +112,8 @@ function build(cb: CB) {
     eave: 7.6, wall: W, plinth: { y: 0.3, c: '#d6d4cd' },
     openings: [
       { kind: 'door2', s: 1.1, w: 1.6, y0: 0.05, h: 2.3, col: br, fill: 'panels', frame: { c: '#ecebe6', w: 0.08 } },
-      { kind: 'win', s: 3.4, w: 0.65, y0: 0.9, h: 1.3, col: '#f2f2ee', fill: 'bars', frame: 'none', arch: 0.32 },
-      { kind: 'win', s: 4.5, w: 0.65, y0: 0.9, h: 1.3, col: '#f2f2ee', fill: 'bars', frame: 'none', arch: 0.32 },
+      { kind: 'win', s: 3.4, w: 0.65, y0: 0.9, h: 1.3, col: '#f2f2ee', fill: 'iron', frame: 'none', arch: 0.32 },
+      { kind: 'win', s: 4.5, w: 0.65, y0: 0.9, h: 1.3, col: '#f2f2ee', fill: 'iron', frame: 'none', arch: 0.32 },
       { kind: 'door', s: 5.9, w: 0.9, y0: 0.05, h: 2.3, col: br, fill: 'panels', frame: { c: '#ecebe6', w: 0.08 } },
       { kind: 'french', s: 1.1, w: 0.9, y0: 3.5, h: 2.1, col: br, fill: 'louvres', frame: 'none' },
       { kind: 'french', s: 4.0, w: 1.3, y0: 3.5, h: 2.1, col: br, fill: 'louvres', frame: 'none' },

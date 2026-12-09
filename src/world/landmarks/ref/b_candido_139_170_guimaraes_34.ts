@@ -74,7 +74,7 @@ function build(cb: CB) {
     a: [-90.4, -238.7], b: [-89.0, -233.6], ring: [[-90.4, -238.7], [-89.0, -233.6], [-80.5, -235.9], [-82.0, -241.0]],
     eave: 3.4, parapet: 3.8, wall: W, plinth: { y: 0.5, c: '#3f4448', stone: true },
     openings: [
-      { kind: 'door', s: 1.3, w: 0.75, y0: 0.05, h: 2.3, col: '#e9ecee', fill: 'bars', frame: wf },
+      { kind: 'door', s: 1.3, w: 0.75, y0: 0.05, h: 2.3, col: '#e9ecee', fill: 'iron', frame: wf },
       { kind: 'win', s: 3.0, w: 0.85, y0: 1.0, h: 1.1, col: '#efefea', frame: wf, shutter: 0.95 },
     ],
   });
@@ -90,7 +90,7 @@ function build(cb: CB) {
     a: [-171.7, -188.2], b: [-170.8, -185.0], ring: [[-171.7, -188.2], [-170.8, -185.0], [-168.7, -185.6], [-169.6, -188.8]],
     eave: 6.5, wall: mats.plaster('#c4ccd8'), plinth: { y: 0.6, c: '#e8c8c4' },
     openings: [
-      { kind: 'door', s: 0.7, w: 0.7, y0: 0.05, h: 2.3, col: '#c9ccce', fill: 'bars', frame: { c: '#f0dcd8', w: 0.14 } },
+      { kind: 'door', s: 0.7, w: 0.7, y0: 0.05, h: 2.3, col: '#c9ccce', fill: 'iron', frame: { c: '#f0dcd8', w: 0.14 } },
       { kind: 'door2', s: 2.3, w: 1.5, y0: 0.05, h: 2.3, col: '#c9ccce', fill: 'panels', frame: { c: '#f0dcd8', w: 0.14 } },
       { kind: 'win', s: 1.6, w: 1.4, y0: 3.8, h: 1.2, col: '#efefea', frame: wf, shutter: 0.6 },
     ],

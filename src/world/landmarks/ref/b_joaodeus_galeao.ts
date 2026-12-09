@@ -38,7 +38,7 @@ function build(cb: CB) {
       { kind: 'door', s: 2.6, w: 4.0, y0: 0, h: 2.7, col: '#3b2a22', fill: 'glass', frame: 'none', depth: 0.2 },
       { kind: 'door', s: 5.6, w: 1.1, y0: 0, h: 2.5, col: '#cfd3d4', fill: 'glass', frame: { c: '#d9dbdb', w: 0.1 } },
       { kind: 'win', s: 7.6, w: 1.6, y0: 0.4, h: 2.2, col: '#d0d4d5', fill: 'glass', frame: { c: '#d9dbdb', w: 0.1 } },
-      { kind: 'win', s: 10.6, w: 2.6, y0: 0.4, h: 2.2, col: '#d0d4d5', fill: 'bars', frame: { c: '#d9dbdb', w: 0.1 } },
+      { kind: 'win', s: 10.6, w: 2.6, y0: 0.4, h: 2.2, col: '#d0d4d5', fill: 'iron', frame: { c: '#d9dbdb', w: 0.1 } },
       ...upper([1.6, 4.4, 7.4, 10.6]),
     ],
     balconies: FLOORS.map((y) => ({ s0: 0.1, s1: 12.9, y, d: 1.1, ...rail, solid: 0.12 })),

@@ -31,7 +31,7 @@ function build(cb: CB) {
     eave: 6.4, wall: W, plinth: { y: 0.6, c: gr },
     openings: [
       { kind: 'win', s: 5.0, w: 1.3, y0: 1.0, h: 1.2, col: '#efefea', cols: 2, rows: 1, frame: stone },
-      { kind: 'door', s: 7.6, w: 0.85, y0: 0.05, h: 2.4, col: '#7a4a2a', fill: 'bars', frame: grey },
+      { kind: 'door', s: 7.6, w: 0.85, y0: 0.05, h: 2.4, col: '#7a4a2a', fill: 'iron', frame: grey },
       { kind: 'win', s: 5.0, w: 1.0, y0: 4.0, h: 1.2, col: '#efefea', frame: wf, shutter: 0.9 },
       { kind: 'french', s: 8.2, w: 1.0, y0: 3.4, h: 2.0, col: '#efefea', frame: wf, shutter: 0.6 },
     ],
