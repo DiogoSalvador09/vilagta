@@ -2,6 +2,7 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
+import { paintMat } from './kit';
 import { specFront, type FrontSpec } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
@@ -30,7 +31,19 @@ const S: Record<number, FrontSpec> = {
   263269681: { wall: '#ecdcb4', row: 'w w o', up: 'w w w', bal: '#f2f2ee' },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 263269681's south-east end wall (audit round 18, pano (-485.2, -521.2) looking 233): beige stone tiles, blank but
+  // for a column of small paired windows in the middle, the "Sabor da Vila" snack bar's glass front at its left end
+  // under a brown awning, a timber picket fence round its terrace
+  const h = specFront(cb, { a: [-492.3, -503.8], b: [-500, -514.5], L: 13.2, h: D[263269681].h, ring: D[263269681].ring },
+    { wall: '#e8dcbc', row: 's s c - -', up: '- - c - -', floors: 3 }, (c: CB, hh: any) => house(c, { ...hh, mass: false, roof: false }), mats);
+  const brown = paintMat('#5a4232', 0.8, 0), wood = paintMat('#b88a5a', 0.9, 0);
+  cb.box(brown, h.F, -3.0, 5.0, 0, 3.2, h.g + 2.6, h.g + 2.75);
+  for (const s of [-3.0, 5.0]) cb.box(brown, h.F, s - 0.05, s + 0.05, 3.1, 3.2, h.g, h.g + 2.6);
+  for (let s = -3.0; s < 3.4; s += 0.14) cb.box(wood, h.F, s, s + 0.09, 3.3, 3.33, h.g, h.g + 1.1);
+  cb.box(wood, h.F, -3.0, 3.4, 3.28, 3.35, h.g + 0.75, h.g + 0.85); cb.solid(h.F, -3.0, 3.4, 3.25, 3.4, h.g, h.g + 1.1);
+}
 
 const mod: RefModule = { name: 'comercio-g6', ids: [701559601, 701559603, 701559602, 701599303, 701599304, 701599307, 701599308, 263269679, 263269680, 263269681], build };
 export default mod;

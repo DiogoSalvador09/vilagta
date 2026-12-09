@@ -30,7 +30,13 @@ const S: Record<number, FrontSpec> = {
   282043424: { wall: '#c88a8a', dado: [0.6, '#d6d1c6'], trim: '#e6dccb', row: 'w w g', cornice: true },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+function build(cb: CB) {
+  for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats);
+  // 375953554's east front on Beco da Praça de Touros (audit round 18, pano (-592.9, -142.1) looking 255): plain cream
+  // render, six window columns, plain two-pane windows (roller shutters on the north two), no balconies
+  specFront(cb, { a: [-598.9, -127.8], b: [-603.1, -142.6], L: 15.4, h: D[375953554].h, ring: D[375953554].ring },
+    { wall: '#efe8d6', dado: [0.4, '#e2d9c4'], row: 'w w w w w w', up: 'c c c c w w' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+}
 
 const mod: RefModule = { name: 'centre-g3', ids: [375948996, 375948997, 375953554, 375953555, 375953556, 375953557, 281278062, 282035240, 376236579, 282043424], build };
 export default mod;

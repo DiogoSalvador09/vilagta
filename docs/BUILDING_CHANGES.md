@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-09 · Audit round 18
+
+- **Changed:** 263269681's tiled end wall with its paired windows, the snack bar's glass front, brown awning and timber picket terrace; 375953554's plain cream east front on Beco da Praca de Touros (was balconies and a brown base); the adventure park's green weld-mesh fence and gate on Estrada da Mata; the vacant lot's wire fence on Rua Reinaldo Manuel dos Santos. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r18.ts`, `b_comercio_g6.ts`, `b_centre_g3.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r18_*)
+- **Commit:** Audit round 18: rebuilt front by front from Google Street View (random audit round 18)
+
+![Audit round 18](building-changes/2026-12-09-audit-r18.jpg)
+
 ### 2026-12-09 · Audit round 17
 
 - **Changed:** Electrical cabin, blue sign pylon, recycling bank and portrait billboard on Av. das Comunidades Portuguesas; the empty steel frame and concrete lamp pole on the riverside walk at Rua de Arenilha; the curved bow window on the Praceta do Limoeiro villa (374561864); a solid white front wall at 374561873; Rua da Princesa no. 33 (derelict, green grilled door, grey garage) and no. 35 (white, roller window, grilled brown door). Image: game before | after from the photo spots (game renders only).
