@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 63: primary school, east door and hedge
+
+- **Changed:** 374544555 gets its second arched door at the east end, and the hedge behind the fence is two rounded clumps in the middle and to the east instead of one long box, as Street View shows. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r12.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 63: primary school, east door and hedge: rebuilt front by front from Google Street View pano (-1322.3, 336.6) heading 344, 2026-05 (reference only, not committed)
+
+![Audit round 63: primary school, east door and hedge](building-changes/2026-12-10-r63.jpg)
+
 ### 2026-12-10 · Audit round 61: Rua da Andorinha do Mar 705784404 colours
 
 - **Changed:** The block was saturated yellow with a thin blue band. Street View: pale cream render, a ~1 m tan stone-tile base and a deeper blue balcony fascia. Image: game before | after from the photo spots (game renders only).

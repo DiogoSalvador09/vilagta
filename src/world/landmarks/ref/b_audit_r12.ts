@@ -20,7 +20,7 @@ function build(cb: CB) {
   const br = '#5a3a28';
   // round 47 audit (pano (-1312.7, 333.8) looking 345): two storeys, windows in groups of three with ochre-brown frames,
   // blind arches over the ground-floor groups, an arched door at the west end, an ornamental parapet
-  const hs = specFront(cb, S, { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], trim: '#d9c4a0', row: 'C:' + br + ' - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 - -', up: '- - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 - -', parapet: 0.6, eaveH: 7.8, cornice: true }, house, M) as unknown as { F: ReturnType<typeof lineFrame>['F']; g: number; L: number } | undefined;
+  const hs = specFront(cb, S, { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], trim: '#d9c4a0', row: 'C:' + br + ' - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 C:' + br + ' -', up: '- - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 - -', parapet: 0.6, eaveH: 7.8, cornice: true }, house, M) as unknown as { F: ReturnType<typeof lineFrame>['F']; g: number; L: number } | undefined;
   { const { F } = lineFrame(S.a, S.b), g = cb.ground(S.a), mid = S.L / 2;
     sign(cb, F, g, S.L * 0.86, 4.6, 2.6, 0.9, panel('#f6f6f3', [{ t: 'ESCOLA PRIMÁRIA', c: '#3a3a3a', s: 0.5, font: '600 {px}px Georgia, serif' }], 512, 160), 0.07);
     const o = 6, a = F.W(-2, o), b = F.W(S.L + 2, o); gardenWall(cb, [a[0], a[1]], [b[0], b[1]], { h: 0.4, c: '#f2f0ea', gaps: [[mid - 1.5, mid + 1.5, '#3a4a40']] });
@@ -30,7 +30,10 @@ function build(cb: CB) {
     const post = paintMat('#5a6a60', 0.5, 0.4), mesh = new THREE.MeshStandardMaterial({ color: '#8a9a90', transparent: true, opacity: 0.28, roughness: 0.6, side: THREE.DoubleSide });
     for (let q = 0; q <= GL; q += 2.5) cb.box(post, G, q - 0.03, q + 0.03, -0.03, 0.03, gy + 0.4, gy + 2.4);
     cb.box(post, G, 0, GL, -0.02, 0.02, gy + 2.36, gy + 2.4); cb.box(mesh, G, 0, GL, -0.004, 0.004, gy + 0.4, gy + 2.4); cb.solid(G, 0, GL, -0.06, 0.06, gy, gy + 2.4);
-    cb.box(paintMat('#3d5f2c', 0.95, 0), G, 0.5, GL - 0.5, -1.1, -0.3, gy, gy + 1.3); }
+    // round 63 audit (same pano, data/sv-look r63_7): an arched door at the east end too, and the hedge is two rounded
+    // clumps (~1.3 m) behind the fence in the middle and to the east, not one long box
+    const leaf = paintMat('#3d5f2c', 0.95, 0);
+    for (const [s0, s1] of [[13.2, 22.4], [23.2, 30.6]]) for (let q = s0; q <= s1; q += 0.9) cb.geo(leaf, new THREE.SphereGeometry(0.75, 10, 8), G, q, -0.9 - 0.25 * Math.sin(q * 1.7), gy + 0.6, 0, 1, 1 + 0.15 * Math.sin(q * 2.3), 1); }
   void hs;
   specFront(cb, B, { wall: '#eccf72', dado: [0.8, '#ece0c4'], band: '#e8a8a0', trim: '#f4f4f2', row: 'A:#6a4a2a w w A:#6a4a2a w w', up: 'D w D w D w', bal: '#2a2c2e' }, house, M);
   const { F } = lineFrame(B.a, B.b), g = cb.ground(B.a);
