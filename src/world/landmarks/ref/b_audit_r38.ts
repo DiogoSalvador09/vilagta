@@ -134,5 +134,16 @@ function combatentesFence(cb: CB) {
   cb.box(mesh, F, 0, L, -0.005, 0.005, g + 0.3, g + 2.0); cb.box(green, F, 0, L, -0.015, 0.015, g + 1.96, g + 2.0); cb.solid(F, 0, L, -0.1, 0.1, g, g + 2.0);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); } };
+// The bus shelter on Rua Francisco Sá Carneiro's west pavement (round 50, pano (-427.1, 247.9) looking 256; no OSM
+// stop): glass back and ends on grey steel posts, a dark flat roof, a perch bench, the open side to the road.
+function saCarneiroShelter(cb: CB) {
+  const t: P = [0.235, 0.972], c: P = [-434.4, 247.4], a: P = [c[0] - t[0] * 1.9, c[1] - t[1] * 1.9], b: P = [c[0] + t[0] * 1.9, c[1] + t[1] * 1.9];
+  const { F, L } = lineFrame(a, b), g = cb.ground(c), steel = paintMat('#5a5e62', 0.5, 0.5), glass = new THREE.MeshStandardMaterial({ color: '#cfe0e6', transparent: true, opacity: 0.35, roughness: 0.1, side: THREE.DoubleSide });
+  for (const q of [0, L]) for (const o of [-0.7, 0.7]) cb.box(steel, F, q - 0.04, q + 0.04, o - 0.04, o + 0.04, g, g + 2.4);
+  cb.box(paintMat('#3a3c3e', 0.6, 0.3), F, -0.15, L + 0.15, -0.9, 0.9, g + 2.4, g + 2.5);
+  cb.box(glass, F, 0, L, -0.72, -0.68, g + 0.1, g + 2.35); for (const q of [0, L]) cb.box(glass, F, q - 0.02, q + 0.02, -0.7, 0.4, g + 0.1, g + 2.35);
+  cb.box(steel, F, 1.0, 2.8, -0.55, -0.35, g + 0.6, g + 0.66); cb.solid(F, 0, L, -0.75, -0.65, g, g + 2.4);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); } };
 export default mod;
