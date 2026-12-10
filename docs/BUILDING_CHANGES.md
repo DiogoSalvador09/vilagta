@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 61: Rua da Andorinha do Mar 705784404 colours
+
+- **Changed:** The block was saturated yellow with a thin blue band. Street View: pale cream render, a ~1 m tan stone-tile base and a deeper blue balcony fascia. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_andorinha_am1.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 61: Rua da Andorinha do Mar 705784404 colours: rebuilt front by front from Google Street View pano (-1163.4, -7.9) heading 177, 2026-05 (reference only, not committed)
+
+![Audit round 61: Rua da Andorinha do Mar 705784404 colours](building-changes/2026-12-10-r61.jpg)
+
 ### 2026-12-10 · Rua da Palmeira field: dry grass, not sand
 
 - **Changed:** The field round the roofless ruin on Rua da Palmeira was sand; Street View and the 2023 aerial show a dry grass field, now scrub. Image: game before | after from the photo spots (game renders only).
