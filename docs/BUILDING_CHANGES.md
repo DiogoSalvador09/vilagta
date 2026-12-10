@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Rua da Garça Real field: dry grass, not sand
+
+- **Changed:** The big field west of Rua da Garça Real round the umbrella pine was sand; Street View and the 2023 aerial show dry grass, now scrub. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/roadFixes.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Garça Real field: dry grass, not sand: rebuilt front by front from Google Street View pano (-1185.3, -116.3) heading 207, 2026-05, and the 2023 aerial photo (reference only, not committed)
+
+![Rua da Garça Real field: dry grass, not sand](building-changes/2026-12-10-r64b.jpg)
+
 ### 2026-12-10 · Audit round 64: Rua da Armada block, marble ground floor at the east end
 
 - **Changed:** 263079340's ground floor was peach over a 1.4 m marble base all along. Street View shows the white marble running up the whole ground floor at the east end; drawn over the east 22 m. Image: game before | after from the photo spots (game renders only).
