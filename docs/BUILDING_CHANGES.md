@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 59: garden walls on Av. Fernando Salgueiro Maia
+
+- **Changed:** The walls behind the Rua do Limoeiro villas had a 5 m opening at x -1423.5..-1428.5 and a balustrade to the west. Street View: a ~1.9 m white wall closes the opening and stands behind the balustrade to the east; to the west, slate stone to ~0.9 m, white panels above and a white railing to ~1.9 m. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_en125_t5.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 59: garden walls on Av. Fernando Salgueiro Maia: rebuilt front by front from Google Street View pano (-1430.7, 364.4) heading 164, 2026-05 (reference only, not committed)
+
+![Audit round 59: garden walls on Av. Fernando Salgueiro Maia](building-changes/2026-12-10-r59c.jpg)
+
 ### 2026-12-10 · Audit round 59: Beco da Praça de Touros row
 
 - **Changed:** 375953555's east face was the generic shell with a dark stone base and a recessed balcony. Street View shows the row carrying on in plain white render with roller and two-pane windows; 555 is drawn from the photo and 556 / 557 (past it) follow the same row design. Image: game before | after from the photo spots (game renders only).

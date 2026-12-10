@@ -49,7 +49,14 @@ function build(cb: CB) {
   gardenWall(cb, [-1396.0, 365.0], [-1404.5, 365.4], { h: 0.6, c: W, rail: 1.7, screen: '#f2f2ee' });
   gardenWall(cb, [-1405.5, 365.6], [-1414.5, 368.1], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.0, 5.1, '#f2f2ee']] });
   gardenWall(cb, [-1414.5, 368.1], [-1423.5, 370.6], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.4, 5.5, '#f2f2ee']] });
-  gardenWall(cb, [-1428.5, 372.0], [-1437.5, 374.5], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[3.9, 5.0, '#f2f2ee']] });
+  // audit round 59 (pano (-1430.7, 364.4) looking 164, data/sv-look r59_11): no opening between x -1423.5 and -1428.5,
+  // a ~1.9 m white wall closes it and stands ~1 m behind the balustrade to the east; west of it the wall is dark slate
+  // stone to ~0.9 m with white panels above and a white railing on top to ~1.9 m
+  gardenWall(cb, [-1423.5, 370.6], [-1428.5, 372.0], { h: 1.9, c: W });
+  gardenWall(cb, [-1414.3, 369.1], [-1423.3, 371.6], { h: 1.9, c: W });
+  gardenWall(cb, [-1428.5, 372.0], [-1437.5, 374.5], { h: 1.25, c: W, rail: 1.95, railC: '#f2f2ee', gaps: [[3.9, 5.0, '#f2f2ee']] });
+  { const a: [number, number] = [-1428.5, 372.0], b: [number, number] = [-1437.5, 374.5], { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)), slate = mats.stone('#9a7a62');
+    for (const [s0, s1] of [[0, 3.9], [5.0, L]]) cb.box(slate, F, s0, s1, -0.115, 0.115, g - 0.3, g + 0.9); }
   gardenWall(cb, [-1437.5, 374.5], [-1446.5, 377.0], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.2, 5.3, '#f2f2ee']] });
   const slip = '#b8a58c';
   gardenWall(cb, [-1447.0, 377.1], [-1455.5, 379.5], { h: 0.7, c: slip, cap: '#e8e4da', rail: 1.4, railC: '#2c2f31' });
