@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 44, Beco do Forcado sheds
+
+- **Changed:** The row of timber sheds on Beco do Forcado (LiDAR footprint -2042, drawn as a grey block with three windows): vertical boards painted in salmon, pink, sage green and pink bays with louvred doors and shuttered windows, under one deep terracotta tile roof. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r30.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r23_9, r44_0)
+- **Commit:** Audit round 44, Beco do Forcado sheds: rebuilt front by front from Google Street View (random audit rounds 23 and 44)
+
+![Audit round 44, Beco do Forcado sheds](building-changes/2026-12-10-audit-r44.jpg)
+
 ### 2026-12-09 · Audit round 43
 
 - **Changed:** 705784417 on Rua da Cegonha Branca: the ground floor in pinkish flagstone instead of the brown checkerboard tiles, two white doors with transoms, white louvred shutters; the asphalt bays in front of the yellow/pink block on Rua Dr. Jose Sequeira Colaco Fernandes (was calcada). Image: game before | after from the photo spots (game renders only).

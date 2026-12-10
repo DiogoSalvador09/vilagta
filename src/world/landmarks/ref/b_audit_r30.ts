@@ -82,5 +82,22 @@ function playaRuin(cb: CB) {
     house(cb, { a, b, ring, mass: false, roof: false, eave: 3.1, wall: mats.weathered('#a8705a'), bands: [{ y0: 0.4, y1: 2.5, c: '#bcb4a6', s0: q - 0.7, s1: q + 0.7, p: 0.02, mat: mats.weathered('#c4bcae') }], openings: [] });
 }
 
-const mod: RefModule = { name: 'audit-r30', ids: [375903467], dropExtras: [-482], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); playaRuin(cb); } };
+// The row of timber sheds on Beco do Forcado (audit rounds 23 / 44, pano (-554.6, -125.3) looking 255): the LiDAR
+// footprint -2042 drawn as a grey block with three windows. Street View: a long single-storey row of vertical-board sheds
+// painted in bays, salmon, pink, sage green, pink, then white, each with its louvred door or shuttered window, under one
+// deep terracotta tile roof.
+function forcado(cb: CB) {
+  const ring: P[] = [[-565.8, -123.8], [-561.2, -105.4], [-564.1, -104.6], [-568.7, -123.1]];
+  const boards = (c: string) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d')!; x.fillStyle = c; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(0,0,0,0.1)'; for (let i = 0; i < 64; i += 8) x.fillRect(i, 0, 1, 64);
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }); };
+  const L = Math.hypot(4.6, 18.4), pink = '#e4b4a8', lf = { c: '#f2f1ec', w: 0.06 };
+  const bandAt = (s0: number, s1: number, c: string) => ({ y0: 0, y1: 2.6, c, s0, s1, p: 0.01, mat: boards(c) });
+  const h = house(cb, { a: [-561.2, -105.4], b: [-565.8, -123.8], ring, eave: 2.6, wall: mats.plaster('#f2f1ec'),
+    bands: [bandAt(0, 4.0, '#e8c0aa'), bandAt(4.0, 8.0, pink), bandAt(8.0, 12.8, '#c8deaa'), bandAt(12.8, 15.6, pink)],
+    openings: [{ kind: 'door2', s: 1.6, w: 1.3, y0: 0.05, h: 2.1, col: '#eab8ae', fill: 'louvres', frame: lf }, { kind: 'win', s: 9.0, w: 1.2, y0: 0.9, h: 1.0, col: '#8ab4c8', fill: 'louvres', frame: lf },
+      { kind: 'win', s: 13.6, w: 1.2, y0: 0.9, h: 1.0, col: '#e4a8a8', fill: 'louvres', frame: lf }] });
+  rangeRoof(cb, h.F, L, 4.0, h.g + 2.6, 0.9, 0.6, '#c87040');
+}
+
+const mod: RefModule = { name: 'audit-r30', ids: [375903467], dropExtras: [-482, -2042], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); playaRuin(cb); forcado(cb); } };
 export default mod;
