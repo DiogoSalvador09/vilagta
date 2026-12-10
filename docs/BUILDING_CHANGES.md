@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 55: Rotunda Norte goods shed
+
+- **Changed:** 173661463 was drawn as a tidy white house. Now the derelict grey shed Street View shows: roofless, empty barred window holes, a boarded door, graffiti on the road face, a taller gable running back, and a green weld-mesh fence ~4 m out along the road; the lot in front is dry scrub. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r55.ts, src/world/roadFixes.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 55: Rotunda Norte goods shed: rebuilt front by front from Google Street View pano (-1015.7, -281.5) heading 110, 2026-05 (reference only, not committed)
+
+![Audit round 55: Rotunda Norte goods shed](building-changes/2026-12-10-r55.jpg)
+
 ### 2026-12-10 · Audit round 54, Playa yard wall
 
 - **Changed:** The walled yard at the Av. Municipio de Playa roundabout: the white wall with its tile coping and red steel gate, then the wire fence on timber posts along the pavement (was open ground). Image: game before | after from the photo spots (game renders only).
