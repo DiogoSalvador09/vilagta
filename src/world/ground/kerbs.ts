@@ -9,7 +9,7 @@ import { LIFT, mitres, type Network } from './network';
 
 const KERB_H = 0.13;
 const KERB_TOP = 0.16;
-const WALK = 2.4;
+const WALK0 = 2.4;
 const RAMP = 0.9;
 const STEP = 0.5;
 
@@ -28,6 +28,10 @@ export function buildKerbs(net: Network, terrain: Terrain, slabMaterial: THREE.M
     if (!net.urban[ri]) return;
     const p = r.pts, n = p.length / 2;
     const half = r.width / 2, lift = LIFT[r.cls] ?? 0.04;
+    // the EN125's pavement holds the red cycle lane (en125Lane.ts, 0.3-2.3 m behind the kerb) and ~2 m of calçada beyond:
+    // a 2.4 m slab ramped down right behind the lane, leaving it a raised strip (Diogo, 10 Dec: "some parts of the
+    // ciclovia are raised"; data/audit/lane-raise.mjs: 219 of 964 lane points proud of the ground beside them)
+    const WALK = (r.cls === 'primary' && r.name === 'Avenida Fernando Salgueiro Maia') || r.name === 'Avenida Municipio de Playa' ? 4.3 : WALK0;
     const mt = mitres(p);
     for (const side of [-1, 1]) {
       const at = (seg: number, t: number) => {

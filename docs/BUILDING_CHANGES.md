@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · The ciclovia is no longer raised
+
+- **Changed:** Diogo: 'some parts of the ciclovia are raised'. The red lane sat at the sidewalk slab's height everywhere in town, but kerbs.ts drew only a 2.4 m slab with a ramp down right behind the lane, and none at side streets: 243 of 964 lane points stood 0.1-0.17 m proud. Now the EN125 and Av. Municipio de Playa get a 4.3 m slab (lane + ~2 m of calçada beyond, as Street View shows), and the lane takes its height from the slab as drawn (main.ts hands en125Lane the sidewalks mesh), at least road height where it crosses a side street. 21 points left, <= 0.09 m except one. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/ground/kerbs.ts, src/world/en125Lane.ts, src/main.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** The ciclovia is no longer raised: rebuilt front by front from data/audit/lane-raise.mjs (lane height vs the ground beside it, live game)
+
+![The ciclovia is no longer raised](building-changes/2026-12-10-lane-flush.jpg)
+
 ### 2026-12-10 · Rua da Garça Real: the field's wire fence along the street, not across the field
 
 - **Changed:** My round 13 drew the timber-post wire fence diagonally across the field, its first posts standing on the pavement. Street View (round 64): it runs parallel to the street ~5 m out on the field side; moved there. Image: game before | after from the photo spots (game renders only).

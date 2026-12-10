@@ -72,9 +72,11 @@ export function lanePolys(worlds: World[]): { pts: number[][]; w: number; road: 
   return { pts: out, w: W, road };
 }
 
-export function buildEn125Lane(worlds: World[], terrain: Terrain): THREE.Mesh | null {
+export function buildEn125Lane(worlds: World[], terrain: Terrain, surface?: (x: number, z: number) => number): THREE.Mesh | null {
   const { pts, road } = lanePolys(worlds); if (!pts.length) return null;
   const nb = terrain.box, inTown = (x: number, z: number) => x > nb.minx + 3 && x < nb.maxx - 3 && z > nb.minz + 3 && z < nb.maxz - 3;
+  // (surface: the ground as walked, terrain + the kerbs' slabs; Diogo, 10 Dec: 'some parts of the ciclovia are raised':
+  //  243 of 964 points stood 0.1-0.17 m proud where the slab is cut at side streets, driveways and junction mouths)
   // the raised pavement slab is not drawn where a plaza / car park meets the road (ground/kerbs.ts, pedestrianTest): there
   // the lane lies on the ground too (Diogo, 10 Dec: "some parts of the ciclovia are raised")
   const ped = pedestrianTest(worlds[0]), slabbed = (x: number, z: number) => inTown(x, z) && !ped(x, z);
@@ -87,7 +89,7 @@ export function buildEn125Lane(worlds: World[], terrain: Terrain): THREE.Mesh | 
     const m = S.length / 2, base = pos.length / 3;
     for (let i = 0; i < m; i++) {
       const a = Math.max(0, i - 1), b = Math.min(m - 1, i + 1), dx = S[b * 2] - S[a * 2], dz = S[b * 2 + 1] - S[a * 2 + 1], L = Math.hypot(dx, dz) || 1, nx = -dz / L * W / 2, nz = dx / L * W / 2;
-      for (const sg of [1, -1]) { const x = S[i * 2] + nx * sg, z = S[i * 2 + 1] + nz * sg; pos.push(x, terrain.heightAt(x, z) + (road[pi] ? ROAD_LIFT + 0.012 : slabbed(x, z) ? SLAB + 0.015 : 0.035), z); }
+      for (const sg of [1, -1]) { const x = S[i * 2] + nx * sg, z = S[i * 2 + 1] + nz * sg; pos.push(x, road[pi] ? terrain.heightAt(x, z) + ROAD_LIFT + 0.012 : surface ? Math.max(surface(x, z), terrain.heightAt(x, z) + ROAD_LIFT) + 0.015 :   /* (across a side street: on its asphalt, not under it) */ terrain.heightAt(x, z) + (slabbed(x, z) ? SLAB + 0.015 : 0.035), z); }
       if (i) { const q = base + (i - 1) * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     }
   }

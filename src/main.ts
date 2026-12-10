@@ -296,7 +296,11 @@ async function boot() {
     scene.add(ob.relief.group);
   }
   // roundabout islands the roads don't make (world/roundaboutIslands.ts): the EN125's, Monte Gordo's, the Auchan corner's
-  { const ln = buildEn125Lane([world, ...(oeste ? [oeste.world] : [])], terrain); if (ln) scene.add(ln); }
+  { // the lane lies on the sidewalk slab as DRAWN (its collider is trimmed further back at side streets: the lane sank
+    //  under the visible slab there), on the ground where there is none
+    const sw = extras.find((o) => o.name === 'sidewalks') as THREE.Mesh | undefined, sg = sw?.geometry;
+    const sol = sg ? [{ verts: sg.attributes.position.array as Float32Array, idx: (sg.index?.array ?? new Uint32Array(0)) as Uint32Array }] : [];
+    const ln = buildEn125Lane([world, ...(oeste ? [oeste.world] : [])], terrain, walkSurface(terrain, sol)); if (ln) scene.add(ln); }
   if (oeste) { const ew = await buildEn125Walls(oeste.world, terrain); if (ew) { scene.add(ew.group); if (ew.collider.idx.length) phys.addStaticMesh(ew.collider.verts, ew.collider.idx); } }
   { const cb = buildCentreBollards(terrain); scene.add(cb.group); phys.addStaticMesh(cb.collider.verts, cb.collider.idx); }
   { const mf = buildMataFence([world, ...(oeste ? [oeste.world] : [])], terrain); if (mf) { scene.add(mf.group); if (mf.collider.idx.length) phys.addStaticMesh(mf.collider.verts, mf.collider.idx); } }
