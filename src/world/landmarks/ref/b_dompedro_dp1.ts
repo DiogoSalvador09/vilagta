@@ -2,7 +2,9 @@
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
-import { specFront, type FrontSpec } from './en125Kit';
+import * as THREE from 'three';
+import { specFront, lineFrame, type FrontSpec } from './en125Kit';
+import { paintMat } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -25,7 +27,7 @@ const D: Record<number, F> = {
 };
 const S: Record<number, FrontSpec> = {
   283131037: { wall: '#f6f6f3', dado: [0.8, '#a9acae'], band: '#e6c25a', row: 'w d:#c9a6a0', cornice: true },
-  283131050: { wall: '#f6f6f3', dado: [0.9, '#b3b5b5'], trim: '#a9acae', row: 'w d:#8a5a2c G:#7a5a48', cornice: true },
+  283131050: { wall: '#f6f6f3', band: '#e2c060', row: '- G:#4a2e26 -', parapet: 1.0 },   // audit round 59: no. 42, white to the ground, portholes in build()
   283131048: { wall: '#f6f6f3', dado: [1.0, '#e2e2de'], trim: '#d6d1c6', row: 'p:#3a2a20 c:#4a3326', cornice: true },
   283131049: { wall: '#f6f6f3', dado: [1.0, '#e2e2de'], trim: '#d6d1c6', row: 'g:#3a2a24 l:#f4f4f1', cornice: true },
   283131051: { wall: '#f6f6f3', dado: [0.5, '#d9d7d0'], trim: '#d6d1c6', row: 'd:#f4f4f1 G:#4a2a2a', cornice: true },
@@ -44,7 +46,18 @@ const S: Record<number, FrontSpec> = {
   292040875: { wall: '#efe4c8', trim: '#f4f4f1', row: 'p:#8a4a2e c:#3a3d40', eave: true },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+// 283131050 (no. 42; audit round 59, pano (-81.5, 161.1) looking 75, data/sv-look r59_5): two round barred portholes
+// either side of the garage door, ~2.25 m up
+function portholes(cb: CB) {
+  const d = D[283131050], { F } = lineFrame(d.a, d.b), g = cb.ground(d.a), white = paintMat('#f2f1ec', 0.7, 0), dk = paintMat('#2a2c2e', 0.5, 0.2), bar = paintMat('#e8e8e4', 0.5, 0.3);
+  for (const s of [1.0, 4.5]) {
+    cb.geo(white, new THREE.TorusGeometry(0.28, 0.05, 6, 20), F, s, 0.02, g + 2.25);
+    cb.geo(dk, new THREE.CircleGeometry(0.27, 20), F, s, 0.006, g + 2.25);
+    for (const k of [-0.12, 0, 0.12]) cb.box(bar, F, s + k - 0.012, s + k + 0.012, 0.008, 0.02, g + 2.0, g + 2.5);
+  }
+}
+
+function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); portholes(cb); }
 
 const mod: RefModule = { name: 'dompedro-dp1', ids: [283131037, 283131050, 283131048, 283131049, 283131051, 289693834, 289693836, 289693838, 289693841, 289693842, 289693856, 289693858, 289693860, 289693861, 292040874, 292040875], build };
 export default mod;

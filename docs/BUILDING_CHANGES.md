@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 59: Rua Dom Pedro V no. 42
+
+- **Changed:** 283131050 had a grey dado, grey surrounds, a window, a door and a garage. Street View: white to the ground, a dark brown panelled garage door between two round barred portholes, a yellow band under a white parapet. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_dompedro_dp1.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 59: Rua Dom Pedro V no. 42: rebuilt front by front from Google Street View pano (-81.5, 161.1) heading 75, 2024 (reference only, not committed)
+
+![Audit round 59: Rua Dom Pedro V no. 42](building-changes/2026-12-10-r59.jpg)
+
 ### 2026-12-10 · Audit round 58: Rua do Pato Real 375921877's iron door
 
 - **Changed:** The wide double door read as a pale blue glass shopfront (shared reflective glass). Now black iron: a grid of small dark panes over solid lower panels, and the fanlight a row of dark panes in a black frame, as Street View shows. Image: game before | after from the photo spots (game renders only).
