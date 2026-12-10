@@ -92,7 +92,7 @@ export const colourOf = (m: THREE.Material): THREE.Color | undefined => (m as TH
 
 /** ?audit only (records, draws nothing different): the module being built, and every pair of openings on one front that
  *  overlap or an opening running off the wall's ends (Diogo, 10 Dec: "overlapped windows and doors"). */
-export const AUDIT = { on: typeof location !== 'undefined' && /[?&]audit\b/.test(location.search), mod: '', openings: [] as { mod: string; a: P; b: P; L: number; what: string }[] };
+export const AUDIT = { on: typeof location !== 'undefined' && /[?&]audit\b/.test(location.search), mod: '', openings: [] as { mod: string; a: P; b: P; L: number; what: string }[], lines: [] as { mod: string; a: P; b: P; h: number }[] };
 function auditOpenings(h: HouseSpec, L: number) {
   const os = h.openings, top = (o: Opening) => o.y0 + o.h + (o.arch ?? 0);
   for (let i = 0; i < os.length; i++) {

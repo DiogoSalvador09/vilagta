@@ -294,7 +294,7 @@ export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?
     } catch (e) { console.error(`ref build ${m.name} failed`, e); }
   }
   dedupeRoofs(all);
-  if (AUDIT.on) (globalThis as unknown as { __refAudit: unknown }).__refAudit = { ...REF_AUDIT, openings: AUDIT.openings, ids: REF_BUILDINGS };
+  if (AUDIT.on) (globalThis as unknown as { __refAudit: unknown }).__refAudit = { ...REF_AUDIT, openings: AUDIT.openings, lines: AUDIT.lines, ids: REF_BUILDINGS };
   console.info('ref volumes given the aerial roof they lacked', MISSING_ROOFS.n, '; second roofs dropped', DROPPED_ROOFS.n);
   console.info('ref walls drawn on by their own modules (plain shells there)', all.reduce((n, it) => n + (it.drawn?.size ?? 0), 0), 'of', all.reduce((n, it) => n + (it.noWalls ? 0 : it.pts.length), 0));
   const sh = shells?.(all);

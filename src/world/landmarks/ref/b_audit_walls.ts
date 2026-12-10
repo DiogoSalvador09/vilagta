@@ -27,7 +27,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import * as THREE from 'three';
 import { paintMat } from './kit';
-import { mats } from './facade';
+import { mats, AUDIT } from './facade';
 import { gardenWall, lineFrame } from './en125Kit';
 
 const rel = (pano: P, hdDeg: number) => { const h = hdDeg * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx;
@@ -46,6 +46,7 @@ function meshFence(cb: CB, a: P, b: P, h = 1.8) {
 
 /** posts every `step` m and wire strands, a -> b */
 function postFence(cb: CB, a: P, b: P, h: number, postC: string, step = 3.5) {
+  if (AUDIT.on) AUDIT.lines.push({ mod: AUDIT.mod, a, b, h });
   const { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)), post = paintMat(postC, 0.9, 0), wire = paintMat('#8a8e90', 0.4, 0.6);
   for (let s = 0; s <= L; s += step) cb.box(post, F, s - 0.05, s + 0.05, -0.05, 0.05, g, g + h);
   for (const y of [0.4, 0.8, h - 0.05]) cb.box(wire, F, 0, L, -0.005, 0.005, g + y, g + y + 0.01);

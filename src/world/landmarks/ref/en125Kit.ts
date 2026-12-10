@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Fr, paintMat, textTex, tileMat } from './kit';
 import type { CB, P } from './kit';
+import { AUDIT } from './facade';
 
 /** A lettered panel: canvas w x h px, text lines with their size (fraction of h) and colours. */
 export function panel(bg: string, lines: { t: string; c: string; s: number; font?: string }[], w = 1024, h = 256): THREE.CanvasTexture {
@@ -29,6 +30,7 @@ export const lineFrame = (a: P, b: P) => ({ F: Fr.on(a, b), L: Math.hypot(b[0] -
  *  gaps [s0, s1] left open (gates / drives), each optionally closed by a gate of `gate` colour. */
 export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: string; rail?: number; railC?: string; gaps?: [number, number, string?, string?][]; base?: string; t?: number; bal?: boolean; screen?: string }) {
   const { F, L } = lineFrame(a, b), t = o.t ?? 0.2, g = Math.min(cb.ground(a), cb.ground(b));
+  if (AUDIT.on) AUDIT.lines.push({ mod: AUDIT.mod, a, b, h: o.rail ?? o.h });
   const wall = paintMat(o.c, 0.85, 0), cap = paintMat(o.cap ?? o.c, 0.7, 0), bar = paintMat(o.railC ?? '#2a2a2a', 0.5, 0.5);
   const gaps = [...(o.gaps ?? [])].sort((p, q) => p[0] - q[0]);
   const runs: [number, number][] = []; let s = 0;
