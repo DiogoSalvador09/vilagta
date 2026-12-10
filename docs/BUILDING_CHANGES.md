@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · EN125 stone cottage: real rubble stone
+
+- **Changed:** 374538421 was 'faced in rubble stone', but the stone material rendered as a flat brown wall. Now a rubble texture of irregular beige / ochre / grey stones in pale mortar, as Street View shows. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_en125_t3.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** EN125 stone cottage: real rubble stone: rebuilt front by front from Google Street View pano (-1104.5, 275.6) heading 164, 2026-05 (reference only, not committed)
+
+![EN125 stone cottage: real rubble stone](building-changes/2026-12-10-rubble.jpg)
+
 ### 2026-12-10 · Tennis club on Duarte Pacheco: shrub clumps and the mesh fence, not a green slab
 
 - **Changed:** My round 19 drew the hedge as a flat clipped box across the view, which read as a green slab on the pavement. Street View (round 66): loose shrub clumps with gaps in front of a ~2.4 m green weld-mesh fence on posts round the courts. Now clumps, with the fence behind them. Image: game before | after from the photo spots (game renders only).

@@ -16,7 +16,8 @@
 //  - 374538405 / 374538407 (north side): white cottages trimmed in yellow behind a garden wall with yellow coping and
 //    piers and a green gate: 405 on a green plinth with a green-framed window, 407 with a crested parapet.
 //  - 374538412: a tall white garden wall with white panel gates in front of its house.
-import { paintMat, stoneMat } from './kit';
+import * as THREE from 'three';
+import { paintMat, stoneMat, textTex } from './kit';
 import type { CB } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
@@ -59,7 +60,17 @@ function build(cb: CB) {
   for (const s of [1.2, 5.4]) cb.box(bm, h419.F, s - 0.55, s + 0.55, 0, 0.02, h419.g + 0.45, h419.g + 0.95);
   tileEave(cb, h419.F, 6.9, h419.g + 3.0, '#c0634a', 1.0, 0.4);
   // ---- 421: rubble stone ----
-  const stone = stoneMat('#c7ad86'), orange = '#e07a2e', of = { c: orange, w: 0.14, p: 0.03 };
+  // (round 66, Street View (-1104.5, 275.6) looking 164: the plain stone texture read as flat brown; the wall is rubble,
+  //  irregular beige / ochre / grey stones in pale mortar)
+  const rub = textTex(512, 512, (x) => {
+    let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    x.fillStyle = '#cbbd9e'; x.fillRect(0, 0, 512, 512);
+    const cols = ['#b89a6c', '#c9ae80', '#a88a60', '#d2b98e', '#9a8a74', '#bfa27a', '#8f7a5e'];
+    for (let i = 0; i < 900; i++) { const cx = r() * 512, cy = r() * 512, w = 30 + r() * 44, h = 20 + r() * 26; x.fillStyle = cols[Math.floor(r() * cols.length)];
+      x.beginPath(); for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, rr = 0.75 + r() * 0.3; x.lineTo(cx + Math.cos(a) * w / 2 * rr, cy + Math.sin(a) * h / 2 * rr); } x.closePath(); x.fill();
+      x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(cx - w / 3, cy + h / 4, w / 1.5, 2); } });
+  rub.wrapS = rub.wrapT = THREE.RepeatWrapping; rub.repeat.set(0.4, 0.4);
+  const stone = new THREE.MeshStandardMaterial({ map: rub, roughness: 0.95 }), orange = '#e07a2e', of = { c: orange, w: 0.14, p: 0.03 }; void stoneMat;
   const h421 = house(cb, {
     a: [-1102.7, 280.3], b: [-1110.5, 282.5], ring: [[-1102.7, 280.3], [-1100.3, 288.1], [-1108.1, 290.4], [-1110.5, 282.5]],
     eave: 3.6, wall: stone, bands: [{ y0: 3.35, y1: 3.6, c: orange, p: 0.03 }],
