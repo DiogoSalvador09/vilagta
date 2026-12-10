@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · The town / west seam: duplicate machine-detected blocks removed
+
+- **Changed:** a12 found 58 more machine-detected extras either half inside a real building or swallowing most of one (mostly the seam between the town and west worlds, x -1640..-1830, where both drew the same houses). b_dedupe_covered.ts now drops 93 extras. (A first try also claimed 9526006, the secondary school's block, which hid the whole school; civic3 skips a site when any block id is claimed. Taken out; every claimed id checked against the landmark data.) Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_dedupe_covered.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** The town / west seam: duplicate machine-detected blocks removed: rebuilt front by front from data/audit/agent/a12 (generic footprints against each other)
+
+![The town / west seam: duplicate machine-detected blocks removed](building-changes/2026-12-10-seam.jpg)
+
 ### 2026-12-10 · Buildings drawn twice: the duplicates under rebuilt houses removed
 
 - **Changed:** a12 found generic footprints lying under rebuilt buildings' outlines, so a second building stood inside / through them (white boxes through the red roofs on the EN125 west, Diogo's clipping). New b_dedupe_covered.ts claims the 21 OSM ways >= 85% covered and drops the 35 machine-detected extras >= 60% covered; it draws nothing, the rebuilt building already stands there. The partly-overlapping ones are left for a look one by one. Image: game before | after from the photo spots (game renders only).
