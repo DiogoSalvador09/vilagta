@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Rua da Palmeira field: dry grass, not sand
+
+- **Changed:** The field round the roofless ruin on Rua da Palmeira was sand; Street View and the 2023 aerial show a dry grass field, now scrub. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/roadFixes.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Palmeira field: dry grass, not sand: rebuilt front by front from Google Street View pano (-1519.4, -148.6) heading 351, 2026-05, and the 2023 aerial photo (reference only, not committed)
+
+![Rua da Palmeira field: dry grass, not sand](building-changes/2026-12-10-r60c.jpg)
+
 ### 2026-12-10 · Audit round 60: water pumping station huts
 
 - **Changed:** Adds the two missing huts below the water tower on Av. das Comunidades Portuguesas (no OSM or LiDAR footprint; placed and sized from the 2023 aerial photo, ~6.2 x 3.8 m): beige render, thin coping, a large louvred vent on each front, a green weld-mesh fence with a gate in front, and their concrete yard. Image: game before | after from the photo spots (game renders only).
