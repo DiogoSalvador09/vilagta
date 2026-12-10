@@ -19,17 +19,16 @@ function build(cb: CB) {
   const white = mats.plaster('#f4f4f1'), whiteM = paintMat('#f4f4f1', 0.85, 0), rail = paintMat('#3a3430', 0.6, 0.3), dark = paintMat('#2c3238', 0.2, 0.4);
   const win = (s: number, w: number) => ({ kind: 'win' as const, s, w, y0: 1.5, h: 1.15, col: '#f2f2ee', fill: 'glass' as const, cols: 3, rows: 1, frame: { c: '#f2f2ee', w: 0.08 } });
   // the long front, s from the south corner (the left of the photo)
-  const h = house(cb, { a: [-390.5, 503.7], b: [-400.8, 467.3], ring: RING, eave: LO, wall: white,
+  const h = house(cb, { a: [-390.5, 503.7], b: [-400.8, 467.3], ring: RING, mass: false, roof: false, eave: LO, wall: white,
     openings: [win(5.4, 2.2), win(7.8, 2.2), win(14.2, 2.2), win(16.6, 2.2), win(19, 2.2), win(22.6, 2.2), win(25, 2.2), win(28.4, 2.2), win(30.8, 2.2),
       { kind: 'door', s: 35.4, w: 1.8, y0: 1.0, h: 2.3, col: '#d8dcdc', fill: 'glass', cols: 2, rows: 2, frame: { c: '#d8dcdc', w: 0.08 } }] });
   const { F, L, g } = h;
   // the wall rising above the eave toward the north end, and the mono-pitch roof behind it
   const tri = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(L, 0), new THREE.Vector2(L, HI - LO)]);
   cb.geo(whiteM, new THREE.ExtrudeGeometry(tri, { depth: 0.25, bevelEnabled: false }), F, 0, -0.25, g + LO);
-  const D = 30, roof = new THREE.BufferGeometry();
-  roof.setAttribute('position', new THREE.Float32BufferAttribute([0, LO + 0.05, -0.2, L, HI + 0.05, -0.2, L, HI + 0.05, -D, 0, LO + 0.05, -0.2, L, HI + 0.05, -D, 0, LO + 0.05, -D], 3));
-  roof.computeVertexNormals();
-  cb.geo(new THREE.MeshStandardMaterial({ color: '#c9c6bf', roughness: 0.8, side: THREE.DoubleSide }), roof, F, 0, 0, g);
+  // the hall itself: one volume at its LiDAR eave (7.5 m) under the one aerial-photo roof (10 Dec: a roof plane of mine
+  // here sat over that roof)
+  cb.mass(whiteM, RING, g - 0.5, g + 7.5);
   cb.box(whiteM, F, -0.05, L + 0.05, -0.05, 0.08, g + LO - 0.25, g + LO);
   // the terracotta panel on the south corner, the lettering
   cb.box(paintMat('#a8603e', 0.85, 0), F, 0, 2.6, 0, 0.03, g, g + 3.3);

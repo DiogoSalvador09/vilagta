@@ -75,7 +75,10 @@ function playaRuin(cb: CB) {
   const h = house(cb, { a: [-943.4, -82], b: [-934.5, -85.9], ring, eave: 3.1, wall: mats.weathered('#a8705a'),
     bands: [1.6, 4.3, 7.4].map((q) => ({ y0: 0.4, y1: 2.5, c: '#bcb4a6', s0: q - 0.7, s1: q + 0.7, p: 0.02, mat: mats.weathered('#c4bcae') })), openings: [] });
   for (let k = 0; k < 14; k++) { const q = 0.3 + k * 0.68, y = 0.3 + ((k * 7) % 5) * 0.5; cb.box(mats.weathered(k % 3 ? '#b85a44' : '#8a7a6a'), h.F, q, q + 0.45, 0, 0.02, h.g + y, h.g + y + 0.3); }
+  // the terracotta hipped roof over both wings (10 Dec: the first covered only the east wing, so the aerial roof, read
+  // wrongly as flat brown, was drawn too; with both wings covered ref/index.ts oneRoof keeps only this one)
   rangeRoof(cb, h.F, 9.7, 4.6, h.g + 3.1, 1.3, 0.35, '#c06a48');
+  { const { F } = lineFrame([-943.4, -82], [-953.3, -78.2]); rangeRoof(cb, F, 10.6, 5.8, h.g + 3.1, 1.3, 0.35, '#c06a48'); }
   // its east end and south side, what the street sees (round 42, pano (-927.3, -90.9) looking 245): the same rubble and
   // brick, a bricked-up doorway on each
   for (const [a, b, q] of [[[-934.5, -85.9], [-936.7, -90.9], 2.7], [[-936.7, -90.9], [-944.2, -87.6], 4.1]] as [P, P, number][])

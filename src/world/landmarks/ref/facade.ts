@@ -90,10 +90,26 @@ export const book = (cb: CB): ShellBook => { let b = SHELLS.get(cb); if (!b) SHE
 export const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
 export const colourOf = (m: THREE.Material): THREE.Color | undefined => (m as THREE.MeshStandardMaterial).color?.clone();
 
+/** ?audit only (records, draws nothing different): the module being built, and every pair of openings on one front that
+ *  overlap or an opening running off the wall's ends (Diogo, 10 Dec: "overlapped windows and doors"). */
+export const AUDIT = { on: typeof location !== 'undefined' && /[?&]audit\b/.test(location.search), mod: '', openings: [] as { mod: string; a: P; b: P; L: number; what: string }[] };
+function auditOpenings(h: HouseSpec, L: number) {
+  const os = h.openings, top = (o: Opening) => o.y0 + o.h + (o.arch ?? 0);
+  for (let i = 0; i < os.length; i++) {
+    const o = os[i];
+    if (o.s - o.w / 2 < -0.05 || o.s + o.w / 2 > L + 0.05) AUDIT.openings.push({ mod: AUDIT.mod, a: h.a, b: h.b, L, what: `${o.kind} s=${o.s.toFixed(2)} w=${o.w} off the wall (L=${L.toFixed(2)})` });
+    for (let j = i + 1; j < os.length; j++) {
+      const q = os[j], ds = Math.min(o.s + o.w / 2, q.s + q.w / 2) - Math.max(o.s - o.w / 2, q.s - q.w / 2), dy = Math.min(top(o), top(q)) - Math.max(o.y0, q.y0);
+      if (ds > 0.05 && dy > 0.05) AUDIT.openings.push({ mod: AUDIT.mod, a: h.a, b: h.b, L, what: `${o.kind} s=${o.s.toFixed(2)} y0=${o.y0} x ${q.kind} s=${q.s.toFixed(2)} y0=${q.y0}` });
+    }
+  }
+}
+
 /** Build one house front + its volume. Returns the frame for extras. */
 export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
   const ring = ccw(h.ring);
   const { F, L } = front(h.a, h.b, ring);
+  if (AUDIT.on) auditOpenings(h, L);
   const g = cb.base(ring), y = (v: number) => g + v;
   if (h.wallUV) cb.b.setUV(h.wall, h.wallUV);
   const bk = book(cb), [fx0, fz0] = F.W(0, 0), [fx1, fz1] = F.W(L, 0);

@@ -61,11 +61,16 @@ export function gardenWall(cb: CB, a: P, b: P, o: { h: number; c: string; cap?: 
   }
 }
 /** The tile eave strip over a cottage front (the aerial roof starts behind it). */
+const NO_EAVE_LIP = true;
 export function tileEave(cb: CB, F: Fr, L: number, y: number, colour = '#b9634a', depth = 0.9, rise = 0.35) {
   // Only the eave lip: the roof itself comes from refShells (the aerial photo's roof). A deep slab here sat on top
   // of that roof, or stood up over flat-roofed houses (Diogo, 9 Dec: "roofs on top of roofs"). depth / rise are
   // kept in the signature for the callers but capped to a lip that tucks under the shell's roof edge.
-  depth = Math.min(depth, 0.45); rise = Math.min(rise, 0.22); void depth;
+  // 10 Dec (Diogo, "you built on top of the others... overlapping the roofs"): even the lip read as a second roof, a red
+  // strip along the edge of a beige aerial roof. The aerial roof is the roof: no lip at all.
+  void cb; void F; void L; void y; void colour; void depth; void rise;
+  if (NO_EAVE_LIP) return;
+  depth = Math.min(depth, 0.45); rise = Math.min(rise, 0.22);
   const tile = tileMat(colour), g = new THREE.BufferGeometry();
   const v = [0, 0, 0.45, L, 0, 0.45, L, rise, -0.1, 0, rise, -0.1];
   // vertices in the frame (s, y, o): from the eave line 0.3 m out, rising back over the wall

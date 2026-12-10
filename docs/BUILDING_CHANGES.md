@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · One roof per building: no more roofs on top of roofs
+
+- **Changed:** New rule in ref/index.ts (oneRoof): when a module draws its own roof over a building, the aerial-photo roof is no longer drawn too. tileEave no longer draws its red lip over the aerial roof's edge (Diogo's Limoeiro capture). The pool's roof plane is gone: the hall is one LiDAR-height volume under its one aerial roof. The Playa ruin's tiled roof now covers both wings, so its wrong flat-brown aerial roof isn't drawn. Plus an ?audit flag (records only) listing roof-on-roof, walls off the edge and overlapping openings per module. Roof-on-roof hits 88 -> 70, the rest small edge hits (cornices / parapets). Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/index.ts, src/world/landmarks/ref/facade.ts, src/world/landmarks/ref/en125Kit.ts, src/world/landmarks/ref/b_audit_r30.ts, src/world/landmarks/ref/b_audit_r57.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** One roof per building: no more roofs on top of roofs: rebuilt front by front from Diogo's H capture (-1387.8, 367.4) and the ref audit (?audit, data/audit/doubles.json); Street View for the ruin's hipped roof
+
+![One roof per building: no more roofs on top of roofs](building-changes/2026-12-10-roofs.jpg)
+
 ### 2026-12-10 · Rua da Garça Real field: dry grass, not sand
 
 - **Changed:** The big field west of Rua da Garça Real round the umbrella pine was sand; Street View and the 2023 aerial show dry grass, now scrub. Image: game before | after from the photo spots (game renders only).

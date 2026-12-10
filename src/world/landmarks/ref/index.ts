@@ -12,7 +12,7 @@ import type { Terrain } from '../../ground';
 import type { Physics } from '../../../sim/physics';
 import { CB } from '../civicKit';
 import type { RefShell } from '../../buildings';
-import { book, HIDDEN, colourOf } from './facade';
+import { book, HIDDEN, colourOf, AUDIT } from './facade';
 
 /** dropExtras: machine-detected footprints (extra-buildings.json) the photos show are not buildings, e.g. a row of
  *  balconies and awnings read off the aerial photo as a block standing in the street in front of a rebuilt front. */
@@ -125,6 +125,50 @@ function giveMissingRoofs(grp: THREE.Group, items: RefShell[], aerial: RefShell[
 }
 export const MISSING_ROOFS = { n: 0 };
 
+/** One roof per building, the module's own if it drew one (Diogo, 10 Dec: "you just built on top of the others...
+ *  that's why it's overlapping the roofs"). A volume that would get the aerial roof, while the module drew its own
+ *  pitched / flat roof over it (a rangeRoof, a hip, a deck), keeps only the module's: the aerial roof is dropped.
+ *  "Drew a roof" = at least half of the inner samples (the centre and halfway to each corner; not the edge band, where
+ *  cornices and parapets sit) lie under one of the module's own triangles reaching the volume's top. */
+function oneRoof(grp: THREE.Group, items: RefShell[]) {
+  const T: number[] = [];
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3();
+  grp.updateMatrixWorld(true);
+  grp.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.material === HIDDEN) return;
+    const pos = m.geometry.attributes.position as THREE.BufferAttribute | undefined;
+    if (!pos) return;
+    const idx = m.geometry.index, n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
+      v.fromBufferAttribute(pos, a).applyMatrix4(m.matrixWorld); w.fromBufferAttribute(pos, b).applyMatrix4(m.matrixWorld); u.fromBufferAttribute(pos, c).applyMatrix4(m.matrixWorld);
+      if (Math.abs((w.x - v.x) * (u.z - v.z) - (u.x - v.x) * (w.z - v.z)) < 0.02) continue;
+      T.push(v.x, v.z, w.x, w.z, u.x, u.z, Math.min(v.y, w.y, u.y), Math.max(v.y, w.y, u.y));
+    }
+  });
+  if (!T.length) return;
+  const under = (x: number, z: number, top: number) => {
+    for (let i = 0; i < T.length; i += 8) {
+      if (T[i + 7] < top - 0.3) continue;
+      const d1 = (x - T[i + 2]) * (T[i + 1] - T[i + 3]) - (T[i] - T[i + 2]) * (z - T[i + 3]);
+      const d2 = (x - T[i + 4]) * (T[i + 3] - T[i + 5]) - (T[i + 2] - T[i + 4]) * (z - T[i + 5]);
+      const d3 = (x - T[i]) * (T[i + 5] - T[i + 1]) - (T[i + 4] - T[i]) * (z - T[i + 1]);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+    }
+    return false;
+  };
+  for (const it of items) {
+    if (it.roof !== 'aerial') continue;
+    const n = it.pts.length, cx = it.pts.reduce((s, p) => s + p[0], 0) / n, cz = it.pts.reduce((s, p) => s + p[1], 0) / n;
+    const S: [number, number][] = [[cx, cz]];
+    for (let i = 0; i < n; i++) S.push([cx + (it.pts[i][0] - cx) * 0.5, cz + (it.pts[i][1] - cz) * 0.5]);
+    const inside = S.filter(([x, z]) => inRing(x, z, it.pts));
+    if (inside.length && inside.filter(([x, z]) => under(x, z, it.top)).length * 2 >= inside.length) { it.roof = false; OWN_ROOFS.n++; }
+  }
+}
+export const OWN_ROOFS = { n: 0 };
+
 /** One aerial roof per building. A corner house's second front (house() with mass: false and no roof: false) asks for
  *  the aerial roof over the whole outline again, on top of the roof its volume already gets: two roofs a few cm apart,
  *  or one standing proud of the other (Diogo, 9 Dec: "roofs on top of roofs"). A volume's roof wins; of several
@@ -143,6 +187,67 @@ function dedupeRoofs(all: RefShell[]) {
 }
 export const DROPPED_ROOFS = { n: 0 };
 
+/** ?audit only (records, changes nothing): for one module's build, (1) roof on roof: a volume that gets the aerial roof
+ *  while the module also drew sloped / flat pieces at its eave over the same outline; (2) walls off the edge: a shell
+ *  edge the module didn't draw on (so refShells puts the town's windows there) with the module's own wall standing
+ *  0.6-2.5 m in front of it, a second facade over the first (Diogo, 10 Dec: "you built on top of the others"). */
+export const REF_AUDIT: { roofs: { mod: string; c: [number, number]; top: number; hits: number }[]; walls: { mod: string; a: [number, number]; b: [number, number]; n: number }[] } = { roofs: [], walls: [] };
+function auditShells(mod: string, grp: THREE.Group, items: RefShell[]) {
+  const V: number[] = [], T: number[] = [];
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3();
+  grp.updateMatrixWorld(true);
+  grp.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.material === HIDDEN) return;
+    const pos = m.geometry.attributes.position as THREE.BufferAttribute | undefined;
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); V.push(v.x, v.y, v.z); }
+    const idx = m.geometry.index, n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const a = idx ? idx.getX(i) : i, b = idx ? idx.getX(i + 1) : i + 1, c = idx ? idx.getX(i + 2) : i + 2;
+      v.fromBufferAttribute(pos, a).applyMatrix4(m.matrixWorld); w.fromBufferAttribute(pos, b).applyMatrix4(m.matrixWorld); u.fromBufferAttribute(pos, c).applyMatrix4(m.matrixWorld);
+      if (Math.abs((w.x - v.x) * (u.z - v.z) - (u.x - v.x) * (w.z - v.z)) < 0.02) continue;
+      T.push(v.x, v.z, w.x, w.z, u.x, u.z, Math.min(v.y, w.y, u.y), Math.max(v.y, w.y, u.y));
+    }
+  });
+  const under = (x: number, z: number, top: number) => {
+    for (let i = 0; i < T.length; i += 8) {
+      if (T[i + 7] < top - 0.3) continue;
+      const d1 = (x - T[i + 2]) * (T[i + 1] - T[i + 3]) - (T[i] - T[i + 2]) * (z - T[i + 3]);
+      const d2 = (x - T[i + 4]) * (T[i + 3] - T[i + 5]) - (T[i + 2] - T[i + 4]) * (z - T[i + 5]);
+      const d3 = (x - T[i]) * (T[i + 5] - T[i + 1]) - (T[i + 4] - T[i]) * (z - T[i + 1]);
+      if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+    }
+    return false;
+  };
+  for (const it of items) {
+    const n = it.pts.length, cx = it.pts.reduce((s, p) => s + p[0], 0) / n, cz = it.pts.reduce((s, p) => s + p[1], 0) / n;
+    if (it.roof === 'aerial') {
+      // sample the outline's inside and its edge band (eave pieces sit there)
+      const S: [number, number][] = [[cx, cz]];
+      for (let i = 0; i < n; i++) for (const f of [0.5, 0.85, 0.95]) S.push([cx + (it.pts[i][0] - cx) * f, cz + (it.pts[i][1] - cz) * f]);
+      const hits = S.filter(([x, z]) => inRing(x, z, it.pts) && under(x, z, it.top)).length;
+      if (hits >= 3) REF_AUDIT.roofs.push({ mod, c: [+cx.toFixed(1), +cz.toFixed(1)], top: +it.top.toFixed(1), hits });
+    }
+    if (it.noWalls) continue;
+    let a2 = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; a2 += it.pts[i][0] * it.pts[j][1] - it.pts[j][0] * it.pts[i][1]; }
+    const sgn = a2 > 0 ? 1 : -1;
+    for (let i = 0; i < n; i++) {
+      if (it.drawn?.has(i)) continue;
+      const [ax, az] = it.pts[i], [bx, bz] = it.pts[(i + 1) % n], len = Math.hypot(bx - ax, bz - az);
+      if (len < 2) continue;
+      const ux = (bx - ax) / len, uz = (bz - az) / len, nx = uz * sgn, nz = -ux * sgn;
+      let k = 0;
+      for (let q = 0; q < V.length; q += 3) {
+        const dx = V[q] - ax, dz = V[q + 2] - az, y = V[q + 1], t = dx * ux + dz * uz, d = dx * nx + dz * nz;
+        if (t > 0.3 && t < len - 0.3 && d > 0.6 && d < 2.5 && y > it.ground + 0.5 && y < it.top - 0.8) k++;
+      }
+      if (k >= 24) REF_AUDIT.walls.push({ mod, a: [+ax.toFixed(1), +az.toFixed(1)], b: [+bx.toFixed(1), +bz.toFixed(1)], n: k });
+    }
+  }
+}
+
 /** Async: yields every ~40 ms between modules, so the loading screen keeps moving (perf 7 Dec 2026). */
 export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?: (items: RefShell[]) => THREE.Mesh | null): Promise<THREE.Group> {
   const g = new THREE.Group(); g.name = 'ref-builds';
@@ -159,6 +264,7 @@ export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?
       return mass(HIDDEN, pts, y0, y1, collide);
     };
     try {
+      AUDIT.mod = m.name;
       m.build(cb);
       const grp = cb.build('ref-' + m.name);
       g.add(grp);
@@ -169,11 +275,14 @@ export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?
         if (roofs.some((r) => inRing(cx, cz, r.pts))) it.roof = false;
       }
       giveMissingRoofs(grp, [...bk.items, ...own], roofs);
+      oneRoof(grp, [...bk.items, ...own]);
       markDrawnWalls(grp, [...bk.items, ...own]);
+      if (AUDIT.on) auditShells(m.name, grp, [...bk.items, ...own]);
       all.push(...bk.items, ...own);
     } catch (e) { console.error(`ref build ${m.name} failed`, e); }
   }
   dedupeRoofs(all);
+  if (AUDIT.on) (globalThis as unknown as { __refAudit: unknown }).__refAudit = { ...REF_AUDIT, openings: AUDIT.openings };
   console.info('ref volumes given the aerial roof they lacked', MISSING_ROOFS.n, '; second roofs dropped', DROPPED_ROOFS.n);
   console.info('ref walls drawn on by their own modules (plain shells there)', all.reduce((n, it) => n + (it.drawn?.size ?? 0), 0), 'of', all.reduce((n, it) => n + (it.noWalls ? 0 : it.pts.length), 0));
   const sh = shells?.(all);
