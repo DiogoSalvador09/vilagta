@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { paintMat, textTex } from './kit';
-import { lineFrame } from './en125Kit';
+import { lineFrame, gardenWall } from './en125Kit';
 
 const rel = (pano: P, hdDeg: number) => { const h = hdDeg * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx;
   return (fwd: number, right: number): P => [pano[0] + fx * fwd + rx * right, pano[1] + fz * fwd + rz * right]; };
@@ -178,5 +178,16 @@ function mfaHoarding(cb: CB) {
   cb.solid(F, 0, L, -0.05, 0.05, g, g + 2.6);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); mataIsland(cb); mfaHoarding(cb); } };
+// the walled yard at the Playa roundabout (round 54, pano (-935.6, -112.9) looking 61): a ~2.2 m white wall with a tile
+// coping and a red steel gate on the left, then a ~1.6 m wire fence on timber posts along the pavement, young trees behind
+function playaYard(cb: CB) {
+  const a = rel([-935.6, -112.9], 61);
+  gardenWall(cb, a(9, -13), a(9, -4.2), { h: 2.2, c: '#f2f1ec', cap: '#c87050', t: 0.3, gaps: [[0.2, 3.0, '#c8402a']] });
+  const post = paintMat('#7a6248', 0.9, 0), wire = paintMat('#8a8e90', 0.4, 0.6), { F, L } = lineFrame(a(9, -4.2), a(34, -5.2)), g = cb.ground(a(20, -4.7));
+  for (let q = 0; q <= L; q += 3) cb.box(post, F, q - 0.05, q + 0.05, -0.05, 0.05, g, g + 1.6);
+  for (const y of [0.4, 0.9, 1.5]) cb.box(wire, F, 0, L, -0.005, 0.005, g + y, g + y + 0.01);
+  cb.box(new THREE.MeshStandardMaterial({ color: '#9aa0a2', transparent: true, opacity: 0.18, side: THREE.DoubleSide }), F, 0, L, -0.003, 0.003, g + 0.05, g + 1.5);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); mataIsland(cb); mfaHoarding(cb); playaYard(cb); } };
 export default mod;

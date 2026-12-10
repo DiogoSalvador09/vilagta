@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 54, Playa yard wall
+
+- **Changed:** The walled yard at the Av. Municipio de Playa roundabout: the white wall with its tile coping and red steel gate, then the wire fence on timber posts along the pavement (was open ground). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r54_17)
+- **Commit:** Audit round 54, Playa yard wall: rebuilt front by front from Google Street View (random audit round 54)
+
+![Audit round 54, Playa yard wall](building-changes/2026-12-10-audit-r54.jpg)
+
 ### 2026-12-10 · Rotunda da Mata island, lower shrubs
 
 - **Changed:** The Rotunda da Mata's shrubs made fewer, lower and irregular, on the far half of the island only (round 54: the first version read as a lawn of big green domes). Image: game before | after from the photo spots (game renders only).
