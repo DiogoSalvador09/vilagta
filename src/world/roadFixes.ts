@@ -302,6 +302,9 @@ function missingStreets(r: RawWorld): void {
   // and the vacant dry-grass lot on Rua do Celeiro between 701529613 and 701533113 (pano (-531, -384) looking 66); the
   // game had a paved yard
   r.areas.push({ k: 'scrub', p: [[-526.5, -388], [-516.4, -392], [-508.4, -374.2], [-522.5, -370.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 60: the concrete yard of the water pumping station's huts on Av. das Comunidades Portuguesas (2023 aerial; pano
+  // (-742.6, 405.8) looking 69); the game had sand
+  r.areas.push({ k: 'plaza', p: [[-741.8, 398], [-736.4, 412], [-727.6, 409.7], [-733.4, 394.7]].flatMap(([x, z]) => dm(x, z)), h: [] });
   // rounds 49 / 52: the Rotunda da Mata's island is sand and gravel with shrubs (pano (-539.6, 980.7) looking 128); the
   // game paved it (the verge halo)
   r.areas.push({ k: 'scrub', p: [[-509.7, 982.2], [-510.8, 987.8], [-514.0, 992.5], [-518.7, 995.7], [-524.3, 996.8], [-529.9, 995.7], [-534.6, 992.5], [-537.8, 987.8], [-538.9, 982.2], [-537.8, 976.6], [-534.6, 971.9], [-529.9, 968.7], [-524.3, 967.6], [-518.7, 968.7], [-514.0, 971.9], [-510.8, 976.6]].flatMap(([x, z]) => dm(x, z)), h: [] });

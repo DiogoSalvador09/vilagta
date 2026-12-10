@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 60: water pumping station huts
+
+- **Changed:** Adds the two missing huts below the water tower on Av. das Comunidades Portuguesas (no OSM or LiDAR footprint; placed and sized from the 2023 aerial photo, ~6.2 x 3.8 m): beige render, thin coping, a large louvred vent on each front, a green weld-mesh fence with a gate in front, and their concrete yard. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r60.ts, src/world/roadFixes.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 60: water pumping station huts: rebuilt front by front from Google Street View pano (-742.6, 405.8) heading 69, 2026-05, and the 2023 aerial photo (reference only, not committed)
+
+![Audit round 60: water pumping station huts](building-changes/2026-12-10-r60b.jpg)
+
 ### 2026-12-10 · Audit round 60: Rua do Comércio warehouses' block colour
 
 - **Changed:** 700826788 / 700826789 were off-white. Street View shows tan concrete block, now drawn with its own tan block material (the other units keep theirs). Image: game before | after from the photo spots (game renders only).
