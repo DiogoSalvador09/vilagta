@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · No more doors and windows overlapping
+
+- **Changed:** house() now fits every front's openings: one running off the wall's end slides back on, and a tall door or window stops 0.12 m under the opening above it (the audit found 61 clashes, 55 of them doors running into the window above). The 6 side-by-side ones fixed in their modules: specs with too many slots for a 4 m wall (centre-g2, joaodeus-jd2), a ground window on a door (mao-amiga Exército 27), a window over the shopfront's edge (egasmoniz-e1), warehouse vents over a low roller door (estacaovelha-ev1), a Limoeiro garage over its window and a window inside a porch arch (limoeiro-lm1). 1 left: the Lidl's door inside its glass front, as built. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/facade.ts, b_centre_g2, b_joaodeus_jd2, b_mao_amiga_exercito_27, b_egasmoniz_e1, b_estacaovelha_ev1, b_limoeiro_lm1
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** No more doors and windows overlapping: rebuilt front by front from the ref audit (?audit, data/audit/doubles.json): 61 overlapping / off-wall openings
+
+![No more doors and windows overlapping](building-changes/2026-12-10-openings.jpg)
+
 ### 2026-12-10 · One roof per building: no more roofs on top of roofs
 
 - **Changed:** New rule in ref/index.ts (oneRoof): when a module draws its own roof over a building, the aerial-photo roof is no longer drawn too. tileEave no longer draws its red lip over the aerial roof's edge (Diogo's Limoeiro capture). The pool's roof plane is gone: the hall is one LiDAR-height volume under its one aerial roof. The Playa ruin's tiled roof now covers both wings, so its wrong flat-brown aerial roof isn't drawn. Plus an ?audit flag (records only) listing roof-on-roof, walls off the edge and overlapping openings per module. Roof-on-roof hits 88 -> 70, the rest small edge hits (cornices / parapets). Image: game before | after from the photo spots (game renders only).

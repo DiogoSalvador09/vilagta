@@ -105,10 +105,34 @@ function auditOpenings(h: HouseSpec, L: number) {
   }
 }
 
+/** Openings that can't be where a spec put them (Diogo, 10 Dec: "overlapped windows and doors"; the ?audit pass found
+ *  61): one running off the wall's end is slid back on (narrowed if wider than the wall); a tall door or window running
+ *  up into the opening above it stops 0.12 m under that one. Openings side by side on one floor are left as written
+ *  (some are meant to be: a window inside a porch arch) and fixed in their modules. */
+function fitOpenings(os: Opening[], L: number): Opening[] {
+  const out = os.map((o) => {
+    const w = Math.min(o.w, L - 0.1), s = Math.min(Math.max(o.s, w / 2 + 0.05), L - w / 2 - 0.05);
+    return w === o.w && s === o.s ? o : { ...o, w, s };
+  });
+  for (let i = 0; i < out.length; i++) {
+    const o = out[i];
+    let cap = Infinity;
+    for (const q of out) {
+      if (q === o || q.y0 < o.y0 + 1.0) continue;   // only openings a floor or more above this one
+      const ds = Math.min(o.s + o.w / 2, q.s + q.w / 2) - Math.max(o.s - o.w / 2, q.s - q.w / 2);
+      if (ds > 0.05) cap = Math.min(cap, q.y0 - 0.12);
+    }
+    const top = o.y0 + o.h + (o.arch ?? 0);
+    if (top > cap) out[i] = o.arch && cap - o.y0 > o.arch + 0.5 ? { ...o, h: cap - o.y0 - o.arch } : { ...o, h: Math.max(0.3, cap - o.y0), arch: undefined };
+  }
+  return out;
+}
+
 /** Build one house front + its volume. Returns the frame for extras. */
 export function house(cb: CB, h: HouseSpec): { F: Fr; L: number; g: number } {
   const ring = ccw(h.ring);
   const { F, L } = front(h.a, h.b, ring);
+  h = { ...h, openings: fitOpenings(h.openings, L) };
   if (AUDIT.on) auditOpenings(h, L);
   const g = cb.base(ring), y = (v: number) => g + v;
   if (h.wallUV) cb.b.setUV(h.wall, h.wallUV);

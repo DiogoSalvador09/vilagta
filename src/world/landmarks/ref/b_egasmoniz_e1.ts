@@ -45,7 +45,7 @@ function build(cb: CB) {
     const inY = (f: number) => !!s.shop && s.y.some(([a, b]) => f >= a && f <= b);
     const xs: number[] = []; for (let f = 0.08; f < 0.97; f += 2.6 / L) if (!inB(f) && !inY(f)) xs.push(f);
     const op: Opening[] = [];
-    for (const y of Y) for (const f of xs) { if (y === 0 && (s.cafe || (s.shop && f >= s.y[0][0] && f <= s.y[0][1]))) continue; op.push(rw(f * L, y + 1.0)); }
+    for (const y of Y) for (const f of xs) { if (y === 0 && (s.cafe || (s.shop && f * L > s.y[0][0] * L - 1.0 && f * L < s.y[0][1] * L + 1.0))) continue; /* (clear of the shopfront: one ran into its edge, 10 Dec) */ op.push(rw(f * L, y + 1.0)); }
     for (const [a, b] of s.b) for (const y of Y.slice(1)) op.push({ kind: 'french', s: (a + b) / 2 * L, w: Math.min(2.2, (b - a) * L - 0.6), y0: y + 0.05, h: 2.2, col: '#efefeb', fill: 'glass', cols: 2, rows: 1, frame: wf });
     if (s.shop) op.push({ kind: 'french', s: (s.y[0][0] + s.y[0][1]) / 2 * L, w: (s.y[0][1] - s.y[0][0]) * L - 0.4, y0: 0.05, h: 2.5, col: '#3a3d40', fill: 'glass', cols: 2, rows: 1, frame: { c: '#3a3d40', w: 0.06 } });
     if (s.cafe) op.push({ kind: 'french', s: L * 0.5, w: L * 0.8, y0: 0.05, h: 2.5, col: '#3a3d40', fill: 'glass', cols: 5, rows: 1, frame: { c: '#3a3d40', w: 0.06 } });

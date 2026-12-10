@@ -19,7 +19,7 @@ const D: Record<number, F> = {
   377956944: { a: [-460.6, -48.3], b: [-458.1, -38.2], L: 10.4, h: [14.7, 15.2], ring: [[-443.6, -41.6], [-458.1, -38.2], [-460.6, -48.3], [-444.4, -52.2], [-436.4, -54.1], [-433.9, -44]] },
 };
 const S: Record<number, FrontSpec> = {
-  282061294: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'w w w w w w p:#5a3a28', parapet: 0.5 },
+  282061294: { wall: '#f6f6f3', dado: [0.5, '#a9acae'], trim: '#d6d1c6', row: 'w p:#5a3a28', parapet: 0.5 },   // (a 4 m wall: seven slots overlapped, 10 Dec)
   285193142: { wall: '#f6f6f3', dado: [0.5, '#e8d8b0'], trim: '#d8c49a', row: 'l:#4a3a30 p:#5a3a28', eave: true },
   285193143: { wall: '#f6f6f3', dado: [0.5, '#e8d8b0'], trim: '#d8c49a', row: 'l:#4a3a30', eave: true },
   285193144: { wall: '#f6f6f3', tiles: ['#a9bcd8', '#eef2f6'], tilesH: 2.8, dado: [0.3, '#5f646a'], row: 'p:#9aa0a5 w', up: 'B w', bal: '#f2f2ee', balSolid: '#f2f2ee', cornice: true },   // azulejos, balcony slab (r8_4)

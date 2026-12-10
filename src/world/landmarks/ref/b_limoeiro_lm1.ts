@@ -45,7 +45,7 @@ function build(cb: CB) {
     const d = D[+k], l = d.L, e = d.h[0];
     const op: Opening[] = [];
     if (gl !== null) op.push({ kind: 'door2', s: gl ? 1.6 : l - 1.6, w: 2.6, y0: 0.05, h: 2.3, col: '#f4f4f1', fill: 'panels', frame: st });
-    const free = gl === null ? [0.2, 0.5, 0.8] : gl ? [0.55, 0.85] : [0.15, 0.45];
+    const free = gl === null ? [0.2, 0.5, 0.8] : gl ? [0.55, 0.85] : l < 6.5 ? [0.11, 0.33] : [0.15, 0.45];   // (narrow houses: the window ran into the garage, 10 Dec)
     op.push({ kind: 'door', s: l * free[0], w: 0.95, y0: 0.05, h: 2.3, col: '#5a3a28', fill: 'glass', cols: 1, rows: 3, frame: st }, ...free.slice(1).map((f) => lv(l * f, 1.0)));
     if (!bay) op.push(...[0.25, 0.75].map((f) => lv(l * f, 3.9)));
     const h = house(cb, { a: d.a, b: d.b, ring: d.ring, eave: e, wall: mats.plaster(col), plinth: { y: 0.3, c: '#e2d3b4', stone: true }, openings: op });
@@ -84,7 +84,7 @@ function backs(cb: CB) {
     openings: [arch(1.6, 1.9, '#ece6d6'), arch(3.8, 1.9, '#ece6d6'), lv(1.7), lv(4.3)] });
   house(cb, { a: [-1430.2, 381.3], b: [-1436.7, 381.5], ring: D[374561851].ring, mass: false, roof: false, eave: D[374561851].h[0], wall: mats.plaster('#f2dc96'),
     bands: [{ y0: 3.0, y1: 3.35, c: '#f4ecd6', p: 0.06 }],
-    openings: [arch(4.4, 2.6, '#e8d890'), { kind: 'win', s: 4.4, w: 1.2, y0: 0.6, h: 1.2, col: '#f4f4f1', frame: st, shutter: 0.6 }, lv(1.0, 0.6), { kind: 'win', s: 3.0, w: 1.0, y0: 3.9, h: 1.2, col: '#f4f4f1', frame: st, shutter: 0.9 }, lv(5.0)] });
+    openings: [arch(4.4, 2.6, '#e8d890'), lv(1.0, 0.6), { kind: 'win', s: 3.0, w: 1.0, y0: 3.9, h: 1.2, col: '#f4f4f1', frame: st, shutter: 0.9 }, lv(5.0)] });
 }
 
 const mod: RefModule = { name: 'limoeiro-lm1', ids: [374561847, 374561848, 374561849, 374561850, 374561851, 374561852, 374561865, 374561866, 374561867, 374561868, 374561869, 374561870, 374561871, 374561872, 374561873, 374561874], build };

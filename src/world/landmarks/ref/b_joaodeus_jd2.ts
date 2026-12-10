@@ -35,7 +35,7 @@ const S: Record<number, FrontSpec> = {
   // ~0.8 m, the first floor on a projecting slab with a solid white balcony front
   377439951: { wall: '#f6f6f3', dado: [0.8, '#ebe7df'], row: 'd:#d9dbdc w w', up: 'w w', bal: '#f2f2ee', balSolid: '#f4f4f1', balFull: true },
   377439954: { wall: '#f6f6f3', dado: [0.5, '#e6d6c4'], row: 'g g w', up: 'w w', bal: '#f2f2ee' },
-  377482067: { wall: '#f2ece0', dado: [3.0, '#e8dcc0'], row: 'p s:#3a3d40 s:#3a3d40 s', up: 'w w w', bal: '#1e1f21' },
+  377482067: { wall: '#f2ece0', dado: [3.0, '#e8dcc0'], row: 'p s:#3a3d40', up: 'w w', bal: '#1e1f21' },   // (a 3.9 m wall: four slots overlapped, 10 Dec)
 };
 
 function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }

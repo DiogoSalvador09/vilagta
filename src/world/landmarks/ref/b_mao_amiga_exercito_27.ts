@@ -69,7 +69,7 @@ function build(cb: CB) {
   });
   // ---- Exército 27 (north front, s from the east) ----
   const o509: Opening[] = [];
-  for (let s = 2.4; s < 29; s += 4.2) o509.push({ kind: 'win', s, w: 1.4, y0: 1.0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.9 });
+  for (let s = 2.4; s < 26; s += 4.2) o509.push({ kind: 'win', s, w: 1.4, y0: 1.0, h: 1.3, col: '#efefea', frame: wf, shutter: 0.9 });
   o509.push({ kind: 'door', s: 27.4, w: 0.9, y0: 0.05, h: 2.4, col: '#c9ccce', fill: 'louvres', frame: wf });
   for (let s = 2.4; s < 29; s += 4.2) o509.push({ kind: 'win', s, w: 1.6, y0: 6.2, h: 1.3, col: '#efefea', frame: wf, shutter: 0.6 });
   const h509 = house(cb, {
