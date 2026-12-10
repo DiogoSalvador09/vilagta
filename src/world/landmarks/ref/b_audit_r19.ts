@@ -25,9 +25,15 @@ function build(cb: CB) {
   // the hedge
   const d = rel([-90.7, 810.6], 297);
   { const { F, L } = lineFrame(d(5.5, -10), d(5.5, 12)), g = Math.min(cb.ground(d(5.5, -10)), cb.ground(d(5.5, 12)));
-    cb.box(paintMat('#3d5f2c', 0.95, 0), F, 0, L, -0.45, 0.45, g, g + 1.0);
-    for (let s = 0.6; s < L; s += 1.5) cb.box(paintMat('#33522a', 0.95, 0), F, s, s + 0.6, -0.47, 0.47, g + 0.2, g + 0.95);
-    cb.solid(F, 0, L, -0.45, 0.45, g, g + 1.0); }
+    // (10 Dec, round 66 pano (-90.9, 811) looking 254: not a clipped box but loose shrub clumps with gaps, in front of
+    //  a ~2.4 m green weld-mesh fence on posts round the courts; o < 0 is the courts' side)
+    const leaf = paintMat('#3d5f2c', 0.95, 0), leaf2 = paintMat('#4a6a34', 0.95, 0), post = paintMat('#2f5a3a', 0.5, 0.4);
+    for (let q = 0.5; q < L; q += 0.8) { if (Math.sin(q * 0.9) > 0.75) continue; cb.geo(q % 1.6 < 0.8 ? leaf : leaf2, new THREE.SphereGeometry(0.6, 9, 7), F, q, 0.05 * Math.sin(q * 3), g + 0.45, 0, 1, 1.05 + 0.2 * Math.sin(q * 2.1), 1); }
+    cb.solid(F, 0, L, -0.45, 0.45, g, g + 1.0);
+    const mesh = new THREE.MeshStandardMaterial({ color: '#2f5a3a', transparent: true, opacity: 0.32, roughness: 0.6, side: THREE.DoubleSide });
+    for (let q = 0; q <= L; q += 2.5) cb.box(post, F, q - 0.03, q + 0.03, -0.78, -0.72, g, g + 2.4);
+    for (const y of [1.2, 2.35]) cb.box(post, F, 0, L, -0.77, -0.73, g + y, g + y + 0.04);
+    cb.box(mesh, F, 0, L, -0.755, -0.745, g + 0.05, g + 2.35); cb.solid(F, 0, L, -0.8, -0.7, g, g + 2.4); }
   // Guadiana Sol
   const r = rel([158.8, 435], 255), A = r(13, -7.4), B = r(13, 12);
   { const { F, L } = lineFrame(A, B), g = Math.min(cb.ground(A), cb.ground(B)), brick = tilesAt('#d98a5c', 0.25), white = paintMat('#f2f2ee', 0.6, 0.1);
