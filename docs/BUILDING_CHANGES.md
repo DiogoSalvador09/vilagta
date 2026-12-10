@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 50
+
+- **Changed:** 705781852 on Rua da Garca Real: faced in a two-tone beige check of tiles, and its west end the same, blank and full height (was a grey wall with two windows); the DIANA LDA unit's paved concrete yard (was sand). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_garcareal_gr1.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r50_12, r50_13)
+- **Commit:** Audit round 50: rebuilt front by front from Google Street View (random audit round 50)
+
+![Audit round 50](building-changes/2026-12-10-audit-r50.jpg)
+
 ### 2026-12-10 · Audit round 49, Duarte Pacheco corner block
 
 - **Changed:** 377012090 at the corner of Av. Ministro Duarte Pacheco and Av. Eng. Sebastiao Ramirez (was a modern block with full-length slab balconies over a grey ground floor): a 1960s three-storey white block, the near-blank south gable with its column of small windows, ochre recessed balcony bays on the long west side, a hipped tile roof. Image: game before | after from the photo spots (game renders only).

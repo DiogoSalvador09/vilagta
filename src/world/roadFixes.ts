@@ -286,6 +286,9 @@ function missingStreets(r: RawWorld): void {
   // round 48: the calçada parking strip on Rua Combatentes da Grande Guerra before the pines (pano (-594, 326.2) looking
   // 166); the game had sand and shrubs. Its mesh fence is b_audit_r38.ts
   r.areas.push({ k: 'plaza', p: [[-583.3, 327.7], [-581.4, 335.4], [-600.8, 340.3], [-602.7, 332.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 50: the DIANA LDA unit's paved concrete yard on Rua Dâmaso Nascimento (pano (-260.6, -503.2) looking 75); the
+  // game had sand
+  r.areas.push({ k: 'plaza', p: [[-260.8, -515.6], [-252.9, -517.7], [-246.2, -492.6], [-254.1, -490.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
