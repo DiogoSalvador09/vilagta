@@ -295,7 +295,10 @@ function missingStreets(r: RawWorld): void {
   r.areas.push({ k: 'parking', p: [[-977.2, 73.7], [-975.1, 78.8], [-993.7, 86.3], [-995.7, 81.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'scrub', p: [[-725, -360.3], [-726.1, -364.1], [-678.1, -377.9], [-677, -374]].flatMap(([x, z]) => dm(x, z)), h: [] });
   // round 55: the dry grass lot in front of the old goods shed by the Rotunda Norte, behind its fence
-  r.areas.push({ k: 'scrub', p: [[-1007.5, -276.8], [-978.2, -300.9], [-982, -305], [-1002.5, -288.4], [-997, -279]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'scrub', p: [[-1006.3, -286.5], [-1002.5, -288.4], [-991.8, -270.3], [-992.1, -263.1]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 57: the asphalt car park in front of the municipal pool's east front on Rua Francisco Sá Carneiro (pano
+  // (-368.8, 456.8) looking 235); the game had calçada with sand patches
+  r.areas.push({ k: 'parking', p: [[-386.6, 504.7], [-398, 464.2], [-382.1, 459.7], [-370.7, 500.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
   // rounds 49 / 52: the Rotunda da Mata's island is sand and gravel with shrubs (pano (-539.6, 980.7) looking 128); the
   // game paved it (the verge halo)
   r.areas.push({ k: 'scrub', p: [[-509.7, 982.2], [-510.8, 987.8], [-514.0, 992.5], [-518.7, 995.7], [-524.3, 996.8], [-529.9, 995.7], [-534.6, 992.5], [-537.8, 987.8], [-538.9, 982.2], [-537.8, 976.6], [-534.6, 971.9], [-529.9, 968.7], [-524.3, 967.6], [-518.7, 968.7], [-514.0, 971.9], [-510.8, 976.6]].flatMap(([x, z]) => dm(x, z)), h: [] });

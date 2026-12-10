@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 57: municipal swimming pool, east side
+
+- **Changed:** 173661423's east side on Rua Francisco Sá Carneiro was peach render on a grey stone base. Now all white as Street View shows: roof line rising from ~4.8 m to ~9.6 m along the front, terracotta corner panel, four groups of wide low windows, the lettering, the ramp with dark railings to the door, a brown recess, and the taller north block with its lower wing. The forecourt is an asphalt car park. Also fixes round 55's scrub polygon, which used the old fence line. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r57.ts, src/world/roadFixes.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 57: municipal swimming pool, east side: rebuilt front by front from Google Street View pano (-368.8, 456.8) heading 235, 2026-05 (reference only, not committed)
+
+![Audit round 57: municipal swimming pool, east side](building-changes/2026-12-10-r57.jpg)
+
 ### 2026-12-10 · Audit round 56: Domiciliano Cavêm corner block, Praceta Zeca Afonso
 
 - **Changed:** 374435952's south side over its forecourt was the generic grey-stone shell: now pink to the ground with a small louvred window, two garage doors and balconies above. 375948997's east face continues its neighbour's white ground floor, glazed door and pink-fronted balconies, as Street View shows one continuous front. Image: game before | after from the photo spots (game renders only).
