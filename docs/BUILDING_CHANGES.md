@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 48, Rua da Leitaria east side
+
+- **Changed:** The east side of Rua da Leitaria (machine-detected footprint -405, drawn as a grey single-storey house): two storeys; brown mosaic-tile panels, the four-leaf grey sectional garage door and a barred door over a grey marble base with two railed balconies above; the yellow-panelled south part with its white roller garage door, window and roller windows. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r30.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r48_14)
+- **Commit:** Audit round 48, Rua da Leitaria east side: rebuilt front by front from Google Street View (random audit round 48)
+
+![Audit round 48, Rua da Leitaria east side](building-changes/2026-12-10-audit-r48b.jpg)
+
 ### 2026-12-10 · Audit round 48, Ramirez lot billboard
 
 - **Changed:** The large billboard on two legs on the sand lot at the end of Av. Eng. Sebastiao Ramirez (generic poster). It replaces round 13's bare steel frame: seen from the avenue (r48_3) that 'frame' was the back of this billboard. Image: game before | after from the photo spots (game renders only).

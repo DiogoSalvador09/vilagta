@@ -8,7 +8,7 @@ import type { RefModule } from './index';
 import { house, mats } from './facade';
 import * as THREE from 'three';
 import { paintMat, rangeRoof } from './kit';
-import { lineFrame } from './en125Kit';
+import { lineFrame, tilesAt } from './en125Kit';
 
 const RING: P[] = [[-1064.1, 365], [-1065.6, 355.6], [-1055.6, 354.1], [-1056.6, 347.2], [-1062.3, 348.1], [-1064, 337.4], [-1057.8, 336.5], [-1058.1, 334.5], [-1049.5, 333.2], [-1049.47, 333.4], [-1047.99, 342.69], [-1045, 362]];   // the east edge split at the front's ends
 
@@ -99,5 +99,23 @@ function forcado(cb: CB) {
   rangeRoof(cb, h.F, L, 4.0, h.g + 2.6, 0.9, 0.6, '#c87040');
 }
 
-const mod: RefModule = { name: 'audit-r30', ids: [375903467], dropExtras: [-482, -2042], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); playaRuin(cb); forcado(cb); } };
+// Rua da Leitaria, the east side (round 48, pano (-1043.5, 337.9) looking 78; the machine-detected footprint -405 drawn
+// as a grey single-storey house): two storeys. The north part white with brown mosaic-tile panels, a four-leaf grey
+// sectional garage door and a barred door over a grey marble base, two railed balconies above; the south part white
+// with yellow panels, a white roller garage door and a window, roller windows in yellow panels above. s from the north.
+function leitariaEast(cb: CB) {
+  const ring: P[] = [[-1031.4, 334.6], [-1029.5, 344.7], [-1036.9, 346.1], [-1040.1, 329.1], [-1026.1, 326.5], [-1027.3, 319.8], [-1023.3, 319.1], [-1020.8, 332.6]];
+  const brown = tilesAt('#a8582c', 0.08), yellow = '#f0d08a', fr = { c: '#d9d7d0', w: 0.08 };
+  const h = house(cb, { a: [-1040.1, 329.1], b: [-1036.9, 346.1], ring, eave: 6.3, wall: mats.plaster('#f4f4f1'), base: { y: 0.6, m: mats.stone('#c4c8ca') },
+    bands: [{ y0: 0.6, y1: 2.8, c: '#a8582c', s0: 0, s1: 0.5, p: 0.02, mat: brown }, { y0: 0.6, y1: 2.8, c: '#a8582c', s0: 4.2, s1: 8.6, p: 0.02, mat: brown },
+      { y0: 2.7, y1: 3.0, c: yellow, s0: 9.4, s1: 17.3, p: 0.02 }, { y0: 0.6, y1: 1.0, c: yellow, s0: 14.2, s1: 16.2, p: 0.02 }, { y0: 3.0, y1: 5.2, c: yellow, s0: 10.0, s1: 11.6, p: 0.01 }, { y0: 3.0, y1: 5.2, c: yellow, s0: 14.2, s1: 16.2, p: 0.01 }],
+    openings: [{ kind: 'door2', s: 2.3, w: 3.4, y0: 0.05, h: 2.6, col: '#d9dbdc', fill: 'panels', frame: fr }, { kind: 'door', s: 7.1, w: 1.0, y0: 0.05, h: 2.4, col: '#d9dbdc', fill: 'bars', frame: fr },
+      { kind: 'door2', s: 11.4, w: 2.6, y0: 0.05, h: 2.5, col: '#f2f2ee', fill: 'alu', shutter: 1, frame: fr }, { kind: 'win', s: 15.2, w: 1.3, y0: 1.1, h: 1.3, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 1, frame: fr },
+      { kind: 'french', s: 2.3, w: 1.4, y0: 3.2, h: 2.1, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: fr }, { kind: 'french', s: 6.3, w: 1.4, y0: 3.2, h: 2.1, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: fr },
+      { kind: 'win', s: 10.8, w: 1.1, y0: 3.6, h: 1.2, col: '#efefeb', frame: fr, shutter: 0.8 }, { kind: 'win', s: 15.2, w: 1.1, y0: 3.6, h: 1.2, col: '#efefeb', frame: fr, shutter: 0.8 }],
+    balconies: [{ s0: 0.2, s1: 4.3, y: 3.1, d: 0.6, rail: '#e8e8e4', edge: '#f2f2ee' }, { s0: 4.5, s1: 8.6, y: 3.1, d: 0.6, rail: '#e8e8e4', edge: '#f2f2ee' }] });
+  void h;
+}
+
+const mod: RefModule = { name: 'audit-r30', ids: [375903467], dropExtras: [-482, -2042, -405], build: (cb) => { build(cb); hoarding(cb); montemor(cb); palmeira(cb); playaRuin(cb); forcado(cb); leitariaEast(cb); } };
 export default mod;
