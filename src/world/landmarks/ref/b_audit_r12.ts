@@ -10,7 +10,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
 import { paintMat } from './kit';
-import { specFront, tilesAt, sign, panel, gardenWall, lineFrame } from './en125Kit';
+import { specFront, tilesAt, sign, panel, lineFrame } from './en125Kit';
 type D = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const S: D = { a: [-1341.7,321.1], b: [-1314.8,314.2], L: 27.8, h: [7.8,8.4], ring: [[-1317.9,302],[-1314.8,314.2],[-1341.7,321.1],[-1344.9,309.1]] };
 const B: D = { a: [-418.8,201], b: [-401.8,196.6], L: 17.6, h: [13.9,15.9], ring: [[-422.2,187.5],[-405.4,183.1],[-401.8,196.6],[-418.8,201]] };
@@ -23,13 +23,12 @@ function build(cb: CB) {
   const hs = specFront(cb, S, { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], trim: '#d9c4a0', row: 'C:' + br + ' - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 C:' + br + ' -', up: '- - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 - -', parapet: 0.6, eaveH: 7.8, cornice: true }, house, M) as unknown as { F: ReturnType<typeof lineFrame>['F']; g: number; L: number } | undefined;
   { const { F } = lineFrame(S.a, S.b), g = cb.ground(S.a), mid = S.L / 2;
     sign(cb, F, g, S.L * 0.86, 4.6, 2.6, 0.9, panel('#f6f6f3', [{ t: 'ESCOLA PRIMÁRIA', c: '#3a3a3a', s: 0.5, font: '600 {px}px Georgia, serif' }], 512, 160), 0.07);
-    const o = 6, a = F.W(-2, o), b = F.W(S.L + 2, o); gardenWall(cb, [a[0], a[1]], [b[0], b[1]], { h: 0.4, c: '#f2f0ea', gaps: [[mid - 1.5, mid + 1.5, '#3a4a40']] });
+    // (the low wall and mesh fence at the pavement are b_audit_r38 culturaLot's: one fence line, 10 Dec; this one stood
+    //  5 m inside it, a second fence across the school's yard)
+    const o = 6, a = F.W(-2, o), b = F.W(S.L + 2, o); void mid;
     // round 44 audit (pano (-1322.3, 336.6) looking 344): see-through chain-link on posts over the low wall, not a solid
     // screen; a hedge inside it
-    const { F: G, L: GL } = lineFrame([a[0], a[1]], [b[0], b[1]]), gy = Math.min(cb.ground([a[0], a[1]]), cb.ground([b[0], b[1]]));
-    const post = paintMat('#5a6a60', 0.5, 0.4), mesh = new THREE.MeshStandardMaterial({ color: '#8a9a90', transparent: true, opacity: 0.28, roughness: 0.6, side: THREE.DoubleSide });
-    for (let q = 0; q <= GL; q += 2.5) cb.box(post, G, q - 0.03, q + 0.03, -0.03, 0.03, gy + 0.4, gy + 2.4);
-    cb.box(post, G, 0, GL, -0.02, 0.02, gy + 2.36, gy + 2.4); cb.box(mesh, G, 0, GL, -0.004, 0.004, gy + 0.4, gy + 2.4); cb.solid(G, 0, GL, -0.06, 0.06, gy, gy + 2.4);
+    const { F: G } = lineFrame([a[0], a[1]], [b[0], b[1]]), gy = Math.min(cb.ground([a[0], a[1]]), cb.ground([b[0], b[1]]));
     // round 63 audit (same pano, data/sv-look r63_7): an arched door at the east end too, and the hedge is two rounded
     // clumps (~1.3 m) behind the fence in the middle and to the east, not one long box
     const leaf = paintMat('#3d5f2c', 0.95, 0);

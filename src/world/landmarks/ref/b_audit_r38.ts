@@ -115,7 +115,7 @@ function culturaLot(cb: CB) {
   cb.box(mesh, F, 0, L, 0.42, 0.44, g + 0.4, g + 2.8); cb.solid(F, 0, L, 0.35, 0.5, g, g + 2.8);
   const ban = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.4), new THREE.MeshStandardMaterial({ map: textTex(480, 240, (x) => { x.fillStyle = '#e8d84a'; x.fillRect(0, 0, 480, 240); x.fillStyle = '#c8302a'; x.font = 'bold 44px Arial'; x.fillText('Apoia', 30, 70); x.fillStyle = '#2f6a3a'; x.fillRect(0, 170, 480, 70); x.fillStyle = '#f4f4f1'; x.font = 'bold 34px Arial'; x.fillText('A CULTURA', 140, 218); }), roughness: 0.7, side: THREE.DoubleSide }));
   const c = a(10.35, 1.0), hd = 343 * Math.PI / 180; ban.position.set(c[0], g + 1.85, c[1]); ban.rotation.y = Math.atan2(-Math.sin(hd), Math.cos(hd)); cb.extras.push(ban);
-  cb.box(paintMat('#3d5f2c', 0.95, 0), F, 18, 27, 1.0, 3.0, g, g + 1.6);
+  // (its hedges are the clumps in b_audit_r12; a box here stood on the pavement side of the fence, 10 Dec)
 }
 
 // Oleander shrubs on the planted traffic island of Av. das Comunidades Portuguesas (audit round 47, pano (-776.6, 330)

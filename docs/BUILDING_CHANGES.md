@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Primary school: the stray green box and the second fence removed
+
+- **Changed:** The solid green box on the pavement side of the school's fence was my round 38 culturaLot hedge, drawn on the wrong side; and round 12 drew a second wall + mesh fence 5 m inside round 38's, so the school had two fences. Street View: one low white wall with the mesh fence at the back of the pavement, hedge clumps inside. Kept round 38's fence, removed round 12's and the box; the hedge clumps stay inside. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r12.ts, src/world/landmarks/ref/b_audit_r38.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Primary school: the stray green box and the second fence removed: rebuilt front by front from Google Street View pano (-1322.3, 336.6) heading 344 (reference only, not committed); found with data/audit/tricol.mjs (vertex colours at the spot)
+
+![Primary school: the stray green box and the second fence removed](building-changes/2026-12-10-school.jpg)
+
 ### 2026-12-10 · 15 more buildings drawn inside rebuilt ones removed
 
 - **Changed:** On a fresh dump after the first dedupe, 31 map buildings were still 60-85% under a rebuilt building's outline, poking boxes up through its roof or walls (Marmeleiro, Egas Moniz, Rua Wells...). b_dedupe_covered.ts now claims those >= 70% covered (15, each checked against the landmark data). Remaining: 16 at 60-70% and 69 small partial overlaps, mostly 1-3 m of a neighbour's wall inside a rebuilt outline. Image: game before | after from the photo spots (game renders only).
