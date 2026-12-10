@@ -21,7 +21,9 @@ const D: Record<number, F> = {
 const S: Record<number, FrontSpec> = {
   374435953: { wall: '#f2d6c4', dado: [0.6, '#c9c6c0'], trim: '#c8302a', row: 'w d:#c8302a w w w', up: 'w w w w w', bal: '#c86a5a', balSolid: '#e6dccb' },
   374435954: { wall: '#f2e0b4', dado: [0.6, '#c9c6c0'], trim: '#c8302a', row: 'w d:#c8302a w w w', up: 'w w w w w', bal: '#c86a5a', balSolid: '#e6dccb' },
-  374435955: { wall: '#f2e0b4', dado: [0.6, '#c9c6c0'], trim: '#c8302a', row: 'w d:#c8302a d:#c8302a s:#c8302a w', up: 'w w w w w', bal: '#c86a5a', balSolid: '#e6dccb' },
+  // audit round 46 (pano (-1075.7, 140.4) looking 86): roller windows only on the ground floor over a grey tiled base
+  // ~1 m, a continuous concrete balcony along the first floor with red-and-white rails, grey pilasters between units
+  374435955: { wall: '#f2d8a8', dado: [1.0, '#c9c6c0'], trim: '#c8302a', row: 'w w w w w', up: 'w w w w w', bal: '#c86a5a', balFull: true },
   374531615: { wall: '#d6ead2', row: 'l', eave: true },
   705776598: { wall: '#efe9dc', dado: [3.0, '#e6dfd0'], row: 'w - w - w - w - w - w', up: 'w - w - w - w - w - w', cornice: true },
   705781845: { wall: '#f6f6f3', row: '- g:#5a3a28', up: 'l:#2a2a2a', eave: true },

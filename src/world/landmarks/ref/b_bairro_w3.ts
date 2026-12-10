@@ -86,6 +86,8 @@ function build(cb: CB) {
     });
     if (s.eave) tileEave(cb, h.F, l, h.g + eave, '#c86a48', 0.8, 0.35);
     if (k === '705776591') cb.box(paintMat('#c4473b', 0.7, 0), h.F, 0.4, 1.4, 0, 0.02, h.g + 0.8, h.g + eave);
+    // 705784417 (round 46): the upper floor cantilevers ~1.2 m over the flagstone ground floor on a deep white slab
+    if (k === '705784417') { cb.box(mats.plaster('#f6f6f3'), h.F, 0, l, 0, 1.2, h.g + 2.9, h.g + 3.3); cb.box(mats.plaster('#f6f6f3'), h.F, 0, l, 1.15, 1.2, h.g + 3.3, h.g + eave); }
   }
 }
 

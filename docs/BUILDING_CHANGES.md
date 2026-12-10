@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 46
+
+- **Changed:** 374435955 on Rua do Lusitano: roller windows over a ~1 m grey tiled base and the continuous first-floor concrete balcony with red rails (was red-framed doors and a shopfront); 374561869 on Rua do Limoeiro: the beige stone-clad front wall with white grille panels (was a white baluster wall); 705784417: the upper floor's deep cantilevered slab; the Associacao Cultural lot on Salgueiro Maia: cream kerb wall, chain-link fence, the sponsor banner (generic) and hedges. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_lusitano_l3.ts`, `b_limoeiro_lm1.ts`, `b_bairro_w3.ts`, `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r46_1, r46_4, r46_10, r46_14)
+- **Commit:** Audit round 46: rebuilt front by front from Google Street View (random audit round 46)
+
+![Audit round 46](building-changes/2026-12-10-audit-r46.jpg)
+
 ### 2026-12-10 · Audit round 45
 
 - **Changed:** The terraced pair on Praceta do Limoeiro: tiled lean-to roofs over the ground floor, chimneys, the white timber pergola between them, a red tile roof over each (not yet reading from the street: checked from the pano only); the long paved car park under the tree row on Rua Domiciliano Cavem (was sand and shrubs). Image: game before | after from the photo spots (game renders only).

@@ -8,7 +8,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { pentRoof, tileEave } from './en125Kit';
+import { pentRoof, tileEave, tilesAt } from './en125Kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -30,10 +30,10 @@ const D: Record<number, F> = {
   374561874: { a: [-1401.5, 430.8], b: [-1390.6, 430.4], L: 10.9, h: [6.6, 7.8], ring: [[-1391, 420.6], [-1390.6, 430.4], [-1401.5, 430.8], [-1401.8, 421]] },
 };
 /** colour, garage at left (null = none), wall kind, bay window */
-const S: Record<number, [string, boolean | null, 'bal' | 'iron' | 'stone' | 'screen' | 'solid', boolean?]> = {
+const S: Record<number, [string, boolean | null, 'bal' | 'iron' | 'stone' | 'screen' | 'solid' | 'clad', boolean?]> = {
   374561847: ['#f8f8f6', null, 'solid', true], 374561848: ['#f8f8f6', false, 'iron'], 374561849: ['#f8f8f6', true, 'bal'], 374561850: ['#f8f8f6', false, 'bal'],
   374561851: ['#f2dc96', true, 'iron'], 374561852: ['#f2dc96', false, 'bal'], 374561865: ['#f8f8f6', false, 'stone'], 374561866: ['#f8f8f6', false, 'bal'],
-  374561867: ['#efcf6e', null, 'screen', true], 374561868: ['#f2dc96', null, 'bal'], 374561869: ['#f8f8f6', null, 'bal'], 374561870: ['#f8f8f6', null, 'iron', true],
+  374561867: ['#efcf6e', null, 'screen', true], 374561868: ['#f2dc96', null, 'bal'], 374561869: ['#f8f8f6', null, 'clad']   /* round 46: beige stone-clad wall, white grille panels, black iron gate */, 374561870: ['#f8f8f6', null, 'iron', true],
   374561871: ['#f8f8f6', null, 'stone', true], 374561872: ['#f8f8f6', true, 'screen'], 374561873: ['#f8f8f6', true, 'solid'], 374561874: ['#f8f8f6', true, 'screen'],
 };
 
@@ -57,6 +57,8 @@ function build(cb: CB) {
     for (const [a, b] of [[0, gate[0]], [gate[1], l]]) {
       if (b - a < 0.2) continue;
       if (wall === 'stone') { cb.box(mats.weathered('#d6c29c'), h.F, a, b, o, o + 0.3, h.g - 0.2, h.g + 1.3); }
+      else if (wall === 'clad') { cb.box(tilesAt('#dccab0', 0.45), h.F, a, b, o, o + 0.3, h.g - 0.2, h.g + 1.3);
+        cb.box(white, h.F, a, b, o + 0.1, o + 0.2, h.g + 1.75, h.g + 1.8); for (let q = a + 0.1; q < b; q += 0.16) cb.box(white, h.F, q, q + 0.03, o + 0.13, o + 0.17, h.g + 1.3, h.g + 1.75); }
       else { cb.box(wall === 'screen' ? mats.plaster(col) : white, h.F, a, b, o, o + 0.25, h.g - 0.2, h.g + (wall === 'solid' ? 1.8 : 0.6));
         if (wall === 'bal') { cb.box(white, h.F, a, b, o, o + 0.25, h.g + 1.05, h.g + 1.15); for (let s = a + 0.1; s < b - 0.05; s += 0.22) cb.cyl(white, h.F, s, o + 0.12, 0.05, 0.05, h.g + 0.6, h.g + 1.05, 6); }
         if (wall === 'iron') { cb.box(iron, h.F, a, b, o + 0.1, o + 0.14, h.g + 1.55, h.g + 1.6); for (let s = a + 0.06; s < b; s += 0.13) cb.box(iron, h.F, s, s + 0.02, o + 0.11, o + 0.13, h.g + 0.6, h.g + 1.6); }

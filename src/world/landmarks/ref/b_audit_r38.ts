@@ -96,5 +96,19 @@ function comunidadesFence(cb: CB) {
   for (const q of [L - 5, L - 1]) cb.box(green, F, q - 0.06, q + 0.06, -0.06, 0.06, g, g + 2.0);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); } };
+// The Associação Cultural's lot on Av. Fernando Salgueiro Maia (audit round 46, pano (-1341.3, 342.4) looking 343): a
+// low cream kerb wall along the pavement ~10 m out, a ~2.4 m chain-link fence on posts behind it, a yellow-and-green
+// sponsor banner (~4.8 x 2.4 m) tied to the fence on the left (drawn generic), hedges inside.
+function culturaLot(cb: CB) {
+  const a = rel([-1341.3, 342.4], 343), { F, L } = lineFrame(a(10.5, -4), a(10.5, 26)), g = cb.ground(a(10.5, 10));
+  cb.box(paintMat('#ece6d6', 0.85, 0), F, 0, L, -0.2, 0.2, g, g + 0.4); cb.solid(F, 0, L, -0.2, 0.2, g, g + 0.4);
+  const post = paintMat('#8a8e90', 0.5, 0.5), mesh = new THREE.MeshStandardMaterial({ color: '#9aa0a2', transparent: true, opacity: 0.22, roughness: 0.6, side: THREE.DoubleSide });
+  for (let q = 0; q <= L; q += 3) cb.box(post, F, q - 0.03, q + 0.03, 0.4, 0.46, g, g + 2.8);
+  cb.box(mesh, F, 0, L, 0.42, 0.44, g + 0.4, g + 2.8); cb.solid(F, 0, L, 0.35, 0.5, g, g + 2.8);
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.4), new THREE.MeshStandardMaterial({ map: textTex(480, 240, (x) => { x.fillStyle = '#e8d84a'; x.fillRect(0, 0, 480, 240); x.fillStyle = '#c8302a'; x.font = 'bold 44px Arial'; x.fillText('Apoia', 30, 70); x.fillStyle = '#2f6a3a'; x.fillRect(0, 170, 480, 70); x.fillStyle = '#f4f4f1'; x.font = 'bold 34px Arial'; x.fillText('A CULTURA', 140, 218); }), roughness: 0.7, side: THREE.DoubleSide }));
+  const c = a(10.35, 1.0), hd = 343 * Math.PI / 180; ban.position.set(c[0], g + 1.85, c[1]); ban.rotation.y = Math.atan2(-Math.sin(hd), Math.cos(hd)); cb.extras.push(ban);
+  cb.box(paintMat('#3d5f2c', 0.95, 0), F, 18, 27, 1.0, 3.0, g, g + 1.6);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); } };
 export default mod;
