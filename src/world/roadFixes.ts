@@ -283,6 +283,9 @@ function missingStreets(r: RawWorld): void {
   // round 47: the overgrown garden on Rua do Marmeleiro behind its railing (pano (-1306.3, 413.5) looking 171); the game
   // had calçada
   r.areas.push({ k: 'scrub', p: [[-1307, 419], [-1315.5, 420.4], [-1314.5, 431], [-1305.5, 430]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 48: the calçada parking strip on Rua Combatentes da Grande Guerra before the pines (pano (-594, 326.2) looking
+  // 166); the game had sand and shrubs. Its mesh fence is b_audit_r38.ts
+  r.areas.push({ k: 'plaza', p: [[-583.3, 327.7], [-581.4, 335.4], [-600.8, 340.3], [-602.7, 332.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

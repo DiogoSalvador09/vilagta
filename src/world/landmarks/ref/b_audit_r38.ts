@@ -124,5 +124,15 @@ function oleanders(cb: CB) {
     for (let j = 0; j < 4; j++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), (k + j) % 2 ? pink : white); f.position.set(p[0] + Math.cos(j * 1.7) * 0.5 * sc, g + 0.8 * sc + (j % 2) * 0.15, p[1] + Math.sin(j * 1.7) * 0.5 * sc); cb.extras.push(f); } }
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); } };
+// the dark-green weld-mesh fence on a low stone kerb along the back of the parking strip on Rua Combatentes da Grande
+// Guerra, the pines and the water tank's slope behind (round 48, pano (-594, 326.2) looking 166)
+function combatentesFence(cb: CB) {
+  const a = rel([-594, 326.2], 166), green = paintMat('#2f5a3a', 0.5, 0.4), { F, L } = lineFrame(a(11.6, -14), a(11.6, 14)), g = Math.min(cb.ground(a(11.6, -14)), cb.ground(a(11.6, 14)));
+  const mesh = new THREE.MeshStandardMaterial({ color: '#2f5a3a', transparent: true, opacity: 0.3, roughness: 0.6, side: THREE.DoubleSide });
+  cb.box(paintMat('#b8ad98', 0.9, 0), F, 0, L, -0.15, 0.15, g, g + 0.3);
+  for (let q = 0; q <= L; q += 2.5) cb.box(green, F, q - 0.04, q + 0.04, -0.04, 0.04, g, g + 2.0);
+  cb.box(mesh, F, 0, L, -0.005, 0.005, g + 0.3, g + 2.0); cb.box(green, F, 0, L, -0.015, 0.015, g + 1.96, g + 2.0); cb.solid(F, 0, L, -0.1, 0.1, g, g + 2.0);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); } };
 export default mod;
