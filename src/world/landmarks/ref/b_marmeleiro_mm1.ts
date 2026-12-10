@@ -15,7 +15,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats, type Opening } from './facade';
 import { paintMat } from './kit';
-import { pentRoof , tilesAt, panel, sign } from './en125Kit';
+import { pentRoof , tilesAt, panel, sign, gardenWall } from './en125Kit';
 import * as THREE from 'three';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
@@ -83,6 +83,9 @@ function build(cb: CB) {
       openings: [{ kind: 'door', s: l * 0.55, w: 1.0, y0: 0.05, h: 2.3, col: br, fill: 'panels', frame: wf }, lv(l * 0.2, br, 3.9, 1.0), { kind: 'win', s: l * 0.8, w: 0.3, y0: 3.4, h: 2.4, col: '#2c3136', fill: 'glass', frame: wf }] });
     pentRoof(cb, h.F, 0, l, h.g + 2.9, 1.6, 0.4); }
   { const l = L(1293419427); H(1293419427, { base: { y: 0.6, m: tilesAt('#c9ab7e', 0.3) }, openings: [lv(l * 0.65, '#2a2a2a', 1.0, 1.2)] }); }
+  // the overgrown garden west of it (round 47 audit, pano (-1306.3, 413.5) looking 171): a low wall of stone slips with
+  // a dark green iron railing and a gate, the garden inside wild (roadFixes.ts: scrub)
+  gardenWall(cb, [-1307, 418.7], [-1315.6, 420.1], { h: 0.6, c: '#d8c8a8', cap: '#e8e0cc', rail: 1.6, railC: '#3a4a40', gaps: [[0.4, 2.8, '#5a6a60']] });
 }
 
 const mod: RefModule = {

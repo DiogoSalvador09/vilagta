@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 47, Marmeleiro garden
+
+- **Changed:** The overgrown garden on Rua do Marmeleiro beside 1293419427: the low stone-slip wall with its dark green iron railing and gate, the garden as scrub instead of calcada. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_marmeleiro_mm1.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r47_12)
+- **Commit:** Audit round 47, Marmeleiro garden: rebuilt front by front from Google Street View (random audit round 47)
+
+![Audit round 47, Marmeleiro garden](building-changes/2026-12-10-audit-r47b.jpg)
+
 ### 2026-12-10 · Audit round 47
 
 - **Changed:** The Escola Primaria on Av. Fernando Salgueiro Maia: two storeys with windows in groups of three in ochre-brown frames and the arched west door (was one storey with a raised centre); 705781833 on Rua da Comporta: the first door grey; 375921877 on Rua do Pato Real: the barred fanlight over the black glazed double door. Image: game before | after from the photo spots (game renders only).

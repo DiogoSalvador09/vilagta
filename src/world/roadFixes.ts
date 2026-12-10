@@ -280,6 +280,9 @@ function missingStreets(r: RawWorld): void {
   // round 45: the long paved car park under the tree row on Rua Domiciliano Cavêm (pano (-977.1, 184.9) looking 346; the
   // 2023 photo's dark trunk line x ~ -997); the game had sand and shrubs
   r.areas.push({ k: 'parking', p: [[-998.2, 174.7], [-1004.2, 150.4], [-992.6, 147.5], [-986.6, 171.8]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 47: the overgrown garden on Rua do Marmeleiro behind its railing (pano (-1306.3, 413.5) looking 171); the game
+  // had calçada
+  r.areas.push({ k: 'scrub', p: [[-1307, 419], [-1315.5, 420.4], [-1314.5, 431], [-1305.5, 430]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
