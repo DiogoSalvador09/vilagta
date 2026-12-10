@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Playa villa 705776575: round arches, not stair-stepped
+
+- **Changed:** The arcade and loggia arches were built from 12 / 14 flat slices, which read as jagged stair steps (Diogo: 'bugged builds'). Now 48 / 56 slices: smooth round arches, nothing else changed. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_playa_villa_575.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Playa villa 705776575: round arches, not stair-stepped: rebuilt front by front from round-65 audit render vs Google Street View pano (-1023.9, -206.6) heading 336 (reference only, not committed)
+
+![Playa villa 705776575: round arches, not stair-stepped](building-changes/2026-12-10-villa575.jpg)
+
 ### 2026-12-10 · The ciclovia is no longer raised
 
 - **Changed:** Diogo: 'some parts of the ciclovia are raised'. The red lane sat at the sidewalk slab's height everywhere in town, but kerbs.ts drew only a 2.4 m slab with a ramp down right behind the lane, and none at side streets: 243 of 964 lane points stood 0.1-0.17 m proud. Now the EN125 and Av. Municipio de Playa get a 4.3 m slab (lane + ~2 m of calçada beyond, as Street View shows), and the lane takes its height from the slab as drawn (main.ts hands en125Lane the sidewalks mesh), at least road height where it crosses a side street. 21 points left, <= 0.09 m except one. Image: game before | after from the photo spots (game renders only).
