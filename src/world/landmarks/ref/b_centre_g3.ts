@@ -45,6 +45,12 @@ function build(cb: CB) {
     { wall: '#f6f6f3', dado: [0.3, '#e2a8a0'], row: 'd - - c c c', up: 'B - B B - B', bal: '#f4f4f1', balSolid: '#ebbab4' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
   specFront(cb, { a: [-598.9, -127.8], b: [-603.1, -142.6], L: 15.4, h: D[375953554].h, ring: D[375953554].ring },
     { wall: '#efe8d6', dado: [0.4, '#e2d9c4'], row: 'w w w w w w', up: 'c c c c w w' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+  // the rest of the row's east faces on the Beco (audit round 59, same pano looking 255, data/sv-look r59_13): the game
+  // drew 375953555 with a dark stone base and a recessed balcony; Street View shows the row carrying on in plain white
+  // render with roller and two-pane windows. 556 / 557 (past the photo) follow the same row design
+  for (const [id, a, b] of [[375953555, [-603.1, -142.6], [-607.1, -157.4]], [375953556, [-607.1, -157.4], [-611, -172]], [375953557, [-611, -172], [-614.7, -185.9]]] as [number, P, P][])
+    specFront(cb, { a, b, L: Math.hypot(b[0] - a[0], b[1] - a[1]), h: D[id].h, ring: D[id].ring },
+      { wall: '#f6f6f3', dado: [0.4, '#e2d9c4'], row: 'c c w w c c', up: 'c w w c c w' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
 }
 
 const mod: RefModule = { name: 'centre-g3', ids: [375948996, 375948997, 375953554, 375953555, 375953556, 375953557, 281278062, 282035240, 376236579, 282043424], build };

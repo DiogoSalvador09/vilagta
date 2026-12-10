@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 59: Beco da Praça de Touros row
+
+- **Changed:** 375953555's east face was the generic shell with a dark stone base and a recessed balcony. Street View shows the row carrying on in plain white render with roller and two-pane windows; 555 is drawn from the photo and 556 / 557 (past it) follow the same row design. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_centre_g3.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 59: Beco da Praça de Touros row: rebuilt front by front from Google Street View pano (-592.9, -142.1) heading 255, 2026-05 (reference only, not committed)
+
+![Audit round 59: Beco da Praça de Touros row](building-changes/2026-12-10-r59b.jpg)
+
 ### 2026-12-10 · Audit round 59: Rua Dom Pedro V no. 42
 
 - **Changed:** 283131050 had a grey dado, grey surrounds, a window, a door and a garage. Street View: white to the ground, a dark brown panelled garage door between two round barred portholes, a yellow band under a white parapet. Image: game before | after from the photo spots (game renders only).
