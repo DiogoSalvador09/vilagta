@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Rua da Garça Real: the field's wire fence along the street, not across the field
+
+- **Changed:** My round 13 drew the timber-post wire fence diagonally across the field, its first posts standing on the pavement. Street View (round 64): it runs parallel to the street ~5 m out on the field side; moved there. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_walls.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Rua da Garça Real: the field's wire fence along the street, not across the field: rebuilt front by front from Google Street View pano (-1185.3, -116.3) heading 207, 2026-05 (reference only, not committed)
+
+![Rua da Garça Real: the field's wire fence along the street, not across the field](building-changes/2026-12-10-garca-fence.jpg)
+
 ### 2026-12-10 · Primary school: the stray green box and the second fence removed
 
 - **Changed:** The solid green box on the pavement side of the school's fence was my round 38 culturaLot hedge, drawn on the wrong side; and round 12 drew a second wall + mesh fence 5 m inside round 38's, so the school had two fences. Street View: one low white wall with the mesh fence at the back of the pavement, hedge clumps inside. Kept round 38's fence, removed round 12's and the box; the hedge clumps stay inside. Image: game before | after from the photo spots (game renders only).

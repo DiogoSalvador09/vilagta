@@ -62,7 +62,9 @@ function build(cb: CB) {
   const m = rel([-433.2, 945.1], 339); meshFence(cb, m(5, -25), m(5, 25));
   const w = rel([-267.8, 270.2], 254); gardenWall(cb, w(4, -14), w(4, 14), { h: 1.0, c: '#e6d8bc', cap: '#ddd0b4', rail: 2.2, railC: '#2f4a3a' });
 
-  const gr = rel([-1193.3, -121.9], 218); postFence(cb, gr(6, -12), gr(6, 30), 1.2, '#6a5a44');
+  // (10 Dec, round 64 pano (-1185.3, -116.3) looking 207, data/sv-look r64_7: it runs along the street ~5 m out on the
+  //  field side, not diagonally across the field)
+  const gr = rel([-1185.3, -116.3], 207); postFence(cb, gr(-1, 5.2), gr(50, 5.2), 1.2, '#6a5a44');
   const ip = rel([-960.3, 239.1], 165); { const { F, L } = lineFrame(ip(6, -9), ip(6, 4)), g = cb.ground(ip(6, -2));
     cb.box(paintMat('#3d5f2c', 0.95, 0), F, 0, L, -0.35, 0.35, g, g + 0.9); cb.solid(F, 0, L, -0.35, 0.35, g, g + 1.2);
     for (let s = 0; s <= L; s += 0.13) cb.box(paintMat('#1f2022', 0.5, 0.5), F, s, s + 0.02, -0.55, -0.53, g, g + 1.2);
