@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Continente glazing
+
+- **Changed:** Continente's curtain wall (read as a blank grey panel wall in three rounds): reflective see-through glass in a 2.3 m deep reveal, with the shop behind it (dark interior, lit shelf rows, ceiling lights). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_en125_continente.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r52_13)
+- **Commit:** Continente glazing: rebuilt front by front from Google Street View (random audit rounds 21, 47, 52)
+
+![Continente glazing](building-changes/2026-12-10-audit-r52b.jpg)
+
 ### 2026-12-10 · Audit round 52
 
 - **Changed:** 374435964 on Rua Manuel Caldeira: light apricot (was dusty rose), white-framed roller windows, the central entrance with its red door, red-railed balconies on grey slabs; the perpendicular parking bays in front of it; the dry grass verge in front of the old shed on Rua dos Pombais. Image: game before | after from the photo spots (game renders only).

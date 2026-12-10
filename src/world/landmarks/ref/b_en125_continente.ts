@@ -25,7 +25,7 @@ function roundelTex(): THREE.CanvasTexture {
 }
 
 /** The curtain wall from s0 to s1: glazing 1.6 m bays in aluminium, two tiers. */
-const curtain = (s0: number, s1: number): Opening => ({ kind: 'french', s: (s0 + s1) / 2, w: s1 - s0, y0: 0.1, h: 4.3, col: '#c9ccce', fill: 'glass', cols: Math.max(1, Math.round((s1 - s0) / 1.6)), rows: 2, frame: { c: '#c9ccce', w: 0.08 } });
+const curtain = (s0: number, s1: number): Opening => ({ kind: 'french', s: (s0 + s1) / 2, w: s1 - s0, y0: 0.1, h: 4.3, col: '#c9ccce', fill: 'glass', cols: Math.max(1, Math.round((s1 - s0) / 1.6)), rows: 2, frame: { c: '#c9ccce', w: 0.08 }, depth: 2.3 });
 
 function build(cb: CB) {
   const white = paintMat('#f2f2f0', 0.85, 0), fascia = paintMat('#d9dadb', 0.7, 0.1);
@@ -35,9 +35,13 @@ function build(cb: CB) {
   const B = house(cb, { a: [-1206.8, 325], b: [-1232.1, 331.6], ring: RING, eave: EAVE, wall: mats.plaster('#f2f2f0'), openings: [curtain(0.3, 25.8)], mass: false, roof: false });
   // the curtain wall reads light in Street View (sky and the shop inside), not near-black: a pale glass skin with its
   // aluminium mullions and transoms over the openings
-  const alu = paintMat('#c9ccce', 0.45, 0.6), skin = paintMat('#bccdd6', 0.06, 0.3);
+  const alu = paintMat('#c9ccce', 0.45, 0.6), skin = new THREE.MeshStandardMaterial({ color: '#d8e6ee', roughness: 0.04, metalness: 0.75, transparent: true, opacity: 0.55 });   // round 52: reflective, see-through
   for (const [H, s0, s1] of [[A, 0.3, 20], [B, 0.3, 25.8]] as const) {
     cb.box(skin, H.F, s0, s1, -0.05, -0.01, H.g + 0.1, H.g + 4.4);
+    // the shop seen through the glass: a dark interior with lit shelf rows and ceiling lights, ~2 m in
+    cb.box(paintMat('#3a3f44', 0.9, 0), H.F, s0, s1, -2.2, -2.1, H.g, H.g + 4.4);
+    for (let q = s0 + 1; q < s1 - 0.5; q += 2.4) cb.box(paintMat('#e8e2d0', 0.6, 0), H.F, q, q + 1.6, -2.09, -2.05, H.g + 0.3, H.g + 1.8);
+    cb.box(paintMat('#f4f2e8', 0.4, 0), H.F, s0, s1, -2.1, -0.3, H.g + 4.2, H.g + 4.25);
     for (let s = s0; s <= s1 + 0.01; s += (s1 - s0) / Math.round((s1 - s0) / 1.6)) cb.box(alu, H.F, s - 0.04, s + 0.04, -0.02, 0.04, H.g + 0.1, H.g + 4.4);
     for (const y of [0.1, 2.3, 4.32]) cb.box(alu, H.F, s0, s1, -0.02, 0.04, H.g + y, H.g + y + 0.08);
   }
