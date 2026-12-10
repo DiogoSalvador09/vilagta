@@ -64,5 +64,15 @@ function build(cb: CB) {
   cb.solid(n.F, 0, S, -16, 0.3, g, g + Hn); cb.solid(n.F, S, n.L, -16, -1.2, g, g + Hw);
 }
 
-const mod: RefModule = { name: 'audit-r57', ids: [173661423], build };
+// Rua do Celeiro (audit round 57, pano (-531, -384) looking 66, data/sv-look r57_8): the game had two two-storey houses
+// with windows round a paved yard; Street View: a vacant dry-grass lot between single-storey blind walls (OSM: one level,
+// 3.8 m; heights.json's ~6.4 m is the houses behind). 701529613's south wall is white over a ~2.2 m rough stone base,
+// 701533113's west wall plain white. The lot is scrub in roadFixes.ts.
+function celeiro(cb: CB) {
+  const r613: P[] = [[-524, -408.5], [-516.4, -392], [-523, -389], [-530.6, -405.5]], r113: P[] = [[-509.5, -395.2], [-501.5, -377.4], [-508.4, -374.2], [-516.4, -392]];
+  house(cb, { a: [-523, -389], b: [-516.4, -392], ring: r613, eave: 3.8, wall: mats.plaster('#f2f1ec'), base: { y: 2.2, m: tilesAt('#c8a878', 0.4) }, openings: [] });
+  house(cb, { a: [-516.4, -392], b: [-508.4, -374.2], ring: r113, eave: 3.8, wall: mats.plaster('#f2f1ec'), openings: [] });
+}
+
+const mod: RefModule = { name: 'audit-r57', ids: [173661423, 701529613, 701533113], build: (cb) => { build(cb); celeiro(cb); } };
 export default mod;

@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 57: Rua do Celeiro vacant lot
+
+- **Changed:** 701529613 and 701533113 were two-storey houses with windows round a paved yard. Street View shows single-storey blind walls (OSM: one level, 3.8 m) round a vacant dry-grass lot: 701529613 white over a rough stone base, 701533113 plain white; the lot is scrub. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r57.ts, src/world/roadFixes.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 57: Rua do Celeiro vacant lot: rebuilt front by front from Google Street View pano (-531, -384) heading 66, 2026-05 (reference only, not committed)
+
+![Audit round 57: Rua do Celeiro vacant lot](building-changes/2026-12-10-r57c.jpg)
+
 ### 2026-12-10 · Pool: restore the brick-clad south street wall
 
 - **Changed:** deecb0f's new volume repainted the pool's south street wall white at 4.8 m. It's now drawn as its own front from facade-specs' Panoramax note: red-brown brick tile, white pilasters every ~6 m, two large high windows per bay, small low windows, eave 7.5 m. Image: game before | after from the photo spots (game renders only).
