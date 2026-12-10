@@ -159,10 +159,10 @@ function round51(cb: CB) {
 
 // the Rotunda da Mata's island (rounds 49 / 52): oleanders and lentisk along its rim, gravel inside
 function mataIsland(cb: CB) {
-  const leaf = paintMat('#3f6a3a', 0.9, 0), pink = paintMat('#f0a0b8', 0.8, 0), geo = new THREE.SphereGeometry(0.8, 10, 8);
-  for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2, rr = 11 + (k % 3) * 0.8, p: P = [-524.3 + Math.cos(a) * rr, 982.2 + Math.sin(a) * rr], g = cb.ground(p), sc = 0.9 + ((k * 5) % 4) * 0.12;
-    const m = new THREE.Mesh(geo, leaf); m.position.set(p[0], g + 0.7 * sc, p[1]); m.scale.set(sc * 1.2, sc, sc * 1.2); m.castShadow = true; cb.extras.push(m);
-    if (k % 2) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), pink); f.position.set(p[0] + 0.4, g + 1.2 * sc, p[1]); cb.extras.push(f); } }
+  // round 54: fewer, lower, irregular shrubs on the far half only (round 49's ring read as a lawn of green domes)
+  const leaf = paintMat('#5a7a4a', 0.95, 0), geo = new THREE.IcosahedronGeometry(0.6, 0);
+  for (let k = 0; k < 9; k++) { const a = Math.PI * 0.15 + k / 9 * Math.PI * 1.1, rr = 11.5 + (k % 3) * 0.7, p: P = [-524.3 + Math.cos(a) * rr, 982.2 + Math.sin(a) * rr], g = cb.ground(p), sc = 0.7 + ((k * 5) % 4) * 0.12;
+    for (const [dx, dz, s2] of [[0, 0, 1], [0.5, 0.3, 0.7], [-0.4, 0.4, 0.6]] as [number, number, number][]) { const m = new THREE.Mesh(geo, leaf); m.position.set(p[0] + dx, g + 0.45 * sc * s2, p[1] + dz); m.scale.set(sc * s2 * 1.1, sc * s2 * 0.8, sc * s2); m.rotation.y = k + dx; m.castShadow = true; cb.extras.push(m); }
 }
 
 // the hoarding across the vacant lot on Rua do Movimento das Forças Armadas (round 53, pano (179.1, 681.8) looking 166):
