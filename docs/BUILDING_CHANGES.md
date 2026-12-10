@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 47, Alvaro Cunhal gable
+
+- **Changed:** 1030999083's south gable on Av. Dr. Alvaro Cunhal: blank cream render (the shells drew two storeys of windows). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r29.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r47_8)
+- **Commit:** Audit round 47, Alvaro Cunhal gable: rebuilt front by front from Google Street View (random audit round 47)
+
+![Audit round 47, Alvaro Cunhal gable](building-changes/2026-12-10-audit-r47c.jpg)
+
 ### 2026-12-10 · Audit round 47, Marmeleiro garden
 
 - **Changed:** The overgrown garden on Rua do Marmeleiro beside 1293419427: the low stone-slip wall with its dark green iron railing and gate, the garden as scrub instead of calcada. Image: game before | after from the photo spots (game renders only).
