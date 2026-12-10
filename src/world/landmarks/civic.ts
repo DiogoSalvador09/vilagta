@@ -303,12 +303,16 @@ function tribunal(cb: CB) {
     for (let y = g + FL + 0.12; y < g + PH - 0.6; y += 0.12) cb.box(paintMat('#a6a9ab', 0.5, 0.4), back, c - 1.3, c + 1.3, 0.04, 0.05, y, y + 0.02);
     cb.box(dark, back, c - 1.3, c + 1.3, 0, 0.06, g + PH - 0.6, g + PH - 0.3);
   }
-  // wide flight of steps up to the portico
-  for (let k = 0; k < 5; k++) {
-    const top = g + 0.18 * (k + 1);
-    cb.box(stone, F, Ls - 0.1, Ls + 2.4 - k * 0.48, 9.5, 27.5, g - 0.4, top);
+  // wide flight of steps up to the portico (Street View 2026-05 at (-626.9, 140.9) looking 195, data/sv-look
+  // stairs_st_trib; Diogo, 10 Dec: "missing stairs ... tribunal"): seven risers of ~0.18 m, 0.45 m treads, the flight
+  // running the width of the recessed centre and a step wider each way, out onto the plaza
+  const RISE = 0.18, TREAD = 0.45, NS = 7, FL2 = RISE * NS;
+  for (let k = 0; k < NS; k++) {
+    const top = g + RISE * (k + 1), out = (NS - k) * TREAD, wide = (NS - 1 - k) * 0.35;
+    cb.box(stone, F, Ls - 0.1, Ls + out, R0 - 3.2 - wide, R1 + 3.2 + wide, g - 0.4, top);
   }
-  cb.solid(F, Ls, Ls + 2.4, 9.5, 27.5, g - 0.4, g + 0.45);
+  cb.box(stone, F, Ls - DEEP, Ls, R0, R1, g + FL - 0.01, g + FL2);   // the portico floor up to the top step
+  for (let k = 0; k < NS; k++) cb.solid(F, Ls, Ls + (NS - k) * TREAD, R0 - 3.2 - (NS - 1 - k) * 0.35, R1 + 3.2 + (NS - 1 - k) * 0.35, g - 0.4, g + RISE * (k + 1));
   // lettering in bronze over the portico
   const front = F.sub(Ls, Dv, 3);                                                   // south face, s' = Dv - v
   const dom = letters('DOMVS IVSTITIÆ', { color: '#6a5634', font: '500 {px}px "Times New Roman", Georgia, serif', w: 2048, h: 192, px: 150, spacing: 30, shadow: 'rgba(40,30,20,0.55)' });

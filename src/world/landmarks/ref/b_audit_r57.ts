@@ -50,6 +50,22 @@ function build(cb: CB) {
     openings: Array.from({ length: 9 }, (_, i) => 6 + i * 6).filter((m) => m < 58).flatMap((m) => [big(m - 1.5), big(m + 1.5), low(m)]) });
   for (let m = 3; m <= sw.L - 0.5; m += 6) cb.box(whiteM, sw.F, m - 0.2, m + 0.2, 0, 0.08, sw.g, sw.g + 7.5);
   cb.box(whiteM, sw.F, -0.05, sw.L + 0.05, -0.05, 0.12, sw.g + 7.3, sw.g + 7.6);
+  // the side stair at the west end of the street wall (Street View 2026-05 at (-435.3, 531.2) looking 226, data/sv-look
+  // stairs_st_pool_w; Diogo, 10 Dec: "missing stairs ... piscinas municipais"): a white concrete walkway ~1.9 m up and
+  // ~1.6 m deep along the wall's first 14 m, reached by a straight flight (10 risers) up from the car park at its west end,
+  // a red-brown tube railing along the walkway's edge and the flight
+  { const rail = paintMat('#9a4a3a', 0.5, 0.4), up = 1.9, D = 1.6, n = 10, run = 3.4, G = cb.ground(sw.F.W(6, D + 1.5));   // (the car park's level here: the hall's base is the outline's lowest point, ~1.6 m down)
+    cb.box(whiteM, sw.F, 1.6 + run, 14, 0, D, G + up - 0.3, G + up); cb.solid(sw.F, 1.6 + run, 14, 0, D, G + up - 0.3, G + up);
+    for (let k = 0; k < n; k++) { const s0 = 1.6 + (run * k) / n, y = (up * (k + 1)) / n; cb.box(whiteM, sw.F, s0, 1.6 + run, 0, D, G, G + y); cb.solid(sw.F, s0, s0 + run / n, 0, D, G, G + y); }
+    cb.box(whiteM, sw.F, 1.6 + run, 14, 0, D, G, G + up - 0.3);   // the walkway's front face down to the car park
+    cb.box(whiteM, sw.F, 1.6, 1.6 + run, D - 0.05, D + 0.05, G, G + 0.2);
+    for (let q = 5.0; q <= 14; q += 1.5) cb.box(rail, sw.F, q - 0.025, q + 0.025, D - 0.08, D - 0.03, G + up, G + up + 1.0);
+    cb.box(rail, sw.F, 1.6 + run, 14, D - 0.08, D - 0.03, G + up + 0.95, G + up + 1.0);
+    cb.box(rail, sw.F, 1.6 + run, 14, D - 0.08, D - 0.03, G + up + 0.45, G + up + 0.5);
+    for (let k = 0; k <= n; k += 2) { const q = 1.6 + (run * k) / n, y = (up * k) / n; cb.box(rail, sw.F, q - 0.025, q + 0.025, D - 0.08, D - 0.03, G + y, G + y + 1.0); }
+    const g2 = new THREE.CylinderGeometry(0.025, 0.025, Math.hypot(run, up), 6);   // the flight's handrail, sloping
+    const hr = new THREE.Mesh(g2, rail); const [mx, mz] = sw.F.W(1.6 + run / 2, D - 0.055);
+    hr.position.set(mx, G + up / 2 + 0.97, mz); hr.rotation.order = 'YXZ'; hr.rotation.y = -Math.atan2(sw.F.tz, sw.F.tx); hr.rotation.z = Math.PI / 2 - Math.atan2(up, run); cb.extras.push(hr); }
   // the north block: its first ~12 m tall (two small windows high up, a wider one lower), then a lower wing set back
   // ~1.5 m with a door and a strip window
   const n = lineFrame([-390.9, 467.3], [-388.6, 442.3]), Hn = 10.2, Hw = 6.4, S = 12;

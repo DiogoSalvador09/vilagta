@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Missing stairs: the tribunal's flight and the pool's side stair
+
+- **Changed:** Tribunal (civic.ts): the 5 thin steps become the real flight, seven 0.18 m risers on 0.45 m treads across the recessed centre and wider each way onto the plaza, the portico floor up to the top step. Pool (b_audit_r57.ts): the stair at the west end of the brick street wall, 10 risers up to a white concrete walkway ~1.9 m above the car park along the wall's first 14 m, red-brown tube railings. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/civic.ts, src/world/landmarks/ref/b_audit_r57.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Missing stairs: the tribunal's flight and the pool's side stair: rebuilt front by front from Google Street View 2026-05 at (-626.9, 140.9) looking 195 and (-435.3, 531.2) looking 226 (reference only, not committed)
+
+![Missing stairs: the tribunal's flight and the pool's side stair](building-changes/2026-12-10-stairs.jpg)
+
 ### 2026-12-10 · The town / west seam: duplicate machine-detected blocks removed
 
 - **Changed:** a12 found 58 more machine-detected extras either half inside a real building or swallowing most of one (mostly the seam between the town and west worlds, x -1640..-1830, where both drew the same houses). b_dedupe_covered.ts now drops 93 extras. (A first try also claimed 9526006, the secondary school's block, which hid the whole school; civic3 skips a site when any block id is claimed. Taken out; every claimed id checked against the landmark data.) Image: game before | after from the photo spots (game renders only).
