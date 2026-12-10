@@ -289,6 +289,11 @@ function missingStreets(r: RawWorld): void {
   // round 50: the DIANA LDA unit's paved concrete yard on Rua Dâmaso Nascimento (pano (-260.6, -503.2) looking 75); the
   // game had sand
   r.areas.push({ k: 'plaza', p: [[-260.8, -515.6], [-252.9, -517.7], [-246.2, -492.6], [-254.1, -490.5]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 52: the perpendicular bays in front of 374435964 on Rua Manuel Caldeira (pano (-987.2, 75.6) looking 158), and
+  // the dry grass verge in front of the old shed on Rua dos Pombais (pano (-700.6, -365.7) looking 344); the game had
+  // calçada and calçada
+  r.areas.push({ k: 'parking', p: [[-977.2, 73.7], [-975.1, 78.8], [-993.7, 86.3], [-995.7, 81.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  r.areas.push({ k: 'scrub', p: [[-725, -360.3], [-726.1, -364.1], [-678.1, -377.9], [-677, -374]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

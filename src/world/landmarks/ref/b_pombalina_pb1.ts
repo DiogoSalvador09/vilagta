@@ -40,7 +40,9 @@ const S: Record<number, FrontSpec> = {
   374435948: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', trimW: 0.06, row: 'w w s:#c8302a l:#8a5a4a w w', up: 'w w B B w w', bal: '#c9d0c8', balSolid: '#c9d0c8' },
   374435949: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', trimW: 0.06, row: 'w s:#c8302a l:#8a5a4a w', up: 'w B B w', bal: '#c9d0c8', balSolid: '#c9d0c8' },
   374435950: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', row: '- w w -', up: 'w w' },
-  374435964: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', trimW: 0.06, row: 'w w d:#c8302a w w w', up: 'B B w w B B', bal: '#c07a6a' },
+  // audit round 52 (pano (-987.2, 75.6) looking 158): light apricot, white roller windows, a grey-framed central bay over
+  // the entrance with its red door, red-railed balconies on grey curved slabs
+  374435964: { wall: '#f4c8a4', dado: [0.5, '#9a9ea2'], trim: '#f4f4f1', trimW: 0.06, row: 'w w w d:#c8302a w w', up: 'B w B B w B', bal: '#c8302a', balSolid: '#c4c8c4' },
   374435969: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', row: 'w w d:#c8302a w w', up: 'w w w w w', bal: '#c8302a' },
   374435970: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', trimW: 0.06, row: 'w w d:#c8302a w w w', up: 'B B w w B B', bal: '#c07a6a' },
   374435971: { wall: '#f0c8b4', dado: [0.5, '#c9c6c0'], trim: '#c8302a', row: 'w w d:#c8302a w w', up: 'w w w w w', bal: '#c8302a' },

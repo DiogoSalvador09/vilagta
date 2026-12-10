@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 52
+
+- **Changed:** 374435964 on Rua Manuel Caldeira: light apricot (was dusty rose), white-framed roller windows, the central entrance with its red door, red-railed balconies on grey slabs; the perpendicular parking bays in front of it; the dry grass verge in front of the old shed on Rua dos Pombais. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_pombalina_pb1.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r52_8, r52_17)
+- **Commit:** Audit round 52: rebuilt front by front from Google Street View (random audit round 52)
+
+![Audit round 52](building-changes/2026-12-10-audit-r52.jpg)
+
 ### 2026-12-10 · Audit round 51
 
 - **Changed:** The municipal billboard on Estrada da Mata's verge before the pines (generic poster); the ~1.3 m green weld-mesh fence in front of the scrub lot on Av. Fernando Salgueiro Maia. Image: game before | after from the photo spots (game renders only).
