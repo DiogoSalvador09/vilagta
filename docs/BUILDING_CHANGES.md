@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 53, MFA hoarding
+
+- **Changed:** The white corrugated hoarding with graffiti across the vacant lot on Rua do Movimento das Forcas Armadas (the game showed an open plaza up to a long two-storey building). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r53_11)
+- **Commit:** Audit round 53, MFA hoarding: rebuilt front by front from Google Street View (random audit round 53)
+
+![Audit round 53, MFA hoarding](building-changes/2026-12-10-audit-r53b.jpg)
+
 ### 2026-12-10 · Rotunda da Mata island
 
 - **Changed:** The Rotunda da Mata's island: a ring of oleanders and lentisk shrubs along its rim and a scrub area over it (the ground still reads paved at the near edge: the verge band paints after the areas). Image: game before | after from the photo spots (game renders only).

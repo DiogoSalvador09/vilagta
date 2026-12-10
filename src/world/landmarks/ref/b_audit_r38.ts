@@ -165,5 +165,18 @@ function mataIsland(cb: CB) {
     if (k % 2) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), pink); f.position.set(p[0] + 0.4, g + 1.2 * sc, p[1]); cb.extras.push(f); } }
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); mataIsland(cb); } };
+// the hoarding across the vacant lot on Rua do Movimento das Forças Armadas (round 53, pano (179.1, 681.8) looking 166):
+// white corrugated sheets ~2.6 m on posts along the pavement ~7 m out, sprayed with graffiti, from the left of the view to
+// the derelict warehouse's wall
+function mfaHoarding(cb: CB) {
+  const a = rel([179.1, 681.8], 166), { F, L } = lineFrame(a(7.2, -12), a(7.2, 1.0)), g = cb.ground(a(7.2, -5));
+  const sheet = textTex(256, 64, (x) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#dcdedc' : '#eceeec'; x.fillRect(0, i * 8, 256, 8); }
+    x.strokeStyle = '#3a6ab8'; x.lineWidth = 3; x.font = 'bold 22px Arial'; x.strokeText('VADO', 30, 40); x.strokeStyle = '#7a4aa8'; x.strokeText('ONDS', 150, 50); });
+  sheet.wrapS = THREE.RepeatWrapping; sheet.repeat.set(Math.max(1, Math.round(L / 6)), 1);
+  cb.box(new THREE.MeshStandardMaterial({ map: sheet, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }), F, 0, L, -0.01, 0.01, g + 0.02, g + 2.6);
+  for (let q = 0; q <= L; q += 3) cb.box(paintMat('#9a9e9c', 0.5, 0.5), F, q - 0.04, q + 0.04, 0.02, 0.1, g, g + 2.6);
+  cb.solid(F, 0, L, -0.05, 0.05, g, g + 2.6);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); mataIsland(cb); mfaHoarding(cb); } };
 export default mod;
