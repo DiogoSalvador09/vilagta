@@ -145,5 +145,17 @@ function saCarneiroShelter(cb: CB) {
   cb.box(steel, F, 1.0, 2.8, -0.55, -0.35, g + 0.6, g + 0.66); cb.solid(F, 0, L, -0.75, -0.65, g, g + 2.4);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); } };
+// round 51: the municipal billboard on the sand verge of Estrada da Mata in front of the pines (pano (-537.4, 988.8)
+// looking 191; ~4.2 x 3.1 m on two posts, a sea-safety campaign: drawn generic), and the ~1.3 m green weld-mesh fence
+// along the back of the pavement in front of the scrub lot on Av. Fernando Salgueiro Maia (pano (-1164.5, 292.4) looking
+// 345, ~7 m out)
+function round51(cb: CB) {
+  board(cb, rel([-537.4, 988.8], 191)(13, -0.6), 191, 4.2, 3.1, 1.6, textTex(420, 310, (x) => { x.fillStyle = '#1f2c4a'; x.fillRect(0, 0, 420, 310); x.fillStyle = '#9ab8c8'; x.fillRect(200, 0, 220, 310); x.fillStyle = '#ffffff'; x.font = 'bold 30px Arial'; x.fillText('SE O MAR', 16, 50); x.fillText('METE RESPEITO', 16, 86); x.fillStyle = '#5a4a3a'; x.fillRect(290, 120, 30, 140); x.fillRect(325, 130, 24, 130); }));
+  const a = rel([-1164.5, 292.4], 345), green = paintMat('#2f6a3a', 0.5, 0.4), { F, L } = lineFrame(a(7, -16), a(7, 14)), g = Math.min(cb.ground(a(7, -16)), cb.ground(a(7, 14)));
+  const mesh = new THREE.MeshStandardMaterial({ color: '#2f6a3a', transparent: true, opacity: 0.3, roughness: 0.6, side: THREE.DoubleSide });
+  for (let q = 0; q <= L; q += 2.5) cb.box(green, F, q - 0.04, q + 0.04, -0.04, 0.04, g, g + 1.3);
+  cb.box(green, F, 0, L, -0.015, 0.015, g + 1.26, g + 1.3); cb.box(mesh, F, 0, L, -0.005, 0.005, g + 0.05, g + 1.3); cb.solid(F, 0, L, -0.05, 0.05, g, g + 1.3);
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); } };
 export default mod;

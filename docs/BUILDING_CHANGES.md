@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 51
+
+- **Changed:** The municipal billboard on Estrada da Mata's verge before the pines (generic poster); the ~1.3 m green weld-mesh fence in front of the scrub lot on Av. Fernando Salgueiro Maia. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r51_5, r51_15)
+- **Commit:** Audit round 51: rebuilt front by front from Google Street View (random audit round 51)
+
+![Audit round 51](building-changes/2026-12-10-audit-r51.jpg)
+
 ### 2026-12-10 · Audit round 50, Sa Carneiro bus shelter
 
 - **Changed:** The glass bus shelter on the west pavement of Rua Francisco Sa Carneiro (no OSM stop): steel posts, glass back and ends, dark flat roof, perch bench. Image: game before | after from the photo spots (game renders only).
