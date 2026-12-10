@@ -3,6 +3,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
 import { specFront, type FrontSpec } from './en125Kit';
+import { paintMat, textTex } from './kit';
 
 type F = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const D: Record<number, F> = {
@@ -32,7 +33,27 @@ const S: Record<number, FrontSpec> = {
   705776581: { wall: '#efe4bf', dado: [0.3, '#d9d7d0'], row: 'G:#5a3a28 d:#5a3a28 l:#4a2e22', up: 'l:#4a2e22 - l:#4a2e22', bal: '#f4f4f1', balSolid: '#f4f4f1', balFull: true, eave: true, eaveH: 6.0 },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+// 701599302's north side at the Rua da Estação Velha corner (audit round 57, pano (-399.6, -376) looking 165, data/sv-look
+// r57_4): white on the blue base like its front; by the corner a framed azulejo tile panel (a bird in a blue roundel,
+// drawn generic) over a small plaque; on the recessed part a barred window under a small cream awning, a louvred window
+// above it
+function northSide(cb: CB) {
+  const ring = D[701599302].ring, wall = mats.plaster('#f6f6f3'), base = { y: 0.9, m: paintMat('#3f78c8', 0.6, 0) };
+  const c = house(cb, { a: [-392, -369.8], b: [-396.1, -368.7], ring, mass: false, roof: false, eave: 8.1, wall, base, openings: [] });
+  cb.plane(textTex(280, 380, (x) => {
+    x.fillStyle = '#d8902a'; x.fillRect(0, 0, 280, 380); x.fillStyle = '#2a4a9a'; x.fillRect(10, 10, 260, 360); x.fillStyle = '#f2efe6'; x.fillRect(24, 24, 232, 332);
+    x.strokeStyle = '#2a4a9a'; x.lineWidth = 6; x.beginPath(); x.arc(140, 150, 70, 0, 7); x.stroke(); x.fillStyle = '#5a6a8a'; x.beginPath(); x.ellipse(140, 155, 38, 22, -0.3, 0, 7); x.fill(); x.beginPath(); x.arc(170, 128, 14, 0, 7); x.fill();
+    x.fillStyle = '#2a4a9a'; x.font = '18px Georgia'; for (let i = 0; i < 4; i++) x.fillRect(60, 250 + i * 22, 160, 4);
+  }), c.F, 2.4, 0.04, c.g + 3.0, 1.4, 1.9);
+  cb.plane(textTex(160, 110, (x) => { x.fillStyle = '#6a6a66'; x.fillRect(0, 0, 160, 110); x.fillStyle = '#d8d6cc'; x.fillRect(6, 6, 148, 98); x.fillStyle = '#4a4a46'; for (let i = 0; i < 5; i++) x.fillRect(18, 20 + i * 16, 124, 4); }), c.F, 2.4, 0.04, c.g + 1.8, 0.8, 0.55);
+  const r = house(cb, { a: [-387.9, -367], b: [-391, -366.2], ring, mass: false, roof: false, eave: 8.1, wall, base, openings: [
+    { kind: 'win', s: 1.6, w: 1.4, y0: 1.0, h: 1.0, col: '#2a2c2e', fill: 'bars', frame: { c: '#f6f6f3', w: 0.06 } },
+    { kind: 'win', s: 1.6, w: 1.2, y0: 3.7, h: 1.0, col: '#f6f6f3', fill: 'louvres', frame: { c: '#e8e6e0', w: 0.08 } }] });
+  const cream = paintMat('#efe6d6', 0.8, 0);
+  cb.box(cream, r.F, 0.75, 2.45, 0.05, 0.75, r.g + 2.25, r.g + 2.35); cb.box(cream, r.F, 0.75, 2.45, 0.7, 0.75, r.g + 2.0, r.g + 2.3);
+}
+
+function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); northSide(cb); }
 
 const mod: RefModule = { name: 'facing-fb10', ids: [701286157, 701286158, 701286159, 701286160, 701541706, 701541708, 701599302, 701599305, 705776577, 705776580, 705776581], build };
 export default mod;

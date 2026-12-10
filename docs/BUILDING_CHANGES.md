@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 57: Estação Velha corner, north side
+
+- **Changed:** 701599302's north side was the generic grey shell. Now white on the blue base like its front, with the framed azulejo tile panel (generic bird roundel) and plaque by the corner, and on the recessed part a barred window under a small awning with a louvred window above. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_facing_fb10.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 57: Estação Velha corner, north side: rebuilt front by front from Google Street View pano (-399.6, -376) heading 165, 2026-05 (reference only, not committed)
+
+![Audit round 57: Estação Velha corner, north side](building-changes/2026-12-10-r57d.jpg)
+
 ### 2026-12-10 · Audit round 57: Rua do Celeiro vacant lot
 
 - **Changed:** 701529613 and 701533113 were two-storey houses with windows round a paved yard. Street View shows single-storey blind walls (OSM: one level, 3.8 m) round a vacant dry-grass lot: 701529613 white over a rough stone base, 701533113 plain white; the lot is scrub. Image: game before | after from the photo spots (game renders only).
