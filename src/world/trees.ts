@@ -22,6 +22,8 @@ import { treeMaterial, treeDepthMaterial, impostorMaterial, bakeMaterial, treeUn
 import { hash2, clamp, lerp } from './trees/util';
 import { streetRows, type StreetRows } from './trees/streets';
 import { stadiumHardSD } from './landmarks/stadium';
+import { lanePolys } from './en125Lane';
+import { REF_RINGS } from './landmarks/ref/index';
 
 export interface Trees {
   group: THREE.Group;
@@ -387,8 +389,13 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
       const s = { ax: r.pts[i], az: r.pts[i + 1], bx: r.pts[i + 2], bz: r.pts[i + 3], hw: r.width / 2 };
       if (W === world && r.name === 'Avenida da República') avenue.push(s);
       if (r.drivable) roads.push(s);
+      // cycleways too: no trunk standing on a ciclovia (Diogo, 10 Dec; data/audit/agent/a11: 113 on OSM cycleways)
+      else if (r.cls === 'cycleway') roads.push({ ...s, hw: Math.max(s.hw, 0.9) });
     }
   }
+  // ...nor on the EN125's red lane, which OSM doesn't trace where it really runs (a11: 42 on it)
+  { const ln = lanePolys([world, ...more]);
+    for (const p of ln.pts) for (let i = 0; i + 3 < p.length; i += 2) roads.push({ ax: p[i], az: p[i + 1], bx: p[i + 2], bz: p[i + 3], hw: ln.w / 2 }); }
   // no trees on sports pitches and courts or standing in water (the audit: 70 on pitches, 10 on courts, 50 in water)
   const noTree = [world, ...more].flatMap((W) => W.areas.filter((a) => a.kind === 'pitch' || a.kind === 'court' || a.kind === 'water' || a.kind === 'pool'));
   const noTreeB = noTree.map((a) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < a.pts.length; i += 2) { x0 = Math.min(x0, a.pts[i]); x1 = Math.max(x1, a.pts[i]); z0 = Math.min(z0, a.pts[i + 1]); z1 = Math.max(z1, a.pts[i + 1]); } return [x0, z0, x1, z1]; });
@@ -407,12 +414,14 @@ function place(rawTrees: number[][], world: World, terrain: Terrain, A: Archetyp
   const density = new Map<number, number>();
   const DC = 80;
   // (every world's buildings: two trees stood inside the west strip's 1293419391, audit 2nd pass)
-  const allB = [world.buildings, ...more.map((W) => W.buildings)].flat();
+  const allB: { pts: Float32Array }[] = [world.buildings, ...more.map((W) => W.buildings)].flat(), nOsm = allB.length;
+  for (const pts of REF_RINGS) allB.push({ pts });
   allB.forEach((b, bi) => {
     const [x0, z0, x1, z1] = bbox(b.pts);
     for (let cx = Math.floor(x0 / BC); cx <= Math.floor(x1 / BC); cx++) for (let cz = Math.floor(z0 / BC); cz <= Math.floor(z1 / BC); cz++) {
       const k = bkey(cx, cz); let a = bmap.get(k); if (!a) bmap.set(k, (a = [])); a.push(bi);
     }
+    if (bi >= nOsm) return;   // (the rebuilt outlines repeat OSM buildings: not counted twice for the town density)
     const dk = bkey(Math.floor((x0 + x1) / 2 / DC), Math.floor((z0 + z1) / 2 / DC));
     density.set(dk, (density.get(dk) ?? 0) + 1);
   });

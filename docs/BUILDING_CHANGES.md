@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · No trees on ciclovias or inside rebuilt buildings; lane flush where there's no slab
+
+- **Changed:** trees.ts keeps trunks off OSM cycleways (113 stood on them) and off the EN125's red lane (lanePolys: 22 real ones), and out of every rebuilt building's outline as its module drew it (ref/index.ts REF_RINGS: 3 stood inside). Fresh audit: 0 trunks on roads, cycleways, the lane, or in any building. en125Lane.ts: where a plaza / car park meets the road there is no raised slab (kerbs.ts), so the lane lies on the ground there too (0 such points today; Diogo's raised-lane spot still to locate). Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/trees.ts, src/world/en125Lane.ts, src/world/ground/extras.ts, src/world/landmarks/ref/index.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** No trees on ciclovias or inside rebuilt buildings; lane flush where there's no slab: rebuilt front by front from data/audit/agent/a1 + a11 on a fresh dump (trunks on roads / cycleways / the EN125 lane / inside rebuilt buildings)
+
+![No trees on ciclovias or inside rebuilt buildings; lane flush where there's no slab](building-changes/2026-12-10-trees.jpg)
+
 ### 2026-12-10 · No more doors and windows overlapping
 
 - **Changed:** house() now fits every front's openings: one running off the wall's end slides back on, and a tall door or window stops 0.12 m under the opening above it (the audit found 61 clashes, 55 of them doors running into the window above). The 6 side-by-side ones fixed in their modules: specs with too many slots for a 4 m wall (centre-g2, joaodeus-jd2), a ground window on a door (mao-amiga Exército 27), a window over the shopfront's edge (egasmoniz-e1), warehouse vents over a low roller door (estacaovelha-ev1), a Limoeiro garage over its window and a window inside a porch arch (limoeiro-lm1). 1 left: the Lidl's door inside its glass front, as built. Image: game before | after from the photo spots (game renders only).

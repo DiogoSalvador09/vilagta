@@ -14,7 +14,7 @@ import type { GreenMap } from '../vegetation/green';
  * ground level already, so no raised road sidewalk is built on top of them (it used to overlap the
  * riverfront promenade). Point-in-polygon with a bounding-box prefilter, holes respected.
  */
-function pedestrianTest(world: World): (x: number, z: number) => boolean {
+export function pedestrianTest(world: World): (x: number, z: number) => boolean {
   // (+ parking: a car park that meets the road has its bays at road level, no raised pavement or kerb between; Street
   //  View at Av. Doutor Álvaro Cunhal, 9 Dec 2026)
   const KINDS = new Set(['plaza', 'promenade', 'pedestrian', 'parking']);

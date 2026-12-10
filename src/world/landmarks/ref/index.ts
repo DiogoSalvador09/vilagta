@@ -168,6 +168,9 @@ function oneRoof(grp: THREE.Group, items: RefShell[]) {
   }
 }
 export const OWN_ROOFS = { n: 0 };
+/** Every rebuilt building's outline as the module drew it (often 1-3 m off the OSM footprint): trees.ts keeps trunks
+ *  out of these too (a11: 3 trunks stood inside them). */
+export const REF_RINGS: Float32Array[] = [];
 
 /** One aerial roof per building. A corner house's second front (house() with mass: false and no roof: false) asks for
  *  the aerial roof over the whole outline again, on top of the roof its volume already gets: two roofs a few cm apart,
@@ -191,7 +194,7 @@ export const DROPPED_ROOFS = { n: 0 };
  *  while the module also drew sloped / flat pieces at its eave over the same outline; (2) walls off the edge: a shell
  *  edge the module didn't draw on (so refShells puts the town's windows there) with the module's own wall standing
  *  0.6-2.5 m in front of it, a second facade over the first (Diogo, 10 Dec: "you built on top of the others"). */
-export const REF_AUDIT: { roofs: { mod: string; c: [number, number]; top: number; hits: number }[]; walls: { mod: string; a: [number, number]; b: [number, number]; n: number }[] } = { roofs: [], walls: [] };
+export const REF_AUDIT: { roofs: { mod: string; c: [number, number]; top: number; hits: number }[]; walls: { mod: string; a: [number, number]; b: [number, number]; n: number }[]; rings: { mod: string; pts: number[] }[] } = { roofs: [], walls: [], rings: [] };
 function auditShells(mod: string, grp: THREE.Group, items: RefShell[]) {
   const V: number[] = [], T: number[] = [];
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3();
@@ -221,6 +224,7 @@ function auditShells(mod: string, grp: THREE.Group, items: RefShell[]) {
     return false;
   };
   for (const it of items) {
+    if (!it.noWalls) REF_AUDIT.rings.push({ mod, pts: it.pts.flatMap(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]) });
     const n = it.pts.length, cx = it.pts.reduce((s, p) => s + p[0], 0) / n, cz = it.pts.reduce((s, p) => s + p[1], 0) / n;
     if (it.roof === 'aerial') {
       // sample the outline's inside and its edge band (eave pieces sit there)
@@ -279,6 +283,7 @@ export async function buildRefBuildings(terrain: Terrain, phys: Physics, shells?
       markDrawnWalls(grp, [...bk.items, ...own]);
       if (AUDIT.on) auditShells(m.name, grp, [...bk.items, ...own]);
       all.push(...bk.items, ...own);
+      for (const it of [...bk.items, ...own]) if (!it.noWalls) REF_RINGS.push(new Float32Array(it.pts.flat()));
     } catch (e) { console.error(`ref build ${m.name} failed`, e); }
   }
   dedupeRoofs(all);
