@@ -33,6 +33,10 @@ function build(cb: CB) {
   // round 13 had seen its back from the east as a bare steel frame): ~6 x 3 m on two legs, a supermarket advert (drawn
   // generic)
   board(cb, rel([256.3, 723.3], 162)(18, 4.5), 162, 6.0, 3.0, 3.4, textTex(600, 300, (x) => { x.fillStyle = '#1f5fb8'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#e8a03a'; x.fillRect(0, 0, 600, 12); x.fillRect(0, 288, 600, 12); x.fillStyle = '#d83a2a'; x.fillRect(24, 40, 260, 54); x.fillRect(24, 104, 260, 54); x.fillStyle = '#ffffff'; x.font = 'bold 38px Arial'; x.fillText('QUALIDADE', 34, 80); x.fillText('EM GRANDE', 34, 144); x.font = 'bold 32px Arial'; x.fillText('A PREÇOS', 30, 206); x.fillText('PEQUENOS', 30, 246); }));
+  // round 55 (pano (-408.9, -399.2) looking 257, data/sv-look r55_1): the ~6 x 3 m billboard on the plaza corner of Rua
+  // Dr. José de Campos Coroa, white with a blue "advertise here" line and a green arrow (phone and agency left off),
+  // turned toward the junction on two grey legs
+  board(cb, rel([-408.9, -399.2], 257)(11, -6.5), 262, 6.0, 2.6, 2.2, textTex(600, 260, (x) => { x.fillStyle = '#f6f6f3'; x.fillRect(0, 0, 600, 260); x.fillStyle = '#2a8ac8'; x.font = 'bold 62px Arial'; x.fillText('ANUNCIE AQUI', 110, 100); x.fillStyle = '#6ab83a'; x.fillRect(40, 130, 50, 14); x.beginPath(); x.moveTo(84, 112); x.lineTo(110, 137); x.lineTo(84, 162); x.fill(); x.fillStyle = '#2a8ac8'; x.fillRect(150, 150, 300, 60); }));
   const c = rel([-395.8, -409.7], 320);
   board(cb, c(25, 0), 320, 6.0, 3.0, 1.6, textTex(600, 300, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#c8302a'; x.fillRect(0, 0, 360, 300); x.fillStyle = '#2f8a4a'; x.fillRect(360, 0, 240, 300); x.fillStyle = '#ffffff'; x.font = 'bold 54px Arial'; x.fillText('VOTE', 30, 120); }));
 }

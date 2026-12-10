@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 55: billboard on Rua Dr. José de Campos Coroa
+
+- **Changed:** Adds the ~6 x 3 m roadside billboard on the plaza corner, turned toward the junction on two legs; drawn as a generic 'advertise here' board (no phone or agency). Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r38.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 55: billboard on Rua Dr. José de Campos Coroa: rebuilt front by front from Google Street View pano (-408.9, -399.2) heading 257, 2026-05 (reference only, not committed)
+
+![Audit round 55: billboard on Rua Dr. José de Campos Coroa](building-changes/2026-12-10-r55b.jpg)
+
 ### 2026-12-10 · Audit round 55: Rotunda Norte goods shed
 
 - **Changed:** 173661463 was drawn as a tidy white house. Now the derelict grey shed Street View shows: roofless, empty barred window holes, a boarded door, graffiti on the road face, a taller gable running back, and a green weld-mesh fence ~4 m out along the road; the lot in front is dry scrub. Image: game before | after from the photo spots (game renders only).
