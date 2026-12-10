@@ -72,7 +72,8 @@ function build(cb: CB) {
   house(cb, {
     a: [-975.1, -83.4], b: [-970, -85.7], ring: [[-982.7, -96.2], [-975.6, -99.1], [-972.9, -92.5], [-970, -85.7], [-975.1, -83.4], [-976.1, -85.8], [-977.6, -85.2], [-976.5, -82.8], [-977.2, -82.5]],
     eave: 6.2, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#d8c9a8', stone: true },
-    openings: [{ kind: 'door2', s: 2.2, w: 2.6, y0: 0.05, h: 2.5, col: '#1e1f21', fill: 'glass', cols: 4, rows: 2, frame: wf }, { kind: 'door', s: 4.6, w: 0.85, y0: 0.05, h: 2.3, col: '#f4f4f1', fill: 'panels', frame: wf }, rw(2.6, 3.9, 1.2)],
+    openings: [{ kind: 'door2', s: 2.2, w: 2.6, y0: 0.05, h: 2.5, col: '#1e1f21', fill: 'glass', cols: 4, rows: 2, frame: wf },   // round 47: the black glazed double door, its barred fanlight
+      { kind: 'win', s: 2.2, w: 2.6, y0: 2.75, h: 0.5, col: '#1e1f21', fill: 'bars', frame: wf }, { kind: 'door', s: 4.6, w: 0.85, y0: 0.05, h: 2.3, col: '#f4f4f1', fill: 'panels', frame: wf }, rw(2.6, 3.9, 1.2)],
     balconies: [{ s0: 0.2, s1: 5.4, y: 3.15, d: 0.9, rail: '#f2f2ee', edge: '#f2f2ee' }],
   });
   // 878: white square tiles

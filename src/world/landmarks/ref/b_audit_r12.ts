@@ -18,10 +18,11 @@ const M = { plaster: mats.plaster, tiles: (c: string, sz?: number) => tilesAt(c,
 
 function build(cb: CB) {
   const br = '#5a3a28';
-  const hs = specFront(cb, S, { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], trim: '#e6e4dc', row: 'C:' + br + ' (c:' + br + ')*8 C:' + br, parapet: 0.8, floors: 0, eaveH: 4.2, cornice: true }, house, M) as unknown as { F: ReturnType<typeof lineFrame>['F']; g: number; L: number } | undefined;
+  // round 47 audit (pano (-1312.7, 333.8) looking 345): two storeys, windows in groups of three with ochre-brown frames,
+  // blind arches over the ground-floor groups, an arched door at the west end, an ornamental parapet
+  const hs = specFront(cb, S, { wall: '#f6f6f3', dado: [0.4, '#d9d7d0'], trim: '#d9c4a0', row: 'C:' + br + ' - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 - -', up: '- - (c:' + br + ')*3 - (c:' + br + ')*3 - (c:' + br + ')*3 - -', parapet: 0.6, eaveH: 7.8, cornice: true }, house, M) as unknown as { F: ReturnType<typeof lineFrame>['F']; g: number; L: number } | undefined;
   { const { F } = lineFrame(S.a, S.b), g = cb.ground(S.a), mid = S.L / 2;
-    cb.box(paintMat('#f6f6f3', 0.85, 0), F, mid - 5, mid + 5, -0.3, 0.05, g + 4.2, g + 6.0);   // the raised centre
-    sign(cb, F, g, mid, 4.6, 7.0, 0.8, panel('#f6f6f3', [{ t: 'ESCOLA PRIMÁRIA', c: '#3a3a3a', s: 0.6, font: '600 {px}px Georgia, serif' }], 1024, 120), 0.07);
+    sign(cb, F, g, S.L * 0.86, 4.6, 2.6, 0.9, panel('#f6f6f3', [{ t: 'ESCOLA PRIMÁRIA', c: '#3a3a3a', s: 0.5, font: '600 {px}px Georgia, serif' }], 512, 160), 0.07);
     const o = 6, a = F.W(-2, o), b = F.W(S.L + 2, o); gardenWall(cb, [a[0], a[1]], [b[0], b[1]], { h: 0.4, c: '#f2f0ea', gaps: [[mid - 1.5, mid + 1.5, '#3a4a40']] });
     // round 44 audit (pano (-1322.3, 336.6) looking 344): see-through chain-link on posts over the low wall, not a solid
     // screen; a hedge inside it

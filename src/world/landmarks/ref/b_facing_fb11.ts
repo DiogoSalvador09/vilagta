@@ -30,7 +30,7 @@ const S: Record<number, FrontSpec> = {
   705776588: { wall: '#2f6a46', tiles: ['#2f6a46', '#e8e4d0'], tilesH: 3.0, dado: [0.8, '#8a9098'], row: 'p:#efe6d0 w', parapet: 0.4, floors: 0 },
   705776589: { wall: '#d9742e', tiles: ['#c8602a', '#e8a050'], tilesH: 3.0, dado: [0.6, '#a9acae'], row: 'p:#2a2420 l:#3a2a22 p:#2a2420', parapet: 0.4, floors: 0 },
   705776590: { wall: '#f2efe8', dado: [0.8, '#6a7078'], trim: '#c8484a', trimW: 0.2, row: 'g:#e6e6e2 w w', parapet: 0.4, floors: 0 },
-  705781833: { wall: '#efe2a0', dado: [0.9, '#e0a0a0'], trim: '#e0a0a0', trimW: 0.14, row: 'p:#e6e6e2 w d:#d9dbdc w', eave: true, floors: 0 },
+  705781833: { wall: '#efe2a0', dado: [0.9, '#e0a0a0'], trim: '#e0a0a0', trimW: 0.14, row: 'p:#9a9ea2 w d:#d9dbdc w', eave: true, floors: 0 },   // round 47: the first door is grey
   705781849: { wall: '#efe0a8', dado: [0.5, '#6a7078'], row: 'd:#2f5a4a s:#4a4d50', parapet: 0.4, floors: 0 },
   705781873: { wall: '#ecc878', dado: [1.0, '#9a9ea2'], trim: '#8a9098', trimW: 0.1, row: 'g:#4a3a2a w', parapet: 0.4, floors: 0 },
   705781888: { wall: '#e6dab8', dado: [0.3, '#d9d7d0'], row: 'l:#2f6a4a p:#2f6a4a l:#2f6a4a', parapet: 0.4, floors: 0, eaveH: 3.6 },
