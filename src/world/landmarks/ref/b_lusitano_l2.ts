@@ -112,11 +112,20 @@ function build(cb: CB) {
     eave: 4.6, wall: mats.plaster(W), plinth: { y: 0.6, c: '#4a4f54', stone: true },
     openings: [
       ...[2.2, 6.1, 10.0].map((s): Opening => ({ kind: 'door2', s, w: 3.0, y0: 0.6, h: 2.3, col: '#e4e2dc', fill: 'plain', frame: 'none', arch: 0.8, depth: 1.6 })),
-      { kind: 'win', s: 4.2, w: 1.0, y0: 3.6, h: 0.6, col: '#efefeb', fill: 'louvres', frame: wf }, { kind: 'win', s: 9.6, w: 1.0, y0: 3.6, h: 0.6, col: '#efefeb', fill: 'louvres', frame: wf },
+      { kind: 'win', s: 4.2, w: 1.0, y0: 4.0, h: 0.5, col: '#efefeb', fill: 'louvres', frame: wf }, { kind: 'win', s: 9.6, w: 1.0, y0: 4.0, h: 0.5, col: '#efefeb', fill: 'louvres', frame: wf },
     ],
   });
   const rail = paintMat('#1e1f21', 0.5, 0.4);
-  for (const s of [2.2, 6.1, 10.0]) { cb.box(rail, h44.F, s - 1.5, s + 1.5, -0.05, 0, h44.g + 0.6, h44.g + 0.65); cb.box(rail, h44.F, s - 1.5, s + 1.5, -0.05, 0, h44.g + 1.45, h44.g + 1.5); }
+  for (const s of [2.2, 6.1, 10.0]) { cb.box(rail, h44.F, s - 1.5, s + 1.5, -0.05, 0, h44.g + 0.6, h44.g + 0.65); cb.box(rail, h44.F, s - 1.5, s + 1.5, -0.05, 0, h44.g + 1.45, h44.g + 1.5);
+    for (let q = s - 1.45; q < s + 1.5; q += 0.12) cb.box(rail, h44.F, q, q + 0.02, -0.04, -0.02, h44.g + 0.6, h44.g + 1.45); }
+  // round 49 audit (pano (-1092.2, -139.1) looking 272): the porch behind the arches, its raised floor, ceiling and back
+  // wall (a grille door in the first bay, shuttered windows under green awnings in the others), the grey cornice line
+  { const F = h44.F, g = h44.g, white = mats.plaster(W), D0 = -1.5;
+    cb.box(white, F, 0.4, 11.9, D0 - 0.05, D0, g, g + 3.8); cb.box(paintMat('#cfccc4', 0.9, 0), F, 0.4, 11.9, D0, 0, g + 0.55, g + 0.6); cb.box(white, F, 0.4, 11.9, D0, 0, g + 3.7, g + 3.8);
+    cb.box(paintMat('#d9dbdc', 0.5, 0.3), F, 1.3, 2.3, D0 + 0.01, D0 + 0.03, g + 0.6, g + 2.7);
+    for (let q = 1.35; q < 2.3; q += 0.12) cb.box(rail, F, q, q + 0.02, D0 + 0.03, D0 + 0.05, g + 0.6, g + 2.7);
+    for (const s of [6.1, 10.0]) { cb.box(paintMat('#d9d4c0', 0.7, 0), F, s - 0.6, s + 0.6, D0 + 0.01, D0 + 0.03, g + 1.4, g + 2.6); cb.box(paintMat('#2f5a46', 0.8, 0), F, s - 0.65, s + 0.65, D0 + 0.03, D0 + 0.4, g + 2.6, g + 3.1); }
+    cb.box(paintMat('#7a8088', 0.8, 0), F, 0, 12.3, 0, 0.04, g + 3.78, g + 3.88); }
   tileEave(cb, h44.F, 12.3, h44.g + 4.6, '#c25b3c', 0.8, 0.4);
 }
 

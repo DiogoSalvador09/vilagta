@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 49, Lusitano arcade house
+
+- **Changed:** 705781844 on Rua do Lusitano: the porch behind the three arches now has its back wall (grille door, shuttered windows under green awnings), raised floor and ceiling (the arch heads showed black), vertical bars on the black railing, the grey cornice line, the louvred upper windows lifted above it. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_lusitano_l2.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r49_15)
+- **Commit:** Audit round 49, Lusitano arcade house: rebuilt front by front from Google Street View (random audit round 49)
+
+![Audit round 49, Lusitano arcade house](building-changes/2026-12-10-audit-r49.jpg)
+
 ### 2026-12-10 · Audit round 48, Combatentes parking strip
 
 - **Changed:** The calcada parking strip on Rua Combatentes da Grande Guerra before the pines (was sand and shrubs) and the dark-green weld-mesh fence on a low stone kerb behind it. Image: game before | after from the photo spots (game renders only).
