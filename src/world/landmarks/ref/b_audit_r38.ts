@@ -162,7 +162,7 @@ function mataIsland(cb: CB) {
   // round 54: fewer, lower, irregular shrubs on the far half only (round 49's ring read as a lawn of green domes)
   const leaf = paintMat('#5a7a4a', 0.95, 0), geo = new THREE.IcosahedronGeometry(0.6, 0);
   for (let k = 0; k < 9; k++) { const a = Math.PI * 0.15 + k / 9 * Math.PI * 1.1, rr = 11.5 + (k % 3) * 0.7, p: P = [-524.3 + Math.cos(a) * rr, 982.2 + Math.sin(a) * rr], g = cb.ground(p), sc = 0.7 + ((k * 5) % 4) * 0.12;
-    for (const [dx, dz, s2] of [[0, 0, 1], [0.5, 0.3, 0.7], [-0.4, 0.4, 0.6]] as [number, number, number][]) { const m = new THREE.Mesh(geo, leaf); m.position.set(p[0] + dx, g + 0.45 * sc * s2, p[1] + dz); m.scale.set(sc * s2 * 1.1, sc * s2 * 0.8, sc * s2); m.rotation.y = k + dx; m.castShadow = true; cb.extras.push(m); }
+    for (const [dx, dz, s2] of [[0, 0, 1], [0.5, 0.3, 0.7], [-0.4, 0.4, 0.6]] as [number, number, number][]) { const m = new THREE.Mesh(geo, leaf); m.position.set(p[0] + dx, g + 0.45 * sc * s2, p[1] + dz); m.scale.set(sc * s2 * 1.1, sc * s2 * 0.8, sc * s2); m.rotation.y = k + dx; m.castShadow = true; cb.extras.push(m); } }
 }
 
 // the hoarding across the vacant lot on Rua do Movimento das Forças Armadas (round 53, pano (179.1, 681.8) looking 166):
