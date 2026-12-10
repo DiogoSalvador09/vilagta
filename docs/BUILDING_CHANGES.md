@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 58: Rua do Pato Real 375921877's iron door
+
+- **Changed:** The wide double door read as a pale blue glass shopfront (shared reflective glass). Now black iron: a grid of small dark panes over solid lower panels, and the fanlight a row of dark panes in a black frame, as Street View shows. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_patoreal_p1.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 58: Rua do Pato Real 375921877's iron door: rebuilt front by front from Google Street View pano (-972.3, -81.4) heading 335, 2026-05 (reference only, not committed)
+
+![Audit round 58: Rua do Pato Real 375921877's iron door](building-changes/2026-12-10-r58b.jpg)
+
 ### 2026-12-10 · Audit round 58: Rua do Pato Real, 375921892's north face
 
 - **Changed:** The north face was the generic maroon-tile shell. Now white on a ~1.1 m grey base with roller windows over low vent grilles and, near the east end, a sectional garage door under a louvred panel; the stretch west of the photo follows the same rhythm. Image: game before | after from the photo spots (game renders only).

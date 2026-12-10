@@ -69,13 +69,21 @@ function build(cb: CB) {
     eave: 3.6, parapet: 3.8, wall: mosaic, wallUV: 0.6, plinth: marble, openings: [],
   });
   // 877
-  house(cb, {
+  const h877 = house(cb, {
     a: [-975.1, -83.4], b: [-970, -85.7], ring: [[-982.7, -96.2], [-975.6, -99.1], [-972.9, -92.5], [-970, -85.7], [-975.1, -83.4], [-976.1, -85.8], [-977.6, -85.2], [-976.5, -82.8], [-977.2, -82.5]],
     eave: 6.2, wall: mats.plaster('#f6f6f3'), plinth: { y: 0.4, c: '#d8c9a8', stone: true },
-    openings: [{ kind: 'door2', s: 2.2, w: 2.6, y0: 0.05, h: 2.5, col: '#1e1f21', fill: 'glass', cols: 4, rows: 2, frame: wf },   // round 47: the black glazed double door, its barred fanlight
-      { kind: 'win', s: 2.2, w: 2.6, y0: 2.75, h: 0.5, col: '#1e1f21', fill: 'bars', frame: wf }, { kind: 'door', s: 4.6, w: 0.85, y0: 0.05, h: 2.3, col: '#f4f4f1', fill: 'panels', frame: wf }, rw(2.6, 3.9, 1.2)],
+    openings: [{ kind: 'door2', s: 2.2, w: 2.6, y0: 0.05, h: 2.5, col: '#2a2d30', fill: 'plain', frame: wf },   // round 47: the black glazed double door, its barred fanlight
+      { kind: 'win', s: 2.2, w: 2.6, y0: 2.75, h: 0.5, col: '#2a2d30', fill: 'plain', frame: wf }, { kind: 'door', s: 4.6, w: 0.85, y0: 0.05, h: 2.3, col: '#f4f4f1', fill: 'panels', frame: wf }, rw(2.6, 3.9, 1.2)],
     balconies: [{ s0: 0.2, s1: 5.4, y: 3.15, d: 0.9, rail: '#f2f2ee', edge: '#f2f2ee' }],
   });
+  // round 58 (pano (-972.3, -81.4) looking 335, data/sv-look r58_14): the double door is black iron, a grid of small dark
+  // panes over solid lower panels, and the fanlight a row of dark panes in a black frame (the glass fill read pale blue)
+  { const ir = paintMat('#121314', 0.5, 0.3), F = h877.F, g = h877.g, s0 = 0.9, s1 = 3.5, o0 = -0.12, o1 = -0.08;
+    cb.box(ir, F, s0, s1, o0, o1, g + 0.05, g + 0.95);
+    for (let k = 0; k <= 6; k++) { const q = s0 + ((s1 - s0) * k) / 6; cb.box(ir, F, q - 0.035, q + 0.035, o0, o1, g + 0.05, g + 2.55); }
+    for (const y of [0.95, 1.75, 2.5]) cb.box(ir, F, s0, s1, o0, o1, g + y - 0.03, g + y + 0.05);
+    for (let k = 0; k <= 8; k++) { const q = s0 + ((s1 - s0) * k) / 8; cb.box(ir, F, q - 0.025, q + 0.025, o0, o1, g + 2.75, g + 3.25); }
+    cb.box(ir, F, s0, s1, o0, o1, g + 2.75, g + 2.8); cb.box(ir, F, s0, s1, o0, o1, g + 3.2, g + 3.25); }
   // 878: white square tiles
   const of = { c: '#d9892e', w: 0.14, p: 0.03 };
   house(cb, {
