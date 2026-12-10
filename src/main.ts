@@ -976,7 +976,7 @@ async function boot() {
   let intro: Intro | null = null;
   const capture = { on: urlQ.has('intro') && urlQ.has('capture'), budget: 0, frames: 0 };
   // H: a screenshot with its place, into Logical Inconsistencies/ (game/inconsistencyShot.ts)
-  const inconsistency = new InconsistencyShot(renderer, () => { const c = camera.position; const d = camera.getWorldDirection(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z, heading: Math.atan2(d.x, -d.z), street: hud.currentStreet() }; }, (t) => hud.say(t));
+  const inconsistency = new InconsistencyShot(renderer, () => { const c = camera.position; const d = camera.getWorldDirection(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z, heading: Math.atan2(d.x, -d.z), street: streets.nearest(c.x, c.z)?.name ?? null }; }, (t) => hud.say(t));
   // Free camera (G): fly over the town to look around; the car and the player wait where they are.
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.3 };
 
