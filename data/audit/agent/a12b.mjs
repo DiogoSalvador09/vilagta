@@ -1,0 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { buildings } from './lib.mjs';
+const o = JSON.parse(readFileSync('data/audit/agent/a12.json', 'utf8'));
+const byId = new Map(buildings.map((b) => [b.id + ':' + b.src, b]));
+const ar = (p) => { let a = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return Math.abs(a / 2); };
+const rows = o.refVsGen.map((r) => { const g = byId.get(r.gen + ':' + r.src); const A = g ? ar(g.p) : 0; return { ...r, gA: +A.toFixed(0), f: A ? +(r.a / A).toFixed(2) : 0 }; });
+const full = rows.filter((r) => r.f >= 0.6), part = rows.filter((r) => r.f < 0.6 && r.a >= 8);
+console.log('generic buildings >=60% covered by a rebuilt outline (drawn twice):', full.length, ' partial overlaps >=8 m2:', part.length, ' small:', rows.length - full.length - part.length);
+const by = (a) => Object.entries(a.reduce((m, x) => ((m[x.mod] = (m[x.mod] ?? 0) + 1), m), {})).sort((p, q) => q[1] - p[1]);
+console.log('full by module', JSON.stringify(by(full).slice(0, 30)));
+console.log('partial by module', JSON.stringify(by(part).slice(0, 20)));
+const g = o.genVsGen; const gs = g.reduce((m, x) => ((m[x.s1 + '/' + x.s2] = (m[x.s1 + '/' + x.s2] ?? 0) + 1), m), {});
+console.log('generic pairs by source', JSON.stringify(gs), 'extra(<0) involved', g.filter((x) => x.a1 < 0 || x.a2 < 0).length);
+const hi = rows.filter((r) => r.f >= 0.85);
+const ids = [...new Set(hi.map((r) => r.gen + ':' + r.src))];
+console.log('>=85% covered:', ids.length, 'town', ids.filter((x) => x.endsWith(':town')).length, 'west', ids.filter((x) => !x.endsWith(':town')).length);
+console.log('mid 60-85%:', rows.filter((r) => r.f >= 0.6 && r.f < 0.85).map((r) => `${r.mod} ${r.gen} ${r.f} ${JSON.stringify(r.at)}`).join('\n'));
+import('node:fs').then((fs) => fs.writeFileSync('data/audit/agent/a12-dupes.json', JSON.stringify(hi.map((r) => ({ id: r.gen, src: r.src, mod: r.mod, f: r.f, at: r.at })))));

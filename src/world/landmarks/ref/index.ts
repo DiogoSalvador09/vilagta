@@ -242,12 +242,19 @@ function auditShells(mod: string, grp: THREE.Group, items: RefShell[]) {
       const [ax, az] = it.pts[i], [bx, bz] = it.pts[(i + 1) % n], len = Math.hypot(bx - ax, bz - az);
       if (len < 2) continue;
       const ux = (bx - ax) / len, uz = (bz - az) / len, nx = uz * sgn, nz = -ux * sgn;
+      // a front the module drew (house()) parallel to this edge, 0.6-2.5 m out, covering over half of it: a second
+      // facade standing in front of the shell's own windowed wall
       let k = 0;
-      for (let q = 0; q < V.length; q += 3) {
-        const dx = V[q] - ax, dz = V[q + 2] - az, y = V[q + 1], t = dx * ux + dz * uz, d = dx * nx + dz * nz;
-        if (t > 0.3 && t < len - 0.3 && d > 0.6 && d < 2.5 && y > it.ground + 0.5 && y < it.top - 0.8) k++;
+      for (const [fx0, fz0, fx1, fz1] of it.fronts ?? []) {
+        const fl = Math.hypot(fx1 - fx0, fz1 - fz0); if (fl < 1) continue;
+        if (Math.abs(((fx1 - fx0) * ux + (fz1 - fz0) * uz) / fl) < 0.96) continue;
+        const d0 = (fx0 - ax) * nx + (fz0 - az) * nz, d1 = (fx1 - ax) * nx + (fz1 - az) * nz;
+        if (Math.min(d0, d1) < 0.6 || Math.max(d0, d1) > 2.5) continue;
+        const t0 = (fx0 - ax) * ux + (fz0 - az) * uz, t1 = (fx1 - ax) * ux + (fz1 - az) * uz;
+        k += Math.max(0, Math.min(len, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)));
       }
-      if (k >= 24) REF_AUDIT.walls.push({ mod, a: [+ax.toFixed(1), +az.toFixed(1)], b: [+bx.toFixed(1), +bz.toFixed(1)], n: k });
+      void V;
+      if (k > len * 0.5) REF_AUDIT.walls.push({ mod, a: [+ax.toFixed(1), +az.toFixed(1)], b: [+bx.toFixed(1), +bz.toFixed(1)], n: +k.toFixed(1) });
     }
   }
 }
