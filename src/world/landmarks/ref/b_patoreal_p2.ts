@@ -43,6 +43,14 @@ function build(cb: CB) {
   H(375921891, { plinth: { y: 0.5, c: '#2a2b2d' }, openings: [{ kind: 'door', s: 6.2, w: 0.9, y0: 0.05, h: 2.2, col: '#d9dbdc', fill: 'bars', frame: wf }] });
   H(375921892, { base: { y: 1.0, m: mats.plaster('#a9aaa6') }, openings: [...[3, 8, 13, 18, 23, 28].map((s) => rw(s, 1.2)), { kind: 'door', s: 30.6, w: 0.9, y0: 0.05, h: 2.2, col: '#f4f4f1', fill: 'panels', frame: wf },
     ...[3.8, 6.7, 9.6].flatMap((y) => [3, 8, 13, 18, 23, 28].map((s) => rw(s, y)))] });
+  // 375921892's north face on Rua do Pato Real (audit round 58, pano (-1048.3, -47.6) looking 156, data/sv-look r58_13; s
+  // from the east): white on a ~1.1 m grey base, roller windows with low vent grilles under them, near the east end a
+  // white sectional garage door under a louvred panel; the stretch west of the photo follows the same rhythm
+  { const ring = D[375921892].ring, win = [4.5, 9.5, 14.5, 19.5, 24.5, 27.5];
+    house(cb, { a: [-1020.7, -54.3], b: [-1050, -41.4], ring, mass: false, roof: false, eave: D[375921892].h[0], wall: mats.plaster('#f6f6f3'), base: { y: 1.1, m: mats.plaster('#a9aaa6') },
+      openings: [...win.map((s) => rw(s, 1.5)), ...win.map((s) => ({ ...lv(s, 0.4, 1.1), h: 0.28 })),
+        { kind: 'door2', s: 30.3, w: 2.4, y0: 0.05, h: 2.9, col: '#ecebe6', fill: 'panels', frame: wf }, { ...lv(30.3, 3.3, 2.4), h: 0.6 },
+        ...[3.8, 6.7, 9.6].flatMap((y) => win.map((s) => rw(s, y)))] }); }
   const h93 = H(375921893, { wall: mats.plaster('#f6f6f3'), base: { y: 3.0, m: mats.plaster('#efc39e') }, plinth: { y: 0.8, c: '#a98d6a', stone: true },
     openings: [{ kind: 'win', s: 3.4, w: 4.6, y0: 1.0, h: 1.4, col: '#7d8287', fill: 'glass', cols: 4, rows: 1, frame: { c: '#7d8287', w: 0.06 } }, lv(2.0, 3.8, 1.0, { c: '#e6c25a', w: 0.12 }), rw(6.2, 3.8, 2.2)] });
   cb.box(tilesAt('#f4f3ef', 0.15), h93.F, 6.8, 8.4, 0, 0.03, h93.g + 1.2, h93.g + 2.3);

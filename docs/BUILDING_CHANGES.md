@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 58: Rua do Pato Real, 375921892's north face
+
+- **Changed:** The north face was the generic maroon-tile shell. Now white on a ~1.1 m grey base with roller windows over low vent grilles and, near the east end, a sectional garage door under a louvred panel; the stretch west of the photo follows the same rhythm. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_patoreal_p2.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 58: Rua do Pato Real, 375921892's north face: rebuilt front by front from Google Street View pano (-1048.3, -47.6) heading 156, 2026-05 (reference only, not committed)
+
+![Audit round 58: Rua do Pato Real, 375921892's north face](building-changes/2026-12-10-r58.jpg)
+
 ### 2026-12-10 · Audit round 57: Estação Velha corner, north side
 
 - **Changed:** 701599302's north side was the generic grey shell. Now white on the blue base like its front, with the framed azulejo tile panel (generic bird roundel) and plaque by the corner, and on the recessed part a barred window under a small awning with a louvred window above. Image: game before | after from the photo spots (game renders only).
