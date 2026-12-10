@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Crispim corner block: its long street face as in real life
+
+- **Changed:** 376222494's long street face was the town's generic grey stone wall with tall barred windows (Diogo's capture: 'I want it exactly the same as irl'). Now from Street View: white render; ground floor roller windows over dark speckled stone panels, a small louvred window, the glazed wooden entrance in a dark granite surround under a slim canopy; a continuous balcony on each upper floor with a front of light mottled stone panels alternating with terracotta ones, a thin rail; white pilasters by the stair bay; roller windows in six columns. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_crispim_exercito_porch.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Crispim corner block: its long street face as in real life: rebuilt front by front from Diogo's H capture (-269.3, -284.7) and Google Street View 2026-05 square-on at (-288.9, -284.9) (reference only, not committed)
+
+![Crispim corner block: its long street face as in real life](building-changes/2026-12-10-crispim.jpg)
+
 ### 2026-12-10 · Missing stairs: the tribunal's flight and the pool's side stair
 
 - **Changed:** Tribunal (civic.ts): the 5 thin steps become the real flight, seven 0.18 m risers on 0.45 m treads across the recessed centre and wider each way onto the plaza, the portico floor up to the top step. Pool (b_audit_r57.ts): the stair at the west end of the brick street wall, 10 risers up to a white concrete walkway ~1.9 m above the car park along the wall's first 14 m, red-brown tube railings. Image: game before | after from the photo spots (game renders only).

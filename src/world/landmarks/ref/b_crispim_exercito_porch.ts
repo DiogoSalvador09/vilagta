@@ -50,6 +50,33 @@ function build(cb: CB) {
   for (const s of [1.8, 5.0]) cb.box(mos, hc.F, s - 0.8, s + 0.8, -0.01, 0.03, hc.g + 0.2, hc.g + 1.1);
   cb.box(paintMat('#f2f2ee', 0.8, 0), hc.F, 0, hc.L, 0, 1.0, hc.g + 3.2, hc.g + 3.4);
   cb.box(mos, hc.F, 0, hc.L, 0.95, 1.0, hc.g + 3.4, hc.g + 4.2);
+  // ---- Crispim, the long street face (s from the east corner) (Diogo's H capture (-269.3, -284.7), 10 Dec: "exactly the
+  // same as irl"; Google Street View 2026-05 square-on at (-288.9, -284.9), data/sv-look cr_cr_n): white render, the
+  // ground floor's roller windows over dark speckled stone panels, a small louvred window, the glazed wooden entrance
+  // door in a dark granite surround under a slim canopy; on each upper floor a continuous balcony whose front alternates
+  // mottled grey-green stone panels and terracotta ones; white pilaster strips either side of the stair bay. (Before:
+  // the town's generic grey stone wall with tall barred windows.)
+  { const gran = mats.stone('#5a5a58'), wood = '#9a6a3a', W2 = paintMat('#f4f4f1', 0.85, 0);
+    const roller = (s: number, y0: number, w = 1.4): Opening => ({ kind: 'win', s, w, y0, h: 1.3, col: '#efefea', frame: { c: '#f2f2ee', w: 0.12 }, shutter: 0.85 });
+    const cols = [2.1, 4.9, 7.2, 10.6, 13.7, 17.1];
+    const hs = house(cb, { a: [-272.2, -275.4], b: [-291.6, -270.4], ring: [[-270.5, -268.7], [-272.2, -275.4], [-291.6, -270.4], [-289.9, -263.8], [-283.4, -265.4]], mass: false, roof: false,
+      eave: 11.4, wall: mats.plaster('#f2f1ec'), plinth: { y: 0.2, c: '#c9c4b8' },
+      openings: [roller(2.1, 1.1), { kind: 'win', s: 4.9, w: 0.9, y0: 1.5, h: 0.7, col: '#efefea', fill: 'louvres', frame: { c: '#e8d8b8', w: 0.1 } }, roller(7.2, 1.1),
+        { kind: 'door', s: 10.6, w: 1.3, y0: 0.05, h: 2.5, col: wood, fill: 'glass', cols: 2, rows: 1, frame: { c: '#7a5a3a', w: 0.08 }, depth: 0.25 }, roller(13.7, 1.1), roller(17.1, 1.1),
+        ...[3.8, 6.7, 9.4].flatMap((y) => cols.map((s) => roller(s, y, s === 4.9 ? 1.1 : 1.4)))] });
+    const { F, g } = hs;
+    for (const s of [2.1, 7.2, 13.7, 17.1]) cb.box(gran, F, s - 0.75, s + 0.75, 0, 0.03, g + 0.2, g + 1.0);   // the dark panels under the ground windows
+    for (const [a, b] of [[9.45, 9.95], [11.25, 11.75]]) cb.box(gran, F, a, b, 0, 0.05, g, g + 2.75);                   // the entrance's granite surround
+    cb.box(gran, F, 9.45, 11.75, 0, 0.05, g + 2.55, g + 2.75);
+    cb.box(W2, F, 9.6, 11.6, 0, 0.9, g + 2.75, g + 2.85);                                                       // its canopy
+    for (const s of [9.0, 12.2]) cb.box(W2, F, s - 0.15, s + 0.15, 0, 0.06, g, g + 11.4);                        // pilasters by the stair bay
+    const stoneP = mats.stone('#c4c8bc'), terr = paintMat('#c98270', 0.85, 0);
+    for (const y of [3.05, 5.95, 8.85]) {
+      cb.box(W2, F, 0.1, hs.L - 0.1, 0, 1.0, g + y - 0.15, g + y);                                                // the slab
+      let s = 0.2, k = 0; while (s < hs.L - 0.3) { const w = k % 2 ? 1.2 : 3.4, e = Math.min(s + w, hs.L - 0.2); cb.box(k % 2 ? terr : stoneP, F, s, e, 0.92, 1.0, g + y, g + y + 0.75); s = e; k++; }
+      cb.box(paintMat('#8a8e90', 0.5, 0.5), F, 0.2, hs.L - 0.2, 0.94, 0.98, g + y + 0.95, g + y + 1.0);         // the thin rail on top
+      cb.solid(F, 0.1, hs.L - 0.1, 0, 1.0, g + y - 0.15, g + y + 1.0);
+    } }
   // ---- w376998977 (west front, s from the north) ----
   const h977 = house(cb, {
     a: [-350.4, -189.1], b: [-347.4, -177.7], ring: [[-350.4, -189.1], [-347.4, -177.7], [-334.0, -181.3], [-329.3, -182.6], [-332.4, -194.0]],
