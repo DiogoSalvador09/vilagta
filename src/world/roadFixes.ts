@@ -277,6 +277,9 @@ function missingStreets(r: RawWorld): void {
   // round 43: the asphalt bays in front of the yellow/pink block on Rua Dr. José Sequeira Colaço Fernandes (pano
   // (-400.8, 207.5) looking 346); the game had calçada
   r.areas.push({ k: 'parking', p: [[-408.8, 208.5], [-411, 199.7], [-395.5, 195.9], [-393.3, 204.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // round 45: the long paved car park under the tree row on Rua Domiciliano Cavêm (pano (-977.1, 184.9) looking 346; the
+  // 2023 photo's dark trunk line x ~ -997); the game had sand and shrubs
+  r.areas.push({ k: 'parking', p: [[-998.2, 174.7], [-1004.2, 150.4], [-992.6, 147.5], [-986.6, 171.8]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {

@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 45
+
+- **Changed:** The terraced pair on Praceta do Limoeiro: tiled lean-to roofs over the ground floor, chimneys, the white timber pergola between them, a red tile roof over each (not yet reading from the street: checked from the pano only); the long paved car park under the tree row on Rua Domiciliano Cavem (was sand and shrubs). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r5_limoeiro.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r45_6, r45_8)
+- **Commit:** Audit round 45: rebuilt front by front from Google Street View (random audit round 45)
+
+![Audit round 45](building-changes/2026-12-10-audit-r45.jpg)
+
 ### 2026-12-10 · Audit round 44, Escola Primaria fence
 
 - **Changed:** The primary school's front on Av. Fernando Salgueiro Maia: a low white plinth under see-through chain-link on posts with a hedge inside, instead of the solid dark-green screen. Image: game before | after from the photo spots (game renders only).

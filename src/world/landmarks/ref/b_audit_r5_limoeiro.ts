@@ -9,8 +9,8 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import * as THREE from 'three';
 import { house, mats } from './facade';
-import { paintMat } from './kit';
-import { specFront, tilesAt, gardenWall, lineFrame } from './en125Kit';
+import { paintMat, rangeRoof } from './kit';
+import { specFront, tilesAt, gardenWall, lineFrame, pentRoof } from './en125Kit';
 type D = { a: P; b: P; L: number; h: number[]; ring: P[] };
 const V: D = { a: [-1431.2,454.9], b: [-1430.7,465.6], L: 10.7, h: [6.9,8.1], ring: [[-1424,454.5],[-1423.5,465.3],[-1430.7,465.6],[-1431.2,454.9]] };
 const T1: D = { a: [-1448.9,462.3], b: [-1449.3,456.3], L: 6.0, h: [6.7,7.9], ring: [[-1449.3,456.3],[-1448.9,462.3],[-1459.7,463.1],[-1460.1,457]] };
@@ -32,9 +32,16 @@ function build(cb: CB) {
     drum(R + 0.01, 3.7, 5.5, paintMat('#3a4a58', 0.15, 0.4));
     for (let k = 0; k <= 5; k++) { const t = -Math.PI / 2 + Math.PI * (0.08 + 0.84 * k / 5), m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.85, 0.08), paintMat('#f4f4f1', 0.6, 0));
       m.position.set(c[0] + (Math.sin(t) * Math.cos(rot) + Math.cos(t) * Math.sin(rot)) * (R + 0.03), g + 4.6, c[1] + (-Math.sin(t) * Math.sin(rot) + Math.cos(t) * Math.cos(rot)) * (R + 0.03)); cb.extras.push(m); } }
-  for (const d of [T1, T2]) specFront(cb, d, { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'G:#f2f2ee w', up: 'w w', eave: true }, house, M);
+  const hs = [T1, T2].map((d) => specFront(cb, d, { wall: '#f6f6f3', dado: [0.3, '#d9d7d0'], row: 'G:#f2f2ee w', up: 'w w', eave: true }, house, M));
   const [va, vb] = out(V, 4.2); gardenWall(cb, va, vb, { h: 0.5, c: '#f2f0ea', rail: 1.0, bal: true, gaps: [[3.0, 4.2, '#1f2022']] });
   for (const d of [T1, T2]) { const [a, b] = out(d, 3.2); gardenWall(cb, a, b, { h: 1.0, c: '#f6f6f3', gaps: [[1.0, 3.6, '#1f2022']] }); }
+  // round 45 audit (pano (-1440.4, 461) looking ~266): the terraced pair under a red tile pitched roof with chimneys, a
+  // tiled lean-to over the ground floor, a white timber pergola on posts between them
+  { for (const [d, h] of [[T1, hs[0]], [T2, hs[1]]] as const) { rangeRoof(cb, h.F, d.L, 10.8, h.g + d.h[0], 2.2, 0.4, '#c25b3c'); pentRoof(cb, h.F, -0.1, d.L + 0.1, h.g + 2.8, 0.9, 0.35);
+      cb.box(mats.plaster('#f6f6f3'), h.F, d.L * 0.75, d.L * 0.75 + 0.6, -3.0, -2.4, h.g + d.h[0] + 0.8, h.g + d.h[0] + 3.0); }
+    const pg = out(T2, 2.4), wood = paintMat('#f4f4f1', 0.7, 0); const { F, L } = lineFrame(pg[0], pg[1]); const g = cb.ground(pg[0]);
+    for (const q of [0.3, L - 0.3]) cb.box(wood, F, q - 0.06, q + 0.06, -0.06, 0.06, g, g + 2.6); cb.box(wood, F, 0, L, -0.08, 0.08, g + 2.5, g + 2.65);
+    for (let q = 0.2; q < L; q += 0.5) cb.box(wood, F, q, q + 0.06, -2.2, 0.1, g + 2.6, g + 2.7); }
 }
 
 const mod: RefModule = { name: 'audit-r5-limoeiro', ids: [374561864, 374561862, 374561863], build };
