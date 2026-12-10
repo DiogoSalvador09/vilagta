@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 49, Duarte Pacheco corner block
+
+- **Changed:** 377012090 at the corner of Av. Ministro Duarte Pacheco and Av. Eng. Sebastiao Ramirez (was a modern block with full-length slab balconies over a grey ground floor): a 1960s three-storey white block, the near-blank south gable with its column of small windows, ochre recessed balcony bays on the long west side, a hipped tile roof. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r49.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r38_3, r49_0)
+- **Commit:** Audit round 49, Duarte Pacheco corner block: rebuilt front by front from Google Street View (random audit rounds 38 and 49)
+
+![Audit round 49, Duarte Pacheco corner block](building-changes/2026-12-10-audit-r49b.jpg)
+
 ### 2026-12-10 · Audit round 49, Lusitano arcade house
 
 - **Changed:** 705781844 on Rua do Lusitano: the porch behind the three arches now has its back wall (grille door, shuttered windows under green awnings), raised floor and ceiling (the arch heads showed black), vertical bars on the black railing, the grey cornice line, the louvred upper windows lifted above it. Image: game before | after from the photo spots (game renders only).
