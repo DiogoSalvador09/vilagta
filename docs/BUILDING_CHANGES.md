@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Buildings drawn twice: the duplicates under rebuilt houses removed
+
+- **Changed:** a12 found generic footprints lying under rebuilt buildings' outlines, so a second building stood inside / through them (white boxes through the red roofs on the EN125 west, Diogo's clipping). New b_dedupe_covered.ts claims the 21 OSM ways >= 85% covered and drops the 35 machine-detected extras >= 60% covered; it draws nothing, the rebuilt building already stands there. The partly-overlapping ones are left for a look one by one. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_dedupe_covered.ts, src/world/landmarks/ref/index.ts (ids in the ?audit dump)
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Buildings drawn twice: the duplicates under rebuilt houses removed: rebuilt front by front from data/audit/agent/a12 (rebuilt outlines from ?audit vs generic footprints)
+
+![Buildings drawn twice: the duplicates under rebuilt houses removed](building-changes/2026-12-10-dedupe.jpg)
+
 ### 2026-12-10 · No trees on ciclovias or inside rebuilt buildings; lane flush where there's no slab
 
 - **Changed:** trees.ts keeps trunks off OSM cycleways (113 stood on them) and off the EN125's red lane (lanePolys: 22 real ones), and out of every rebuilt building's outline as its module drew it (ref/index.ts REF_RINGS: 3 stood inside). Fresh audit: 0 trunks on roads, cycleways, the lane, or in any building. en125Lane.ts: where a plaza / car park meets the road there is no raised slab (kerbs.ts), so the lane lies on the ground there too (0 such points today; Diogo's raised-lane spot still to locate). Image: game before | after from the photo spots (game renders only).
