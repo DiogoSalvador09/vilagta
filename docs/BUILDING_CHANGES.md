@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 44, Escola Primaria fence
+
+- **Changed:** The primary school's front on Av. Fernando Salgueiro Maia: a low white plinth under see-through chain-link on posts with a hedge inside, instead of the solid dark-green screen. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r12.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r44_8)
+- **Commit:** Audit round 44, Escola Primaria fence: rebuilt front by front from Google Street View (random audit round 44)
+
+![Audit round 44, Escola Primaria fence](building-changes/2026-12-10-audit-r44b.jpg)
+
 ### 2026-12-10 · Audit round 44, Beco do Forcado sheds
 
 - **Changed:** The row of timber sheds on Beco do Forcado (LiDAR footprint -2042, drawn as a grey block with three windows): vertical boards painted in salmon, pink, sage green and pink bays with louvred doors and shuttered windows, under one deep terracotta tile roof. Image: game before | after from the photo spots (game renders only).

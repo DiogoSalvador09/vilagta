@@ -5,6 +5,7 @@
 //    between; in front a low white wall under a ~2 m mesh fence (the game had a pink two-storey block).
 //  - 1537677052 on Rua Dr José Sequeira Colaço Fernandes (pano (-400.8, 207.5) looking 346): four storeys, yellow and pink
 //    panels between red-and-white pilasters, shutters and small balconies, arched doors on the ground floor, a cream base.
+import * as THREE from 'three';
 import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
@@ -21,7 +22,14 @@ function build(cb: CB) {
   { const { F } = lineFrame(S.a, S.b), g = cb.ground(S.a), mid = S.L / 2;
     cb.box(paintMat('#f6f6f3', 0.85, 0), F, mid - 5, mid + 5, -0.3, 0.05, g + 4.2, g + 6.0);   // the raised centre
     sign(cb, F, g, mid, 4.6, 7.0, 0.8, panel('#f6f6f3', [{ t: 'ESCOLA PRIMÁRIA', c: '#3a3a3a', s: 0.6, font: '600 {px}px Georgia, serif' }], 1024, 120), 0.07);
-    const o = 6, a = F.W(-2, o), b = F.W(S.L + 2, o); gardenWall(cb, [a[0], a[1]], [b[0], b[1]], { h: 0.6, c: '#f2f0ea', rail: 2.0, railC: '#3a4a40', screen: '#3a4a40', gaps: [[mid - 1.5, mid + 1.5, '#3a4a40']] }); }
+    const o = 6, a = F.W(-2, o), b = F.W(S.L + 2, o); gardenWall(cb, [a[0], a[1]], [b[0], b[1]], { h: 0.4, c: '#f2f0ea', gaps: [[mid - 1.5, mid + 1.5, '#3a4a40']] });
+    // round 44 audit (pano (-1322.3, 336.6) looking 344): see-through chain-link on posts over the low wall, not a solid
+    // screen; a hedge inside it
+    const { F: G, L: GL } = lineFrame([a[0], a[1]], [b[0], b[1]]), gy = Math.min(cb.ground([a[0], a[1]]), cb.ground([b[0], b[1]]));
+    const post = paintMat('#5a6a60', 0.5, 0.4), mesh = new THREE.MeshStandardMaterial({ color: '#8a9a90', transparent: true, opacity: 0.28, roughness: 0.6, side: THREE.DoubleSide });
+    for (let q = 0; q <= GL; q += 2.5) cb.box(post, G, q - 0.03, q + 0.03, -0.03, 0.03, gy + 0.4, gy + 2.4);
+    cb.box(post, G, 0, GL, -0.02, 0.02, gy + 2.36, gy + 2.4); cb.box(mesh, G, 0, GL, -0.004, 0.004, gy + 0.4, gy + 2.4); cb.solid(G, 0, GL, -0.06, 0.06, gy, gy + 2.4);
+    cb.box(paintMat('#3d5f2c', 0.95, 0), G, 0.5, GL - 0.5, -1.1, -0.3, gy, gy + 1.3); }
   void hs;
   specFront(cb, B, { wall: '#eccf72', dado: [0.8, '#ece0c4'], band: '#e8a8a0', trim: '#f4f4f2', row: 'A:#6a4a2a w w A:#6a4a2a w w', up: 'D w D w D w', bal: '#2a2c2e' }, house, M);
   const { F } = lineFrame(B.a, B.b), g = cb.ground(B.a);
