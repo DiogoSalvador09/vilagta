@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 47, Comunidades island oleanders
+
+- **Changed:** The row of oleander shrubs on the planted traffic island of Av. das Comunidades Portuguesas (was bare earth). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`
+- **Built from:** Google Street View at the real pano position (2026-05, reference only; data/sv-look r47_0)
+- **Commit:** Audit round 47, Comunidades island oleanders: rebuilt front by front from Google Street View (random audit round 47)
+
+![Audit round 47, Comunidades island oleanders](building-changes/2026-12-10-audit-r47d.jpg)
+
 ### 2026-12-10 · Audit round 47, Alvaro Cunhal gable
 
 - **Changed:** 1030999083's south gable on Av. Dr. Alvaro Cunhal: blank cream render (the shells drew two storeys of windows). Image: game before | after from the photo spots (game renders only).

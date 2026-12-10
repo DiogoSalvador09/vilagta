@@ -110,5 +110,15 @@ function culturaLot(cb: CB) {
   cb.box(paintMat('#3d5f2c', 0.95, 0), F, 18, 27, 1.0, 3.0, g, g + 1.6);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); } };
+// Oleander shrubs on the planted traffic island of Av. das Comunidades Portuguesas (audit round 47, pano (-776.6, 330)
+// looking 81): a row of waist-high bushes, white and pink flowers, along the island 2-6 m out (the game had bare earth).
+function oleanders(cb: CB) {
+  const a = rel([-776.6, 330], 81), leaf = paintMat('#3f6a3a', 0.9, 0), pink = paintMat('#f0a0b8', 0.8, 0), white = paintMat('#f4f4f1', 0.8, 0);
+  const geo = new THREE.SphereGeometry(0.6, 10, 8);
+  for (let k = 0; k < 9; k++) { const p = a(3.4 + (k % 3) * 0.9, -7.5 + k * 1.9), g = cb.ground(p), sc = 0.8 + ((k * 7) % 5) * 0.1;
+    const m = new THREE.Mesh(geo, leaf); m.position.set(p[0], g + 0.55 * sc, p[1]); m.scale.set(sc * 1.1, sc, sc * 1.1); m.castShadow = true; cb.extras.push(m);
+    for (let j = 0; j < 4; j++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), (k + j) % 2 ? pink : white); f.position.set(p[0] + Math.cos(j * 1.7) * 0.5 * sc, g + 0.8 * sc + (j % 2) * 0.15, p[1] + Math.sin(j * 1.7) * 0.5 * sc); cb.extras.push(f); } }
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); } };
 export default mod;
