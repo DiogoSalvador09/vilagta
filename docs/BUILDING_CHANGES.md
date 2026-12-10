@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 60: Rua do Comércio warehouses' block colour
+
+- **Changed:** 700826788 / 700826789 were off-white. Street View shows tan concrete block, now drawn with its own tan block material (the other units keep theirs). Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_comercio_warehouses.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 60: Rua do Comércio warehouses' block colour: rebuilt front by front from Google Street View pano (-189.1, -475.1) heading 165, 2026-05 (reference only, not committed)
+
+![Audit round 60: Rua do Comércio warehouses' block colour](building-changes/2026-12-10-r60.jpg)
+
 ### 2026-12-10 · Audit round 59: Limoeiro villas' garden sides
 
 - **Changed:** 374561850 and 374561851's north sides, seen from the avenue, were generic shells. Now 850 is white with a two-arch loggia and louvred windows above; 851 is yellow with an arched porch, a cream band between the floors and three windows above. The slate base of the avenue wall is now a flat brown-grey (the stone texture read black). Image: game before | after from the photo spots (game renders only).

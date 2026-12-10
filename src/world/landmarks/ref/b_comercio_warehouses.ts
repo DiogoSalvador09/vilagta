@@ -63,7 +63,7 @@ const U: Record<number, [string[], number | null, number?]> = {
 
 function build(cb: CB) {
   const matte = (m: THREE.Material) => { const c = (m as THREE.MeshStandardMaterial).clone(); c.roughness = 0.92; return c; };   // block is not glazed tile
-  const block = matte(tilesAt('#e2dccb', 0.4)), blockE = matte(tilesAt('#ece9e1', 0.4)), blue = paintMat('#3f6fc0', 0.5, 0.3), white = paintMat('#f4f3ef', 0.85, 0);
+  const block = matte(tilesAt('#e2dccb', 0.4)), blockE = matte(tilesAt('#ece9e1', 0.4)), blockT = matte(tilesAt('#d9ccb0', 0.3)), blue = paintMat('#3f6fc0', 0.5, 0.3), white = paintMat('#f4f3ef', 0.85, 0);
   for (const [k, [doors, small, at]] of Object.entries(U)) {
     const d = D[+k]; if (!d) continue;
     const l = d.L, e = d.h[0], n = doors.length, dw = Math.min(4.0, (l - 1.5) / Math.max(1, n) - 0.6), est = at !== undefined || n === 0;
@@ -95,11 +95,11 @@ function build(cb: CB) {
     stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.colorSpace = THREE.SRGBColorSpace;
     const top = { y0: 7.3, y1: 8.4, c: '#3f6fae', mat: new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.5, metalness: 0.4 }) };
     const m9 = D[700826789], m8 = D[700826788];
-    const h9 = house(cb, { a: m9.a, b: m9.b, ring: m9.ring, eave: 8.4, wall: blockE, bands: [top, { y0: 6.2, y1: 6.9, c: '#1f3f8a', s0: 0.6, s1: 7.4, p: 0.06 }],
+    const h9 = house(cb, { a: m9.a, b: m9.b, ring: m9.ring, eave: 8.4, wall: blockT, bands: [top, { y0: 6.2, y1: 6.9, c: '#1f3f8a', s0: 0.6, s1: 7.4, p: 0.06 }],
       openings: [{ kind: 'french', s: 4.0, w: 6.8, y0: 3.4, h: 2.7, col: '#9a9ea2', fill: 'glass', cols: 3, rows: 1, frame: dk },
         { kind: 'door2', s: 2.0, w: 2.0, y0: 0.05, h: 2.7, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: dk },
         { kind: 'door2', s: 5.3, w: 2.8, y0: 0.05, h: 2.6, col: '#ecebe6', fill: 'alu', shutter: 1, frame: { c: '#d9d7d0', w: 0.08 } }] });
-    const h8 = house(cb, { a: m8.a, b: m8.b, ring: m8.ring, eave: 8.4, wall: blockE, bands: [top],
+    const h8 = house(cb, { a: m8.a, b: m8.b, ring: m8.ring, eave: 8.4, wall: blockT, bands: [top],
       openings: [{ kind: 'win', s: 3.4, w: 2.6, y0: 4.0, h: 1.4, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: dk }, { kind: 'win', s: 9.0, w: 2.6, y0: 4.0, h: 1.4, col: '#2c3136', fill: 'glass', cols: 2, rows: 1, frame: dk },
         { kind: 'french', s: 6.2, w: 9.0, y0: 0.4, h: 2.1, col: '#5a5e62', fill: 'glass', cols: 5, rows: 1, frame: dk }] });
     for (const [h, l] of [[h9, m9.L], [h8, m8.L]] as const) for (const q of [0.1, l - 0.2]) cb.box(paintMat('#5a6e88', 0.6, 0.3), h.F, q, q + 0.1, 0, 0.03, h.g, h.g + 7.3);
