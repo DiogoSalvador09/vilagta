@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · West strip: big traced blocks lying across several rebuilt houses removed
+
+- **Changed:** Five machine-traced blocks each overlapped several rebuilt houses by 10-50%, so no single check caught them, but summed they lay 58-92% over the houses: big beige roofs and a flat slab laid across the real red roofs on the EN125 west (x -1700..-1820). Dropped, along with OSM 281794247 (99% covered in sum) and 375950029 (87%). Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_dedupe_covered.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** West strip: big traced blocks lying across several rebuilt houses removed: rebuilt front by front from data/audit/agent/a12: overlaps summed over every rebuilt house
+
+![West strip: big traced blocks lying across several rebuilt houses removed](building-changes/2026-12-10-dedupe-sum.jpg)
+
 ### 2026-12-10 · Playa villa 705776575: round arches, not stair-stepped
 
 - **Changed:** The arcade and loggia arches were built from 12 / 14 flat slices, which read as jagged stair steps (Diogo: 'bugged builds'). Now 48 / 56 slices: smooth round arches, nothing else changed. Image: game before | after from the photo spots (game renders only).
