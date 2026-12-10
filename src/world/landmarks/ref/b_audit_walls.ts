@@ -75,9 +75,7 @@ function build(cb: CB) {
     cb.box(paintMat('#f2f2ee', 0.5, 0.2), F, -0.1, 4.1, -1.6, 0.2, g + 2.5, g + 2.62);
     cb.box(new THREE.MeshStandardMaterial({ color: '#cfe0e6', transparent: true, opacity: 0.35, roughness: 0.1 }), F, 0, 4, -1.52, -1.48, g + 0.1, g + 2.4);
     cb.box(steel, F, 0.5, 3.5, -1.3, -0.9, g + 0.45, g + 0.5); }
-  const ar = rel([281.7, 736], 228); { const steel = paintMat('#3a3c3e', 0.5, 0.6), c = [ar(10, 3), ar(10, 7), ar(17, 3), ar(17, 7)];
-    for (const p of c) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4, 8), steel); m.position.set(p[0], cb.ground(p) + 2, p[1]); cb.extras.push(m); }
-    for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) { const { F, L } = lineFrame(c[a], c[b]), g = cb.ground(c[a]); cb.box(steel, F, 0, L, -0.04, 0.04, g + 3.92, g + 4.0); } }
+  // (round 13's "steel frame" on the Arenilha lot was the back of the billboard: b_audit_r38.ts draws the board)
   const v = rel([-1075.4, 267.4], 165); gardenWall(cb, v(4, -1.5), v(4, 13), { h: 1.8, c: '#ebe7dd', cap: '#e2ddd2', t: 0.25 });
 
   // round 14

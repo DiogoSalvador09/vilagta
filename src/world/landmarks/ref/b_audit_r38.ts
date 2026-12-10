@@ -29,6 +29,10 @@ function build(cb: CB) {
   const d = rel([-54.7, 805.3], 36);
   slab(cb, d(4, -1.2), 36, 0.8, 0.4, 0, 1.6, paintMat('#efede6', 0.8, 0));
   board(cb, d(20, 5.5), 36, 4.0, 2.5, 1.3, textTex(400, 250, (x) => { x.fillStyle = '#f2d21e'; x.fillRect(0, 0, 400, 250); x.fillStyle = '#1f2a20'; x.font = 'bold 40px Arial'; x.fillText('Obra de', 24, 70); x.fillText('requalificação', 24, 118); x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(24, 150, 352, 76); }));
+  // the billboard on the sand lot at the end of Av. Eng. Sebastião Ramirez (round 48, pano (256.3, 723.3) looking 162;
+  // round 13 had seen its back from the east as a bare steel frame): ~6 x 3 m on two legs, a supermarket advert (drawn
+  // generic)
+  board(cb, rel([256.3, 723.3], 162)(18, 4.5), 162, 6.0, 3.0, 3.4, textTex(600, 300, (x) => { x.fillStyle = '#1f5fb8'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#e8a03a'; x.fillRect(0, 0, 600, 12); x.fillRect(0, 288, 600, 12); x.fillStyle = '#d83a2a'; x.fillRect(24, 40, 260, 54); x.fillRect(24, 104, 260, 54); x.fillStyle = '#ffffff'; x.font = 'bold 38px Arial'; x.fillText('QUALIDADE', 34, 80); x.fillText('EM GRANDE', 34, 144); x.font = 'bold 32px Arial'; x.fillText('A PREÇOS', 30, 206); x.fillText('PEQUENOS', 30, 246); }));
   const c = rel([-395.8, -409.7], 320);
   board(cb, c(25, 0), 320, 6.0, 3.0, 1.6, textTex(600, 300, (x) => { x.fillStyle = '#f4f4f1'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#c8302a'; x.fillRect(0, 0, 360, 300); x.fillStyle = '#2f8a4a'; x.fillRect(360, 0, 240, 300); x.fillStyle = '#ffffff'; x.font = 'bold 54px Arial'; x.fillText('VOTE', 30, 120); }));
 }

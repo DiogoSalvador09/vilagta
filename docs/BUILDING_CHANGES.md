@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 48, Ramirez lot billboard
+
+- **Changed:** The large billboard on two legs on the sand lot at the end of Av. Eng. Sebastiao Ramirez (generic poster). It replaces round 13's bare steel frame: seen from the avenue (r48_3) that 'frame' was the back of this billboard. Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`, `b_audit_walls.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look rand13 r13_*, r48_3)
+- **Commit:** Audit round 48, Ramirez lot billboard: rebuilt front by front from Google Street View (random audit rounds 13 and 48)
+
+![Audit round 48, Ramirez lot billboard](building-changes/2026-12-10-audit-r48.jpg)
+
 ### 2026-12-10 · Audit round 47, Comunidades island oleanders
 
 - **Changed:** The row of oleander shrubs on the planted traffic island of Av. das Comunidades Portuguesas (was bare earth). Image: game before | after from the photo spots (game renders only).
