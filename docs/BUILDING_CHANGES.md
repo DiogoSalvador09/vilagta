@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · 15 more buildings drawn inside rebuilt ones removed
+
+- **Changed:** On a fresh dump after the first dedupe, 31 map buildings were still 60-85% under a rebuilt building's outline, poking boxes up through its roof or walls (Marmeleiro, Egas Moniz, Rua Wells...). b_dedupe_covered.ts now claims those >= 70% covered (15, each checked against the landmark data). Remaining: 16 at 60-70% and 69 small partial overlaps, mostly 1-3 m of a neighbour's wall inside a rebuilt outline. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_dedupe_covered.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** 15 more buildings drawn inside rebuilt ones removed: rebuilt front by front from data/audit/agent/a12 on a fresh dump
+
+![15 more buildings drawn inside rebuilt ones removed](building-changes/2026-12-10-overlaps.jpg)
+
 ### 2026-12-10 · Crispim corner block: its long street face as in real life
 
 - **Changed:** 376222494's long street face was the town's generic grey stone wall with tall barred windows (Diogo's capture: 'I want it exactly the same as irl'). Now from Street View: white render; ground floor roller windows over dark speckled stone panels, a small louvred window, the glazed wooden entrance in a dark granite surround under a slim canopy; a continuous balcony on each upper floor with a front of light mottled stone panels alternating with terracotta ones, a thin rail; white pilasters by the stair bay; roller windows in six columns. Image: game before | after from the photo spots (game renders only).
