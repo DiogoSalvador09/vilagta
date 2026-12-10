@@ -36,7 +36,9 @@ function build(cb: CB) {
     // ground floor (audit round 25, pano (164.7, 401.3) looking 164): glazed casements with a low grille in thick stone
     // surrounds, louvred vents in the marble base; roller windows above
     const fl = floors(id, 1.6), stoneF = { c: '#ece8de', w: 0.14, p: 0.04 };
-    const h63 = H(id, { wall: mats.plaster('#f6d2b4'), base: { y: 1.4, m: tilesAt('#f0efea', 1.0) }, openings: [...xs.map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: fl[0], h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: stoneF })), ...fl.slice(1).flatMap((y) => xs.map((s) => rw(s, y, 1.2)))],
+    // round 64 (pano (194.7, 394.7) looking 164, data/sv-look r64_9): at the east end the marble runs up the whole ground
+    // floor, not just the base
+    const h63 = H(id, { wall: mats.plaster('#f6d2b4'), base: { y: 1.4, m: tilesAt('#f0efea', 1.0) }, bands: [{ y0: 1.4, y1: 3.2, s0: 0, s1: 22, c: '#f0efea', mat: tilesAt('#f0efea', 1.0), p: 0.015 }], openings: [...xs.map((s): Opening => ({ kind: 'win', s, w: 1.0, y0: fl[0], h: 1.2, col: '#f4f4f1', fill: 'glass', cols: 2, rows: 2, frame: stoneF })), ...fl.slice(1).flatMap((y) => xs.map((s) => rw(s, y, 1.2)))],
       balconies: floors(id, 1.6).slice(1).map((y) => ({ s0: 0.5, s1: l - 0.5, y: y - 0.6, d: 1.0, rail: '#f4f4f1', edge: '#f2f2ee' })) });
     for (const s of xs) cb.box(paintMat('#9a9c9a', 0.7, 0.2), h63.F, s - 0.55, s + 0.55, 0, 0.02, h63.g + 0.35, h63.g + 0.6); }
   { const id = 377158141, l = D[id].L, br = { c: '#4a3326', w: 0.06 };

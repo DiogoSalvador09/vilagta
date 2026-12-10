@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 64: Rua da Armada block, marble ground floor at the east end
+
+- **Changed:** 263079340's ground floor was peach over a 1.4 m marble base all along. Street View shows the white marble running up the whole ground floor at the east end; drawn over the east 22 m. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_armada_ar1.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 64: Rua da Armada block, marble ground floor at the east end: rebuilt front by front from Google Street View pano (194.7, 394.7) heading 164, 2026-05 (reference only, not committed)
+
+![Audit round 64: Rua da Armada block, marble ground floor at the east end](building-changes/2026-12-10-r64.jpg)
+
 ### 2026-12-10 · Audit round 63: primary school, east door and hedge
 
 - **Changed:** 374544555 gets its second arched door at the east end, and the hedge behind the fence is two rounded clumps in the middle and to the east instead of one long box, as Street View shows. Image: game before | after from the photo spots (game renders only).
