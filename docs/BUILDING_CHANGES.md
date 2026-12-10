@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 59: Limoeiro villas' garden sides
+
+- **Changed:** 374561850 and 374561851's north sides, seen from the avenue, were generic shells. Now 850 is white with a two-arch loggia and louvred windows above; 851 is yellow with an arched porch, a cream band between the floors and three windows above. The slate base of the avenue wall is now a flat brown-grey (the stone texture read black). Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_limoeiro_lm1.ts, src/world/landmarks/ref/b_en125_t5.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 59: Limoeiro villas' garden sides: rebuilt front by front from Google Street View pano (-1430.7, 364.4) heading 164, 2026-05 (reference only, not committed)
+
+![Audit round 59: Limoeiro villas' garden sides](building-changes/2026-12-10-r59d.jpg)
+
 ### 2026-12-10 · Audit round 59: garden walls on Av. Fernando Salgueiro Maia
 
 - **Changed:** The walls behind the Rua do Limoeiro villas had a 5 m opening at x -1423.5..-1428.5 and a balustrade to the west. Street View: a ~1.9 m white wall closes the opening and stands behind the balustrade to the east; to the west, slate stone to ~0.9 m, white panels above and a white railing to ~1.9 m. Image: game before | after from the photo spots (game renders only).

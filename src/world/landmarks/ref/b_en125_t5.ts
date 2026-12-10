@@ -55,7 +55,7 @@ function build(cb: CB) {
   gardenWall(cb, [-1423.5, 370.6], [-1428.5, 372.0], { h: 1.9, c: W });
   gardenWall(cb, [-1414.3, 369.1], [-1423.3, 371.6], { h: 1.9, c: W });
   gardenWall(cb, [-1428.5, 372.0], [-1437.5, 374.5], { h: 1.25, c: W, rail: 1.95, railC: '#f2f2ee', gaps: [[3.9, 5.0, '#f2f2ee']] });
-  { const a: [number, number] = [-1428.5, 372.0], b: [number, number] = [-1437.5, 374.5], { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)), slate = mats.stone('#9a7a62');
+  { const a: [number, number] = [-1428.5, 372.0], b: [number, number] = [-1437.5, 374.5], { F, L } = lineFrame(a, b), g = Math.min(cb.ground(a), cb.ground(b)), slate = paintMat('#8a6e5a', 0.9, 0);
     for (const [s0, s1] of [[0, 3.9], [5.0, L]]) cb.box(slate, F, s0, s1, -0.115, 0.115, g - 0.3, g + 0.9); }
   gardenWall(cb, [-1437.5, 374.5], [-1446.5, 377.0], { h: 0.5, c: W, rail: 1.05, bal: true, gaps: [[4.2, 5.3, '#f2f2ee']] });
   const slip = '#b8a58c';

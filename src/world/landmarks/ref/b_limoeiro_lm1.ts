@@ -69,6 +69,22 @@ function build(cb: CB) {
     for (let s = gate[0] + 0.05; s < gate[1]; s += 0.12) cb.box(iron, h.F, s, s + 0.02, o + 0.11, o + 0.14, h.g + 0.05, h.g + 1.6);
     cb.solid(h.F, gate[0], gate[1], o, o + 0.25, h.g, h.g + 1.6);
   }
+  backs(cb);
+}
+
+// the north (garden) sides of 850 and 851 seen from Av. Fernando Salgueiro Maia over their walls (audit round 59, pano
+// (-1430.7, 364.4) looking 164, data/sv-look r59_11; s from the east): 850 white, a two-arch loggia on the ground floor,
+// two louvred windows above; 851 yellow, an arched porch with a window in it, a cream band between the floors, a small
+// window, a roller window and a louvred window above
+function backs(cb: CB) {
+  const st = { c: '#e2d3b4', w: 0.12, p: 0.03, stone: true };
+  const lv = (s: number, w = 0.9): Opening => ({ kind: 'win', s, w, y0: 3.9, h: 1.2, col: '#f6f6f3', fill: 'louvres', frame: st });
+  const arch = (s: number, w: number, c: string): Opening => ({ kind: 'door2', s, w, y0: 0.05, h: 2.0, col: c, fill: 'plain', frame: 'none', arch: w / 2 - 0.1, depth: 1.6 });
+  house(cb, { a: [-1415.7, 376.5], b: [-1422.2, 376.5], ring: D[374561850].ring, mass: false, roof: false, eave: D[374561850].h[0], wall: mats.plaster('#f8f8f6'),
+    openings: [arch(1.6, 1.9, '#ece6d6'), arch(3.8, 1.9, '#ece6d6'), lv(1.7), lv(4.3)] });
+  house(cb, { a: [-1430.2, 381.3], b: [-1436.7, 381.5], ring: D[374561851].ring, mass: false, roof: false, eave: D[374561851].h[0], wall: mats.plaster('#f2dc96'),
+    bands: [{ y0: 3.0, y1: 3.35, c: '#f4ecd6', p: 0.06 }],
+    openings: [arch(4.4, 2.6, '#e8d890'), { kind: 'win', s: 4.4, w: 1.2, y0: 0.6, h: 1.2, col: '#f4f4f1', frame: st, shutter: 0.6 }, lv(1.0, 0.6), { kind: 'win', s: 3.0, w: 1.0, y0: 3.9, h: 1.2, col: '#f4f4f1', frame: st, shutter: 0.9 }, lv(5.0)] });
 }
 
 const mod: RefModule = { name: 'limoeiro-lm1', ids: [374561847, 374561848, 374561849, 374561850, 374561851, 374561852, 374561865, 374561866, 374561867, 374561868, 374561869, 374561870, 374561871, 374561872, 374561873, 374561874], build };
