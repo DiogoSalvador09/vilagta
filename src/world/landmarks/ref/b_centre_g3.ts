@@ -39,6 +39,10 @@ function build(cb: CB) {
   // railings stacked over the upper floors
   specFront(cb, { a: [-567.8, -22.9], b: [-572, -39.1], L: 16.7, h: D[375948996].h, ring: D[375948996].ring },
     { wall: '#f6f6f3', dado: [0.3, '#e2a8a0'], row: 'c d d c c c', up: 'B - B B - B', bal: '#f4f4f1', balSolid: '#ebbab4' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
+  // and 375948997's east face carrying on north (audit round 56, same pano, data/sv-look r56_5): the same white block,
+  // a glazed white door, then plain wall and the strip windows; the pink-fronted balconies run on above
+  specFront(cb, { a: [-572, -39.1], b: [-576.6, -56.5], L: 18.0, h: D[375948997].h, ring: D[375948997].ring },
+    { wall: '#f6f6f3', dado: [0.3, '#e2a8a0'], row: 'd - - c c c', up: 'B - B B - B', bal: '#f4f4f1', balSolid: '#ebbab4' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
   specFront(cb, { a: [-598.9, -127.8], b: [-603.1, -142.6], L: 15.4, h: D[375953554].h, ring: D[375953554].ring },
     { wall: '#efe8d6', dado: [0.4, '#e2d9c4'], row: 'w w w w w w', up: 'c c c c w w' }, (c: CB, h: any) => house(c, { ...h, mass: false, roof: false }), mats);
 }

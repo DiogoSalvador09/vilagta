@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Audit round 56: Domiciliano Cavêm corner block, Praceta Zeca Afonso
+
+- **Changed:** 374435952's south side over its forecourt was the generic grey-stone shell: now pink to the ground with a small louvred window, two garage doors and balconies above. 375948997's east face continues its neighbour's white ground floor, glazed door and pink-fronted balconies, as Street View shows one continuous front. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_facing_fb5.ts, src/world/landmarks/ref/b_centre_g3.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Audit round 56: Domiciliano Cavêm corner block, Praceta Zeca Afonso: rebuilt front by front from Google Street View panos (-1061.8, 208.9) heading 352 and (-562.9, -40.3) heading 254, 2026-05 (reference only, not committed)
+
+![Audit round 56: Domiciliano Cavêm corner block, Praceta Zeca Afonso](building-changes/2026-12-10-r56.jpg)
+
 ### 2026-12-10 · Audit round 55: billboard on Rua Dr. José de Campos Coroa
 
 - **Changed:** Adds the ~6 x 3 m roadside billboard on the plaza corner, turned toward the junction on two legs; drawn as a generic 'advertise here' board (no phone or agency). Image: game before | after from the photo spots (game renders only).

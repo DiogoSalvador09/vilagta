@@ -32,7 +32,13 @@ const S: Record<number, FrontSpec> = {
   374530449: { wall: '#d4d4d0', row: 's:#c0302a s:#c0302a s:#c0302a', up: 'c:#c0302a c:#c0302a c:#c0302a', floors: 1, parapet: 0.6 },
 };
 
-function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); }
+// 374435952's south side over its corner forecourt (audit round 56, pano (-1061.8, 208.9) looking 352, data/sv-look
+// r56_2): pink to the ground on a grey plinth, a small louvred window, the letterboxes and meter boxes, then two grey
+// sectional garage doors; above, the rounded corner balcony, two windows and a long balcony, all with slatted rails
+const SOUTH: [F, FrontSpec] = [{ a: [-1065.6, 200.4], b: [-1044.6, 195.8], L: 21.5, h: [14.1, 14.5], ring: D[374435952].ring },
+  { wall: '#efc4b4', dado: [0.35, '#a7a7a4'], trim: '#b0302a', trimW: 0.1, row: '- q - - - G G', up: 'B w w B B B', bal: '#c8a888', parapet: 0.6 }];
+
+function build(cb: CB) { for (const id of Object.keys(S).map(Number)) specFront(cb, D[id], S[id], house, mats); specFront(cb, SOUTH[0], SOUTH[1], house, mats); }
 
 const mod: RefModule = { name: 'facing-fb5', ids: [374416930, 374416932, 374416934, 374416935, 374420903, 374435951, 374435952, 374530446, 374530447, 374530448, 374530449], build };
 export default mod;
