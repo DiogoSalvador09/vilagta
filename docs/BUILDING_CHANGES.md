@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Rotunda da Mata island
+
+- **Changed:** The Rotunda da Mata's island: a ring of oleanders and lentisk shrubs along its rim and a scrub area over it (the ground still reads paved at the near edge: the verge band paints after the areas). Image: game before | after from the photo spots (game renders only).
+- **Files:** `b_audit_r38.ts`, `roadFixes.ts`
+- **Built from:** Google Street View at the real pano positions (2026-05, reference only; data/sv-look r49_12, r52_15)
+- **Commit:** Rotunda da Mata island: rebuilt front by front from Google Street View (random audit rounds 49, 52)
+
+![Rotunda da Mata island](building-changes/2026-12-10-audit-r49c.jpg)
+
 ### 2026-12-10 · Continente glazing
 
 - **Changed:** Continente's curtain wall (read as a blank grey panel wall in three rounds): reflective see-through glass in a 2.3 m deep reveal, with the shop behind it (dark interior, lit shelf rows, ceiling lights). Image: game before | after from the photo spots (game renders only).

@@ -157,5 +157,13 @@ function round51(cb: CB) {
   cb.box(green, F, 0, L, -0.015, 0.015, g + 1.26, g + 1.3); cb.box(mesh, F, 0, L, -0.005, 0.005, g + 0.05, g + 1.3); cb.solid(F, 0, L, -0.05, 0.05, g, g + 1.3);
 }
 
-const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); } };
+// the Rotunda da Mata's island (rounds 49 / 52): oleanders and lentisk along its rim, gravel inside
+function mataIsland(cb: CB) {
+  const leaf = paintMat('#3f6a3a', 0.9, 0), pink = paintMat('#f0a0b8', 0.8, 0), geo = new THREE.SphereGeometry(0.8, 10, 8);
+  for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2, rr = 11 + (k % 3) * 0.8, p: P = [-524.3 + Math.cos(a) * rr, 982.2 + Math.sin(a) * rr], g = cb.ground(p), sc = 0.9 + ((k * 5) % 4) * 0.12;
+    const m = new THREE.Mesh(geo, leaf); m.position.set(p[0], g + 0.7 * sc, p[1]); m.scale.set(sc * 1.2, sc, sc * 1.2); m.castShadow = true; cb.extras.push(m);
+    if (k % 2) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), pink); f.position.set(p[0] + 0.4, g + 1.2 * sc, p[1]); cb.extras.push(f); } }
+}
+
+const mod: RefModule = { name: 'audit-r38', ids: [], build: (cb) => { build(cb); podium(cb); aleixoYard(cb); comunidadesFence(cb); culturaLot(cb); oleanders(cb); combatentesFence(cb); saCarneiroShelter(cb); round51(cb); mataIsland(cb); } };
 export default mod;

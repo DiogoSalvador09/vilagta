@@ -294,6 +294,9 @@ function missingStreets(r: RawWorld): void {
   // calçada and calçada
   r.areas.push({ k: 'parking', p: [[-977.2, 73.7], [-975.1, 78.8], [-993.7, 86.3], [-995.7, 81.2]].flatMap(([x, z]) => dm(x, z)), h: [] });
   r.areas.push({ k: 'scrub', p: [[-725, -360.3], [-726.1, -364.1], [-678.1, -377.9], [-677, -374]].flatMap(([x, z]) => dm(x, z)), h: [] });
+  // rounds 49 / 52: the Rotunda da Mata's island is sand and gravel with shrubs (pano (-539.6, 980.7) looking 128); the
+  // game paved it (the verge halo)
+  r.areas.push({ k: 'scrub', p: [[-509.7, 982.2], [-510.8, 987.8], [-514.0, 992.5], [-518.7, 995.7], [-524.3, 996.8], [-529.9, 995.7], [-534.6, 992.5], [-537.8, 987.8], [-538.9, 982.2], [-537.8, 976.6], [-534.6, 971.9], [-529.9, 968.7], [-524.3, 967.6], [-518.7, 968.7], [-514.0, 971.9], [-510.8, 976.6]].flatMap(([x, z]) => dm(x, z)), h: [] });
 }
 
 export function applyRoadFixes(r: RawWorld): void {
