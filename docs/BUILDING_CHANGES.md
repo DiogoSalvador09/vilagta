@@ -24,6 +24,15 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
+### 2026-12-10 · Pool: restore the brick-clad south street wall
+
+- **Changed:** deecb0f's new volume repainted the pool's south street wall white at 4.8 m. It's now drawn as its own front from facade-specs' Panoramax note: red-brown brick tile, white pilasters every ~6 m, two large high windows per bay, small low windows, eave 7.5 m. Image: game before | after from the photo spots (game renders only).
+- **Files:** src/world/landmarks/ref/b_audit_r57.ts
+- **Built from:** Diogo's Street View shots (data/refs/sv, 2026-05)
+- **Commit:** Pool: restore the brick-clad south street wall: rebuilt front by front from facade-specs Panoramax note for 173661423 (photo at the EV bays (-400, 508)); Street View pano (-368.8, 456.8) heading 235 (reference only, not committed)
+
+![Pool: restore the brick-clad south street wall](building-changes/2026-12-10-r57b.jpg)
+
 ### 2026-12-10 · Audit round 57: municipal swimming pool, east side
 
 - **Changed:** 173661423's east side on Rua Francisco Sá Carneiro was peach render on a grey stone base. Now all white as Street View shows: roof line rising from ~4.8 m to ~9.6 m along the front, terracotta corner panel, four groups of wide low windows, the lettering, the ramp with dark railings to the door, a brown recess, and the taller north block with its lower wing. The forecourt is an asphalt car park. Also fixes round 55's scrub polygon, which used the old fence line. Image: game before | after from the photo spots (game renders only).

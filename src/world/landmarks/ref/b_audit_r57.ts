@@ -10,7 +10,7 @@ import type { CB, P } from './kit';
 import type { RefModule } from './index';
 import { house, mats } from './facade';
 import { paintMat, textTex } from './kit';
-import { lineFrame } from './en125Kit';
+import { lineFrame, tilesAt } from './en125Kit';
 
 const RING: P[] = [[-390.5, 503.7], [-448.2, 520], [-445.5, 529.5], [-450.3, 530.9], [-449.5, 534], [-458.4, 536.5], [-474.4, 480], [-472.3, 479.4], [-473.8, 473.9], [-469.1, 472.6], [-470.4, 468.1], [-464.5, 466.5], [-465.2, 464.2], [-433.9, 455.5], [-434.7, 452.7], [-432.6, 452.1], [-433.2, 450], [-418.3, 445.8], [-417.2, 449.7], [-391.6, 442.5], [-390.6, 446.1], [-392.5, 446.6], [-389.7, 456.6], [-393, 457.6], [-392.1, 460.7], [-394.5, 461.3], [-393.4, 465.3], [-400.8, 467.3]];
 const LO = 4.8, HI = 9.6;
@@ -42,6 +42,15 @@ function build(cb: CB) {
   cb.solid(F, 3, 37.6, 0.2, 2.6, g, g + 1.0);
   // the brown recess between the long front and the north block
   house(cb, { a: [-400.8, 467.3], b: [-393.4, 465.3], ring: RING, mass: false, roof: false, eave: HI, wall: mats.plaster('#8a5e44'), openings: [] });
+  // the south street wall (facade-specs' Panoramax note, photo at the EV bays (-400, 508)): red-brown brick tile with
+  // white pilasters every ~6 m, two large white-framed windows per bay high up (sill ~4 m) lighting the pool hall, small
+  // horizontal windows low down; eave 7.5 m (LiDAR)
+  const big = (s: number) => ({ kind: 'win' as const, s, w: 2.2, y0: 4.0, h: 2.4, col: '#f2f2ee', fill: 'glass' as const, cols: 3, rows: 3, frame: { c: '#f2f2ee', w: 0.1 } });
+  const low = (s: number) => ({ kind: 'win' as const, s, w: 1.2, y0: 0.8, h: 0.45, col: '#f2f2ee', fill: 'glass' as const, cols: 2, rows: 1, frame: { c: '#f2f2ee', w: 0.06 } });
+  const sw = house(cb, { a: [-448.2, 520], b: [-390.5, 503.7], ring: RING, mass: false, roof: false, eave: 7.5, wall: tilesAt('#a8583a', 0.25),
+    openings: Array.from({ length: 9 }, (_, i) => 6 + i * 6).filter((m) => m < 58).flatMap((m) => [big(m - 1.5), big(m + 1.5), low(m)]) });
+  for (let m = 3; m <= sw.L - 0.5; m += 6) cb.box(whiteM, sw.F, m - 0.2, m + 0.2, 0, 0.08, sw.g, sw.g + 7.5);
+  cb.box(whiteM, sw.F, -0.05, sw.L + 0.05, -0.05, 0.12, sw.g + 7.3, sw.g + 7.6);
   // the north block: its first ~12 m tall (two small windows high up, a wider one lower), then a lower wing set back
   // ~1.5 m with a door and a strip window
   const n = lineFrame([-390.9, 467.3], [-388.6, 442.3]), Hn = 10.2, Hw = 6.4, S = 12;
