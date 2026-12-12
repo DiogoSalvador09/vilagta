@@ -11,8 +11,7 @@ import { nightUniforms, LAMP_GLSL, bindNight } from './lighting';
 import { ReliefBuilder, type FacadeRelief } from './facadeRelief';
 import { storeyGrid, bayGrid, hasBalcony, isShop, isParapet, isBlockStyle, BALC_AUTO, LAYOUT_GLSL, NO_SPEC, BALC_EXPLICIT, BALC_PARAPET, GROUND_SHOP, GROUND_HOUSE, GROUND_ARCADE, type WallSpec } from './facadeLayout';
 import { ArcadeBuilder, ARCADE_BUILDINGS, isArcadeFront } from './landmarks/arcade';
-import { facadeTex, loadFacadeTextures, FACADE_TEX_GLSL, INTERIOR_LAYER0 } from './facadeTextures';
-import { interiorTile, buildShopMap } from './shopGlass';
+import { facadeTex, loadFacadeTextures, FACADE_TEX_GLSL } from './facadeTextures';
 const t0col = new THREE.Color();
 const WHITE_C = new THREE.Color('#f2f0ea');
 
@@ -62,10 +61,6 @@ export async function buildBuildings(world: World, terrain: Terrain, opts: { min
   const signsByBuilding = new Map<number, ShopSign[]>();
   for (const sg of shopSigns?.signs ?? []) { if (NO_FASCIA.has(sg.kind)) continue; let l = signsByBuilding.get(sg.id); if (!l) signsByBuilding.set(sg.id, (l = [])); l.push(sg); }
   const shopBuildings = assignShops(world);
-  void buildShopMap(world, terrain);   // shop interiors behind the rebuilt and civic buildings' glass (shopGlass.ts)
-  // Shop interiors behind the glass: atlas tiles per kind (tools/bake-shop-interiors.mjs, open-licence photos).
-  const interiors = await json<{ tiles: Record<string, number[]> }>('/assets/textures/facade/interiors.json');
-  const shopTileOf = (kind: string | undefined, h: number) => interiorTile(interiors?.tiles, kind, h);
   const index = new FootprintIndex(world.buildings);
   const material = facadeMaterial();
   const relief = new ReliefBuilder();
@@ -174,9 +169,7 @@ export async function buildBuildings(world: World, terrain: Terrain, opts: { min
         ws = [ws[0], ws[1], ws[2], GROUND_ARCADE];
         arcade.wall(ax, az, bx, bz, nx, nz, ground, storeyGrid(height, st === S.Pombaline, true, ws[1]).gH);
       }
-      acc.shopCode = shop ? shopCode(bSigns, i, runs.u0[i], len, hash01(b.id * 7 + i), shopTileOf) : 0;
       acc.wall(ax, az, bx, bz, ya, wallTop, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, col, trim, shop, tile, colV, colI, ws);
-      acc.shopCode = 0;
       if (relieved) relief.wall(ax, az, bx, bz, ground, nx, nz, tx, tz, runs.u0[i], runs.len[i], height, seed, st, trim, shop, tile, !party[(i + n - 1) % n], !party[j], ws);
       // establishments on this wall (from the place list): a fascia each, centred where the shop is along the wall;
       // a name the photos already gave this building isn't repeated
@@ -634,21 +627,6 @@ const signed = new Set<number>();
 /** fix: checked on street-level views (tools/shop-sign-fixes.json) with its real size w x h (m), height y of its
  *  middle above the ground (m), colours and lettering (label) when they differ from the defaults. */
 interface ShopSign { id: number; edge: number; t: number; text: string; kind: string; fix?: number; w?: number; h?: number; y?: number; bg?: string; fg?: string; label?: string }
-
-/**
- * A shop wall's interiors packed into one exact float for wall2.z: 1 + A + 32 B + 1024 S, where A is the tile left of
- * the split, B right of it, S the split along the wall's u in decimetres (one shop: B = A, S = 0). The shader rounds
- * it back (shopTiles). Up to 2 shops a wall: the 1st and 2nd sign on this edge, split halfway between them.
- */
-function shopCode(signs: ShopSign[], edge: number, u0: number, len: number, h: number, tileOf: (kind: string | undefined, h: number) => number): number {
-  const here = signs.filter((s) => s.edge === edge).sort((a, b) => a.t - b.t);
-  const A = tileOf(here[0]?.kind, h);
-  if (here.length < 2) return 1 + A + 32 * A;
-  const B = tileOf(here[1].kind, fractH(h * 7.13));
-  const split = u0 + ((here[0].t + here[1].t) / 2) * len;
-  return 1 + A + 32 * B + 1024 * Math.max(0, Math.min(16000, Math.round(split * 10)));
-}
-const fractH = (x: number) => x - Math.floor(x);
 /** Place kinds that aren't a shopfront (no fascia). */
 const NO_FASCIA = new Set(['building', 'house', 'yes', 'lighthouse', 'information', 'caravan site', 'park', 'garden', 'monument', 'artwork',
   'attraction', 'viewpoint', 'place of worship', 'memorial', 'fountain', 'playground', 'pitch', 'sports centre', 'stadium', 'school', 'townhall', 'courthouse', 'fire station', 'police']);
@@ -764,8 +742,6 @@ class Acc {
   pitch = PITCH;
   /** Azulejo cladding of the walls being added (azulejoKind), packed into spec.w as x10. */
   az = 0;
-  /** The shop interiors of the wall being added (shopCode), packed into wall2.z (0: not a shop). */
-  shopCode = 0;
   pos: number[] = []; nor: number[] = []; uv: number[] = []; colr: number[] = []; trim: number[] = []; fac: number[] = []; w2: number[] = []; spc: number[] = []; idx: number[] = [];
 
   private v(x: number, y: number, z: number, n: THREE.Vector3Like, u: number, vv: number, c: THREE.Color, t: THREE.Color | number[], f: number[], w: number[], sp: WallSpec = NO_SPEC) {
@@ -829,7 +805,7 @@ class Acc {
     }
     const len = Math.hypot(bx - ax, bz - az);
     const f = [runLen, height, seed, style];
-    const w = [tx, tz, shop ? this.shopCode || 1 : 0, eave ? 1 : 0];
+    const w = [tx, tz, shop ? 1 : 0, eave ? 1 : 0];
     const n = { x: nx, y: 0, z: nz };
     const v0 = y0 - ground, v1 = y1 - ground;
     const a = this.v(ax, y0, az, n, u0, v0, c, t, f, w, spec);
@@ -1140,42 +1116,6 @@ vec3 room(vec2 q, vec3 d, float hw, float rs) {
     c = wallC * 0.82;
   }
   return c * exp(-h.z * 0.22);
-}
-// The interior tiles of a shop wall (Acc.shopCode): A left of the split, B right of it (u in metres).
-float shopTile(float code, float u) {
-  float c = floor(code + 0.5) - 1.0;
-  float A = mod(c, 32.0), B = mod(floor(c / 32.0), 32.0), S = floor(c / 1024.0) * 0.1;
-  return (S > 0.0 && u > S) ? B : A;
-}
-// A real shop behind the glass (interior mapping on an open-licence photo, tools/bake-shop-interiors.mjs): the back
-// wall is the photo, the side walls and floor its own average colour shaded, a bright ceiling with light strips.
-// q, d as room(); tile: atlas index; mpp: metres per pixel on the glass (picks the photo's mip).
-vec3 shopRoom(vec2 q, vec3 d, float hw, float tile, float mpp) {
-  float depth = 3.0, ceil_ = 2.9;
-  d.z = max(d.z, 0.05);
-  float tx = ((d.x > 0.0 ? hw : -hw) - q.x) / d.x;
-  float ty = ((d.y > 0.0 ? ceil_ : 0.0) - q.y) / d.y;
-  float tz = depth / d.z;
-  float t = min(min(tx, ty), tz);
-  vec3 h = vec3(q, 0.0) + d * t;
-  float layer = ${INTERIOR_LAYER0}.0 + floor(tile / 16.0), k = mod(tile, 16.0);
-  vec2 cell = vec2(mod(k, 4.0), floor(k / 4.0));
-  // tile centre at the coarsest mip that is still this tile alone: its average colour
-  vec3 avg = pow(textureLod(tFacade, vec3((cell + 0.5) / 4.0, layer), 8.0).rgb, vec3(2.2));
-  vec3 c;
-  if (t == tz) {
-    vec2 uv = vec2(h.x / (2.0 * hw) + 0.5, 1.0 - clamp(h.y / ceil_, 0.0, 1.0));
-    uv = clamp(uv, 0.0, 1.0);
-    vec2 auv = (cell + (8.0 + uv * 240.0) / 256.0) / 4.0;
-    float lod = clamp(log2(max(mpp * (1.0 + depth * 0.4) * 240.0 / (2.0 * hw), 1e-3)), 0.0, 5.0);
-    c = pow(textureLod(tFacade, vec3(auv, layer), lod).rgb, vec3(2.2));
-  } else if (t == ty) {
-    // ceiling: white with two light strips; floor: the shop's own tone, darker
-    c = d.y > 0.0 ? vec3(0.42) + vec3(0.45) * (1.0 - smoothstep(0.08, 0.14, abs(fract(h.z * 0.5) - 0.5))) : avg * 0.5;
-  } else {
-    c = mix(avg, vec3(0.6), 0.2) * 0.6;
-  }
-  return c * exp(-h.z * 0.12);
 }`)
       .replace('#include <clipping_planes_fragment>', `vSpec = floor(vSpecRaw + 0.5); vFac = vec4(vFacRaw.xy, floor(vFacRaw.z * 65536.0 + 0.5) / 65536.0, floor(vFacRaw.w + 0.5));
 #include <clipping_planes_fragment>`)
@@ -1622,16 +1562,14 @@ vec2 gFx = dFdx(vF), gFy = dFdy(vF);   // (taken here, in uniform flow: the scan
             blind = step(R.w - drop * drop * (R.w - R.y), q.y) * (modern ? 0.0 : blk ? 1.0 : step(0.35, fract(seed * 3.3 + 0.2)));
           }
           vec3 blindCol = mix(vec3(0.8, 0.76, 0.68), vec3(0.56, 0.46, 0.36), step(0.6, fract(seed * 5.7)));
-          vec3 rcol = shopFloor && vW2.z > 0.5
-            ? shopRoom(vec2(q.x - cxw, q.y), d, max(hw + 0.4, 1.2), shopTile(vW2.z, u), max(dF.x, dF.y))
-            : room(vec2(q.x - cxw, q.y), d, max(hw + 0.4, 1.2), rs);
-          if (shopFloor && vW2.z < 0.5) rcol = mix(rcol, vec3(0.9, 0.85, 0.75), 0.35);
+          vec3 rcol = room(vec2(q.x - cxw, q.y), d, max(hw + 0.4, 1.2), rs);
+          if (shopFloor) rcol = mix(rcol, vec3(0.9, 0.85, 0.75), 0.35);
           float curtain = step(0.45, fract(rs * 5.3)) * (1.0 - smoothstep(hw * 0.45, hw * 0.55, hw - abs(q.x - cxw))) * (shopFloor ? 0.0 : 1.0);
           float lit = step(rs, shopFloor ? 0.75 : 0.38) * uNight;
           vec3 lamp = mix(vec3(1.0, 0.72, 0.45), vec3(1.0, 0.92, 0.8), fract(rs * 7.0));
           vec3 inside = mix(mix(rcol, vec3(0.86, 0.82, 0.74), curtain), vec3(0.18, 0.17, 0.16), far);
           float g = gl * (1.0 - bars) * (1.0 - blind);
-          gEmit += inside * ((shopFloor && vW2.z > 0.5 ? 0.62 : 0.32) * uDay * mix(0.6, 1.0, vis) + lit * (shopFloor ? 2.6 : 1.7) * lamp) * g * opM;   // shops keep their lights on by day
+          gEmit += inside * (0.32 * uDay * mix(0.6, 1.0, vis) + lit * (shopFloor ? 2.6 : 1.7) * lamp) * g * opM;
           rc = mix(sashCol, vec3(0.015), g);
           // 4.5 cm slats: antialiased, then their average (they made a moire across the blocks' windows)
           float slw = dF.y * 22.0, sl = fract(q.y * 22.0);

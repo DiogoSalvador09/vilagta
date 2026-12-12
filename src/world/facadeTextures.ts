@@ -5,10 +5,7 @@
 import * as THREE from 'three';
 
 /** Layer order (see the bake tool for what each scan is). */
-export const FACADE_LAYERS = ['plaster', 'weathered', 'peel', 'stone', 'render', 'interior0', 'interior1'] as const;
-/** The shop-interior atlas layers (tools/bake-shop-interiors.mjs): plain sRGB colour, 4 x 4 tiles of 256 px each
- *  (index = (layer - INTERIOR_LAYER0) * 16 + tile); the shader linearises them. Kind -> tiles in interiors.json. */
-export const INTERIOR_LAYER0 = 5;
+export const FACADE_LAYERS = ['plaster', 'weathered', 'peel', 'stone', 'render'] as const;
 const SIZE = 1024;
 
 /** A flat, neutral stand-in until the scans are in (detail 1, flat normal, roughness 0.85). */
@@ -42,11 +39,6 @@ export function loadFacadeTextures(anisotropy = 8): Promise<void> {
     const data = new Uint8Array(px * 4 * n);
     try {
       await Promise.all(FACADE_LAYERS.map(async (key, L) => {
-        if (key.startsWith('interior')) {
-          const c = await pixels(`/assets/textures/facade/${key}.jpg`);
-          data.set(c, L * px * 4);
-          return;
-        }
         const [d, nm] = await Promise.all([pixels(`/assets/textures/facade/${key}_d.jpg`), pixels(`/assets/textures/facade/${key}_n.jpg`)]);
         const o = L * px * 4;
         for (let i = 0; i < px; i++) {

@@ -24,14 +24,6 @@ How to add one:
 
 <!-- New entries go here, newest first. -->
 
-### 2026-12-12 · Shop interiors behind the shop windows (whole town)
-- **Changed:** shop windows show a real shop inside that matches the shop's kind from the place list (café, clothes, bank, pharmacy, supermarket...), interior-mapped so the room shifts as you walk past; lit by day, brighter at night. Generic buildings: `shopRoom()` in the facade shader. Photo-rebuilt and civic buildings: their shared glass material (`shopGlass.ts`), only on ground-floor glass at a listed shop's front. Top two rows: before | after on Rua Dr. Teófilo Braga; bottom: Crédito Agrícola up close (after).
-- **Files:** `src/world/buildings.ts`, `src/world/facadeTextures.ts`, `src/world/shopGlass.ts`, `src/world/landmarks/civicKit.ts`, `public/assets/textures/facade/interior0.jpg`, `interior1.jpg`, `interiors.json`, `tools/fetch-shop-interiors.mjs`, `tools/bake-shop-interiors.mjs`
-- **Built from:** 26 open-licence shop-interior photos from Wikimedia Commons (credits in README); shop kinds and positions from `public/world/shop-signs.json`. No building's shape, colour or openings changed.
-- **Commit:** Shop interiors behind the shop windows
-
-![Shop interiors](building-changes/2026-12-12-shop-interiors.jpg)
-
 ### 2026-12-10 · EN125 stone cottage: real rubble stone
 
 - **Changed:** 374538421 was 'faced in rubble stone', but the stone material rendered as a flat brown wall. Now a rubble texture of irregular beige / ochre / grey stones in pale mortar, as Street View shows. Image: game before | after from the photo spots (game renders only).

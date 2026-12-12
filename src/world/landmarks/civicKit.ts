@@ -4,7 +4,6 @@
 // A frame `Fr` sits on a wall edge: s runs along the wall (a -> b), o is the distance out of the wall
 // (the frame's normal n), y is height. Boxes and planes placed through a frame follow the wall's angle.
 import * as THREE from 'three';
-import { withShopInteriors } from '../shopGlass';
 import type { Terrain } from '../ground';
 import type { Physics } from '../../sim/physics';
 import { Batch, prism, trs, paintMat as kPaint, plasterMat as kPlaster, stoneMat as kStone, tileMat as kTile } from './kit';
@@ -228,8 +227,7 @@ export class CB {
 }
 
 /** Glass shared by the civic buildings. */
-/** (Ground-floor glass at a real shop's front shows the shop inside: shopGlass.ts.) */
-export const glassMat = memo('glass', (color: string = '#26343d') => withShopInteriors(new THREE.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.35 })));
+export const glassMat = memo('glass', (color: string = '#26343d') => new THREE.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.35 }));
 
 /** Large stack-bonded stone cladding panels (tile = 2 x 2 panels of `pw` x `ph` m); returns material + tile size. */
 let panelTex: THREE.Texture | null = null;
